@@ -21,6 +21,7 @@
     "@cloudflare/oxlint-config": "0.2.0",
     "@effect/language-service": "0.87.2",
     "@effect/tsgo": "0.74.4",
+    "@oxlint/plugins": "1.96.0",
     "knip": "6.33.0",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
