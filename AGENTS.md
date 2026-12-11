@@ -7,7 +7,7 @@ Write code, docs and UI copy in English. Use the vision's names for concepts (Pr
 ## Commands
 
 - `mise run setup`: install bun and dependencies.
-- `bun run check`: format, lint, knip, types. Run it before landing.
+- `bun run check`: format, lint, knip, types, tests. Run it before landing.
 - `bun run format`, `bun run lint:fix`: apply fixes.
 
 Before writing Effect code, read `node_modules/effect/AGENTS.md` and use the installed `node_modules/effect/src` to confirm APIs. This project uses Effect 4.2, whose APIs differ from v3.
