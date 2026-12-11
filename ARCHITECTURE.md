@@ -4,13 +4,13 @@ goodbots is one process per install that owns one database and one workspace rep
 
 ## Layers
 
-| Workspace                 | Owns                                                                                                 | Internal dependencies |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------- |
-| `packages/domain`         | Values, schemas and decisions that mean the same everywhere: projects, threads, rules, approvals     | None                  |
-| `packages/core`           | Operations and the ports they need: run a turn, request an approval, record activity                 | Domain                |
-| `adapters/*`              | One technology each (SQLite, git, a model provider, a connection), translated into core's ports      | Core, domain          |
-| `apps/server`             | Composition: picks adapters, runs agents and schedules, serves the API                               | Any                   |
-| `apps/web`                | The interface, talking to `apps/server` through the contracts in `packages/domain`                   | Domain                |
+| Workspace         | Owns                                                                                             | Internal dependencies |
+| ----------------- | ------------------------------------------------------------------------------------------------ | --------------------- |
+| `packages/domain` | Values, schemas and decisions that mean the same everywhere: projects, threads, rules, approvals | None                  |
+| `packages/core`   | Operations and the ports they need: run a turn, request an approval, record activity             | Domain                |
+| `adapters/*`      | One technology each (SQLite, git, a model provider, a connection), translated into core's ports  | Core, domain          |
+| `apps/server`     | Composition: picks adapters, runs agents and schedules, serves the API                           | Any                   |
+| `apps/web`        | The interface, talking to `apps/server` through the contracts in `packages/domain`               | Domain                |
 
 ```text
 apps/server ──► adapters/* ──► core ──► domain
@@ -30,10 +30,10 @@ Domain and core never import SQL, git, a model SDK or a provider's client.
 
 Two stores, each holding what it is good at:
 
-| Store               | Holds                                                                         | Why                                               |
-| ------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------- |
-| Workspace (git)     | What you write: `agents/*.md`, `skills/`, memory notes                         | Diffs, review, rollback, optional GitHub sync      |
-| Database (SQLite)   | What happens: projects, threads, messages, approvals, activity, schedules     | Queries, transactions, one file to back up         |
+| Store             | Holds                                                                     | Why                                           |
+| ----------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
+| Workspace (git)   | What you write: `agents/*.md`, `skills/`, memory notes                    | Diffs, review, rollback, optional GitHub sync |
+| Database (SQLite) | What happens: projects, threads, messages, approvals, activity, schedules | Queries, transactions, one file to back up    |
 
 - Every change to the workspace is a commit, made by the server with the actor and reason. An accepted proposal is a commit; going back is a revert.
 - A thread records the commit it started on, so its activity shows which instructions an agent followed.
