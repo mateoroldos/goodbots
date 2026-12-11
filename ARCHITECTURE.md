@@ -1,0 +1,48 @@
+# Architecture
+
+goodbots is one process per install that owns one database and one workspace repository. You reach it through the web app; agents reach the outside world through connections.
+
+## Layers
+
+| Workspace                 | Owns                                                                                                 | Internal dependencies |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------- |
+| `packages/domain`         | Values, schemas and decisions that mean the same everywhere: projects, threads, rules, approvals     | None                  |
+| `packages/core`           | Operations and the ports they need: run a turn, request an approval, record activity                 | Domain                |
+| `adapters/*`              | One technology each (SQLite, git, a model provider, a connection), translated into core's ports      | Core, domain          |
+| `apps/server`             | Composition: picks adapters, runs agents and schedules, serves the API                               | Any                   |
+| `apps/web`                | The interface, talking to `apps/server` through the contracts in `packages/domain`                   | Domain                |
+
+```text
+apps/server ──► adapters/* ──► core ──► domain
+apps/web    ──► domain
+```
+
+Domain and core never import SQL, git, a model SDK or a provider's client.
+
+## One process, one writer
+
+- The server is the only writer of the database and the workspace. The web app, the CLI and any future client go through its API.
+- Each thread runs one turn at a time. A message that arrives during a turn waits for it to end.
+- Schedules live in the database and run inside the server.
+- Connections sit behind ports, so one that needs its own process (a WhatsApp Web socket, a coding agent over ACP) can move out without changing core.
+
+## Storage
+
+Two stores, each holding what it is good at:
+
+| Store               | Holds                                                                         | Why                                               |
+| ------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------- |
+| Workspace (git)     | What you write: `agents/*.md`, `skills/`, memory notes                         | Diffs, review, rollback, optional GitHub sync      |
+| Database (SQLite)   | What happens: projects, threads, messages, approvals, activity, schedules     | Queries, transactions, one file to back up         |
+
+- Every change to the workspace is a commit, made by the server with the actor and reason. An accepted proposal is a commit; going back is a revert.
+- A thread records the commit it started on, so its activity shows which instructions an agent followed.
+- Secrets live in neither store's history: they stay in the server's environment.
+- Every database write appends to the activity log in the same transaction: who, what, why, and under which rule.
+- Ids are a type prefix plus a UUIDv7 (`prj_…`), so an id says what it points to and sorts by creation time.
+- The database sits behind core's ports, so a Postgres adapter can replace SQLite without touching core.
+
+## Approvals
+
+- An action that leaves the install passes a rule first: on its own, ask you, or never.
+- An approval stores the exact action it allows. Approving it twice runs it once; it never expires.
