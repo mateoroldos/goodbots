@@ -30,7 +30,7 @@
       {
         "name": "@effect/language-service",
         "diagnostics": false,
-        "allowedUnstableApis": []
+        "allowedUnstableApis": ["@effect/vitest"]
       }
     ]
   }

@@ -8,14 +8,15 @@
   ],
   "type": "module",
   "scripts": {
-    "check": "bun run format:check && bun run lint && bun run knip && bun run check-types",
-    "check-types": "tsrs --noEmit",
+    "check": "bun run format:check && bun run lint && bun run knip && bun run check-types && bun run test",
+    "check-types": "tsrs --noEmit && bun run --filter '*' check-types",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "knip": "knip",
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix .",
-    "prepare": "effect-tsgo patch --oxlint --tsrs"
+    "prepare": "effect-tsgo patch --oxlint --tsrs",
+    "test": "bun run --filter '*' test"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.2.0",
@@ -28,5 +29,10 @@
     "tsrs": "7.1.0-beta.tsrs8",
     "typescript": "7.0.2"
   },
-  "packageManager": "bun@1.4.0"
+  "packageManager": "bun@1.4.0",
+  "catalog": {
+    "@effect/vitest": "4.2.1",
+    "effect": "4.2.1",
+    "vitest": "4.1.11"
+  }
 }
