@@ -1,0 +1,31 @@
+{
+  "name": "goodbots",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "adapters/*",
+    "apps/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "check": "bun run format:check && bun run lint && bun run knip && bun run check-types",
+    "check-types": "tsrs --noEmit",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "knip": "knip",
+    "lint": "oxlint .",
+    "lint:fix": "oxlint --fix .",
+    "prepare": "effect-tsgo patch --oxlint --tsrs"
+  },
+  "devDependencies": {
+    "@cloudflare/oxlint-config": "0.2.0",
+    "@effect/language-service": "0.87.2",
+    "@effect/tsgo": "0.74.4",
+    "knip": "6.33.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "tsrs": "7.1.0-beta.tsrs8",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "bun@1.4.0"
+}
