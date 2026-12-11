@@ -40,7 +40,8 @@ Two stores, each holding what it is good at:
 - Secrets live in neither store's history: they stay in the server's environment.
 - Every database write appends to the activity log in the same transaction: who, what, why, and under which rule.
 - Ids are a type prefix plus a UUIDv7 (`prj_…`), so an id says what it points to and sorts by creation time.
-- The database sits behind core's ports, so a Postgres adapter can replace SQLite without touching core.
+- `adapters/database-sqlite` defines the tables with drizzle and runs queries through `@effect/sql-sqlite-bun`. After changing its schema, generate the migration with drizzle-kit; migrations are append-only once on `main`.
+- The database sits behind core's ports, so a Postgres adapter can replace SQLite without touching core. Queries stay portable so that move stays small: text ids, ISO timestamps, JSON as text, `ON CONFLICT` and `RETURNING`.
 
 ## Approvals
 
