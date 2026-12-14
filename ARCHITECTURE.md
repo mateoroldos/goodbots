@@ -1,6 +1,6 @@
 # Architecture
 
-goodbots is one process per install that owns one database and one workspace repository. You reach it through the web app; agents reach the outside world through connections.
+goodbots is one process per install that owns one database and one workspace repository. You reach it through the web app, served by that process; agents reach the outside world through connections.
 
 ## Layers
 
@@ -9,19 +9,17 @@ goodbots is one process per install that owns one database and one workspace rep
 | `packages/domain` | Values, schemas and decisions that mean the same everywhere: projects, threads, rules, approvals | None                  |
 | `packages/core`   | Operations and the ports they need: run a turn, request an approval, record activity             | Domain                |
 | `adapters/*`      | One technology each (SQLite, git, a model provider, a connection), translated into core's ports  | Core, domain          |
-| `apps/server`     | Composition: picks adapters, runs agents and schedules, serves the API                           | Any                   |
-| `apps/web`        | The interface, talking to `apps/server` through the contracts in `packages/domain`               | Domain                |
+| `apps/web`        | The process: picks adapters, runs agents and schedules, serves the interface and `/api`          | Any                   |
 
 ```text
-apps/server ──► adapters/* ──► core ──► domain
-apps/web    ──► domain
+apps/web ──► adapters/* ──► core ──► domain
 ```
 
 Domain and core never import SQL, git, a model SDK or a provider's client.
 
 ## One process, one writer
 
-- The server is the only writer of the database and the workspace. The web app, the CLI and any future client go through its API.
+- The server is the only writer of the database and the workspace. Every client goes through core in that process: the web app's pages from the server side, the CLI and integrations through `/api`.
 - Each thread runs one turn at a time. A message that arrives during a turn waits for it to end.
 - Schedules live in the database and run inside the server.
 - Connections sit behind ports, so one that needs its own process (a WhatsApp Web socket, a coding agent over ACP) can move out without changing core.

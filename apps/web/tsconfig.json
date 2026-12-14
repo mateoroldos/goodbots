@@ -1,0 +1,21 @@
+{
+  "extends": "$app/tsconfig",
+  "compilerOptions": {
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "effect/ai",
+          "effect/crypto/SecureRandom",
+          "effect/http",
+          "@effect/ai-anthropic",
+          "@effect/platform-bun"
+        ]
+      }
+    ]
+  },
+  "include": ["src", "vite.config.ts"]
+}

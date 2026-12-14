@@ -1,0 +1,34 @@
+{
+  "name": "@goodbots/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
+  "scripts": {
+    "build": "bun --bun vite build",
+    "check-types": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "dev": "mkdir -p ../../data && GOODBOTS_WORKSPACE=../../workspace.example GOODBOTS_DATABASE=../../data/goodbots.sqlite bun --bun vite dev",
+    "prepare": "svelte-kit sync || echo ''",
+    "start": "bun ./build"
+  },
+  "dependencies": {
+    "@effect/ai-anthropic": "4.2.1",
+    "@effect/platform-bun": "4.2.1",
+    "@goodbots/core": "workspace:*",
+    "@goodbots/database-sqlite": "workspace:*",
+    "@goodbots/workspace": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-bun": "1.0.3",
+    "@sveltejs/kit": "3.5.2",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@types/bun": "1.4.5",
+    "svelte": "5.60.2",
+    "svelte-check": "4.7.9",
+    "typescript": "6.0.3",
+    "vite": "8.4.2"
+  }
+}

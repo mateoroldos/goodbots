@@ -8,6 +8,7 @@ Write code, docs and UI copy in English. Use the vision's names for concepts (Pr
 
 - `mise run setup`: install bun and dependencies.
 - `bun run check`: format, lint, knip, types, tests. Run it before landing.
+- `bun run dev`: the web app with core in-process, on `workspace.example` and `data/`.
 - `bun run format`, `bun run lint:fix`: apply fixes.
 
 Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` and confirm APIs in that package's `src`. This project uses Effect 4.2, whose APIs differ from v3.
@@ -20,8 +21,10 @@ Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` a
 - Ids come from the id schema: `ThreadId.fromUuid(yield* random.uuidV7())`. Build values with `Thread.make`; decode only at trust boundaries (HTTP, rows, files).
 - A write that changes the install beyond the conversation takes an `Attribution` (who did it); the store builds the `Activity` with a domain constructor (`threadStarted`) and writes both together.
 - A rule the architecture states lives in a core service, never in a handler: `Threads` runs one turn per thread.
-- `apps/server/src/main.ts` only composes Layers; each Layer reads its own config (`SqliteDatabase.layerConfig`). Handlers live in one file per API group under `apps/server/src/http/` and call one core method.
-- Each behaviour has one owning test. Tests that need core and an adapter live in `packages/testing` and run on SQLite `:memory:`: stores in `database.test.ts`. HTTP status mapping is tested in `apps/server/src/http/*.test.ts` with `HttpApiTest`. No in-memory fakes of our own stores; swap Layers, never mock modules. A rule over many inputs is an `it.effect.prop`.
+- `apps/web` is the server. `src/lib/server/core.ts` only composes Layers; each Layer reads its own config (`SqliteDatabase.layerConfig`). The `init` hook builds one runtime from it; a dev reload replaces it, never adds a second.
+- `hooks.server.ts` owns what applies to every request: the Host check, and `handleError`, which gives a defect an incident id in the log and in `App.Error`. Expected errors never reach it.
+- Workspace packages are bundled into the server build: locate a package's files with `createRequire(import.meta.url).resolve`, never `import.meta.url` alone.
+- Each behaviour has one owning test. Tests that need core and an adapter live in `packages/testing` and run on SQLite `:memory:`: stores in `database.test.ts`. No in-memory fakes of our own stores; swap Layers, never mock modules. A rule over many inputs is an `it.effect.prop`.
 
 ## Commits
 
