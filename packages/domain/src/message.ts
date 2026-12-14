@@ -2,6 +2,7 @@ import { Array, Schema } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
 import { ThreadId } from "./thread.ts";
+import { TurnId } from "./turn.ts";
 
 export const MessageId = PrefixedId("msg", "MessageId");
 
@@ -30,6 +31,8 @@ export type Part = typeof Part.Type;
 export const Message = Schema.Struct({
   id: MessageId,
   threadId: ThreadId,
+  /** The turn your message started, or the turn that wrote the agent's. */
+  turnId: TurnId,
   author: Author,
   parts: Schema.Array(Part),
   createdAt: Schema.DateTimeUtcFromString,

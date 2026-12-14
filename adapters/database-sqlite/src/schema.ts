@@ -27,11 +27,34 @@ export const message = sqliteTable(
     threadId: text("thread_id")
       .notNull()
       .references(() => thread.id),
+    turnId: text("turn_id")
+      .notNull()
+      .references(() => turn.id),
     author: text("author").notNull(),
     parts: text("parts").notNull(),
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("message_thread").on(table.threadId, table.id)],
+);
+
+/** `trigger` holds JSON; `status` changes only through a guarded update. */
+export const turn = sqliteTable(
+  "turn",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => thread.id),
+    trigger: text("trigger").notNull(),
+    status: text("status").notNull(),
+    failure: text("failure"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("turn_thread").on(table.threadId, table.id),
+    index("turn_status").on(table.status),
+  ],
 );
 
 /**

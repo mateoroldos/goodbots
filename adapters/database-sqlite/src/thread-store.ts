@@ -5,12 +5,14 @@ import { Author, Message, Part } from "@goodbots/domain/message";
 import { ProjectNotFound } from "@goodbots/domain/project";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
-import { asc, desc, eq } from "drizzle-orm";
-import { Array, Effect, Layer, Schema } from "effect";
+import type { TurnId } from "@goodbots/domain/turn";
+import { Event, Trigger, Turn, TurnConflict, TurnNotFound, next } from "@goodbots/domain/turn";
+import { and, asc, desc, eq } from "drizzle-orm";
+import { Array, DateTime, Effect, Layer, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { withoutNulls } from "./rows.ts";
-import { message, project, thread } from "./schema.ts";
+import { message, project, thread, turn } from "./schema.ts";
 
 const threadToRow = Schema.encodeEffect(Thread);
 
@@ -26,6 +28,13 @@ const MessageRow = Schema.Struct({
 const messageToRow = Schema.encodeEffect(MessageRow);
 
 const messageFromRow = Schema.decodeUnknownEffect(MessageRow);
+
+/** A turn row: the domain turn with its trigger as JSON text. */
+const TurnRow = Schema.Struct({ ...Turn.fields, trigger: Schema.fromJsonString(Trigger) });
+
+const turnToRow = Schema.encodeEffect(TurnRow);
+
+const turnFromRow = Schema.decodeUnknownEffect(TurnRow);
 
 export const layer = Layer.effect(
   ThreadStore.Service,
@@ -117,7 +126,94 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => messageFromRow(row)).pipe(Effect.orDie);
     });
 
-    return ThreadStore.Service.of({ add, get, list, append, history });
+    const queue = Effect.fn("ThreadStore.queue")(function* (value: Turn, yours: Message) {
+      const turnRow = yield* turnToRow(value).pipe(Effect.orDie);
+      const messageRow = yield* messageToRow(yours).pipe(Effect.orDie);
+
+      yield* database
+        .transaction(() =>
+          Effect.gen(function* () {
+            yield* requireThread(value.threadId);
+            yield* database.insert(turn).values(turnRow).pipe(Effect.orDie);
+            yield* database.insert(message).values(messageRow).pipe(Effect.orDie);
+          }),
+        )
+        .pipe(Effect.catchTag("SqlError", Effect.die));
+    });
+
+    const advance = Effect.fn("ThreadStore.advance")(function* (turnId: TurnId, event: Event) {
+      const updatedAt = yield* DateTime.now;
+
+      return yield* database
+        .transaction(() =>
+          Effect.gen(function* () {
+            const [row] = yield* database
+              .select()
+              .from(turn)
+              .where(eq(turn.id, turnId))
+              .pipe(Effect.orDie);
+
+            if (row === undefined) {
+              return yield* new TurnNotFound({ turnId });
+            }
+
+            const current = yield* turnFromRow(withoutNulls(row)).pipe(Effect.orDie);
+
+            const conflict = new TurnConflict({
+              turnId,
+              status: current.status,
+              event: event._tag,
+            });
+
+            const status = yield* Effect.fromOption(next(current.status, event)).pipe(
+              Effect.mapError(() => conflict),
+            );
+
+            const base = { ...current, status, updatedAt };
+
+            const moved = Event.guards.Fail(event)
+              ? Turn.make({ ...base, failure: event.reason })
+              : Turn.make(base);
+
+            const changes = yield* turnToRow(moved).pipe(Effect.orDie);
+
+            const updated = yield* database
+              .update(turn)
+              .set({
+                status: changes.status,
+                failure: changes.failure ?? null,
+                updatedAt: changes.updatedAt,
+              })
+              .where(and(eq(turn.id, turnId), eq(turn.status, current.status)))
+              .returning({ id: turn.id })
+              .pipe(Effect.orDie);
+
+            if (!Array.isReadonlyArrayNonEmpty(updated)) {
+              return yield* conflict;
+            }
+
+            return moved;
+          }),
+        )
+        .pipe(Effect.catchTag("SqlError", Effect.die));
+    });
+
+    const turns = Effect.fn("ThreadStore.turns")(function* (threadId: ThreadId) {
+      yield* requireThread(threadId);
+
+      const rows = yield* database
+        .select()
+        .from(turn)
+        .where(eq(turn.threadId, threadId))
+        .orderBy(asc(turn.id))
+        .pipe(Effect.orDie);
+
+      return yield* Effect.forEach(rows, (row) => turnFromRow(withoutNulls(row))).pipe(
+        Effect.orDie,
+      );
+    });
+
+    return ThreadStore.Service.of({ add, get, list, append, history, queue, advance, turns });
   }),
 );
 
