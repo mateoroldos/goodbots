@@ -7,7 +7,8 @@ import { Action, Activity, ActivityId, Actor } from "@goodbots/domain/activity";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
-import { Array, Cause, Effect, Exit, Number, Schema } from "effect";
+import { Event, next, Trigger, Turn, TurnConflict, TurnId } from "@goodbots/domain/turn";
+import { Array, Cause, Effect, Exit, Number, Option, Result, Schema } from "effect";
 import { noon, randal, uuid } from "./fixtures.ts";
 
 const database = SqliteDatabase.layer({ filename: ":memory:" });
@@ -150,4 +151,56 @@ it.effect("never overwrites: a duplicate id is a defect", () =>
 
     assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
   }).pipe(Effect.provide(database)),
+);
+
+it.effect.prop(
+  "moves a turn only as its rules allow, and refuses the rest without changing it",
+  [Schema.Array(Event)],
+  ([events]) =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const threads = yield* ThreadStore.Service;
+
+      const yours = message(1, "Book Sofi.");
+
+      const queued = Turn.make({
+        id: TurnId.fromUuid(uuid(1)),
+        threadId: older.id,
+        trigger: Trigger.cases.You.make({ messageId: yours.id }),
+        status: "queued",
+        createdAt: noon,
+        updatedAt: noon,
+      });
+
+      yield* projects.add(project, byYou(1));
+      yield* threads.add(older, byYou(2));
+      yield* threads.queue(queued, yours);
+
+      let expected = queued.status;
+
+      for (const event of events) {
+        const moved = yield* Effect.result(threads.advance(queued.id, event));
+
+        const allowed = next(expected, event);
+
+        assert.deepStrictEqual(
+          Result.map(moved, ({ status }) => status),
+          Option.match(allowed, {
+            onNone: () =>
+              Result.fail(
+                new TurnConflict({ turnId: queued.id, status: expected, event: event._tag }),
+              ),
+            onSome: Result.succeed,
+          }),
+        );
+
+        expected = Option.getOrElse(allowed, () => expected);
+      }
+
+      const [stored] = yield* threads.turns(older.id);
+
+      assert.strictEqual(stored?.status, expected);
+      assert.deepStrictEqual(stored?.trigger, queued.trigger);
+      assert.deepStrictEqual(yield* threads.history(older.id), [yours]);
+    }).pipe(Effect.provide(database)),
 );

@@ -34,6 +34,26 @@ export const message = sqliteTable(
   (table) => [index("message_thread").on(table.threadId, table.id)],
 );
 
+/** `trigger` holds JSON; `status` changes only through a guarded update. */
+export const turn = sqliteTable(
+  "turn",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => thread.id),
+    trigger: text("trigger").notNull(),
+    status: text("status").notNull(),
+    failure: text("failure"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("turn_thread").on(table.threadId, table.id),
+    index("turn_status").on(table.status),
+  ],
+);
+
 /**
  * `actor` and `action` hold JSON, so new kinds of activity need no migration.
  * `kind` (the action's tag) and `project_id` copy what queries filter on out of the JSON.

@@ -1,10 +1,11 @@
 import { assert, it } from "@effect/vitest";
+import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { AgentId } from "@goodbots/domain/agent";
 import { Author, textOf } from "@goodbots/domain/message";
 import { ProjectId } from "@goodbots/domain/project";
-import { Array, Effect, Layer, Ref, Schema } from "effect";
+import { Array, Effect, Fiber, Layer, Ref, Schema } from "effect";
 import { AiError } from "effect/ai";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { randal, randalOnly } from "./fixtures.ts";
@@ -79,7 +80,7 @@ it.effect("refuses a blank reply as EmptyReply", () =>
 );
 
 it.effect.prop(
-  "runs a thread's turns one at a time and keeps every message you send, whether the model answers or fails",
+  "runs a thread's turns one at a time, keeps every message you send, and ends each turn done or failed",
   [Schema.Array(Schema.Boolean)],
   ([answers]) =>
     Effect.gen(function* () {
@@ -121,6 +122,13 @@ it.effect.prop(
           Array.filter(history, ({ author }) => Author.guards.Agent(author)).length,
           Array.filter(answers, Boolean).length,
         );
+
+        const turns = yield* (yield* ThreadStore.Service).turns(thread.id);
+
+        assert.sameMembers(
+          Array.map(turns, ({ status, failure }) => `${status} ${failure ?? ""}`),
+          Array.map(answers, (answer) => (answer ? "done " : "failed RateLimitError")),
+        );
       }).pipe(Effect.provide(threadsWith(Array.map(answers, tracked))));
     }),
 );
@@ -140,4 +148,25 @@ it.effect("refuses to start a thread with an unknown agent or in a missing proje
     );
     assert.deepStrictEqual(yield* threads.list, []);
   }).pipe(Effect.provide(threadsWith([]))),
+);
+
+it.effect("marks a dropped send's turn interrupted, whether it was running or queued", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const store = yield* ThreadStore.Service;
+    const thread = yield* startFlights;
+
+    const running = yield* Effect.forkChild(threads.send(thread.id, "First"));
+    const queued = yield* Effect.forkChild(threads.send(thread.id, "Second"));
+
+    yield* Effect.yieldNow;
+
+    yield* Fiber.interrupt(queued);
+    yield* Fiber.interrupt(running);
+
+    assert.deepStrictEqual(
+      Array.map(yield* store.turns(thread.id), ({ status }) => status),
+      ["interrupted", "interrupted"],
+    );
+  }).pipe(Effect.provide(threadsWith([Effect.never]))),
 );

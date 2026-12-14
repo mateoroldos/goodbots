@@ -2,10 +2,11 @@ import type { Attribution } from "@goodbots/domain/activity";
 import type { Message } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Thread, ThreadId, ThreadNotFound } from "@goodbots/domain/thread";
+import type { Event, Turn, TurnConflict, TurnId, TurnNotFound } from "@goodbots/domain/turn";
 import type { Effect } from "effect";
 import { Context } from "effect";
 
-/** Where threads and their messages are kept. Inserts never overwrite; a duplicate id is a defect. */
+/** Where threads, their messages and their turns are kept. Inserts never overwrite; a duplicate id is a defect. */
 export interface Interface {
   /** Records who started it in the activity log, in the same write. */
   readonly add: (thread: Thread, by: Attribution) => Effect.Effect<void, ProjectNotFound>;
@@ -13,6 +14,15 @@ export interface Interface {
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   readonly append: (message: Message) => Effect.Effect<void, ThreadNotFound>;
+  /** Stores your message and the queued turn it triggers in one write. */
+  readonly queue: (turn: Turn, message: Message) => Effect.Effect<void, ThreadNotFound>;
+  /** Moves a turn by `event`, only from the status it is in when the write lands. Answers the moved turn. */
+  readonly advance: (
+    turnId: TurnId,
+    event: Event,
+  ) => Effect.Effect<Turn, TurnNotFound | TurnConflict>;
+  /** Oldest first. */
+  readonly turns: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Turn>, ThreadNotFound>;
   /** Oldest first. */
   readonly history: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Message>, ThreadNotFound>;
 }

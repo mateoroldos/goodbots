@@ -5,7 +5,21 @@ import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
-import { Array, Context, DateTime, Effect, Layer, RcMap, Schema, Semaphore, String } from "effect";
+import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
+import {
+  Array,
+  Cause,
+  Context,
+  DateTime,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  RcMap,
+  Schema,
+  Semaphore,
+  String,
+} from "effect";
 import { AiError, LanguageModel, Prompt } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { Agents } from "../agents/agents.ts";
@@ -35,6 +49,13 @@ export interface Interface {
   /** Oldest first. */
   readonly history: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Message>, ThreadNotFound>;
 }
+
+/** A failed turn's short reason: the model's error kind, or the error's own tag. */
+const failureOf = (cause: Cause.Cause<{ readonly _tag: string }>) =>
+  Option.match(Cause.findErrorOption(cause), {
+    onNone: () => "Defect",
+    onSome: (error) => (Schema.is(TurnFailed)(error) ? error.reason._tag : error._tag),
+  });
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Threads") {}
 
@@ -79,15 +100,9 @@ export const layer = Layer.effect(
       return thread;
     });
 
-    const turn = Effect.fn("Threads.turn")(function* (threadId: ThreadId, text: string) {
-      const thread = yield* store.get(threadId);
-      const { instructions } = yield* agents.get(thread.agentId);
-
-      const yours = yield* message(threadId, Author.cases.You.make({}), text);
-
-      yield* store.append(yours);
-
-      const history = yield* store.history(threadId);
+    /** Asks the agent to answer the thread as stored, and stores its reply. */
+    const answer = Effect.fn("Threads.answer")(function* (thread: Thread, instructions: string) {
+      const history = yield* store.history(thread.id);
 
       const prompt = Prompt.make([
         { role: "system", content: instructions },
@@ -101,29 +116,72 @@ export const layer = Layer.effect(
 
       const response = yield* model
         .generateText({ prompt })
-        .pipe(Effect.mapError((error) => new TurnFailed({ threadId, reason: error.reason })));
+        .pipe(
+          Effect.mapError((error) => new TurnFailed({ threadId: thread.id, reason: error.reason })),
+        );
 
       const replyText = String.trim(response.text);
 
       if (replyText === "") {
-        return yield* new EmptyReply({ threadId });
+        return yield* new EmptyReply({ threadId: thread.id });
       }
 
       const reply = yield* message(
-        threadId,
+        thread.id,
         Author.cases.Agent.make({ agentId: thread.agentId }),
         replyText,
       );
 
       yield* store.append(reply);
 
-      return { yours, reply };
+      return reply;
     });
 
+    /** Every turn ends: done, failed with a short reason, or interrupted. */
+    const end =
+      (turnId: TurnId) =>
+      <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
+        store
+          .advance(
+            turnId,
+            Exit.match(exit, {
+              onSuccess: () => Event.cases.Finish.make({}),
+              onFailure: (cause) =>
+                Cause.hasInterruptsOnly(cause)
+                  ? Event.cases.Interrupt.make({})
+                  : Event.cases.Fail.make({ reason: failureOf(cause) }),
+            }),
+          )
+          .pipe(Effect.orDie);
+
     const send = Effect.fn("Threads.send")(function* (threadId: ThreadId, text: string) {
+      const thread = yield* store.get(threadId);
+      const { instructions } = yield* agents.get(thread.agentId);
+
+      const yours = yield* message(threadId, Author.cases.You.make({}), text);
+      const now = yield* DateTime.now;
+
+      const queued = Turn.make({
+        id: TurnId.fromUuid(yield* random.uuidV7()),
+        threadId,
+        trigger: Trigger.cases.You.make({ messageId: yours.id }),
+        status: "queued",
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      yield* store.queue(queued, yours);
+
       const lock = yield* RcMap.get(locks, threadId);
 
-      return yield* lock.withPermit(turn(threadId, text));
+      const running = Effect.andThen(
+        store.advance(queued.id, Event.cases.Start.make({})).pipe(Effect.orDie),
+        answer(thread, instructions),
+      );
+
+      const reply = yield* lock.withPermit(running).pipe(Effect.onExit(end(queued.id)));
+
+      return { yours, reply };
     }, Effect.scoped);
 
     return Service.of({ start, send, list: store.list, history: store.history });
