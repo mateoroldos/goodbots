@@ -13,7 +13,7 @@ export default defineConfig({
         runes: ({ filename }) => (String.includes("/node_modules/")(filename) ? undefined : true),
         experimental: { async: true },
       },
-      // One Bun process serves the pages and runs core. `GOODBOTS_HTTP_HOST` and `GOODBOTS_HTTP_PORT` override the address.
+      // One Bun process serves the pages and runs core. `GOODBOTS_HTTP_HOST` and `GOODBOTS_HTTP_PORT` override the address; `GOODBOTS_HTTP_ORIGIN` must match it.
       adapter: adapter({
         envPrefix: "GOODBOTS_HTTP_",
         serverOptions: { hostname: "127.0.0.1", port: 4321 },
