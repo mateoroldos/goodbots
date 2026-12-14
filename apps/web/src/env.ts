@@ -1,7 +1,17 @@
 import { defineEnvVars } from "@sveltejs/kit/env";
 
-/** The address the server listens on, also read by the Bun adapter. The Host check answers only these. */
 export const variables = defineEnvVars({
-  GOODBOTS_HTTP_HOST: { schema: (value) => value ?? "127.0.0.1" },
-  GOODBOTS_HTTP_PORT: { schema: (value) => value ?? "4321" },
+  /**
+   * The address you open goodbots at; only its host is answered. The Bun adapter reads it before the app
+   * starts, so `bun run start` repeats this default: without it, the adapter assumes https and refuses every form.
+   */
+  GOODBOTS_HTTP_ORIGIN: {
+    schema: (value = "http://127.0.0.1:4321") => {
+      if (!URL.canParse(value)) {
+        throw new Error(`GOODBOTS_HTTP_ORIGIN is not an address: ${value}`);
+      }
+
+      return new URL(value).host;
+    },
+  },
 });

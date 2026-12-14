@@ -8,6 +8,7 @@
     "./agent": "./src/agent.ts",
     "./message": "./src/message.ts",
     "./project": "./src/project.ts",
+    "./text": "./src/text.ts",
     "./thread": "./src/thread.ts",
     "./turn": "./src/turn.ts"
   },

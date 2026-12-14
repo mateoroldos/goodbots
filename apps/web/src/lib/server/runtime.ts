@@ -1,11 +1,10 @@
 import type { Layer } from "effect";
-import { Effect, ManagedRuntime } from "effect";
+import { Effect, ManagedRuntime, Result } from "effect";
 import { Core } from "./core.ts";
 
-type Runtime = ManagedRuntime.ManagedRuntime<
-  Layer.Success<typeof Core.layer>,
-  Layer.Error<typeof Core.layer>
->;
+type Services = Layer.Success<typeof Core.layer>;
+
+type Runtime = ManagedRuntime.ManagedRuntime<Services, Layer.Error<typeof Core.layer>>;
 
 declare global {
   /** Kept on `globalThis` so a dev reload of this module replaces the runtime instead of starting a second one. */
@@ -34,5 +33,40 @@ export const start = () =>
       globalThis.goodbotsRuntime = runtime;
     }),
   );
+
+/**
+ * Runs one core call on the process's runtime. `failed` turns each expected error into what the caller
+ * returns: an outcome value the page branches on, or a thrown `error(status, message)`. A defect throws to `handleError`.
+ */
+export function run<A>(effect: Effect.Effect<A, never, Services>): Promise<A>;
+export function run<A, E, B>(
+  effect: Effect.Effect<A, E, Services>,
+  failed: (error: E) => B,
+): Promise<A | B>;
+export function run<A, E, B>(
+  effect: Effect.Effect<A, E, Services>,
+  failed?: (error: E) => B,
+): Promise<A | B> {
+  const runtime = globalThis.goodbotsRuntime;
+
+  if (runtime === undefined) {
+    throw new Error(
+      "Core's runtime is not running: the init hook builds it before the first request.",
+    );
+  }
+
+  return runtime.runPromise(Effect.result(effect)).then(
+    Result.match({
+      onSuccess: (value): A | B => value,
+      onFailure: (error): A | B => {
+        if (failed === undefined) {
+          throw new Error("A core call without expected errors failed with one.", { cause: error });
+        }
+
+        return failed(error);
+      },
+    }),
+  );
+}
 
 export * as CoreRuntime from "./runtime.ts";

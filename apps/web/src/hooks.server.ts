@@ -1,4 +1,4 @@
-import { GOODBOTS_HTTP_HOST, GOODBOTS_HTTP_PORT } from "$app/env/private";
+import { GOODBOTS_HTTP_ORIGIN } from "$app/env/private";
 import { dev } from "$app/env";
 import type { Handle, HandleServerError, ServerInit } from "@sveltejs/kit/hooks";
 import { Cause, Effect } from "effect";
@@ -7,23 +7,16 @@ import { CoreRuntime } from "#lib/server/runtime.ts";
 
 export const init: ServerInit = CoreRuntime.start;
 
-/** The Host headers goodbots answers: its own address, and `localhost` when it listens on loopback. */
-const served = new Set(
-  GOODBOTS_HTTP_HOST === "127.0.0.1"
-    ? [`127.0.0.1:${GOODBOTS_HTTP_PORT}`, `localhost:${GOODBOTS_HTTP_PORT}`]
-    : [`${GOODBOTS_HTTP_HOST}:${GOODBOTS_HTTP_PORT}`],
-);
-
 /**
- * Answers 403 to any other Host, which stops DNS rebinding. In dev, Vite's `server.allowedHosts` does the same.
+ * Answers 403 to any Host but the origin's, which stops DNS rebinding. In dev, Vite's `server.allowedHosts` does the same.
  * Kit itself refuses a foreign Origin on forms and remote functions.
  */
 export const handle: Handle = ({ event, resolve }) =>
-  dev || served.has(event.request.headers.get("host") ?? "")
+  dev || event.request.headers.get("host") === GOODBOTS_HTTP_ORIGIN
     ? resolve(event)
     : new Response(null, { status: 403 });
 
-/** A defect gets an incident id: the log holds the cause under it, and the page shows it. Expected errors keep Kit's defaults. */
+/** A defect gets an incident id: the log holds the cause under it, and the error message names it. Expected errors keep Kit's defaults. */
 export const handleError: HandleServerError = ({ kind, error }) => {
   if (kind !== "unknown") {
     return;
@@ -42,5 +35,6 @@ export const handleError: HandleServerError = ({ kind, error }) => {
     }).pipe(Effect.provide(layerWebCrypto)),
   );
 
-  return { message: "Something broke in goodbots.", incidentId };
+  // In the message, so even Kit's fallback page, shown when the root layout fails, carries it.
+  return { message: `Something broke in goodbots. The server log has it as ${incidentId}.` };
 };
