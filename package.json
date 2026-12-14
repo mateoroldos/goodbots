@@ -10,11 +10,12 @@
   "scripts": {
     "check": "bun run format:check && bun run lint && bun run knip && bun run check-types && bun run test",
     "check-types": "tsrs --noEmit && bun run --filter '*' check-types",
+    "dev": "bun run --filter '@goodbots/web' dev",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "knip": "knip",
-    "lint": "oxlint .",
-    "lint:fix": "oxlint --fix .",
+    "lint": "bun run --filter '@goodbots/web' prepare && oxlint .",
+    "lint:fix": "bun run --filter '@goodbots/web' prepare && oxlint --fix .",
     "prepare": "effect-tsgo patch --oxlint --tsrs",
     "test": "bun run --filter '*' test"
   },

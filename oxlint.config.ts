@@ -7,7 +7,12 @@ const runByHand = "Tests run Effects through it.effect or it.layer.";
 export default defineConfig({
   extends: [cloudflare, recommended, effectNative],
   env: cloudflare.env,
-  ignorePatterns: [...cloudflare.ignorePatterns, "tools/oxlint/anti-slop/**"],
+  ignorePatterns: [
+    ...cloudflare.ignorePatterns,
+    "tools/oxlint/anti-slop/**",
+    "**/.svelte-kit/**",
+    "**/build/**",
+  ],
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
     { name: "anti-slop-effect", specifier: "./tools/oxlint/anti-slop/effect/index.ts" },
