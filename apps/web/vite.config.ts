@@ -1,10 +1,12 @@
 import adapter from "@sveltejs/adapter-bun";
 import { sveltekit } from "@sveltejs/kit/vite";
+import tailwindcss from "@tailwindcss/vite";
 import { String } from "effect";
 import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [
+    tailwindcss(),
     sveltekit({
       compilerOptions: {
         // Libraries under node_modules keep their own mode.

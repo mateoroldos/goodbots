@@ -23,6 +23,8 @@ Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` a
 - A rule the architecture states lives in a core service, never in a handler: `Threads` runs one turn per thread.
 - `apps/web` is the server. `src/lib/server/core.ts` only composes Layers; each Layer reads its own config (`SqliteDatabase.layerConfig`). The `init` hook builds one runtime from it; a dev reload replaces it, never adds a second.
 - `hooks.server.ts` owns what applies to every request: the Host check, and `handleError`, which gives a defect an incident id in the log and in `App.Error`. Expected errors never reach it.
+- Style with Tailwind utilities on shadcn-svelte's tokens (`bg-muted`, `text-muted-foreground`); a `<style>` block only for what utilities cannot express. Add a component with `bunx shadcn-svelte@1.8.2 add <name>`; `src/lib/components/ui` stays as generated.
+- oxlint checks TypeScript and Svelte `<script>`; ESLint (`apps/web/eslint.config.ts`) checks only what oxlint cannot read, Svelte markup.
 - Workspace packages are bundled into the server build: locate a package's files with `createRequire(import.meta.url).resolve`, never `import.meta.url` alone.
 - Each behaviour has one owning test. Tests that need core and an adapter live in `packages/testing` and run on SQLite `:memory:`: stores in `database.test.ts`. No in-memory fakes of our own stores; swap Layers, never mock modules. A rule over many inputs is an `it.effect.prop`.
 

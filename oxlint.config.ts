@@ -12,12 +12,24 @@ export default defineConfig({
     "tools/oxlint/anti-slop/**",
     "**/.svelte-kit/**",
     "**/build/**",
+    "apps/web/src/lib/components/ui/**",
   ],
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
     { name: "anti-slop-effect", specifier: "./tools/oxlint/anti-slop/effect/index.ts" },
   ],
   overrides: [
+    {
+      // Svelte's runes are compiler globals inside <script>.
+      files: ["**/*.svelte"],
+      globals: {
+        $props: "readonly",
+        $state: "readonly",
+        $derived: "readonly",
+        $effect: "readonly",
+        $bindable: "readonly",
+      },
+    },
     {
       files: ["**/*.test.ts"],
       rules: {
