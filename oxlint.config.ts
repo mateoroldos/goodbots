@@ -2,6 +2,8 @@ import cloudflare from "@cloudflare/oxlint-config";
 import { effectNative, recommended } from "@effect/tsgo/oxlint-presets";
 import { defineConfig } from "oxlint";
 
+const runByHand = "Tests run Effects through it.effect or it.layer.";
+
 export default defineConfig({
   extends: [cloudflare, recommended, effectNative],
   env: cloudflare.env,
@@ -9,6 +11,27 @@ export default defineConfig({
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
     { name: "anti-slop-effect", specifier: "./tools/oxlint/anti-slop/effect/index.ts" },
+  ],
+  overrides: [
+    {
+      files: ["**/*.test.ts"],
+      rules: {
+        "no-restricted-properties": [
+          "error",
+          { object: "Effect", property: "runPromise", message: runByHand },
+          { object: "Effect", property: "runPromiseExit", message: runByHand },
+          { object: "Effect", property: "runSync", message: runByHand },
+          { object: "Effect", property: "runSyncExit", message: runByHand },
+          { object: "Effect", property: "runFork", message: runByHand },
+          { object: "Effect", property: "runCallback", message: runByHand },
+          {
+            object: "ManagedRuntime",
+            property: "make",
+            message: "Tests build services with it.layer.",
+          },
+        ],
+      },
+    },
   ],
   rules: {
     "oxc/no-barrel-file": "error",
