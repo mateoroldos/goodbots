@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "check-types": "tsrs --noEmit",
-    "dev": "mkdir -p ../../data && GOODBOTS_WORKSPACE=../../workspace.example GOODBOTS_DATABASE=../../data/goodbots.sqlite bun --watch src/main.ts",
+    "dev": "mkdir -p ../../data && GOODBOTS_DEV_ORIGIN=http://localhost:5173 GOODBOTS_WORKSPACE=../../workspace.example GOODBOTS_DATABASE=../../data/goodbots.sqlite bun --watch src/main.ts",
     "start": "bun src/main.ts",
     "test": "bun --bun vitest run"
   },

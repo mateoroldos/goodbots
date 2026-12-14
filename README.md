@@ -6,7 +6,16 @@ You see what is waiting on you, what your agents are doing, and where each proje
 
 ## Status
 
-Pre-alpha. Nothing runs yet.
+Pre-alpha. You can start a thread with an agent in the browser and talk to it; nothing leaves the install yet.
+
+## Run
+
+```sh
+mise run setup
+ANTHROPIC_API_KEY=… bun run dev
+```
+
+Open `http://localhost:5173`. The server listens on `127.0.0.1:4321`, keeps its database in `data/`, and reads agents from `workspace.example/agents/`.
 
 Why it exists and what it will and won't be: [VISION.md](VISION.md).
 

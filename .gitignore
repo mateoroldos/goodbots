@@ -8,3 +8,5 @@ dist/
 .DS_Store
 *.scratch.*
 data/
+.svelte-kit/
+build/

@@ -9,6 +9,9 @@ Write code, docs and UI copy in English. Use the vision's names for concepts (Pr
 - `mise run setup`: install bun and dependencies.
 - `bun run check`: format, lint, knip, types, tests. Run it before landing.
 - `bun run format`, `bun run lint:fix`: apply fixes.
+- `bun run dev`: the server and the web app, with `ANTHROPIC_API_KEY` set for turns to answer.
+
+After changing `adapters/database-sqlite/src/schema.ts`, run `bun run db:generate` there and commit the generated `drizzle/` folder. Migrations are append-only once on `main`.
 
 Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` and confirm APIs in that package's `src`. This project uses Effect 4.2, whose APIs differ from v3.
 
