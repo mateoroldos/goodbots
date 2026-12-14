@@ -1,5 +1,6 @@
-import { Agent, AgentId } from "@goodbots/domain/agent";
-import { DateTime, String } from "effect";
+import { Agents } from "@goodbots/core/agents";
+import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
+import { DateTime, Effect, Layer, String } from "effect";
 
 /** A fixed time, so fixtures compare equal. */
 export const noon = DateTime.makeUnsafe("2026-12-11T12:00:00Z");
@@ -11,3 +12,14 @@ export const randal = Agent.make({
   id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-2c3d4e5f6a7b"),
   name: "Randal",
 });
+
+/** A workspace with one agent, Randal. */
+export const randalOnly = Layer.succeed(Agents.Service)(
+  Agents.Service.of({
+    list: Effect.succeed([randal]),
+    get: (agentId) =>
+      agentId === randal.id
+        ? Effect.succeed({ agent: randal, instructions: "You plan trips." })
+        : Effect.fail(new AgentNotFound({ agentId })),
+  }),
+);
