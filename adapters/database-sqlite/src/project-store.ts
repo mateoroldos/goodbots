@@ -1,5 +1,6 @@
 import { ProjectStore } from "@goodbots/core/project-store";
-import type { Activity } from "@goodbots/domain/activity";
+import type { Attribution } from "@goodbots/domain/activity";
+import { projectCreated } from "@goodbots/domain/activity";
 import { Project } from "@goodbots/domain/project";
 import { asc } from "drizzle-orm";
 import { Effect, Layer, Schema } from "effect";
@@ -16,12 +17,12 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const database = yield* Drizzle.Service;
 
-    const add = Effect.fn("ProjectStore.add")(function* (value: Project, entry: Activity) {
+    const add = Effect.fn("ProjectStore.add")(function* (value: Project, by: Attribution) {
       const row = yield* toRow(value).pipe(Effect.orDie);
 
       yield* SqliteActivityLog.write(
         database,
-        entry,
+        projectCreated(value, by),
         database.insert(table).values(row).pipe(Effect.orDie),
       );
     });

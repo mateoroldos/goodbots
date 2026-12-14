@@ -51,6 +51,12 @@ const youDid = (n: number, action: Action) => ({
   createdAt: noon,
 });
 
+/** You did it, as the nth activity. */
+const byYou = (n: number) => ({
+  activityId: ActivityId.fromUuid(uuid(n)),
+  actor: Actor.cases.You.make({}),
+});
+
 const projectCreated = Activity.make({
   ...youDid(1, Action.cases.ProjectCreated.make({ projectId: project.id })),
   projectId: project.id,
@@ -71,9 +77,9 @@ it.effect("keeps projects and threads in order, each with the activity that crea
     const threads = yield* ThreadStore.Service;
     const log = yield* ActivityLog.Service;
 
-    yield* projects.add(project, projectCreated);
-    yield* threads.add(newer, newerStarted);
-    yield* threads.add(older, olderStarted);
+    yield* projects.add(project, byYou(1));
+    yield* threads.add(newer, byYou(3));
+    yield* threads.add(older, byYou(2));
 
     assert.deepStrictEqual(yield* projects.list, [project]);
     assert.deepStrictEqual(yield* threads.list, [newer, older]);
@@ -90,9 +96,9 @@ it.effect.prop(
       const projects = yield* ProjectStore.Service;
       const threads = yield* ThreadStore.Service;
 
-      yield* projects.add(project, projectCreated);
-      yield* threads.add(older, olderStarted);
-      yield* threads.add(newer, newerStarted);
+      yield* projects.add(project, byYou(1));
+      yield* threads.add(older, byYou(2));
+      yield* threads.add(newer, byYou(3));
 
       yield* Effect.forEach(arrival, (n) => threads.append(message(n, `Message ${n}`)));
 
@@ -109,7 +115,7 @@ it.effect("refuses a thread in a missing project and writes nothing", () =>
     const threads = yield* ThreadStore.Service;
     const log = yield* ActivityLog.Service;
 
-    const error = yield* Effect.flip(threads.add(older, olderStarted));
+    const error = yield* Effect.flip(threads.add(older, byYou(2)));
 
     assert.strictEqual(error._tag, "ProjectNotFound");
     assert.deepStrictEqual(yield* threads.list, []);
@@ -138,9 +144,9 @@ it.effect("never overwrites: a duplicate id is a defect", () =>
   Effect.gen(function* () {
     const projects = yield* ProjectStore.Service;
 
-    yield* projects.add(project, projectCreated);
+    yield* projects.add(project, byYou(1));
 
-    const exit = yield* Effect.exit(projects.add(project, newerStarted));
+    const exit = yield* Effect.exit(projects.add(project, byYou(3)));
 
     assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
   }).pipe(Effect.provide(database)),

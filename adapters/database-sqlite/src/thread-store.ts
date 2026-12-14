@@ -1,5 +1,6 @@
 import { ThreadStore } from "@goodbots/core/thread-store";
-import type { Activity } from "@goodbots/domain/activity";
+import type { Attribution } from "@goodbots/domain/activity";
+import { threadStarted } from "@goodbots/domain/activity";
 import { Author, Message, Part } from "@goodbots/domain/message";
 import { ProjectNotFound } from "@goodbots/domain/project";
 import type { ThreadId } from "@goodbots/domain/thread";
@@ -43,13 +44,13 @@ export const layer = Layer.effect(
         found ? Effect.void : Effect.fail(new ThreadNotFound({ threadId })),
       );
 
-    const add = Effect.fn("ThreadStore.add")(function* (value: Thread, entry: Activity) {
+    const add = Effect.fn("ThreadStore.add")(function* (value: Thread, by: Attribution) {
       const row = yield* threadToRow(value).pipe(Effect.orDie);
       const { projectId } = value;
 
       yield* SqliteActivityLog.write(
         database,
-        entry,
+        threadStarted(value, by),
         Effect.gen(function* () {
           if (projectId !== undefined) {
             const found = yield* database

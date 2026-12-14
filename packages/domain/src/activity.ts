@@ -1,17 +1,22 @@
-import { Schema } from "effect";
+import { Schema, Struct } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
+import type { Project } from "./project.ts";
 import { ProjectId } from "./project.ts";
+import type { Thread } from "./thread.ts";
 import { ThreadId } from "./thread.ts";
 
 export const ActivityId = PrefixedId("act", "ActivityId");
 
 export type ActivityId = typeof ActivityId.Type;
 
-/** Who did it: you, one of your agents, or goodbots itself. */
+/** Who did it. */
 export const Actor = Schema.TaggedUnion({
+  /** You, from the web app or a chat. */
   You: {},
+  /** One of your agents, through a tool: Randal creates a project. */
   Agent: { agentId: AgentId },
+  /** The install itself, with no agent involved: marking turns a restart cut off, firing a schedule. */
   Goodbots: {},
 });
 
@@ -36,3 +41,29 @@ export const Activity = Schema.Struct({
 });
 
 export type Activity = typeof Activity.Type;
+
+/** Who made a change: what a store needs to write the change's activity. */
+export interface Attribution {
+  readonly activityId: ActivityId;
+  readonly actor: Actor;
+}
+
+/** The entry for a new project. */
+export const projectCreated = (project: Project, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.ProjectCreated.make({ projectId: project.id }),
+    projectId: project.id,
+    createdAt: project.createdAt,
+  });
+
+/** The entry for a new thread, in the thread's project when it has one. */
+export const threadStarted = (thread: Thread, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.ThreadStarted.make({ threadId: thread.id }),
+    ...Struct.pick(thread, ["projectId"]),
+    createdAt: thread.createdAt,
+  });
