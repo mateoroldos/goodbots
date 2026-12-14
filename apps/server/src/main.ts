@@ -7,6 +7,8 @@ import { Config, Layer } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { HttpRouter } from "effect/http";
 import { ApiHttp } from "./http/api.ts";
+import { Incidents } from "./http/incidents.ts";
+import { OriginGuard } from "./http/origin-guard.ts";
 import { Model } from "./model.ts";
 
 const Database = SqliteDatabase.layerConfig({
@@ -22,12 +24,22 @@ const Core = Layer.mergeAll(Threads.layer, Projects.layer).pipe(
   Layer.provide([Database, Model.layer]),
 );
 
-const Http = BunHttpServer.layerConfig({
-  port: Config.Port("GOODBOTS_PORT").pipe(Config.withDefault(4321)),
-  hostname: Config.String("GOODBOTS_HOST").pipe(Config.withDefault("127.0.0.1")),
+const port = Config.Port("GOODBOTS_PORT").pipe(Config.withDefault(4321));
+
+const hostname = Config.String("GOODBOTS_HOST").pipe(Config.withDefault("127.0.0.1"));
+
+const Http = BunHttpServer.layerConfig({ port, hostname });
+
+/** Browsers reach goodbots at the address it listens on; on loopback, `localhost` too. */
+const Guard = OriginGuard.layerConfig({
+  origins: Config.map(Config.all({ port, hostname }), ({ port, hostname }) =>
+    hostname === "127.0.0.1"
+      ? [`http://127.0.0.1:${port}`, `http://localhost:${port}`]
+      : [`http://${hostname}:${port}`],
+  ),
 });
 
-HttpRouter.serve(ApiHttp.layer).pipe(
+HttpRouter.serve(Layer.mergeAll(ApiHttp.layer, Guard, Incidents.layer)).pipe(
   Layer.provide(Core),
   Layer.provide([Http, layerWebCrypto]),
   Layer.launch,
