@@ -34,7 +34,13 @@
           "@effect/vitest",
           "effect/ai",
           "effect/crypto/SecureRandom",
-          "@effect/sql-sqlite-bun/SqliteClient"
+          "@effect/sql-sqlite-bun/SqliteClient",
+          "effect/http",
+          "effect/http-api",
+          "@effect/platform-bun",
+          "@effect/ai-anthropic",
+          "effect/FileSystem",
+          "effect/Path"
         ]
       }
     ]

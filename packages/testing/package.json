@@ -3,6 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./fixtures": "./src/fixtures.ts",
+    "./scripted-model": "./src/scripted-model.ts"
+  },
   "scripts": {
     "check-types": "tsrs --noEmit",
     "test": "bun --bun vitest run"

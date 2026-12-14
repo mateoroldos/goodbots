@@ -20,7 +20,8 @@ Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` a
 - Ids come from the id schema: `ThreadId.fromUuid(yield* random.uuidV7())`. Build values with `Thread.make`; decode only at trust boundaries (HTTP, rows, files).
 - A write that changes the install beyond the conversation takes an `Attribution` (who did it); the store builds the `Activity` with a domain constructor (`threadStarted`) and writes both together.
 - A rule the architecture states lives in a core service, never in a handler: `Threads` runs one turn per thread.
-- Each behaviour has one owning test. Tests that need core and an adapter live in `packages/testing` and run on SQLite `:memory:`: stores in `database.test.ts`. No in-memory fakes of our own stores; swap Layers, never mock modules. A rule over many inputs is an `it.effect.prop`.
+- `apps/server/src/main.ts` only composes Layers; each Layer reads its own config (`SqliteDatabase.layerConfig`). Handlers live in one file per API group under `apps/server/src/http/` and call one core method.
+- Each behaviour has one owning test. Tests that need core and an adapter live in `packages/testing` and run on SQLite `:memory:`: stores in `database.test.ts`. HTTP status mapping is tested in `apps/server/src/http/*.test.ts` with `HttpApiTest`. No in-memory fakes of our own stores; swap Layers, never mock modules. A rule over many inputs is an `it.effect.prop`.
 
 ## Commits
 
