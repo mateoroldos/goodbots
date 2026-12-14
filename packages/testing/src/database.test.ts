@@ -1,0 +1,147 @@
+import { assert, it } from "@effect/vitest";
+import { ActivityLog } from "@goodbots/core/activity-log";
+import { ProjectStore } from "@goodbots/core/project-store";
+import { ThreadStore } from "@goodbots/core/thread-store";
+import { SqliteDatabase } from "@goodbots/database-sqlite/database";
+import { Action, Activity, ActivityId, Actor } from "@goodbots/domain/activity";
+import { Author, Message, MessageId } from "@goodbots/domain/message";
+import { Project, ProjectId } from "@goodbots/domain/project";
+import { Thread, ThreadId } from "@goodbots/domain/thread";
+import { Array, Cause, Effect, Exit, Number, Schema } from "effect";
+import { noon, randal, uuid } from "./fixtures.ts";
+
+const database = SqliteDatabase.layer({ filename: ":memory:" });
+
+const project = Project.make({
+  id: ProjectId.fromUuid(uuid(1)),
+  title: "Trip to Rio",
+  status: "Flights booked for two of three.",
+  createdAt: noon,
+});
+
+const older = Thread.make({
+  id: ThreadId.fromUuid(uuid(1)),
+  agentId: randal.id,
+  projectId: project.id,
+  title: "Flights for Sofi",
+  createdAt: noon,
+});
+
+const newer = Thread.make({
+  id: ThreadId.fromUuid(uuid(2)),
+  agentId: randal.id,
+  title: "Gift for Juli",
+  createdAt: noon,
+});
+
+const message = (n: number, text: string) =>
+  Message.make({
+    id: MessageId.fromUuid(uuid(n)),
+    threadId: older.id,
+    author: Author.cases.You.make({}),
+    parts: [{ type: "text", text }],
+    createdAt: noon,
+  });
+
+/** You did it, at `noon`, as the nth activity. */
+const youDid = (n: number, action: Action) => ({
+  id: ActivityId.fromUuid(uuid(n)),
+  actor: Actor.cases.You.make({}),
+  action,
+  createdAt: noon,
+});
+
+const projectCreated = Activity.make({
+  ...youDid(1, Action.cases.ProjectCreated.make({ projectId: project.id })),
+  projectId: project.id,
+});
+
+const olderStarted = Activity.make({
+  ...youDid(2, Action.cases.ThreadStarted.make({ threadId: older.id })),
+  projectId: project.id,
+});
+
+const newerStarted = Activity.make(
+  youDid(3, Action.cases.ThreadStarted.make({ threadId: newer.id })),
+);
+
+it.effect("keeps projects and threads in order, each with the activity that created it", () =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectStore.Service;
+    const threads = yield* ThreadStore.Service;
+    const log = yield* ActivityLog.Service;
+
+    yield* projects.add(project, projectCreated);
+    yield* threads.add(newer, newerStarted);
+    yield* threads.add(older, olderStarted);
+
+    assert.deepStrictEqual(yield* projects.list, [project]);
+    assert.deepStrictEqual(yield* threads.list, [newer, older]);
+    assert.deepStrictEqual(yield* threads.get(older.id), older);
+    assert.deepStrictEqual(yield* log.list, [newerStarted, olderStarted, projectCreated]);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect.prop(
+  "returns a thread's messages oldest first, whatever order they arrive in",
+  [Schema.UniqueArray(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999 })))],
+  ([arrival]) =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const threads = yield* ThreadStore.Service;
+
+      yield* projects.add(project, projectCreated);
+      yield* threads.add(older, olderStarted);
+      yield* threads.add(newer, newerStarted);
+
+      yield* Effect.forEach(arrival, (n) => threads.append(message(n, `Message ${n}`)));
+
+      assert.deepStrictEqual(
+        yield* threads.history(older.id),
+        Array.map(Array.sort(arrival, Number.Order), (n) => message(n, `Message ${n}`)),
+      );
+      assert.deepStrictEqual(yield* threads.history(newer.id), []);
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect("refuses a thread in a missing project and writes nothing", () =>
+  Effect.gen(function* () {
+    const threads = yield* ThreadStore.Service;
+    const log = yield* ActivityLog.Service;
+
+    const error = yield* Effect.flip(threads.add(older, olderStarted));
+
+    assert.strictEqual(error._tag, "ProjectNotFound");
+    assert.deepStrictEqual(yield* threads.list, []);
+    assert.deepStrictEqual(yield* log.list, []);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("refuses to read or write a missing thread", () =>
+  Effect.gen(function* () {
+    const threads = yield* ThreadStore.Service;
+
+    const errors = yield* Effect.all([
+      Effect.flip(threads.get(older.id)),
+      Effect.flip(threads.append(message(1, "Hi"))),
+      Effect.flip(threads.history(older.id)),
+    ]);
+
+    assert.deepStrictEqual(
+      Array.map(errors, ({ _tag }) => _tag),
+      ["ThreadNotFound", "ThreadNotFound", "ThreadNotFound"],
+    );
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("never overwrites: a duplicate id is a defect", () =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectStore.Service;
+
+    yield* projects.add(project, projectCreated);
+
+    const exit = yield* Effect.exit(projects.add(project, newerStarted));
+
+    assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
+  }).pipe(Effect.provide(database)),
+);

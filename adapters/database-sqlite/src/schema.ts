@@ -1,0 +1,52 @@
+import { index, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const project = sqliteTable("project", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  status: text("status").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const thread = sqliteTable(
+  "thread",
+  {
+    id: text("id").primaryKey(),
+    agentId: text("agent_id").notNull(),
+    projectId: text("project_id").references(() => project.id),
+    title: text("title").notNull(),
+    createdAt: text("created_at").notNull(),
+    startedOn: text("started_on"),
+  },
+  (table) => [index("thread_project").on(table.projectId)],
+);
+
+export const message = sqliteTable(
+  "message",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => thread.id),
+    author: text("author").notNull(),
+    parts: text("parts").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("message_thread").on(table.threadId, table.id)],
+);
+
+/**
+ * `actor` and `action` hold JSON, so new kinds of activity need no migration.
+ * `kind` (the action's tag) and `project_id` copy what queries filter on out of the JSON.
+ */
+export const activity = sqliteTable(
+  "activity",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind").notNull(),
+    projectId: text("project_id").references(() => project.id),
+    actor: text("actor").notNull(),
+    action: text("action").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("activity_project").on(table.projectId, table.id)],
+);

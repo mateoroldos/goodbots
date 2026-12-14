@@ -30,7 +30,12 @@
       {
         "name": "@effect/language-service",
         "diagnostics": false,
-        "allowedUnstableApis": ["@effect/vitest"]
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "effect/ai",
+          "effect/crypto/SecureRandom",
+          "@effect/sql-sqlite-bun/SqliteClient"
+        ]
       }
     ]
   }

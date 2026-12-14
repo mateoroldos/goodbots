@@ -1,0 +1,19 @@
+import type { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
+import type { Effect } from "effect";
+import { Context } from "effect";
+
+/** An agent with the instructions it follows, read from the workspace. */
+export interface Definition {
+  readonly agent: Agent;
+  readonly instructions: string;
+}
+
+/** The agents you defined. Each read sees the workspace as it is now. */
+export interface Interface {
+  readonly list: Effect.Effect<ReadonlyArray<Agent>>;
+  readonly get: (agentId: AgentId) => Effect.Effect<Definition, AgentNotFound>;
+}
+
+export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Agents") {}
+
+export * as Agents from "./agents.ts";

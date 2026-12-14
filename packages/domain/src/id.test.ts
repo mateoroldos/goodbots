@@ -1,6 +1,8 @@
 import { assert, it } from "@effect/vitest";
 import { Schema } from "effect";
+import { ActivityId } from "./activity.ts";
 import { AgentId } from "./agent.ts";
+import { MessageId } from "./message.ts";
 import { ProjectId } from "./project.ts";
 import { ThreadId } from "./thread.ts";
 
@@ -10,6 +12,8 @@ it.each([
   { name: "ProjectId", schema: ProjectId, prefix: "prj", other: "thr" },
   { name: "AgentId", schema: AgentId, prefix: "agt", other: "prj" },
   { name: "ThreadId", schema: ThreadId, prefix: "thr", other: "agt" },
+  { name: "MessageId", schema: MessageId, prefix: "msg", other: "thr" },
+  { name: "ActivityId", schema: ActivityId, prefix: "act", other: "msg" },
 ])("$name accepts $prefix_ with a UUIDv7 and rejects other ids", ({ schema, prefix, other }) => {
   assert.isTrue(Schema.is(schema)(`${prefix}_${uuidV7}`));
 

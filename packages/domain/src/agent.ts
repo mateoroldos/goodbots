@@ -1,11 +1,8 @@
 import { Schema } from "effect";
-import { prefixedUuidV7 } from "./id.ts";
+import { PrefixedId } from "./id.ts";
 import { Text } from "./text.ts";
 
-export const AgentId = Schema.String.pipe(
-  Schema.check(Schema.isPattern(prefixedUuidV7("agt"))),
-  Schema.brand("AgentId"),
-);
+export const AgentId = PrefixedId("agt", "AgentId");
 
 export type AgentId = typeof AgentId.Type;
 
@@ -16,3 +13,8 @@ export const Agent = Schema.Struct({
 });
 
 export type Agent = typeof Agent.Type;
+
+export class AgentNotFound extends Schema.TaggedError<
+  AgentNotFound,
+  { readonly brand: unique symbol }
+>()("AgentNotFound", { agentId: AgentId }, { httpApiStatus: 404 }) {}
