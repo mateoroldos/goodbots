@@ -1,12 +1,12 @@
-import type { Activity } from "@goodbots/domain/activity";
+import type { Attribution } from "@goodbots/domain/activity";
 import type { Project } from "@goodbots/domain/project";
 import type { Effect } from "effect";
 import { Context } from "effect";
 
 /** Where projects are kept. Inserts never overwrite; a duplicate id is a defect. */
 export interface Interface {
-  /** Records `activity` in the same write. */
-  readonly add: (project: Project, activity: Activity) => Effect.Effect<void>;
+  /** Records who created it in the activity log, in the same write. */
+  readonly add: (project: Project, by: Attribution) => Effect.Effect<void>;
   /** Oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Project>>;
 }

@@ -18,7 +18,7 @@ Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` a
 - Ports live in core, one per aggregate (`ProjectStore`, `ThreadStore`); a child entity lives in its parent's store. An adapter exports one layer that hides its clients.
 - Errors a client can act on (`ThreadNotFound`) live in domain with `httpApiStatus`. Storage and decode failures are defects inside the adapter, so ports carry domain errors only.
 - Ids come from the id schema: `ThreadId.fromUuid(yield* random.uuidV7())`. Build values with `Thread.make`; decode only at trust boundaries (HTTP, rows, files).
-- A write that changes the install beyond the conversation takes its `Activity`, and the store writes both together.
+- A write that changes the install beyond the conversation takes an `Attribution` (who did it); the store builds the `Activity` with a domain constructor (`threadStarted`) and writes both together.
 - A rule the architecture states lives in a core service, never in a handler: `Threads` runs one turn per thread.
 - Each behaviour has one owning test. Tests that need core and an adapter live in `packages/testing` and run on SQLite `:memory:`: stores in `database.test.ts`. No in-memory fakes of our own stores; swap Layers, never mock modules. A rule over many inputs is an `it.effect.prop`.
 
