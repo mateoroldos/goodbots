@@ -1,13 +1,10 @@
 import { Schema } from "effect";
 import { AgentId } from "./agent.ts";
-import { prefixedUuidV7 } from "./id.ts";
+import { PrefixedId } from "./id.ts";
 import { ProjectId } from "./project.ts";
 import { Text } from "./text.ts";
 
-export const ThreadId = Schema.String.pipe(
-  Schema.check(Schema.isPattern(prefixedUuidV7("thr"))),
-  Schema.brand("ThreadId"),
-);
+export const ThreadId = PrefixedId("thr", "ThreadId");
 
 export type ThreadId = typeof ThreadId.Type;
 
@@ -25,8 +22,23 @@ export const Thread = Schema.Struct({
   agentId: AgentId,
   projectId: Schema.optionalKey(ProjectId),
   title: Text,
-  /** The workspace commit the thread started on: the instructions its agent followed. */
-  startedAt: CommitId,
+  createdAt: Schema.DateTimeUtcFromString,
+  /** The workspace commit the thread started on: the instructions its agent followed. Absent while the workspace has no repository. */
+  startedOn: Schema.optionalKey(CommitId),
 });
 
 export type Thread = typeof Thread.Type;
+
+/** What you choose when you start a thread. */
+export const StartThread = Schema.Struct({
+  agentId: AgentId,
+  projectId: Schema.optionalKey(ProjectId),
+  title: Text,
+});
+
+export type StartThread = typeof StartThread.Type;
+
+export class ThreadNotFound extends Schema.TaggedError<
+  ThreadNotFound,
+  { readonly brand: unique symbol }
+>()("ThreadNotFound", { threadId: ThreadId }, { httpApiStatus: 404 }) {}

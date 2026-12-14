@@ -1,0 +1,19 @@
+{
+  "name": "@goodbots/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./activity-log": "./src/activity/activity-log.ts",
+    "./agents": "./src/agents/agents.ts",
+    "./project-store": "./src/projects/project-store.ts",
+    "./thread-store": "./src/threads/thread-store.ts"
+  },
+  "scripts": {
+    "check-types": "tsrs --noEmit"
+  },
+  "dependencies": {
+    "@goodbots/domain": "workspace:*",
+    "effect": "catalog:"
+  }
+}

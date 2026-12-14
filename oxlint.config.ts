@@ -34,7 +34,10 @@ export default defineConfig({
     },
   ],
   rules: {
-    "oxc/no-barrel-file": "error",
+    // Modules end with `export * as Name from "./name.ts"`, so callers read `Name.Service`, `Name.layer`.
+    // no-barrel-file counts that self re-export as a barrel, so it is off too; packages keep no index files.
+    "import/no-self-import": "off",
+    "oxc/no-barrel-file": "off",
     "vitest/no-restricted-vi-methods": [
       "error",
       { mock: "Use substitute Layers instead of module mocks." },
