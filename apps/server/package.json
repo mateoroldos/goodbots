@@ -1,0 +1,27 @@
+{
+  "name": "@goodbots/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check-types": "tsrs --noEmit",
+    "dev": "mkdir -p ../../data && GOODBOTS_WORKSPACE=../../workspace.example GOODBOTS_DATABASE=../../data/goodbots.sqlite bun --watch src/main.ts",
+    "start": "bun src/main.ts",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@effect/ai-anthropic": "4.2.1",
+    "@effect/platform-bun": "4.2.1",
+    "@goodbots/core": "workspace:*",
+    "@goodbots/database-sqlite": "workspace:*",
+    "@goodbots/domain": "workspace:*",
+    "@goodbots/workspace": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@goodbots/testing": "workspace:*",
+    "@types/bun": "1.4.5",
+    "vitest": "catalog:"
+  }
+}
