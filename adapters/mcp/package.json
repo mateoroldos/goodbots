@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./mcp-approval-tools": "./src/mcp-approval-tools.ts"
+    "./mcp-approval-tools": "./src/mcp-approval-tools.ts",
+    "./mcp-project-tools": "./src/mcp-project-tools.ts"
   },
   "scripts": {
     "check-types": "tsrs --noEmit"

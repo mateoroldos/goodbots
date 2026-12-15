@@ -10,7 +10,8 @@ import {
 } from "@goodbots/domain/approval";
 import { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import { Text } from "@goodbots/domain/text";
-import { Duration, Effect, Layer, Option, Schedule, Schema, Stream, String, Struct } from "effect";
+import { Client } from "./client.ts";
+import { Duration, Effect, Layer, Option, Schedule, Schema, Stream, Struct } from "effect";
 import { McpServer, Tool, Toolkit } from "effect/ai";
 import { McpRequestContext, ProgressToken } from "effect/ai/McpSchema";
 
@@ -116,12 +117,9 @@ export const layer = McpServer.toolkit(toolkit).pipe(
 
         return toolkit.of({
           request_approval: Effect.fn("McpApprovalTools.request")(function* (params) {
-            const { clientInfo } = yield* McpRequestContext;
-
             const approval = yield* approvals.request({
               requester: Requester.cases.Outside.make({
-                // The name the client gave, as a Text: trimmed, never blank.
-                client: String.trim(clientInfo?.name ?? "") || "unknown",
+                client: yield* Client.name,
                 ...Struct.pick(params, ["session"]),
               }),
               ...Struct.omit(params, ["session"]),

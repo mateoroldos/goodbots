@@ -2,8 +2,7 @@ import type { Thread } from "@goodbots/domain/thread";
 import { Context, Effect, Layer, Stream } from "effect";
 import type { AiError, Prompt, Response, Tool, Toolkit } from "effect/ai";
 import { LanguageModel } from "effect/ai";
-import type { SecureRandom } from "effect/crypto/SecureRandom";
-import type { ProjectStore } from "../projects/project-store.ts";
+import type { Projects } from "../projects/projects.ts";
 import { ProjectTools } from "../tools/project-tools.ts";
 
 /** A piece of a step's answer as the model streams it, tool results included. */
@@ -40,7 +39,7 @@ export const streamWith =
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const services = yield* Effect.context<ProjectStore.Service | SecureRandom>();
+    const services = yield* Effect.context<Projects.Service>();
 
     return Service.of({
       stream: (thread, prompt, last) =>

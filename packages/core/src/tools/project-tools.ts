@@ -1,21 +1,18 @@
-import { ActivityId, Actor } from "@goodbots/domain/activity";
+import { Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
-import { ProjectNotFound } from "@goodbots/domain/project";
+import { ProjectNotFound, ProjectStatus } from "@goodbots/domain/project";
 import type { ProjectId } from "@goodbots/domain/project";
 import { Text } from "@goodbots/domain/text";
 import { Effect, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
-import { SecureRandom } from "effect/crypto/SecureRandom";
-import { ProjectStore } from "../projects/project-store.ts";
+import { Projects } from "../projects/projects.ts";
 
 /** A tool's failure goes back to the model as its result, so the model can try again or say what went wrong. */
 export const SetProjectStatus = Tool.make("SetProjectStatus", {
   description:
     "Sets the one sentence that says where this thread's project stands. Set it when the project moves forward or gets stuck.",
   parameters: Schema.Struct({
-    status: Text.annotate({
-      description: "One sentence, such as: Flights booked for two of three.",
-    }),
+    status: ProjectStatus,
   }),
   success: Text,
   failure: ProjectNotFound,
@@ -31,21 +28,13 @@ export const forProject = (projectId: ProjectId, agentId: AgentId) =>
     Effect.provide(
       toolkit.toLayer(
         Effect.gen(function* () {
-          const projects = yield* ProjectStore.Service;
-          const random = yield* SecureRandom;
+          const projects = yield* Projects.Service;
 
           return {
             SetProjectStatus: ({ status }) =>
-              Effect.gen(function* () {
-                const by = {
-                  activityId: ActivityId.fromUuid(yield* random.uuidV7()),
-                  actor: Actor.cases.Agent.make({ agentId }),
-                };
-
-                const project = yield* projects.setStatus(projectId, status, by);
-
-                return project.status;
-              }),
+              projects
+                .setStatus(projectId, status, Actor.cases.Agent.make({ agentId }))
+                .pipe(Effect.map((project) => project.status)),
           };
         }),
       ),

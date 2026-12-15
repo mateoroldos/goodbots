@@ -1,14 +1,21 @@
 import { assert, it } from "@effect/vitest";
+import { ActivityLog } from "@goodbots/core/activity-log";
 import { Approvals } from "@goodbots/core/approvals";
-import { Actor } from "@goodbots/domain/activity";
+import { ProjectStore } from "@goodbots/core/project-store";
+import { Projects } from "@goodbots/core/projects";
+import { SqliteDatabase } from "@goodbots/database-sqlite/database";
+import { Action, ActivityId, Actor } from "@goodbots/domain/activity";
 import type { Approval, Decision } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
 import { McpApprovalTools } from "@goodbots/mcp/mcp-approval-tools";
-import { Array, Effect, Fiber, Option, Queue, Schema } from "effect";
+import { McpProjectTools } from "@goodbots/mcp/mcp-project-tools";
+import { Project, ProjectId } from "@goodbots/domain/project";
+import { Array, Effect, Fiber, Layer, Option, Queue, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import type { McpSchema } from "effect/ai";
+import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { TestClock } from "effect/testing";
-import { approvals } from "./fixtures.ts";
+import { approvals, noon, uuid } from "./fixtures.ts";
 
 /** Claude Code, connected to goodbots' MCP tools. */
 const claudeCode = McpTest.makeClient(McpApprovalTools.layer, {
@@ -110,4 +117,83 @@ it.effect(
       assert.strictEqual(yield* statusOf(pending), "pending");
       assert.strictEqual(yield* statusOf(denied), "denied");
     }).pipe(Effect.scoped, Effect.provide(approvals)),
+);
+
+it.effect("names a client that gives a blank name unknown", () =>
+  Effect.gen(function* () {
+    const client = yield* McpTest.makeClient(McpApprovalTools.layer, {
+      protocols: [McpProtocol.v2025_11_25],
+      clientInfo: { name: "  ", version: "1.0.0" },
+    });
+
+    yield* client
+      .callTool({ name: "request_approval", arguments: { call: { name: "Bash", params: {} } } })
+      .pipe(Effect.forkChild);
+
+    const approval = yield* asked;
+
+    assert.deepStrictEqual(approval.requester, Requester.cases.Outside.make({ client: "unknown" }));
+  }).pipe(Effect.scoped, Effect.provide(approvals)),
+);
+
+it.effect(
+  "lets an outside agent list your projects and set where one stands, recorded as its activity",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectStore.Service;
+      const log = yield* ActivityLog.Service;
+
+      const rio = Project.make({
+        id: ProjectId.fromUuid(uuid(1)),
+        title: "Trip to Rio",
+        status: "Flights booked for two of three.",
+        createdAt: noon,
+      });
+
+      yield* store.add(rio, {
+        activityId: ActivityId.fromUuid(uuid(2)),
+        actor: Actor.cases.You.make({}),
+      });
+
+      const client = yield* McpTest.makeClient(McpProjectTools.layer, {
+        protocols: [McpProtocol.v2025_11_25],
+        clientInfo: { name: "claude-code", version: "2.1.0" },
+      });
+
+      const listed = yield* client.callTool({ name: "list_projects", arguments: {} });
+
+      const set = yield* client.callTool({
+        name: "set_project_status",
+        arguments: { projectId: rio.id, status: "All three booked." },
+      });
+
+      const missing = yield* client.callTool({
+        name: "set_project_status",
+        arguments: { projectId: ProjectId.fromUuid(uuid(9)), status: "Done." },
+      });
+
+      const statusSet = Array.filter(yield* log.list, ({ action }) =>
+        Action.guards.ProjectStatusSet(action),
+      );
+
+      assert.deepStrictEqual(listed.structuredContent, {
+        projects: [
+          { id: rio.id, title: "Trip to Rio", status: "Flights booked for two of three." },
+        ],
+      });
+      assert.deepStrictEqual(yield* statusOf(set), "All three booked.");
+      assert.strictEqual(missing.isError, true);
+      assert.deepStrictEqual(
+        Array.map(statusSet, ({ actor }) => actor),
+        [Actor.cases.Outside.make({ client: "claude-code" })],
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Projects.layer.pipe(
+          Layer.provideMerge(SqliteDatabase.layer({ filename: ":memory:" })),
+          Layer.provide(layerWebCrypto),
+        ),
+      ),
+    ),
 );
