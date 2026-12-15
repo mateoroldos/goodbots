@@ -1,3 +1,4 @@
+import type { Actor } from "@goodbots/domain/activity";
 import { ActivityId } from "@goodbots/domain/activity";
 import type {
   ApprovalConflict,
@@ -9,7 +10,6 @@ import type {
   ToolCall,
 } from "@goodbots/domain/approval";
 import { Approval, ApprovalId as ApprovalIds } from "@goodbots/domain/approval";
-import type { Attribution } from "@goodbots/domain/activity";
 import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import { Context, DateTime, Effect, Layer, PubSub, Stream } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
@@ -27,16 +27,22 @@ export interface Request {
 export interface Interface {
   /** Asking for the same call twice, by its call id, answers the first approval; another call under that id fails. */
   readonly request: (request: Request) => Effect.Effect<Approval, ProjectNotFound | CallIdTaken>;
+  /** Records `actor` as who decided, in the approval's activity. */
   readonly decide: (
     approvalId: ApprovalId,
     decision: Decision,
-    by: Attribution,
+    actor: Actor,
   ) => Effect.Effect<Approval, ApprovalNotFound | ApprovalConflict>;
   readonly get: (approvalId: ApprovalId) => Effect.Effect<Approval, ApprovalNotFound>;
   /** Oldest first. */
   readonly pending: Effect.Effect<ReadonlyArray<Approval>>;
   /** The approval as stored now, then again once it is decided, so a requester can wait on it for as long as it likes. */
   readonly watch: (approvalId: ApprovalId) => Stream.Stream<Approval, ApprovalNotFound>;
+  /**
+   * The pending approvals, oldest first, now and again after each one asked or decided. A slow reader gets the
+   * latest list, never a stale one.
+   */
+  readonly watchPending: Stream.Stream<ReadonlyArray<Approval>>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Approvals") {}
@@ -47,6 +53,7 @@ export const layer = Layer.effect(
     const store = yield* ApprovalStore.Service;
     const random = yield* SecureRandom;
     const decided = yield* Effect.acquireRelease(PubSub.unbounded<ApprovalId>(), PubSub.shutdown);
+    const changed = yield* Effect.acquireRelease(PubSub.unbounded<void>(), PubSub.shutdown);
 
     const request = Effect.fn("Approvals.request")(function* ({
       requester,
@@ -62,16 +69,25 @@ export const layer = Layer.effect(
         createdAt: yield* DateTime.now,
       });
 
-      return yield* store.request(approval, ActivityId.fromUuid(yield* random.uuidV7()));
+      // Stored and signalled as one step, so the pending list never misses it.
+      return yield* store.request(approval, ActivityId.fromUuid(yield* random.uuidV7())).pipe(
+        Effect.tap(() => PubSub.publish(changed, undefined)),
+        Effect.uninterruptible,
+      );
     });
 
     // Stored and signalled as one step: a decision whose request ends in between still wakes whoever waits on it.
-    const decide = (approvalId: ApprovalId, decision: Decision, by: Attribution) =>
-      store.decide(approvalId, decision, by).pipe(
-        Effect.tap(() => PubSub.publish(decided, approvalId)),
-        Effect.uninterruptible,
-        Effect.withSpan("Approvals.decide"),
-      );
+    const decide = (approvalId: ApprovalId, decision: Decision, actor: Actor) =>
+      Effect.gen(function* () {
+        const activityId = ActivityId.fromUuid(yield* random.uuidV7());
+
+        return yield* store.decide(approvalId, decision, { activityId, actor }).pipe(
+          Effect.tap(() =>
+            Effect.andThen(PubSub.publish(decided, approvalId), PubSub.publish(changed, undefined)),
+          ),
+          Effect.uninterruptible,
+        );
+      }).pipe(Effect.withSpan("Approvals.decide"));
 
     const watch = (approvalId: ApprovalId) =>
       Stream.unwrap(
@@ -90,7 +106,29 @@ export const layer = Layer.effect(
         }),
       );
 
-    return Service.of({ request, decide, get: store.get, pending: store.pending, watch });
+    const watchPending = Stream.unwrap(
+      Effect.gen(function* () {
+        // Subscribed before the first read, so a change between the two still signals.
+        const subscription = yield* PubSub.subscribe(changed);
+
+        const signals = Stream.fromSubscription(subscription).pipe(
+          Stream.buffer({ capacity: 1, strategy: "sliding" }),
+        );
+
+        return Stream.concat(Stream.make(undefined), signals).pipe(
+          Stream.mapEffect(() => store.pending),
+        );
+      }),
+    );
+
+    return Service.of({
+      request,
+      decide,
+      get: store.get,
+      pending: store.pending,
+      watch,
+      watchPending,
+    });
   }),
 );
 
