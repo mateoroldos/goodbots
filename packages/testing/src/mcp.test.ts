@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { Approvals } from "@goodbots/core/approvals";
-import { ActivityId, Actor } from "@goodbots/domain/activity";
+import { Actor } from "@goodbots/domain/activity";
 import type { Approval, Decision } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
 import { McpApprovalTools } from "@goodbots/mcp/mcp-approval-tools";
@@ -8,7 +8,7 @@ import { Array, Effect, Fiber, Option, Queue, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import type { McpSchema } from "effect/ai";
 import { TestClock } from "effect/testing";
-import { approvals, uuid } from "./fixtures.ts";
+import { approvals } from "./fixtures.ts";
 
 /** Claude Code, connected to goodbots' MCP tools. */
 const claudeCode = McpTest.makeClient(McpApprovalTools.layer, {
@@ -36,10 +36,7 @@ const statusOf = (result: McpSchema.CallToolResult) =>
 
 const decide = (approval: Approval, decision: Decision) =>
   Effect.flatMap(Approvals.Service, (service) =>
-    service.decide(approval.id, decision, {
-      activityId: ActivityId.fromUuid(uuid(1)),
-      actor: Actor.cases.You.make({}),
-    }),
+    service.decide(approval.id, decision, Actor.cases.You.make({})),
   );
 
 it.effect(

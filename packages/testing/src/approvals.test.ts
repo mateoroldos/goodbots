@@ -1,12 +1,12 @@
 import { assert, it } from "@effect/vitest";
 import { ApprovalStore } from "@goodbots/core/approval-store";
 import { Approvals } from "@goodbots/core/approvals";
-import { ActivityId, Actor } from "@goodbots/domain/activity";
+import { Actor } from "@goodbots/domain/activity";
 import { Requester } from "@goodbots/domain/approval";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
-import { Array, Deferred, Effect, Fiber, Latch, Layer, Stream } from "effect";
+import { Array, Deferred, Effect, Fiber, Latch, Layer, Queue, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
-import { approvals, randal, uuid } from "./fixtures.ts";
+import { approvals, randal } from "./fixtures.ts";
 
 it.effect("lets a requester wait on an approval until you decide it, then ends", () =>
   Effect.gen(function* () {
@@ -27,10 +27,7 @@ it.effect("lets a requester wait on an approval until you decide it, then ends",
 
     yield* Deferred.await(seen);
 
-    yield* service.decide(approval.id, "denied", {
-      activityId: ActivityId.fromUuid(uuid(1)),
-      actor: Actor.cases.You.make({}),
-    });
+    yield* service.decide(approval.id, "denied", Actor.cases.You.make({}));
 
     const statuses = Array.map(yield* Fiber.join(waiting), ({ status }) => status);
 
@@ -74,10 +71,7 @@ it.effect(
       yield* Deferred.await(seen);
 
       const deciding = yield* Effect.forkChild(
-        service.decide(approval.id, "approved", {
-          activityId: ActivityId.fromUuid(uuid(1)),
-          actor: Actor.cases.You.make({}),
-        }),
+        service.decide(approval.id, "approved", Actor.cases.You.make({})),
       );
 
       yield* stored.await;
@@ -94,4 +88,38 @@ it.effect(
         ),
       ),
     ),
+);
+
+it.effect(
+  "keeps the pending list current: one you're asked for appears, one you decide leaves",
+  () =>
+    Effect.gen(function* () {
+      const service = yield* Approvals.Service;
+      const lists = yield* Queue.unbounded<ReadonlyArray<string>>();
+
+      yield* service.watchPending.pipe(
+        Stream.runForEach((pending) =>
+          Queue.offer(
+            lists,
+            Array.map(pending, ({ call }) => call.name),
+          ),
+        ),
+        Effect.forkChild,
+      );
+
+      const empty = yield* Queue.take(lists);
+
+      const approval = yield* service.request({
+        requester: Requester.cases.Agent.make({ agentId: randal.id }),
+        call: { name: "SendEmail", params: {} },
+      });
+
+      const asked = yield* Queue.take(lists);
+
+      yield* service.decide(approval.id, "approved", Actor.cases.You.make({}));
+
+      const decided = yield* Queue.take(lists);
+
+      assert.deepStrictEqual([empty, asked, decided], [[], ["SendEmail"], []]);
+    }).pipe(Effect.provide(approvals)),
 );
