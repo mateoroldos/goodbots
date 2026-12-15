@@ -32,6 +32,7 @@ export const message = sqliteTable(
       .references(() => turn.id),
     author: text("author").notNull(),
     parts: text("parts").notNull(),
+    usage: text("usage"),
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("message_thread").on(table.threadId, table.id)],

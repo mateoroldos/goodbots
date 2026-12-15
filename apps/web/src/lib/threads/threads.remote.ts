@@ -55,27 +55,34 @@ const problemOf = (reason: string | undefined) =>
   );
 
 /** Where a turn's reply goes: the reply, how the turn ended without one, or that it is running. */
-const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Omit<Line, "id">> =>
-  Option.match(
-    Array.findFirst(
-      messages,
-      (message) => message.turnId === turn.id && Author.guards.Agent(message.author),
+const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Omit<Line, "id">> => {
+  // A reply is its steps' text; a step that only called tools adds none.
+  const text = Array.join(
+    Array.filter(
+      Array.filterMap(messages, (message) =>
+        message.turnId === turn.id && Author.guards.Agent(message.author)
+          ? Result.succeed(textOf(message))
+          : Result.failVoid,
+      ),
+      (step) => step !== "",
     ),
-    {
-      onSome: (reply) => Option.some({ kind: "agent" as const, text: textOf(reply) }),
-      onNone: () =>
-        Match.value(turn.status).pipe(
-          Match.when("running", () => Option.some({ kind: "working" as const, text: "" })),
-          Match.when("failed", () =>
-            Option.some({ kind: "problem" as const, text: problemOf(turn.failure) }),
-          ),
-          Match.when("interrupted", () =>
-            Option.some({ kind: "stopped" as const, text: "Stopped." }),
-          ),
-          Match.orElse(() => Option.none()),
-        ),
-    },
+    "\n\n",
   );
+
+  // How the turn ended comes first: a turn stopped or failed after some steps is not a finished reply.
+  return Match.value(turn.status).pipe(
+    Match.when("running", () => Option.some({ kind: "working" as const, text: "" })),
+    Match.when("failed", () =>
+      Option.some({ kind: "problem" as const, text: problemOf(turn.failure) }),
+    ),
+    Match.when("interrupted", () => Option.some({ kind: "stopped" as const, text: "Stopped." })),
+    Match.when(
+      () => text !== "",
+      () => Option.some({ kind: "agent" as const, text }),
+    ),
+    Match.orElse(() => Option.none()),
+  );
+};
 
 /**
  * Each turn's message from you, then its reply. The reply's row keeps the turn's id from "working" to the reply, so

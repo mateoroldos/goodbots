@@ -1,8 +1,13 @@
 import { Models } from "@goodbots/core/models";
 import { ModelNotFound } from "@goodbots/domain/agent";
-import { Array, Context, Effect, Layer, Ref, Stream, String } from "effect";
-import type { AiError, Prompt } from "effect/ai";
+import { Array, Context, Effect, Layer, Predicate, Ref, Stream, String } from "effect";
+import type { AiError, Prompt, Response } from "effect/ai";
 import { LanguageModel } from "effect/ai";
+
+/** What the model answers in one step: text, or a call to one tool, with any text it writes first. */
+export type Reply =
+  | string
+  | { readonly text?: string; readonly tool: string; readonly params: unknown };
 
 export interface Interface {
   /** Every prompt the model was sent, in order, recorded when each call starts. */
@@ -15,11 +20,41 @@ export class Service extends Context.Service<Service, Interface>()(
   "@goodbots/testing/ScriptedModel",
 ) {}
 
+/** A reply as a provider streams it: text a word at a time, then the usage, counted in prompt messages and words. */
+const streamed = (
+  reply: Reply,
+  prompt: Prompt.Prompt,
+  step: number,
+): ReadonlyArray<Response.StreamPartEncoded> => {
+  const text = Predicate.isString(reply) ? reply : (reply.text ?? "");
+  const words = Array.filter(String.split(text, /(?<=\s)/), (word) => word !== "");
+
+  const written = [
+    { type: "text-start" as const, id: "reply" },
+    ...Array.map(words, (delta) => ({ type: "text-delta" as const, id: "reply", delta })),
+    { type: "text-end" as const, id: "reply" },
+  ];
+
+  const finish = {
+    type: "finish" as const,
+    reason: Predicate.isString(reply) ? ("stop" as const) : ("tool-calls" as const),
+    usage: { inputTokens: { total: prompt.content.length }, outputTokens: { total: words.length } },
+  };
+
+  return Predicate.isString(reply)
+    ? [...written, finish]
+    : [
+        ...(text === "" ? [] : written),
+        { type: "tool-call" as const, id: `call-${step}`, name: reply.tool, params: reply.params },
+        finish,
+      ];
+};
+
 /**
  * Models that all stream each call the next reply in the script. Running out of replies is a defect. A model whose
  * provider is `nowhere` is one goodbots doesn't know.
  */
-export const layer = (replies: ReadonlyArray<Effect.Effect<string, AiError.AiError>>) =>
+export const layer = (replies: ReadonlyArray<Effect.Effect<Reply, AiError.AiError>>) =>
   Layer.effectContext(
     Effect.gen(function* () {
       const state = yield* Ref.make({ replies, prompts: Array.empty<Prompt.Prompt>() });
@@ -27,26 +62,20 @@ export const layer = (replies: ReadonlyArray<Effect.Effect<string, AiError.AiErr
 
       const take = (prompt: Prompt.Prompt) =>
         Ref.modify(state, ({ replies: [next, ...rest], prompts }) => [
-          next,
+          { next, step: prompts.length + 1 },
           { replies: rest, prompts: [...prompts, prompt] },
-        ]).pipe(Effect.flatMap((next) => next ?? Effect.die("The script ran out of replies")));
+        ]).pipe(
+          Effect.flatMap(({ next, step }) =>
+            next === undefined
+              ? Effect.die("The script ran out of replies")
+              : Effect.map(next, (reply) => streamed(reply, prompt, step)),
+          ),
+        );
 
-      // Streams each reply a word at a time, as a provider sends it in pieces.
       const model = yield* LanguageModel.make({
         generateText: () => Effect.die("ScriptedModel only streams"),
         streamText: (options) =>
-          Stream.unwrap(
-            Effect.map(take(options.prompt), (text) =>
-              Stream.fromIterable([
-                { type: "text-start" as const, id: "reply" },
-                ...Array.map(
-                  Array.filter(String.split(text, /(?<=\s)/), (word) => word !== ""),
-                  (delta) => ({ type: "text-delta" as const, id: "reply", delta }),
-                ),
-                { type: "text-end" as const, id: "reply" },
-              ]),
-            ),
-          ),
+          Stream.unwrap(Effect.map(take(options.prompt), Stream.fromIterable)),
       });
 
       const layer = (name: string) =>

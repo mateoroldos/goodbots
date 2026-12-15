@@ -1,7 +1,7 @@
 import { ThreadStore } from "@goodbots/core/thread-store";
 import type { Attribution } from "@goodbots/domain/activity";
 import { threadStarted } from "@goodbots/domain/activity";
-import { Author, Message, MessageIdTaken, Part, textOf } from "@goodbots/domain/message";
+import { Author, Message, MessageIdTaken, Part, textOf, Usage } from "@goodbots/domain/message";
 import { ProjectNotFound } from "@goodbots/domain/project";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -18,11 +18,12 @@ const threadToRow = Schema.encodeEffect(Thread);
 
 const threadFromRow = Schema.decodeUnknownEffect(Thread);
 
-/** A message row: the domain message with its author and parts as JSON text. */
+/** A message row: the domain message with its author, parts and usage as JSON text. */
 const MessageRow = Schema.Struct({
   ...Message.fields,
   author: Schema.fromJsonString(Author),
   parts: Schema.fromJsonString(Schema.Array(Part)),
+  usage: Schema.optionalKey(Schema.fromJsonString(Usage)),
 });
 
 const messageToRow = Schema.encodeEffect(MessageRow);
@@ -126,7 +127,9 @@ export const layer = Layer.effect(
           .pipe(Effect.orDie)
       );
 
-      return yield* Effect.forEach(rows, (row) => messageFromRow(row)).pipe(Effect.orDie);
+      return yield* Effect.forEach(rows, (row) => messageFromRow(withoutNulls(row))).pipe(
+        Effect.orDie,
+      );
     });
 
     const queue = Effect.fn("ThreadStore.queue")(function* (value: Turn, yours: Message) {
@@ -145,7 +148,7 @@ export const layer = Layer.effect(
               .pipe(Effect.orDie);
 
             if (stored !== undefined) {
-              const first = yield* messageFromRow(stored).pipe(Effect.orDie);
+              const first = yield* messageFromRow(withoutNulls(stored)).pipe(Effect.orDie);
 
               // The id names one message: sent again, it answers as stored; reused for another, it fails.
               const same =

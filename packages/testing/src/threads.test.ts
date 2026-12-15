@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
+import { Steps } from "@goodbots/core/steps";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Agents } from "@goodbots/core/agents";
@@ -19,26 +20,34 @@ import {
   Number,
   Option,
   Ref,
+  Result,
   Schema,
   Stream,
 } from "effect";
-import { AiError } from "effect/ai";
+import { AiError, Tool, Toolkit } from "effect/ai";
+import type { Prompt } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
 import { noon, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Everything Threads needs, with the model answering `replies` in order. */
-const servicesWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
+const servicesWith = (
+  replies: Parameters<typeof ScriptedModel.layer>[0],
+  steps: Layer.Layer<Steps.Service> = Steps.layer,
+) =>
   Layer.mergeAll(
     SqliteDatabase.layer({ filename: ":memory:" }),
     randalOnly,
     ScriptedModel.layer(replies),
+    steps,
     layerWebCrypto,
   );
 
-const threadsWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
-  Threads.layer.pipe(Layer.provideMerge(servicesWith(replies)));
+const threadsWith = (
+  replies: Parameters<typeof ScriptedModel.layer>[0],
+  steps?: Layer.Layer<Steps.Service>,
+) => Threads.layer.pipe(Layer.provideMerge(servicesWith(replies, steps)));
 
 const rateLimited = Effect.fail(
   AiError.make({ module: "test", method: "generateText", reason: new AiError.RateLimitError({}) }),
@@ -479,6 +488,7 @@ const lost = Agent.make({
 const threadsAmong = (
   agents: ReadonlyArray<Agent>,
   replies: Parameters<typeof ScriptedModel.layer>[0],
+  steps: Layer.Layer<Steps.Service> = Steps.layer,
 ) =>
   Threads.layer.pipe(
     Layer.provideMerge(
@@ -495,6 +505,7 @@ const threadsAmong = (
           }),
         ),
         ScriptedModel.layer(replies),
+        steps,
         layerWebCrypto,
       ),
     ),
@@ -602,4 +613,238 @@ it.effect(
         ]),
       ),
     ),
+);
+
+const Book = Tool.make("Book", {
+  description: "Books a seat for one traveller.",
+  parameters: Schema.Struct({ name: Schema.String }),
+  success: Schema.String,
+  failureMode: "return",
+});
+
+const Booking = Toolkit.make(Book);
+
+/** One tool, `Book`, that answers who it booked. */
+const booking = Layer.effect(
+  Steps.Service,
+  Effect.map(Booking, (ready) =>
+    Steps.Service.of({ stream: (_, prompt, last) => Steps.streamWith(ready)(prompt, last) }),
+  ),
+).pipe(
+  Layer.provide(Booking.toLayer({ Book: ({ name }) => Effect.succeed(`${name} is booked.`) })),
+);
+
+it.effect(
+  "stores each step as a message, its tool calls with their results and its usage, and sends them back",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* startFlights;
+
+      const turn = yield* settled(thread.id, "Book Sofi");
+
+      const history = yield* threads.history(thread.id);
+      const [, second] = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.strictEqual(outcome(turn), "done ");
+      assert.deepStrictEqual(
+        Array.map(history, ({ parts }) => parts),
+        [
+          [{ type: "text", text: "Book Sofi" }],
+          [
+            { type: "tool-call", id: "call-1", name: "Book", params: { name: "Sofi" } },
+            {
+              type: "tool-result",
+              id: "call-1",
+              name: "Book",
+              isFailure: false,
+              result: "Sofi is booked.",
+            },
+          ],
+          [{ type: "text", text: "Done, Sofi is booked." }],
+        ],
+      );
+      assert.deepStrictEqual(
+        Array.map(history, ({ usage }) => usage),
+        [undefined, { inputTokens: 2, outputTokens: 0 }, { inputTokens: 4, outputTokens: 4 }],
+      );
+      assert.isDefined(second);
+      assert.deepStrictEqual(
+        Array.map(second.content, ({ role }) => role),
+        ["system", "user", "assistant", "tool"],
+      );
+    }).pipe(
+      Effect.provide(
+        threadsWith(
+          [
+            Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+            Effect.succeed("Done, Sofi is booked."),
+          ],
+          booking,
+        ),
+      ),
+    ),
+);
+
+it.effect("drafts a turn's steps as one reply, each step's text a new paragraph", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+    const watching = yield* Latch.make();
+
+    // Every draft until the first one written is gone again.
+    const seen = yield* Effect.forkChild(
+      threads.draft(thread.id).pipe(
+        Stream.tap(() => watching.open),
+        Stream.mapAccum(
+          () => false,
+          (wrote, draft) => [
+            wrote || Option.isSome(draft),
+            [{ draft, done: wrote && Option.isNone(draft) }],
+          ],
+        ),
+        Stream.takeUntil(({ done }) => done),
+        Stream.map(({ draft }) => draft),
+        Stream.runCollect,
+      ),
+    );
+
+    yield* watching.await;
+    yield* settled(thread.id, "Book Sofi");
+
+    assert.deepStrictEqual(
+      Option.map(Array.last(Array.getSomes(yield* Fiber.join(seen))), ({ text }) => text),
+      Option.some("Booking Sofi.\n\nDone, Sofi is booked."),
+    );
+  }).pipe(
+    Effect.provide(
+      threadsWith(
+        [
+          Effect.succeed({ text: "Booking Sofi.", tool: "Book", params: { name: "Sofi" } }),
+          Effect.succeed("Done, Sofi is booked."),
+        ],
+        booking,
+      ),
+    ),
+  ),
+);
+
+const sofi = Agent.make({
+  id: AgentId.fromUuid(uuid(7)),
+  name: "Sofi",
+  steps: 2,
+});
+
+it.effect("asks the agent's last step to answer without tools, and ends the turn there", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: sofi.id, title: "Flights" });
+
+    const turn = yield* settled(thread.id, "Book Sofi");
+
+    const [first, last, ...more] = yield* (yield* ScriptedModel.Service).prompts;
+
+    assert.strictEqual(outcome(turn), "done ");
+    assert.isDefined(first);
+    assert.isDefined(last);
+    assert.isEmpty(more);
+    assert.deepStrictEqual(
+      Array.map(last.content, ({ role }) => role),
+      ["system", "user", "assistant", "tool", "user"],
+    );
+
+    const wrapUp = Array.last(last.content).pipe(
+      Option.filter((message): message is Prompt.UserMessage => message.role === "user"),
+      Option.flatMap(({ content }) => Array.head(content)),
+      Option.filter((part): part is Prompt.TextPart => part.type === "text"),
+    );
+
+    assert.match(
+      Option.getOrThrow(wrapUp).text,
+      /last step this turn allows\. Answer now without calling tools/,
+    );
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [sofi],
+        [
+          Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+          Effect.succeed("Sofi is booked."),
+        ],
+        booking,
+      ),
+    ),
+  ),
+);
+
+/** Calls that turn's agent messages hold, each with whether its result is a failure and what it says. */
+const toolResults = (messages: ReadonlyArray<Message>) =>
+  Array.flatMap(messages, ({ parts }) =>
+    Array.filterMap(parts, (part) =>
+      part.type === "tool-result" ? Result.succeed([part.isFailure, part.result]) : Result.failVoid,
+    ),
+  );
+
+const rafa = Agent.make({
+  id: AgentId.fromUuid(uuid(8)),
+  name: "Rafa",
+  steps: 2,
+  model: ["openrouter/moonshotai/kimi-k2", "anthropic/claude-opus-5-5"],
+});
+
+it.effect(
+  "counts a turn's steps across its models, and answers a tool called on the last step without running it",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: rafa.id, title: "Flights" });
+
+      const turn = yield* settled(thread.id, "Book Sofi and Juli");
+
+      assert.strictEqual(outcome(turn), "done ");
+      assert.deepStrictEqual(toolResults(yield* threads.history(thread.id)), [
+        [false, "Sofi is booked."],
+        [true, "Tools are disabled on the last step."],
+      ]);
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [rafa],
+          [
+            Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+            rateLimited,
+            Effect.succeed({ tool: "Book", params: { name: "Juli" } }),
+          ],
+          booking,
+        ),
+      ),
+    ),
+);
+
+it.effect("gives the model a tool's failure to read, and goes on with the same model", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: juli.id, title: "Flights" });
+
+    const turn = yield* settled(thread.id, "Book Sofi");
+
+    const [failed] = toolResults(yield* threads.history(thread.id));
+
+    assert.strictEqual(outcome(turn), "done ");
+    assert.strictEqual(failed?.[0], true);
+    assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).models, [
+      "openrouter/moonshotai/kimi-k2",
+    ]);
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [juli],
+        [
+          Effect.succeed({ tool: "Book", params: { name: 5 } }),
+          Effect.succeed("I couldn't book Sofi."),
+        ],
+        booking,
+      ),
+    ),
+  ),
 );

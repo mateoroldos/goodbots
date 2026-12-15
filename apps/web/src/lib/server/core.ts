@@ -1,6 +1,7 @@
 import { BunFileSystem, BunPath } from "@effect/platform-bun";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
+import { Steps } from "@goodbots/core/steps";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { WorkspaceAgents } from "@goodbots/workspace/agents";
 import { Config, Layer } from "effect";
@@ -18,7 +19,7 @@ const Workspace = WorkspaceAgents.layerConfig({
 /** Every core service the web app calls, on SQLite, the workspace folder and the model. Each layer reads its own config. */
 export const layer = Layer.mergeAll(Threads.layer, Projects.layer).pipe(
   Layer.provideMerge(Workspace),
-  Layer.provide([Database, Model.layer, layerWebCrypto]),
+  Layer.provide([Database, Model.layer, Steps.layer, layerWebCrypto]),
   Layer.provide([BunFileSystem.layer, BunPath.layer]),
 );
 
