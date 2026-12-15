@@ -1,21 +1,29 @@
-import { Array, Context, Effect, Layer, Ref, Stream, String } from "effect";
+import { Models } from "@goodbots/core/models";
+import { ModelNotFound } from "@goodbots/domain/agent";
+import { Array, Context, Effect, Layer, Option, Ref, Stream, String } from "effect";
 import type { AiError, Prompt } from "effect/ai";
 import { LanguageModel } from "effect/ai";
 
 export interface Interface {
   /** Every prompt the model was sent, in order, recorded when each call starts. */
   readonly prompts: Effect.Effect<ReadonlyArray<Prompt.Prompt>>;
+  /** The model each turn asked for, in order: its agent's, or `default`. */
+  readonly models: Effect.Effect<ReadonlyArray<string>>;
 }
 
 export class Service extends Context.Service<Service, Interface>()(
   "@goodbots/testing/ScriptedModel",
 ) {}
 
-/** A LanguageModel that streams each call the next reply in the script. Running out of replies is a defect. */
+/**
+ * Models that all stream each call the next reply in the script. Running out of replies is a defect. A model whose
+ * provider is `nowhere` is one goodbots doesn't know.
+ */
 export const layer = (replies: ReadonlyArray<Effect.Effect<string, AiError.AiError>>) =>
   Layer.effectContext(
     Effect.gen(function* () {
       const state = yield* Ref.make({ replies, prompts: Array.empty<Prompt.Prompt>() });
+      const asked = yield* Ref.make(Array.empty<string>());
 
       const take = (prompt: Prompt.Prompt) =>
         Ref.modify(state, ({ replies: [next, ...rest], prompts }) => [
@@ -41,8 +49,27 @@ export const layer = (replies: ReadonlyArray<Effect.Effect<string, AiError.AiErr
           ),
       });
 
-      return Context.make(LanguageModel.LanguageModel, model).pipe(
-        Context.add(Service, { prompts: Effect.map(Ref.get(state), ({ prompts }) => prompts) }),
+      const models = Models.Service.of({
+        layer: (named) => {
+          const name = Option.getOrElse(named, () => "default");
+
+          return Layer.effect(
+            LanguageModel.LanguageModel,
+            Effect.andThen(
+              Ref.update(asked, Array.append(name)),
+              String.startsWith("nowhere/")(name)
+                ? Effect.fail(new ModelNotFound({ model: name }))
+                : Effect.succeed(model),
+            ),
+          );
+        },
+      });
+
+      return Context.make(Models.Service, models).pipe(
+        Context.add(Service, {
+          prompts: Effect.map(Ref.get(state), ({ prompts }) => prompts),
+          models: Ref.get(asked),
+        }),
       );
     }),
   );

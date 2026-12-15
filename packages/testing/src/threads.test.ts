@@ -2,7 +2,8 @@ import { assert, it } from "@effect/vitest";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
-import { AgentId } from "@goodbots/domain/agent";
+import { Agent, AgentId, AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
+import { Agents } from "@goodbots/core/agents";
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import { ProjectId } from "@goodbots/domain/project";
@@ -10,7 +11,9 @@ import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import {
   Array,
+  Cause,
   DateTime,
+  Exit,
   Effect,
   Fiber,
   Latch,
@@ -437,4 +440,78 @@ it.effect("drops the draft when the turn ends without a reply", () =>
 
     assert.strictEqual(failure._tag, "Threads.EmptyReply");
   }).pipe(Effect.provide(threadsWith([Effect.succeed("  ")]))),
+);
+
+const tomi = Agent.make({
+  id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000002"),
+  name: "Tomi",
+  model: "openrouter/moonshotai/kimi-k2",
+});
+
+const lost = Agent.make({
+  id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000003"),
+  name: "Lost",
+  model: "nowhere/model",
+});
+
+/** Randal on the default model, Tomi on his own, and Lost on one goodbots doesn't know. */
+const threeAgents = Layer.succeed(Agents.Service)(
+  Agents.Service.of({
+    list: Effect.succeed([randal, tomi, lost]),
+    get: (agentId) =>
+      Effect.fromOption(Array.findFirst([randal, tomi, lost], ({ id }) => id === agentId)).pipe(
+        Effect.map((agent) => ({ agent, instructions: "You plan trips." })),
+        Effect.mapError(() => new AgentNotFound({ agentId })),
+      ),
+  }),
+);
+
+it.effect(
+  "thinks with the model its agent names, else the default, and fails the turn for a model goodbots doesn't know",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const store = yield* ThreadStore.Service;
+
+      const sends = yield* Effect.forEach([randal, tomi, lost], (agent) =>
+        Effect.gen(function* () {
+          const thread = yield* threads.start({ agentId: agent.id, title: agent.name });
+
+          return { thread, exit: yield* Effect.exit(threads.send(thread.id, "Are we booked?")) };
+        }),
+      );
+
+      const exits = Array.map(sends, ({ exit }) => exit);
+
+      const lostTurns = yield* Effect.forEach(Array.drop(sends, 2), ({ thread }) =>
+        store.turns(thread.id),
+      ).pipe(Effect.map(Array.flatten));
+
+      assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).models, [
+        "default",
+        "openrouter/moonshotai/kimi-k2",
+        "nowhere/model",
+      ]);
+      assert.deepStrictEqual(
+        Array.map(exits, (exit) => (Exit.isSuccess(exit) ? "answered" : Cause.squash(exit.cause))),
+        ["answered", "answered", new ModelNotFound({ model: "nowhere/model" })],
+      );
+      assert.deepStrictEqual(
+        Array.map(lostTurns, ({ status, failure }) => `${status} ${failure ?? ""}`),
+        ["failed ModelNotFound"],
+      );
+    }).pipe(
+      Effect.provide(
+        Threads.layer.pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              SqliteDatabase.layer({ filename: ":memory:" }),
+              threeAgents,
+              ScriptedModel.layer([Effect.succeed("Yes."), Effect.succeed("Yes.")]),
+              layerWebCrypto,
+            ),
+          ),
+        ),
+      ),
+    ),
 );

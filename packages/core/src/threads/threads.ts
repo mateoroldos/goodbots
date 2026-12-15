@@ -1,5 +1,5 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
-import type { AgentNotFound } from "@goodbots/domain/agent";
+import type { AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
 import type { Exchange } from "@goodbots/domain/message";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
@@ -28,6 +28,7 @@ import {
 import { AiError, LanguageModel, Prompt } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { Agents } from "../agents/agents.ts";
+import { Models } from "../models/models.ts";
 import { ThreadStore } from "./thread-store.ts";
 
 export class TurnFailed extends Schema.TaggedError<TurnFailed, { readonly brand: unique symbol }>()(
@@ -72,7 +73,7 @@ export interface Interface {
     text: string,
   ) => Effect.Effect<
     Exchange,
-    ThreadNotFound | AgentNotFound | TurnFailed | EmptyReply | TurnStopped
+    ThreadNotFound | AgentNotFound | ModelNotFound | TurnFailed | EmptyReply | TurnStopped
   >;
   /** Stores your message and queues the turn it starts, then returns: `watch` shows the turn run. */
   readonly post: (
@@ -111,7 +112,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* ThreadStore.Service;
     const agents = yield* Agents.Service;
-    const model = yield* LanguageModel.LanguageModel;
+    const models = yield* Models.Service;
     const random = yield* SecureRandom;
 
     const locks = yield* RcMap.make({
@@ -123,7 +124,7 @@ export const layer = Layer.effect(
     const turns = yield* FiberMap.make<
       TurnId,
       Message,
-      ThreadNotFound | AgentNotFound | TurnFailed | EmptyReply
+      ThreadNotFound | AgentNotFound | ModelNotFound | TurnFailed | EmptyReply
     >();
 
     /** The ids of threads whose messages or turns changed, published after each write. */
@@ -202,6 +203,8 @@ export const layer = Layer.effect(
           }),
         );
 
+      const model = yield* LanguageModel.LanguageModel;
+
       const written = yield* model.streamText({ prompt }).pipe(
         Stream.mapError((error) => new TurnFailed({ threadId: thread.id, reason: error.reason })),
         Stream.runForEach((part) => (part.type === "text-delta" ? write(part.delta) : Effect.void)),
@@ -254,10 +257,13 @@ export const layer = Layer.effect(
           yield* advance(turnId, Event.cases.Start.make({})).pipe(Effect.orDie);
 
           const thread = yield* store.get(threadId);
-          const { instructions } = yield* agents.get(thread.agentId);
+          const { agent, instructions } = yield* agents.get(thread.agentId);
 
           // The draft goes once the reply is stored, or the turn ends without one.
-          return yield* Effect.ensuring(answer(thread, instructions, turnId), forget(threadId));
+          return yield* answer(thread, instructions, turnId).pipe(
+            Effect.provide(models.layer(Option.fromNullishOr(agent.model))),
+            Effect.ensuring(forget(threadId)),
+          );
         });
 
         return yield* lock.withPermit(running);
