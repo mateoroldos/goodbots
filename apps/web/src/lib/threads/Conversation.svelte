@@ -2,7 +2,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import { Sent } from "#lib/threads/sent.ts";
-  import { conversation, sendMessage } from "#lib/threads/threads.remote.ts";
+  import { conversation, sendMessage, stopThread } from "#lib/threads/threads.remote.ts";
 
   let { threadId }: { threadId: string } = $props();
 
@@ -69,5 +69,9 @@
     required
     disabled={sendMessage.pending > 0}
   />
-  <Button type="submit" disabled={sendMessage.pending > 0}>Send</Button>
+  {#if sendMessage.pending > 0}
+    <Button type="button" variant="outline" onclick={() => stopThread(threadId)}>Stop</Button>
+  {:else}
+    <Button type="submit">Send</Button>
+  {/if}
 </form>
