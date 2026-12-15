@@ -7,7 +7,9 @@ import ServerIcon from "@lucide/svelte/icons/server";
 import { getImage } from "astro:assets";
 import { Badge } from "#lib/components/ui/badge/index.js";
 import { Button } from "#lib/components/ui/button/index.js";
+import ogSource from "../assets/og.png";
 import randalSource from "../assets/randal.png";
+import ThemeToggle from "../components/ThemeToggle.svelte";
 import Layout from "../layouts/Layout.astro";
 import Approval from "../components/Approval.svelte";
 import BrandMark from "../components/BrandMark.astro";
@@ -26,6 +28,28 @@ const links = {
 const title = "goodbots: agents that work on their own and wait for you on what matters";
 const description = "goodbots is a self-hosted personal agent. Give it a project, it moves it forward, and asks you only when it needs to.";
 
+
+// Absolute addresses need `site` in astro.config.ts; until it is set they fall back to the address being served.
+const site = Astro.site ?? new URL(Astro.url.origin);
+const canonical = new URL(Astro.url.pathname, site).href;
+
+// The sharing image (1200×630) is drawn with the page's own fonts.
+const og = await getImage({ src: ogSource, width: 1200, height: 630, format: "png" });
+const ogImage = new URL(og.src, site).href;
+const ogImageAlt = "goodbots. Agents that work on their own and wait for you on what matters.";
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "goodbots",
+  description,
+  url: canonical,
+  image: ogImage,
+  applicationCategory: "ProductivityApplication",
+  operatingSystem: "Self-hosted: macOS, Linux, Windows",
+  license: links.license,
+  sameAs: links.github,
+};
 
 const randal = await getImage({ src: randalSource, width: 48, height: 48 });
 
@@ -71,6 +95,25 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
 ---
 
 <Layout title={title} description={description}>
+  <Fragment slot="head">
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="goodbots" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={ogImageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={ogImageAlt} />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  </Fragment>
 
   <header class:list={[wrap, "flex h-18 items-center gap-6"]}>
     <a href="/" class="tap rounded-md font-serif text-[23px] font-medium tracking-[-0.01em]">goodbots</a>
@@ -81,26 +124,29 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
       <a href="#source" class={navLink}>Source</a>
     </nav>
     <span class="flex-1"></span>
-    <Button href={links.github} variant="outline"><BrandMark name="github" />GitHub</Button>
+    <div class="flex items-center gap-1">
+      <ThemeToggle client:idle />
+      <Button href={links.github} variant="outline"><BrandMark name="github" />GitHub</Button>
+    </div>
   </header>
 
   <main id="main">
     <section class:list={[wrap, "flex flex-col items-center gap-6 pt-16 pb-14 text-center md:pt-26 md:pb-18"]}>
-      <h1 class="max-w-[19ch] font-serif text-[2.75rem] leading-[1.04] font-normal tracking-[-0.025em] text-balance sm:text-6xl md:text-[4.25rem] md:leading-[1.02]">
+      <h1 class="enter max-w-[19ch] font-serif text-[2.75rem] leading-[1.04] font-normal tracking-[-0.025em] text-balance sm:text-6xl md:text-[4.25rem] md:leading-[1.02]">
         Agents that work on their own and wait for you on what matters.
       </h1>
-      <p class="max-w-[50ch] text-lg leading-normal text-pretty text-muted-foreground md:text-[19px]">
+      <p style="--i: 1" class="enter max-w-[50ch] text-lg leading-normal text-pretty text-muted-foreground md:text-[19px]">
         goodbots is a self-hosted personal agent. Give it a project, it moves it forward, and asks you only when it needs to.
       </p>
-      <div class="mt-2 flex flex-wrap justify-center gap-2.5">
+      <div style="--i: 2" class="enter mt-2 flex flex-wrap justify-center gap-2.5">
         <Button href={links.github} size="lg"><BrandMark name="github" />Follow on GitHub</Button>
         <Button href="#how-it-works" size="lg" variant="outline">See how it works</Button>
       </div>
-      <p class="text-sm text-muted-foreground">In early development. Runs on your machine or your server.</p>
+      <p style="--i: 2" class="enter text-sm text-muted-foreground">In early development. Runs on your machine or your server.</p>
     </section>
 
     <section class:list={[wrap, "pb-20 md:pb-28"]} aria-label="What it looks like">
-      <figure>
+      <figure style="--i: 4" class="enter">
         <HomeScreen />
         <figcaption class:list={[caption, "justify-center text-center"]}>The home screen, in design. It opens on what needs you.</figcaption>
       </figure>

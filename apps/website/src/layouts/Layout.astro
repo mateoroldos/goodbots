@@ -20,17 +20,31 @@ const { title, description } = Astro.props;
     <Font cssVariable="--font-geist" preload />
     <Font cssVariable="--font-newsreader" preload />
     <Font cssVariable="--font-geist-mono" />
-    <!-- Runs before first paint so a dark system never flashes the light theme. -->
+    <slot name="head" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#090b0c" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Runs before first paint: the stored choice wins, otherwise the theme follows the system. -->
     <script is:inline>
-      const dark = matchMedia("(prefers-color-scheme: dark)");
-      const apply = () => document.documentElement.classList.toggle("dark", dark.matches);
+      const system = matchMedia("(prefers-color-scheme: dark)");
+
+      const apply = () => {
+        const stored = localStorage.getItem("theme");
+
+        document.documentElement.classList.toggle("dark", stored ? stored === "dark" : system.matches);
+      };
 
       apply();
 
-      dark.addEventListener("change", apply);
+      system.addEventListener("change", apply);
     </script>
   </head>
   <body class="font-sans antialiased">
+    <a
+      href="#main"
+      class="sr-only rounded-md bg-background px-3 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:ring-2 focus:ring-ring"
+      >Skip to content</a
+    >
     <slot />
   </body>
 </html>

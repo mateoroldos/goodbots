@@ -141,6 +141,27 @@
   body {
     @apply bg-background text-foreground;
   }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+}
+
+/* The page's one motion: the hero settles in on load. `--i` staggers it. */
+@utility enter {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: enter 600ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
 }
 
 /* A product surface on the page: the Approval, the Proposal. */
