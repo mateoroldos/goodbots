@@ -156,7 +156,7 @@ it.effect("refuses a blank reply as EmptyReply", () =>
 
     const turn = yield* settled(thread.id, "Hi");
 
-    assert.strictEqual(outcome(turn), "failed Threads.EmptyReply");
+    assert.strictEqual(outcome(turn), "failed emptyReply");
     assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [["You", "Hi"]]);
   }).pipe(Effect.provide(threadsWith([Effect.succeed("  ")]))),
 );
@@ -209,7 +209,7 @@ it.effect.prop(
 
         assert.sameMembers(
           Array.map(turns, outcome),
-          Array.map(answers, (answer) => (answer ? "done " : "failed RateLimitError")),
+          Array.map(answers, (answer) => (answer ? "done " : "failed limited")),
         );
       }).pipe(Effect.provide(threadsWith(Array.map(answers, tracked))));
     }),
@@ -476,7 +476,7 @@ it.effect("drops the draft when the turn ends without a reply", () =>
 
     yield* Fiber.join(seen);
 
-    assert.strictEqual(outcome(turn), "failed Threads.EmptyReply");
+    assert.strictEqual(outcome(turn), "failed emptyReply");
   }).pipe(Effect.provide(threadsWith([Effect.succeed("  ")]))),
 );
 
@@ -538,7 +538,7 @@ it.effect(
         "openrouter/moonshotai/kimi-k2",
         "nowhere/model",
       ]);
-      assert.deepStrictEqual(Array.map(turns, outcome), ["done ", "done ", "failed ModelNotFound"]);
+      assert.deepStrictEqual(Array.map(turns, outcome), ["done ", "done ", "failed modelUnknown"]);
     }).pipe(
       Effect.provide(
         threadsAmong([randal, tomi, lost], [Effect.succeed("Yes."), Effect.succeed("Yes.")]),
@@ -568,10 +568,7 @@ it.effect(
         "openrouter/moonshotai/kimi-k2",
         "anthropic/claude-opus-5-5",
       ]);
-      assert.deepStrictEqual(Array.map([first, second], outcome), [
-        "done ",
-        "failed RateLimitError",
-      ]);
+      assert.deepStrictEqual(Array.map([first, second], outcome), ["done ", "failed limited"]);
       assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
         ["You", "Is Sofi booked?"],
         ["Agent", "Yes."],
@@ -854,6 +851,42 @@ it.effect(
     ),
 );
 
+/** A model call that fails the way `reason` says. */
+const failingWith = (reason: AiError.AiErrorReason) =>
+  Effect.fail(AiError.make({ module: "test", method: "streamText", reason }));
+
+it.effect("says why the model's provider failed a turn, in goodbots' words", () =>
+  Effect.gen(function* () {
+    const thread = yield* startFlights;
+
+    const turns = yield* Effect.forEach(["One", "Two", "Three", "Four"], (text) =>
+      settled(thread.id, text),
+    );
+
+    assert.deepStrictEqual(Array.map(turns, outcome), [
+      "failed signedOut",
+      "failed limited",
+      "failed unreachable",
+      "failed unreachable",
+    ]);
+  }).pipe(
+    Effect.provide(
+      threadsWith([
+        failingWith(new AiError.AuthenticationError({ kind: "InvalidKey" })),
+        failingWith(new AiError.QuotaExhaustedError({})),
+        failingWith(
+          new AiError.NetworkError({
+            reason: "TransportError",
+            method: "POST",
+            url: "https://example.com",
+          }),
+        ),
+        failingWith(new AiError.InternalProviderError({ description: "Overloaded" })),
+      ]),
+    ),
+  ),
+);
+
 it.effect("keeps what the model's provider said when it fails the turn", () =>
   Effect.gen(function* () {
     const thread = yield* startFlights;
@@ -863,7 +896,7 @@ it.effect("keeps what the model's provider said when it fails the turn", () =>
     assert.deepStrictEqual(
       [turn.failure, turn.failureDetail],
       [
-        "InvalidRequestError",
+        "refused",
         "Invalid request. The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.",
       ],
     );

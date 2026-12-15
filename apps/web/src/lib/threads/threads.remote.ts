@@ -96,33 +96,35 @@ const toolsOf = (turn: Turn, messages: ReadonlyArray<Message>): ReadonlyArray<To
  * quotes the model's provider, which names what it refused.
  */
 const problemOf = ({ failure, failureDetail }: Turn) =>
-  Match.value(failure).pipe(
+  Match.value(failure ?? "bug").pipe(
     Match.when(
-      "AuthenticationError",
+      "signedOut",
       () =>
         "The model's provider refused goodbots. Set its API key and restart goodbots, or for chatgpt/ run bun run login:chatgpt.",
     ),
     Match.when(
-      (reason) => reason === "RateLimitError" || reason === "QuotaExhaustedError",
+      "limited",
       () =>
-        `The model's provider is limiting goodbots for now: ${failureDetail ?? failure}. Wait, then send it again.`,
+        `The model's provider is limiting goodbots for now${failureDetail === undefined ? "" : `: ${failureDetail}`}. Wait, then send it again.`,
     ),
     Match.when(
-      (reason) => reason === "InternalProviderError" || reason === "NetworkError",
+      "unreachable",
       () => "The model's provider is down or unreachable. Send it again in a moment.",
     ),
-    Match.when("AgentNotFound", () => "This thread's agent is gone from the workspace."),
+    Match.when("agentMissing", () => "This thread's agent is gone from the workspace."),
     Match.when(
-      "ModelNotFound",
+      "modelUnknown",
       () =>
         "This agent's model isn't one goodbots knows. Write it as provider/model, with provider anthropic, openrouter, openai or chatgpt.",
     ),
-    Match.when("Threads.EmptyReply", () => "The agent answered with nothing. Send it again."),
-    Match.orElse(() =>
+    Match.when("emptyReply", () => "The agent answered with nothing. Send it again."),
+    Match.when("refused", () =>
       failureDetail === undefined
         ? "The model couldn't answer. Send it again."
         : `The model couldn't answer: ${failureDetail}`,
     ),
+    Match.when("bug", () => "Something broke in goodbots. The server log has it."),
+    Match.exhaustive,
   );
 
 /** Where a turn's reply goes: the reply, how the turn ended without one, or that it is running. */
