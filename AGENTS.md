@@ -16,7 +16,7 @@ Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` a
 ## Patterns
 
 - A module in core or an adapter ends with `export * as ThreadStore from "./thread-store.ts"`; inside it, roles are `Interface`, `Service`, `layer`. Callers import `{ ThreadStore }` and write `ThreadStore.Service`.
-- Ports live in core, one per aggregate (`ProjectStore`, `ThreadStore`); a child entity lives in its parent's store. An adapter exports one layer that hides its clients.
+- Ports live in core, one per aggregate (`ProjectStore`, `ThreadStore`); a child entity lives in its parent's store. An adapter exports one layer that hides its clients. A port that reads what goodbots doesn't own, the workspace's agents or the model providers, is named for what it gives (`Agents`, `Models`) and has no layer in core.
 - Errors a client can act on (`ThreadNotFound`) live in domain with `httpApiStatus`. Storage and decode failures are defects inside the adapter, so ports carry domain errors only.
 - Ids come from the id schema: `ThreadId.fromUuid(yield* random.uuidV7())`. Build values with `Thread.make`; decode only at trust boundaries (HTTP, rows, files).
 - A write that changes the install beyond the conversation takes an `Attribution` (who did it); the store builds the `Activity` with a domain constructor (`threadStarted`) and writes both together.
