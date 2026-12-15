@@ -21,15 +21,6 @@ export const listThreads = query(() =>
   ),
 );
 
-/** The agents you can start a thread with. */
-export const listAgents = query(() =>
-  CoreRuntime.run(
-    Agents.Service.use((agents) => agents.list).pipe(
-      Effect.map(Array.map(({ id, name }) => ({ id, name }))),
-    ),
-  ),
-);
-
 /**
  * A tool the agent called in a reply: what it did, said the way you would, and whether it failed. Its id joins the
  * step's message id to the call's, as some providers reuse call ids across steps.
