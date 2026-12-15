@@ -8,7 +8,19 @@ import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import { ProjectId } from "@goodbots/domain/project";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
-import { Array, DateTime, Effect, Fiber, Layer, Ref, Schema } from "effect";
+import {
+  Array,
+  DateTime,
+  Effect,
+  Fiber,
+  Latch,
+  Layer,
+  Number,
+  Option,
+  Ref,
+  Schema,
+  Stream,
+} from "effect";
 import { AiError } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
@@ -302,4 +314,51 @@ it.effect(
       );
       assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 1);
     }).pipe(Effect.provide(threadsWith([Effect.never]))),
+);
+
+/** Holds the model's answer until the watcher has seen the turn running. */
+const answerGate = Latch.makeUnsafe();
+
+it.effect("watches a thread: as stored first, then each change, its turn only moving forward", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+    const watching = yield* Latch.make();
+
+    const seen = yield* Effect.forkChild(
+      threads.watch(thread.id).pipe(
+        Stream.tap(({ turns }) =>
+          Effect.andThen(
+            watching.open,
+            Array.some(turns, ({ status }) => status === "running") ? answerGate.open : Effect.void,
+          ),
+        ),
+        Stream.takeUntil(({ turns }) => Array.some(turns, ({ status }) => status === "done")),
+        Stream.runCollect,
+      ),
+    );
+
+    yield* watching.await;
+    yield* threads.send(thread.id, "Is Sofi booked?");
+
+    const conversations = yield* Fiber.join(seen);
+
+    // Where the turn was in each conversation seen: 0 queued, 1 running, 2 done.
+    const steps = Array.flatMap(conversations, ({ turns }) =>
+      Array.map(turns, ({ status }) => ["queued", "running", "done"].indexOf(status)),
+    );
+
+    assert.deepStrictEqual(
+      Option.map(Array.head(conversations), ({ messages }) => messages),
+      Option.some([]),
+    );
+    assert.deepStrictEqual(
+      Option.map(Array.last(conversations), ({ messages }) => transcript(messages)),
+      Option.some([
+        ["You", "Is Sofi booked?"],
+        ["Agent", "Yes."],
+      ]),
+    );
+    assert.deepStrictEqual(steps, Array.sort(steps, Number.Order));
+  }).pipe(Effect.provide(threadsWith([Effect.andThen(answerGate.await, Effect.succeed("Yes."))]))),
 );
