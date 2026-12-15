@@ -111,4 +111,4 @@ export const layer = Layer.effect(
   }),
 ).pipe(Layer.provide(FetchHttpClient.layer));
 
-export * as Model from "./model.ts";
+export * as ProviderModels from "./provider-models.ts";
