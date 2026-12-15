@@ -41,7 +41,7 @@ const problemOf = (reason: string | undefined) =>
   Match.value(reason).pipe(
     Match.when(
       "AuthenticationError",
-      () => "The model rejected goodbots' key. Set ANTHROPIC_API_KEY and restart goodbots.",
+      () => "The model's provider rejected goodbots' key. Set its API key and restart goodbots.",
     ),
     Match.when("AgentNotFound", () => "This thread's agent is gone from the workspace."),
     Match.when("Threads.EmptyReply", () => "The agent answered with nothing. Send it again."),
