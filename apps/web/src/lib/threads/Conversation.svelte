@@ -12,7 +12,11 @@
   // Shown once the send ends: why the agent didn't answer.
   const problem = $derived(
     sendMessage.pending === 0 && sendMessage.result !== undefined
-      ? Sent.match(sendMessage.result, { Answered: () => "", Unanswered: ({ problem }) => problem })
+      ? Sent.match(sendMessage.result, {
+          Answered: () => "",
+          Unanswered: ({ problem }) => problem,
+          Stopped: () => "",
+        })
       : "",
   );
 </script>

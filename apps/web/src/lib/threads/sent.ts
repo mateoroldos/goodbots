@@ -4,6 +4,8 @@ import { Schema } from "effect";
 export const Sent = Schema.TaggedUnion({
   Answered: {},
   Unanswered: { problem: Schema.String },
+  /** You stopped it, or goodbots is stopping. */
+  Stopped: {},
 });
 
 export type Sent = typeof Sent.Type;

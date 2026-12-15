@@ -111,6 +111,7 @@ export const sendMessage = form(
                 : "The model couldn't answer. Send it again.",
             ),
           "Threads.EmptyReply": () => unanswered("The agent answered with nothing. Send it again."),
+          "Threads.TurnStopped": () => Sent.cases.Stopped.make({}),
         }),
     ).then((sent) =>
       conversation(threadId)

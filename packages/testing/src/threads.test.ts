@@ -275,3 +275,31 @@ it.effect(
       ),
     ),
 );
+
+it.effect(
+  "stops the running turn and the ones queued behind it, and their sends end TurnStopped",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const store = yield* ThreadStore.Service;
+      const thread = yield* startFlights;
+
+      const first = yield* Effect.forkChild(Effect.flip(threads.send(thread.id, "First")));
+      const second = yield* Effect.forkChild(Effect.flip(threads.send(thread.id, "Second")));
+
+      yield* Effect.yieldNow;
+      yield* threads.stop(thread.id);
+
+      const errors = yield* Fiber.joinAll([first, second]);
+
+      assert.deepStrictEqual(
+        Array.map(errors, ({ _tag }) => _tag),
+        ["Threads.TurnStopped", "Threads.TurnStopped"],
+      );
+      assert.deepStrictEqual(
+        Array.map(yield* store.turns(thread.id), ({ status }) => status),
+        ["interrupted", "interrupted"],
+      );
+      assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 1);
+    }).pipe(Effect.provide(threadsWith([Effect.never]))),
+);

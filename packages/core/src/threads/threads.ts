@@ -5,7 +5,7 @@ import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
-import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
+import { Event, Trigger, Turn, TurnId, next } from "@goodbots/domain/turn";
 import {
   Array,
   Cause,
@@ -38,6 +38,12 @@ export class EmptyReply extends Schema.TaggedError<EmptyReply, { readonly brand:
   { threadId: ThreadId },
 ) {}
 
+/** The turn ended before it answered: you stopped it, or goodbots is stopping. */
+export class TurnStopped extends Schema.TaggedError<
+  TurnStopped,
+  { readonly brand: unique symbol }
+>()("Threads.TurnStopped", { threadId: ThreadId }) {}
+
 /** Conversations between you and an agent. Each thread runs one turn at a time, whoever sends. */
 export interface Interface {
   readonly start: (input: StartThread) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound>;
@@ -48,7 +54,12 @@ export interface Interface {
   readonly send: (
     threadId: ThreadId,
     text: string,
-  ) => Effect.Effect<Exchange, ThreadNotFound | AgentNotFound | TurnFailed | EmptyReply>;
+  ) => Effect.Effect<
+    Exchange,
+    ThreadNotFound | AgentNotFound | TurnFailed | EmptyReply | TurnStopped
+  >;
+  /** Stops the thread's unfinished turns: the one running, and those queued or waiting. Each ends interrupted. */
+  readonly stop: (threadId: ThreadId) => Effect.Effect<void, ThreadNotFound>;
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   /** Oldest first. */
@@ -218,7 +229,36 @@ export const layer = Layer.effect(
         ),
       );
 
-      return { yours, reply: yield* Fiber.join(turn) };
+      const exit = yield* Fiber.await(turn);
+
+      if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) {
+        return yield* new TurnStopped({ threadId });
+      }
+
+      return { yours, reply: yield* exit };
+    });
+
+    /**
+     * Interrupts a turn's fiber, which records the end. A waiting turn has no fiber, so it is cancelled in the
+     * store; one that ended meanwhile keeps its status.
+     */
+    const cancel = (turnId: TurnId) =>
+      Effect.flatMap(FiberMap.has(turns, turnId), (hasFiber) =>
+        hasFiber
+          ? FiberMap.remove(turns, turnId)
+          : store.advance(turnId, Event.cases.Cancel.make({})).pipe(
+              Effect.catchTag("TurnConflict", () => Effect.void),
+              Effect.orDie,
+            ),
+      );
+
+    const stop = Effect.fn("Threads.stop")(function* (threadId: ThreadId) {
+      const unfinished = Array.filter(yield* store.turns(threadId), ({ status }) =>
+        Option.isSome(next(status, Event.cases.Cancel.make({}))),
+      );
+
+      // Newest first, so stopping the running turn never lets a queued one start.
+      yield* Effect.forEach(Array.reverse(unfinished), ({ id }) => cancel(id));
     });
 
     // A turn left running by the last process ends interrupted, never replayed: the model call or a tool may have
@@ -235,7 +275,7 @@ export const layer = Layer.effect(
       (turn) => FiberMap.run(turns, turn.id, run(turn.threadId, turn.id)),
     );
 
-    return Service.of({ start, send, list: store.list, history: store.history });
+    return Service.of({ start, send, stop, list: store.list, history: store.history });
   }),
 );
 
