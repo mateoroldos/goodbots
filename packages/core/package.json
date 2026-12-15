@@ -10,7 +10,8 @@
     "./project-store": "./src/projects/project-store.ts",
     "./projects": "./src/projects/projects.ts",
     "./thread-store": "./src/threads/thread-store.ts",
-    "./threads": "./src/threads/threads.ts"
+    "./threads": "./src/threads/threads.ts",
+    "./steps": "./src/steps/steps.ts"
   },
   "scripts": {
     "check-types": "tsrs --noEmit"

@@ -1,5 +1,5 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
-import type { AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
+import type { Agent, AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
@@ -19,16 +19,19 @@ import {
   Option,
   PubSub,
   RcMap,
+  Result,
   Schema,
   Semaphore,
   Stream,
   String,
   SubscriptionRef,
 } from "effect";
-import { AiError, LanguageModel, Prompt } from "effect/ai";
+import type { LanguageModel } from "effect/ai";
+import { AiError, Prompt } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { Agents } from "../agents/agents.ts";
 import { Models } from "../models/models.ts";
+import { Steps } from "../steps/steps.ts";
 import { ThreadStore } from "./thread-store.ts";
 
 export class TurnFailed extends Schema.TaggedError<TurnFailed, { readonly brand: unique symbol }>()(
@@ -96,12 +99,64 @@ const failureOf = (cause: Cause.Cause<{ readonly _tag: string }>) =>
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Threads") {}
 
+/**
+ * The prompt for a turn's next step: the agent's instructions, then the thread. Each step of the agent's goes
+ * back as the model wrote it, its tool results after it.
+ */
+const promptOf = (instructions: string, history: ReadonlyArray<Message>) =>
+  Prompt.make([
+    { role: "system", content: instructions },
+    ...Array.flatMap(history, (entry) =>
+      Author.match(entry.author, {
+        You: (): ReadonlyArray<Prompt.MessageEncoded> => [{ role: "user", content: textOf(entry) }],
+        Agent: (): ReadonlyArray<Prompt.MessageEncoded> => {
+          const results = Array.filter(entry.parts, (part) => part.type === "tool-result");
+
+          const step = {
+            role: "assistant" as const,
+            content: Array.filter(entry.parts, (part) => part.type !== "tool-result"),
+          };
+
+          return Array.isReadonlyArrayNonEmpty(results)
+            ? [step, { role: "tool" as const, content: results }]
+            : [step];
+        },
+      }),
+    ),
+  ]);
+
+/**
+ * Asked of the model on a turn's last step. Its tools stay offered, as a changed tool set costs the provider's cache;
+ * a tool it calls anyway doesn't run: it answers that tools are off, and the turn ends there.
+ */
+const lastStep =
+  "This is the last step this turn allows. Answer now without calling tools: say what you did, and what is left to do.";
+
+/** What a call answers when its tool didn't run: on the last step, or when the tool gives no result here. */
+const unanswered = (last: boolean) =>
+  last ? "Tools are disabled on the last step." : "This tool gave no result.";
+
+/** A tool's own failure, which the next model would meet again. */
+const toolReasons: ReadonlySet<string> = new Set([
+  "ToolNotFoundError",
+  "ToolParameterValidationError",
+  "InvalidToolResultError",
+  "ToolResultEncodingError",
+  "ToolConfigurationError",
+  "ToolkitRequiredError",
+]);
+
+/** Whether the next model should answer: its provider failed, not a tool, which would fail the next model too. */
+const providerFailed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
+  Schema.is(TurnFailed)(error) && !toolReasons.has(error.reason._tag);
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* ThreadStore.Service;
     const agents = yield* Agents.Service;
     const models = yield* Models.Service;
+    const steps = yield* Steps.Service;
     const random = yield* SecureRandom;
 
     const locks = yield* RcMap.make({
@@ -126,18 +181,6 @@ export const layer = Layer.effect(
 
     const advance = (turnId: TurnId, event: Event) =>
       Effect.tap(store.advance(turnId, event), ({ threadId }) => changed(threadId));
-
-    const message = (threadId: ThreadId, turnId: TurnId, author: Author, text: string) =>
-      Effect.gen(function* () {
-        return Message.make({
-          id: MessageId.fromUuid(yield* random.uuidV7()),
-          threadId,
-          turnId,
-          author,
-          parts: [{ type: "text", text }],
-          createdAt: yield* DateTime.now,
-        });
-      });
 
     const start = Effect.fn("Threads.start")(function* (input: StartThread) {
       yield* agents.get(input.agentId);
@@ -166,24 +209,16 @@ export const layer = Layer.effect(
         return rest;
       });
 
-    /** Asks the agent to answer the thread as stored, and stores its reply. */
+    /**
+     * A turn's steps: each asks the model once, runs the tools it calls, and stores what it wrote as one message.
+     * The turn goes on while the model calls tools, up to the agent's step limit. Answers the last step's message.
+     */
     const answer = Effect.fn("Threads.answer")(function* (
       thread: Thread,
+      agent: Agent,
       instructions: string,
       turnId: TurnId,
     ) {
-      const history = yield* store.history(thread.id);
-
-      const prompt = Prompt.make([
-        { role: "system", content: instructions },
-        ...Array.map(history, (entry) =>
-          Author.match(entry.author, {
-            You: () => ({ role: "user" as const, content: textOf(entry) }),
-            Agent: () => ({ role: "assistant" as const, content: textOf(entry) }),
-          }),
-        ),
-      ]);
-
       const write = (delta: string) =>
         SubscriptionRef.update(drafts, (current) =>
           new Map(current).set(thread.id, {
@@ -192,34 +227,129 @@ export const layer = Layer.effect(
           }),
         );
 
-      const model = yield* LanguageModel.LanguageModel;
-
-      // A model that answers after another failed starts the draft over.
+      // A model that answers after another failed starts the draft over, and goes on from the steps stored.
       yield* forget(thread.id);
 
-      const written = yield* model.streamText({ prompt }).pipe(
-        Stream.mapError((error) => new TurnFailed({ threadId: thread.id, reason: error.reason })),
-        Stream.runForEach((part) => (part.type === "text-delta" ? write(part.delta) : Effect.void)),
-        Effect.andThen(SubscriptionRef.get(drafts)),
-      );
+      const earlier = Array.filter(
+        yield* store.history(thread.id),
+        (message) => message.turnId === turnId && Author.guards.Agent(message.author),
+      ).length;
 
-      const replyText = String.trim(written.get(thread.id)?.text ?? "");
+      const step = (
+        n: number,
+      ): Effect.Effect<
+        Message,
+        ThreadNotFound | TurnFailed | EmptyReply,
+        LanguageModel.LanguageModel
+      > =>
+        Effect.gen(function* () {
+          const last = agent.steps !== undefined && n >= agent.steps;
+          const history = yield* store.history(thread.id);
+          const prompt = promptOf(instructions, history);
 
-      if (replyText === "") {
-        return yield* new EmptyReply({ threadId: thread.id });
-      }
+          const parts = yield* steps
+            .stream(thread, last ? Prompt.concat(prompt, Prompt.make(lastStep)) : prompt, last)
+            .pipe(
+              Stream.mapError(
+                (error) => new TurnFailed({ threadId: thread.id, reason: error.reason }),
+              ),
+              Stream.tap((part) => (part.type === "text-delta" ? write(part.delta) : Effect.void)),
+              Stream.runCollect,
+            );
 
-      const reply = yield* message(
-        thread.id,
-        turnId,
-        Author.cases.Agent.make({ agentId: thread.agentId }),
-        replyText,
-      );
+          const text = String.trim(
+            Array.join(
+              Array.filterMap(parts, (part) =>
+                part.type === "text-delta" ? Result.succeed(part.delta) : Result.failVoid,
+              ),
+              "",
+            ),
+          );
 
-      yield* store.append(reply);
-      yield* changed(thread.id);
+          const calls = Array.filterMap(parts, (part) =>
+            part.type === "tool-call" && !part.providerExecuted
+              ? Result.succeed({
+                  type: "tool-call" as const,
+                  id: part.id,
+                  name: part.name,
+                  params: part.params,
+                })
+              : Result.failVoid,
+          );
 
-      return reply;
+          const results = Array.filterMap(parts, (part) =>
+            part.type === "tool-result" && !part.providerExecuted && !part.preliminary
+              ? Result.succeed({
+                  type: "tool-result" as const,
+                  id: part.id,
+                  name: part.name,
+                  isFailure: part.isFailure,
+                  result: part.encodedResult,
+                })
+              : Result.failVoid,
+          );
+
+          // Every call has a result, so the next prompt pairs each with its answer, as providers require.
+          const answered = [
+            ...results,
+            ...Array.filterMap(calls, ({ id, name }) =>
+              Array.some(results, (result) => result.id === id)
+                ? Result.failVoid
+                : Result.succeed({
+                    type: "tool-result" as const,
+                    id,
+                    name,
+                    isFailure: true,
+                    result: unanswered(last),
+                  }),
+            ),
+          ];
+
+          if (text === "" && !Array.isReadonlyArrayNonEmpty(calls)) {
+            return yield* new EmptyReply({ threadId: thread.id });
+          }
+
+          const usage = Array.findFirst(parts, (part) => part.type === "finish").pipe(
+            Option.map(({ usage }) => ({
+              inputTokens: usage.inputTokens.total ?? 0,
+              outputTokens: usage.outputTokens.total ?? 0,
+            })),
+          );
+
+          const written = Message.make({
+            id: MessageId.fromUuid(yield* random.uuidV7()),
+            threadId: thread.id,
+            turnId,
+            author: Author.cases.Agent.make({ agentId: thread.agentId }),
+            parts: [
+              ...(text === "" ? [] : [{ type: "text" as const, text }]),
+              ...calls,
+              ...answered,
+            ],
+            createdAt: yield* DateTime.now,
+          });
+
+          const stored = Option.match(usage, {
+            onNone: () => written,
+            onSome: (counted) => Message.make({ ...written, usage: counted }),
+          });
+
+          yield* store.append(stored);
+          yield* changed(thread.id);
+
+          if (last || !Array.isReadonlyArrayNonEmpty(calls)) {
+            return stored;
+          }
+
+          // The next step's text starts a new paragraph of the draft, after a step that wrote some.
+          if (text !== "") {
+            yield* write("\n\n");
+          }
+
+          return yield* step(n + 1);
+        });
+
+      return yield* step(earlier + 1);
     });
 
     /** Every turn ends: done, failed with a short reason, or interrupted. */
@@ -252,13 +382,13 @@ export const layer = Layer.effect(
           const { agent, instructions } = yield* agents.get(thread.agentId);
 
           // The draft goes once the reply is stored, or the turn ends without one.
-          return yield* answer(thread, instructions, turnId).pipe(
+          return yield* answer(thread, agent, instructions, turnId).pipe(
             // The next model answers when one fails; a turn fails only when the last one does.
             Effect.withExecutionPlan(
               ExecutionPlan.make(
                 ...Array.map(models.chain(Array.ensure(agent.model ?? [])), (provide) => ({
                   provide,
-                  while: Schema.is(TurnFailed),
+                  while: providerFailed,
                 })),
               ),
             ),

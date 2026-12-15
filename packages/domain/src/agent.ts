@@ -15,6 +15,8 @@ export const Agent = Schema.Struct({
    * goodbots' default when absent.
    */
   model: Schema.optionalKey(Schema.Union([Text, Schema.NonEmptyArray(Text)])),
+  /** The most model steps a turn takes; the last one answers without tools. No limit when absent. */
+  steps: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
 });
 
 export type Agent = typeof Agent.Type;

@@ -1,4 +1,4 @@
-import { Array, Schema } from "effect";
+import { Array, Result, Schema } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
 import { ThreadId } from "./thread.ts";
@@ -22,12 +22,37 @@ export const TextPart = Schema.Struct({
   text: Schema.String,
 });
 
-/** One piece of a message, shaped like effect/ai's prompt parts so tool calls and results join as new cases. */
-export const Part = Schema.Union([TextPart]);
+/** The agent asks for a tool by name. `id` pairs the call with its result. */
+export const ToolCallPart = Schema.Struct({
+  type: Schema.Literal("tool-call"),
+  id: Schema.String,
+  name: Schema.String,
+  params: Schema.Unknown,
+});
+
+/** What a tool answered, or why it failed, as the agent reads it. */
+export const ToolResultPart = Schema.Struct({
+  type: Schema.Literal("tool-result"),
+  id: Schema.String,
+  name: Schema.String,
+  isFailure: Schema.Boolean,
+  result: Schema.Unknown,
+});
+
+/** One piece of a message, shaped like effect/ai's prompt parts. A step's tool results stay with its calls. */
+export const Part = Schema.Union([TextPart, ToolCallPart, ToolResultPart]);
 
 export type Part = typeof Part.Type;
 
-/** One message in a thread; its UUIDv7 id orders it within the thread. */
+/** Tokens one model step read and wrote, as its provider counted them. */
+export const Usage = Schema.Struct({
+  inputTokens: Schema.Int,
+  outputTokens: Schema.Int,
+});
+
+export type Usage = typeof Usage.Type;
+
+/** One message in a thread: yours, or one step of an agent's turn. The time it was stored orders it. */
 export const Message = Schema.Struct({
   id: MessageId,
   threadId: ThreadId,
@@ -35,6 +60,8 @@ export const Message = Schema.Struct({
   turnId: TurnId,
   author: Author,
   parts: Schema.Array(Part),
+  /** What the step cost; an agent's messages only. */
+  usage: Schema.optionalKey(Usage),
   createdAt: Schema.DateTimeUtcFromString,
 });
 
@@ -49,6 +76,8 @@ export class MessageIdTaken extends Schema.TaggedError<
 /** A message's text parts, joined. */
 export const textOf = (message: Message) =>
   Array.join(
-    Array.map(message.parts, ({ text }) => text),
+    Array.filterMap(message.parts, (part) =>
+      part.type === "text" ? Result.succeed(part.text) : Result.failVoid,
+    ),
     "",
   );
