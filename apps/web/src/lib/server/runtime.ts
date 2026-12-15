@@ -1,8 +1,10 @@
 import { error } from "@sveltejs/kit";
 import { getRequestEvent } from "$app/server";
+import type { Context } from "effect";
 import type { Layer } from "effect";
 import { Cause, Effect, Exit, ManagedRuntime, Result, Schedule, Stream } from "effect";
 import { Core } from "./core.ts";
+import { Mcp } from "./mcp.ts";
 
 type Services = Layer.Success<typeof Core.layer>;
 
@@ -13,22 +15,36 @@ declare global {
   var goodbotsRuntime: Runtime | undefined;
   /** Aborted as the runtime starts to stop, so live streams on it end instead of waiting on services it closes. */
   var goodbotsStopping: AbortController | undefined;
+  /** Built with the runtime, and disposed before it. */
+  var goodbotsMcp: ReturnType<typeof Mcp.handler> | undefined;
 }
 
-/** Stops the running runtime: its live streams end first, and `live` knows to follow the next one. */
-const halt = () => {
+/**
+ * Stops the running runtime. Live streams end first, and `live` knows to follow the next one; then `/mcp`, so
+ * waiting tool calls end before the services they wait on; then core.
+ */
+const halt = Effect.gen(function* () {
   const runtime = globalThis.goodbotsRuntime;
+  const mcp = globalThis.goodbotsMcp;
 
   globalThis.goodbotsStopping?.abort();
   globalThis.goodbotsRuntime = undefined;
+  globalThis.goodbotsMcp = undefined;
 
-  return runtime?.dispose() ?? Promise.resolve();
-};
+  if (mcp !== undefined) {
+    yield* Effect.promise(() => mcp.dispose());
+  }
 
-/** Makes `runtime` the running one, with a fresh signal for its stop. */
-const install = (runtime: Runtime) => {
+  if (runtime !== undefined) {
+    yield* Effect.promise(() => runtime.dispose());
+  }
+});
+
+/** Makes `runtime` the running one, with `/mcp` on its services and a fresh signal for its stop. */
+const install = (runtime: Runtime, context: Context.Context<Services>) => {
   globalThis.goodbotsStopping = new AbortController();
   globalThis.goodbotsRuntime = runtime;
+  globalThis.goodbotsMcp = Mcp.handler(context);
 };
 
 /**
@@ -39,16 +55,18 @@ export const start = () =>
   Effect.runPromise(
     Effect.gen(function* () {
       if (globalThis.goodbotsRuntime === undefined) {
-        process.once("sveltekit:shutdown", () => void halt());
+        const services = yield* Effect.context<never>();
+
+        process.once("sveltekit:shutdown", () => void Effect.runPromiseWith(services)(halt));
       } else {
-        yield* Effect.promise(halt);
+        yield* halt;
       }
 
       const runtime = ManagedRuntime.make(Core.layer);
 
-      yield* Effect.promise(() => runtime.runPromise(Effect.void));
+      const context = yield* Effect.promise(() => runtime.context());
 
-      install(runtime);
+      install(runtime, context);
     }),
   );
 
@@ -180,5 +198,20 @@ export async function* live<A, E>(
     await replaced(runtime, signal);
   }
 }
+
+/** Answers a request to `/mcp`. */
+export const mcp = (request: Request) => {
+  const handler = globalThis.goodbotsMcp;
+
+  // Only between two runtimes, as a dev reload swaps them: the agent can try again in a moment.
+  if (handler === undefined) {
+    return new Response("goodbots is restarting. Try again in a moment.", {
+      status: 503,
+      headers: { "retry-after": "1" },
+    });
+  }
+
+  return handler.handler(request);
+};
 
 export * as CoreRuntime from "./runtime.ts";
