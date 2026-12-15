@@ -12,12 +12,23 @@
     MessageScrollerViewport,
   } from "#lib/components/ui/message-scroller/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
-  import { conversation, sendMessage, stopThread } from "#lib/threads/threads.remote.ts";
+  import { conversation, draft, sendMessage, stopThread } from "#lib/threads/threads.remote.ts";
 
   let { threadId }: { threadId: string } = $props();
 
   // Live: every change to the thread's messages or turns arrives here, from any tab.
   const thread = $derived(await conversation(threadId));
+  const written = $derived(await draft(threadId));
+
+  // The draft and the conversation arrive apart, so the draft can go before the stored reply shows. A turn's row
+  // keeps its last draft until then, instead of falling back to "thinking".
+  let last: typeof written;
+
+  const shown = $derived.by(() => {
+    last = written ?? last;
+
+    return last;
+  });
 </script>
 
 <div class="flex h-full flex-col">
@@ -38,6 +49,14 @@
                   <MessageContent>
                     <Bubble variant={line.kind === "yours" ? "muted" : "ghost"}>
                       <BubbleContent class="whitespace-pre-wrap">{line.text}</BubbleContent>
+                    </Bubble>
+                  </MessageContent>
+                </Message>
+              {:else if line.kind === "working" && shown?.turnId === line.id}
+                <Message align="start">
+                  <MessageContent>
+                    <Bubble variant="ghost">
+                      <BubbleContent class="whitespace-pre-wrap">{shown.text}</BubbleContent>
                     </Bubble>
                   </MessageContent>
                 </Message>

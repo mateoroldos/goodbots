@@ -8,7 +8,7 @@ import type { Turn } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
 import { StartThread, ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
-import { Array, Effect, Match, Option, Result, Schema, Stream } from "effect";
+import { Array, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 
 /** Your threads, newest first. */
@@ -117,6 +117,22 @@ export const conversation = query.live(Schema.toStandardSchemaV1(ThreadId), (thr
       );
     }).pipe(Stream.unwrap),
     () => error(404, "This thread doesn't exist."),
+  ),
+);
+
+/**
+ * The reply the thread's agent is writing, while it writes. Sent at most every 100ms: each value carries the whole
+ * reply so far, and the page shows only the latest.
+ */
+export const draft = query.live(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
+  CoreRuntime.live(
+    Threads.Service.use((threads) => Effect.succeed(threads.draft(threadId))).pipe(
+      Stream.unwrap,
+      Stream.buffer({ capacity: 1, strategy: "sliding" }),
+      Stream.throttle({ cost: () => 1, units: 1, duration: "100 millis" }),
+      Stream.map(Option.getOrUndefined),
+    ),
+    absurd,
   ),
 );
 

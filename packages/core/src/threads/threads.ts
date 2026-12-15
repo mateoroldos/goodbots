@@ -23,6 +23,7 @@ import {
   Semaphore,
   Stream,
   String,
+  SubscriptionRef,
 } from "effect";
 import { AiError, LanguageModel, Prompt } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
@@ -51,6 +52,12 @@ export interface Conversation {
   readonly thread: Thread;
   readonly messages: ReadonlyArray<Message>;
   readonly turns: ReadonlyArray<Turn>;
+}
+
+/** The reply a running turn has written so far. */
+export interface Draft {
+  readonly turnId: TurnId;
+  readonly text: string;
 }
 
 /** Conversations between you and an agent. Each thread runs one turn at a time, whoever sends. */
@@ -83,6 +90,11 @@ export interface Interface {
    * latest conversation, never a stale one; changes that land together may come as one.
    */
   readonly watch: (threadId: ThreadId) => Stream.Stream<Conversation, ThreadNotFound>;
+  /**
+   * The reply the agent is writing in the thread now, then again after each piece; none between turns. It is held
+   * in memory only: the turn stores the finished reply as a message, and a turn that ends early drops it.
+   */
+  readonly draft: (threadId: ThreadId) => Stream.Stream<Option.Option<Draft>>;
 }
 
 /** A failed turn's short reason: the model's error kind, or the error's own tag. */
@@ -116,6 +128,9 @@ export const layer = Layer.effect(
 
     /** The ids of threads whose messages or turns changed, published after each write. */
     const changes = yield* Effect.acquireRelease(PubSub.unbounded<ThreadId>(), PubSub.shutdown);
+
+    /** Each thread's draft, while its turn writes a reply. */
+    const drafts = yield* SubscriptionRef.make<ReadonlyMap<ThreadId, Draft>>(new Map());
 
     const changed = (threadId: ThreadId) => Effect.asVoid(PubSub.publish(changes, threadId));
 
@@ -151,6 +166,16 @@ export const layer = Layer.effect(
       return thread;
     });
 
+    /** Drops the thread's draft. */
+    const forget = (threadId: ThreadId) =>
+      SubscriptionRef.update(drafts, (current) => {
+        const rest = new Map(current);
+
+        rest.delete(threadId);
+
+        return rest;
+      });
+
     /** Asks the agent to answer the thread as stored, and stores its reply. */
     const answer = Effect.fn("Threads.answer")(function* (
       thread: Thread,
@@ -169,13 +194,21 @@ export const layer = Layer.effect(
         ),
       ]);
 
-      const response = yield* model
-        .generateText({ prompt })
-        .pipe(
-          Effect.mapError((error) => new TurnFailed({ threadId: thread.id, reason: error.reason })),
+      const write = (delta: string) =>
+        SubscriptionRef.update(drafts, (current) =>
+          new Map(current).set(thread.id, {
+            turnId,
+            text: (current.get(thread.id)?.text ?? "") + delta,
+          }),
         );
 
-      const replyText = String.trim(response.text);
+      const written = yield* model.streamText({ prompt }).pipe(
+        Stream.mapError((error) => new TurnFailed({ threadId: thread.id, reason: error.reason })),
+        Stream.runForEach((part) => (part.type === "text-delta" ? write(part.delta) : Effect.void)),
+        Effect.andThen(SubscriptionRef.get(drafts)),
+      );
+
+      const replyText = String.trim(written.get(thread.id)?.text ?? "");
 
       if (replyText === "") {
         return yield* new EmptyReply({ threadId: thread.id });
@@ -223,7 +256,8 @@ export const layer = Layer.effect(
           const thread = yield* store.get(threadId);
           const { instructions } = yield* agents.get(thread.agentId);
 
-          return yield* answer(thread, instructions, turnId);
+          // The draft goes once the reply is stored, or the turn ends without one.
+          return yield* Effect.ensuring(answer(thread, instructions, turnId), forget(threadId));
         });
 
         return yield* lock.withPermit(running);
@@ -344,6 +378,11 @@ export const layer = Layer.effect(
       list: store.list,
       history: store.history,
       watch,
+      draft: (threadId) =>
+        SubscriptionRef.changes(drafts).pipe(
+          Stream.map((current) => Option.fromNullishOr(current.get(threadId))),
+          Stream.changes,
+        ),
     });
   }),
 );

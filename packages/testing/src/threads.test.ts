@@ -369,3 +369,72 @@ it.effect(
       Effect.provide(threadsWith([Effect.andThen(answerGate.await, Effect.succeed("Yes."))])),
     ),
 );
+
+it.effect("drafts the reply as it streams, then drops the draft once the reply is stored", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+    const watching = yield* Latch.make();
+
+    // Every draft until the first one written is gone again.
+    const seen = yield* Effect.forkChild(
+      threads.draft(thread.id).pipe(
+        Stream.tap(() => watching.open),
+        Stream.mapAccum(
+          () => false,
+          (wrote, draft) => [
+            wrote || Option.isSome(draft),
+            [{ draft, done: wrote && Option.isNone(draft) }],
+          ],
+        ),
+        Stream.takeUntil(({ done }) => done),
+        Stream.map(({ draft }) => Option.map(draft, ({ text }) => text)),
+        Stream.runCollect,
+      ),
+    );
+
+    yield* watching.await;
+    yield* threads.post(thread.id, "Is Sofi booked?");
+
+    const drafts = yield* Fiber.join(seen);
+    const [, reply] = yield* threads.history(thread.id);
+
+    assert.deepStrictEqual(drafts, [
+      Option.none(),
+      Option.some("Yes, "),
+      Option.some("Yes, she's "),
+      Option.some("Yes, she's booked."),
+      Option.none(),
+    ]);
+    assert.strictEqual(reply === undefined ? undefined : textOf(reply), "Yes, she's booked.");
+  }).pipe(Effect.provide(threadsWith([Effect.succeed("Yes, she's booked.")]))),
+);
+
+it.effect("drops the draft when the turn ends without a reply", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+    const watching = yield* Latch.make();
+
+    // Every draft until the first one written is gone again.
+    const seen = yield* Effect.forkChild(
+      threads.draft(thread.id).pipe(
+        Stream.tap(() => watching.open),
+        Stream.mapAccum(
+          () => false,
+          (wrote, draft) => [wrote || Option.isSome(draft), [wrote && Option.isNone(draft)]],
+        ),
+        Stream.takeUntil((done) => done),
+        Stream.runDrain,
+      ),
+    );
+
+    yield* watching.await;
+
+    const failure = yield* Effect.flip(threads.send(thread.id, "Is Sofi booked?"));
+
+    yield* Fiber.join(seen);
+
+    assert.strictEqual(failure._tag, "Threads.EmptyReply");
+  }).pipe(Effect.provide(threadsWith([Effect.succeed("  ")]))),
+);
