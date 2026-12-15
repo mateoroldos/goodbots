@@ -1,10 +1,9 @@
 import { sql } from "drizzle-orm";
 import type { EffectSQLiteBunDatabase } from "drizzle-orm/effect-sqlite-bun";
 import { makeWithDefaults } from "drizzle-orm/effect-sqlite-bun";
-import { migrate } from "drizzle-orm/effect-sqlite-bun/migrator";
-import { Context, Effect, Layer } from "effect";
-import { createRequire } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { readMigrationsFromRecord } from "drizzle-orm/migrator.utils";
+import { migrate } from "drizzle-orm/sqlite-core/effect/session";
+import { Array, Context, Effect, Layer, Option, Record, String } from "effect";
 
 /** The one Drizzle instance every SQLite store queries. Private to this package. */
 export class Service extends Context.Service<Service, EffectSQLiteBunDatabase>()(
@@ -12,14 +11,17 @@ export class Service extends Context.Service<Service, EffectSQLiteBunDatabase>()
 ) {}
 
 /**
- * Found through the package rather than this file: an app's build may bundle this module elsewhere,
- * while the folder stays in the package.
+ * Every migration's SQL, keyed by its folder's name, which orders them and names each in the migrations table.
+ * Bundled into the code at build time, so the server runs them without this package's folder beside it.
  */
-const migrationsFolder = fileURLToPath(
-  new URL(
-    "drizzle",
-    pathToFileURL(createRequire(import.meta.url).resolve("@goodbots/database-sqlite/package.json")),
-  ),
+const migrations = Record.mapKeys(
+  import.meta.glob<string>("../drizzle/*/migration.sql", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+  // `../drizzle/<folder>/migration.sql`: the folder is the third segment.
+  (path) => Option.getOrElse(Array.get(String.split(path, "/"), 2), () => path),
 );
 
 /** Opens the database once: foreign keys on, then every pending migration. Needs a SqliteClient. */
@@ -30,7 +32,7 @@ export const layer = Layer.effect(
 
     yield* database.run(sql`PRAGMA foreign_keys = ON`);
 
-    yield* migrate(database, { migrationsFolder });
+    yield* migrate(readMigrationsFromRecord(migrations), database._.session);
 
     return database;
   }),
