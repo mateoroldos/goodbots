@@ -18,12 +18,10 @@ export type ActivityId = typeof ActivityId.Type;
 export const Actor = Schema.TaggedUnion({
   /** You, from the web app or a chat. */
   You: {},
-  /** One of your agents, through a tool: Randal creates a project. */
+  /** One of your agents, through a tool: Randal sets a project's status. */
   Agent: { agentId: AgentId },
   /** An agent goodbots doesn't run, through goodbots' API: Claude Code asks for an approval. */
   Outside: { client: Text },
-  /** The install itself, with no agent involved: marking turns a restart cut off, firing a schedule. */
-  Goodbots: {},
 });
 
 export type Actor = typeof Actor.Type;

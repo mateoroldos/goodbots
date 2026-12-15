@@ -6,7 +6,7 @@ You see what is waiting on you, what your agents are doing, and where each proje
 
 ## Status
 
-Pre-alpha. Nothing runs yet.
+Pre-alpha. It runs on your machine: threads with your agents, projects, and approvals that outside agents such as Claude Code ask for over MCP. What it stores may still change.
 
 Why it exists and what it will and won't be: [VISION.md](VISION.md).
 
