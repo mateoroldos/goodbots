@@ -1,4 +1,4 @@
-import { index, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const project = sqliteTable("project", {
   id: text("id").primaryKey(),
@@ -74,4 +74,27 @@ export const activity = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("activity_project").on(table.projectId, table.id)],
+);
+
+/**
+ * `requester` and `call` hold JSON. `call_id` copies the call's id out of it, so one requester's call is stored once;
+ * SQLite counts nulls as distinct, so calls without an id never collide.
+ */
+export const approval = sqliteTable(
+  "approval",
+  {
+    id: text("id").primaryKey(),
+    requester: text("requester").notNull(),
+    call: text("call").notNull(),
+    callId: text("call_id"),
+    projectId: text("project_id").references(() => project.id),
+    reason: text("reason"),
+    status: text("status").notNull(),
+    createdAt: text("created_at").notNull(),
+    decidedAt: text("decided_at"),
+  },
+  (table) => [
+    uniqueIndex("approval_call").on(table.requester, table.callId),
+    index("approval_status").on(table.status, table.createdAt),
+  ],
 );

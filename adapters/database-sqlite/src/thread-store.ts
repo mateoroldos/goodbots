@@ -2,7 +2,6 @@ import { ThreadStore } from "@goodbots/core/thread-store";
 import type { Attribution } from "@goodbots/domain/activity";
 import { threadStarted } from "@goodbots/domain/activity";
 import { Author, Message, MessageIdTaken, Part, textOf, Usage } from "@goodbots/domain/message";
-import { ProjectNotFound } from "@goodbots/domain/project";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
 import type { TurnId } from "@goodbots/domain/turn";
@@ -11,8 +10,8 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { Array, DateTime, Effect, Equal, Layer, Option, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
-import { withoutNulls } from "./rows.ts";
-import { message, project, thread, turn } from "./schema.ts";
+import { requireProject, withoutNulls } from "./rows.ts";
+import { message, thread, turn } from "./schema.ts";
 
 const threadToRow = Schema.encodeEffect(Thread);
 
@@ -63,15 +62,7 @@ export const layer = Layer.effect(
         threadStarted(value, by),
         Effect.gen(function* () {
           if (projectId !== undefined) {
-            const found = yield* database
-              .select({ id: project.id })
-              .from(project)
-              .where(eq(project.id, projectId))
-              .pipe(Effect.orDie);
-
-            if (!Array.isReadonlyArrayNonEmpty(found)) {
-              return yield* new ProjectNotFound({ projectId });
-            }
+            yield* requireProject(database, projectId);
           }
 
           yield* database.insert(thread).values(row).pipe(Effect.orDie);

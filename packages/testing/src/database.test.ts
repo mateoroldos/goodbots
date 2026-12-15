@@ -1,17 +1,22 @@
 import { assert, it } from "@effect/vitest";
 import { ActivityLog } from "@goodbots/core/activity-log";
+import { ApprovalStore } from "@goodbots/core/approval-store";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Action, Activity, ActivityId, Actor } from "@goodbots/domain/activity";
+import { Approval, ApprovalId, CallIdTaken, Requester } from "@goodbots/domain/approval";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, next, Trigger, Turn, TurnConflict, TurnId } from "@goodbots/domain/turn";
-import { Array, Cause, Effect, Exit, Number, Option, Result, Schema } from "effect";
+import { Array, Cause, Effect, Exit, Number, Option, Result, Scheduler, Schema } from "effect";
 import { noon, randal, uuid } from "./fixtures.ts";
 
 const database = SqliteDatabase.layer({ filename: ":memory:" });
+
+/** Runs `effect` with fibers taking turns after every step, so writes asked for at once really overlap. */
+const interleaved = Effect.provideService(Scheduler.MaxOpsBeforeYield, 1);
 
 const project = Project.make({
   id: ProjectId.fromUuid(uuid(1)),
@@ -132,6 +137,121 @@ it.effect(
       ]);
       assert.strictEqual((yield* log.list).length, 2);
     }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "stores an approval once per call, even asked twice at once, refuses its call id for another call, decides it once, and records who asked and who decided",
+  () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const approvals = yield* ApprovalStore.Service;
+      const log = yield* ActivityLog.Service;
+
+      const asked = (n: number, projectId = project.id) =>
+        Approval.make({
+          id: ApprovalId.fromUuid(uuid(n)),
+          requester: Requester.cases.Outside.make({ client: "claude-code", session: "s-1" }),
+          call: { name: "Bash", params: { command: "git push" }, callId: "toolu_1" },
+          projectId,
+          status: "pending",
+          createdAt: noon,
+        });
+
+      yield* projects.add(project, byYou(1));
+
+      const [first, again] = yield* Effect.all(
+        [
+          approvals.request(asked(1), ActivityId.fromUuid(uuid(2))),
+          approvals.request(asked(2), ActivityId.fromUuid(uuid(3))),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(interleaved);
+
+      const taken = yield* Effect.flip(
+        approvals.request(
+          Approval.make({
+            ...asked(8),
+            call: { name: "Bash", params: { command: "git push --force" }, callId: "toolu_1" },
+          }),
+          ActivityId.fromUuid(uuid(8)),
+        ),
+      );
+
+      const missing = yield* Effect.flip(
+        approvals.request(
+          Approval.make({
+            ...asked(3, ProjectId.fromUuid(uuid(9))),
+            call: { name: "Bash", params: {} },
+          }),
+          ActivityId.fromUuid(uuid(4)),
+        ),
+      );
+
+      const pending = yield* approvals.pending;
+      const approved = yield* approvals.decide(first.id, "approved", byYou(5));
+      const twice = yield* approvals.decide(first.id, "approved", byYou(6));
+      const conflict = yield* Effect.flip(approvals.decide(first.id, "denied", byYou(7)));
+
+      const entries = yield* log.list;
+
+      assert.deepStrictEqual(again, first);
+      assert.deepStrictEqual(taken, new CallIdTaken({ callId: "toolu_1", approvalId: first.id }));
+      assert.strictEqual(missing._tag, "ProjectNotFound");
+      assert.deepStrictEqual(pending, [first]);
+      assert.deepStrictEqual(
+        [approved.status, approved.decidedAt !== undefined],
+        ["approved", true],
+      );
+      assert.deepStrictEqual(twice, approved);
+      assert.strictEqual(conflict._tag, "ApprovalConflict");
+      assert.deepStrictEqual(yield* approvals.pending, []);
+      assert.deepStrictEqual(
+        Array.map(entries, ({ actor, action }) => [actor._tag, action._tag]),
+        [
+          ["You", "ApprovalDecided"],
+          ["Outside", "ApprovalRequested"],
+          ["You", "ProjectCreated"],
+        ],
+      );
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect("decides an approval once when you approve and deny it at the same moment", () =>
+  Effect.gen(function* () {
+    const approvals = yield* ApprovalStore.Service;
+    const log = yield* ActivityLog.Service;
+
+    const asked = yield* approvals.request(
+      Approval.make({
+        id: ApprovalId.fromUuid(uuid(1)),
+        requester: Requester.cases.Outside.make({ client: "claude-code" }),
+        call: { name: "Bash", params: { command: "git push" } },
+        status: "pending",
+        createdAt: noon,
+      }),
+      ActivityId.fromUuid(uuid(1)),
+    );
+
+    const exits = yield* Effect.all(
+      [
+        Effect.exit(approvals.decide(asked.id, "approved", byYou(2))),
+        Effect.exit(approvals.decide(asked.id, "denied", byYou(3))),
+      ],
+      { concurrency: "unbounded" },
+    ).pipe(interleaved);
+
+    const stored = yield* approvals.get(asked.id);
+
+    const decided = Array.filter(yield* log.list, ({ action }) =>
+      Action.guards.ApprovalDecided(action),
+    );
+
+    assert.deepStrictEqual(
+      Array.map(exits, (exit) => (Exit.isSuccess(exit) ? exit.value.status : "conflict")).sort(),
+      [stored.status, "conflict"].sort(),
+    );
+    assert.strictEqual(decided.length, 1);
+  }).pipe(Effect.provide(database)),
 );
 
 it.effect.prop(
