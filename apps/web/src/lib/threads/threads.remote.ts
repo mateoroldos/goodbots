@@ -2,8 +2,7 @@ import { resolve } from "$app/paths";
 import { command, form, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Threads } from "@goodbots/core/threads";
-import { ProjectTools } from "@goodbots/core/project-tools";
-import type { Message, ToolCallPart } from "@goodbots/domain/message";
+import type { Message } from "@goodbots/domain/message";
 import { Author, MessageId, textOf } from "@goodbots/domain/message";
 import type { Turn } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
@@ -11,6 +10,7 @@ import { StartThread, ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
 import { Array, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
+import { labelOf } from "#lib/tools/labels.ts";
 
 /** Your threads, newest first. */
 export const listThreads = query(() =>
@@ -41,22 +41,6 @@ export interface Line {
   readonly text: string;
   readonly tools: ReadonlyArray<ToolLine>;
 }
-
-/** A tool call as you'd say it. A tool without its own label shows its name. */
-const labelOf = ({ name, params }: ToolCallPart) =>
-  Match.value(name).pipe(
-    Match.when(ProjectTools.SetProjectStatus.name, () =>
-      // Params the tool refuses, a blank status among them, read as no status.
-      Option.match(
-        Schema.decodeUnknownOption(ProjectTools.SetProjectStatus.parametersSchema)(params),
-        {
-          onNone: () => "Set the project's status",
-          onSome: ({ status }) => `Set the project's status: ${status}`,
-        },
-      ),
-    ),
-    Match.orElse(() => name),
-  );
 
 /** The tools a turn's steps called, in order, each with whether its result was a failure. */
 const toolsOf = (turn: Turn, messages: ReadonlyArray<Message>): ReadonlyArray<ToolLine> =>
