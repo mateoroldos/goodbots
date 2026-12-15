@@ -41,6 +41,8 @@ export const ToolResultPart = Schema.Struct({
   result: Schema.Unknown,
 });
 
+export type ToolResultPart = typeof ToolResultPart.Type;
+
 /** One piece of a message, shaped like effect/ai's prompt parts. A step's tool results stay with its calls. */
 export const Part = Schema.Union([TextPart, ToolCallPart, ToolResultPart]);
 

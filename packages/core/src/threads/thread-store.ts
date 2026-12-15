@@ -1,5 +1,5 @@
 import type { Attribution } from "@goodbots/domain/activity";
-import type { Message, MessageIdTaken } from "@goodbots/domain/message";
+import type { Message, MessageId, MessageIdTaken, ToolResultPart } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Thread, ThreadId, ThreadNotFound } from "@goodbots/domain/thread";
 import type { Event, Turn, TurnConflict, TurnId, TurnNotFound } from "@goodbots/domain/turn";
@@ -14,6 +14,11 @@ export interface Interface {
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   readonly append: (message: Message) => Effect.Effect<void, ThreadNotFound>;
+  /** Adds `results` to a stored step's message, after its parts: the results of calls that ran after the step. */
+  readonly answer: (
+    messageId: MessageId,
+    results: ReadonlyArray<ToolResultPart>,
+  ) => Effect.Effect<void>;
   /**
    * Stores a queued turn and your message that triggers it in one write, unless a message with that id is stored
    * already: then the same message answers as stored, and another message fails.
@@ -22,6 +27,11 @@ export interface Interface {
     turn: Turn,
     message: Message,
   ) => Effect.Effect<Message, ThreadNotFound | MessageIdTaken>;
+  /**
+   * Stores your message in the turn it names, one that waits on you, unless a message with that id is stored already:
+   * then the same message answers as stored, and another message fails.
+   */
+  readonly join: (message: Message) => Effect.Effect<Message, ThreadNotFound | MessageIdTaken>;
   /** Moves a turn by `event`, only from the status it is in when the write lands. Answers the moved turn. */
   readonly advance: (
     turnId: TurnId,

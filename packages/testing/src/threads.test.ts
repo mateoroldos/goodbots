@@ -24,6 +24,7 @@ import {
   Layer,
   Number,
   Option,
+  Predicate,
   Ref,
   Result,
   Schema,
@@ -627,6 +628,7 @@ const booking = Layer.effect(
   Effect.map(Booking, (ready) =>
     Steps.Service.of({
       stream: (_, _rules, prompt, last) => Steps.streamWith(ready)(prompt, last),
+      call: (_, call) => Steps.callWith(ready)(call),
     }),
   ),
 ).pipe(
@@ -998,31 +1000,62 @@ const Cancel = Tool.make("Cancel", {
   failureMode: "return",
 });
 
-/** `Book`, `Look` and `Cancel`, each as the agent's rules let it run. */
-const travel = Layer.succeed(
-  Steps.Service,
-  Steps.Service.of({
-    stream: (_, rules, prompt, last) => {
-      const toolkit = Toolkit.make(
-        ToolRules.apply(Book, rules),
-        ToolRules.apply(Look, rules),
-        ToolRules.apply(Cancel, rules),
-      );
-
-      return toolkit.pipe(
-        Effect.provide(
-          toolkit.toLayer({
-            Book: ({ name }) => Effect.succeed(`${name} is booked.`),
-            Look: () => Effect.succeed("12A is free."),
-            Cancel: ({ name }) => Effect.succeed(`${name} is cancelled.`),
-          }),
+/**
+ * `Book`, `Look` and `Cancel`, each as the agent's rules let it run, each booking noted in `booked`. Booking Tomi
+ * never ends; booking Max after the step fails outside the tool, as a tool gone since would.
+ */
+const travelWith = (booked: Ref.Ref<ReadonlyArray<string>>) =>
+  Layer.succeed(
+    Steps.Service,
+    Steps.Service.of({
+      stream: (_, rules, prompt, last) =>
+        Stream.unwrap(
+          Effect.map(
+            ready(
+              booked,
+              Toolkit.make(
+                ToolRules.apply(Book, rules),
+                ToolRules.apply(Look, rules),
+                ToolRules.apply(Cancel, rules),
+              ),
+            ),
+            (toolkit) => Steps.streamWith(toolkit)(prompt, last),
+          ),
         ),
-        Effect.map((ready) => Steps.streamWith(ready)(prompt, last)),
-        Stream.unwrap,
-      );
-    },
-  }),
-);
+      call: (_, call) =>
+        Predicate.isObject(call.params) && "name" in call.params && call.params.name === "Max"
+          ? Effect.fail(
+              AiError.make({
+                module: "Toolkit",
+                method: "handle",
+                reason: new AiError.ToolNotFoundError({ toolName: call.name, availableTools: [] }),
+              }),
+            )
+          : Effect.flatMap(ready(booked, Toolkit.make(Book, Look, Cancel)), (toolkit) =>
+              Steps.callWith(toolkit)(call),
+            ),
+    }),
+  );
+
+const travel = travelWith(Ref.makeUnsafe<ReadonlyArray<string>>([]));
+
+/** `toolkit` with the travel tools' handlers. */
+function ready<
+  T extends Toolkit.Toolkit<{ Book: typeof Book; Look: typeof Look; Cancel: typeof Cancel }>,
+>(booked: Ref.Ref<ReadonlyArray<string>>, toolkit: T) {
+  return toolkit.pipe(
+    Effect.provide(
+      toolkit.toLayer({
+        Book: ({ name }) =>
+          name === "Tomi"
+            ? Effect.never
+            : Effect.as(Ref.update(booked, Array.append(name)), `${name} is booked.`),
+        Look: () => Effect.succeed("12A is free."),
+        Cancel: ({ name }) => Effect.succeed(`${name} is cancelled.`),
+      }),
+    ),
+  );
+}
 
 const careful = Agent.make({
   id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000004"),
@@ -1030,19 +1063,47 @@ const careful = Agent.make({
   rules: { Cancel: "never" },
 });
 
-/** Waits until a turn waits on you. */
-const waiting = (threadId: ThreadId, turnId: TurnId) =>
+/** Waits until a turn is `status`. */
+const reached = (threadId: ThreadId, turnId: TurnId, status: Turn["status"]) =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;
 
     const found = yield* threads.watch(threadId).pipe(
       Stream.map(({ turns }) => Array.findFirst(turns, ({ id }) => id === turnId)),
-      Stream.filter((turn) => Option.isSome(turn) && turn.value.status === "waiting"),
+      Stream.filter((turn) => Option.isSome(turn) && turn.value.status === status),
       Stream.runHead,
     );
 
     return yield* Effect.fromOption(Option.flatten(found)).pipe(Effect.orDie);
   });
+
+/** Careful's thread, where `text` starts a turn that waits on you. */
+const parked = (text: string) =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
+    const { turnId } = yield* post(thread.id, text);
+
+    yield* reached(thread.id, turnId, "waiting");
+
+    return { thread, turnId };
+  });
+
+/** Everything Threads needs but itself, for Careful with the travel tools, the model answering `replies`. */
+const carefulWith = (
+  replies: Parameters<typeof ScriptedModel.layer>[0],
+  steps: Layer.Layer<Steps.Service> = travel,
+) =>
+  Layer.mergeAll(steps, Approvals.layer).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        SqliteDatabase.layer({ filename: ":memory:" }),
+        agentsOnly(careful),
+        ScriptedModel.layer(replies),
+        layerWebCrypto,
+      ),
+    ),
+  );
 
 it.effect(
   "parks a turn on a call its agent's rules ask about, after running the allowed calls and refusing the others",
@@ -1052,15 +1113,7 @@ it.effect(
       const approvals = yield* Approvals.Service;
       const model = yield* ScriptedModel.Service;
 
-      const { thread, turnId } = yield* Effect.gen(function* () {
-        const threads = yield* Threads.Service;
-        const started = yield* threads.start({ agentId: careful.id, title: "Flights" });
-        const posted = yield* post(started.id, "Book Sofi");
-
-        yield* waiting(started.id, posted.turnId);
-
-        return { thread: started, turnId: posted.turnId };
-      }).pipe(Effect.provide(Threads.layer));
+      const { thread, turnId } = yield* parked("Book Sofi").pipe(Effect.provide(Threads.layer));
 
       // A restart leaves a waiting turn to its approvals, without asking the model again.
       yield* Effect.provide(Effect.yieldNow, Threads.layer);
@@ -1099,7 +1152,11 @@ it.effect(
         })),
         [
           {
-            requester: Requester.cases.Agent.make({ agentId: careful.id, turnId }),
+            requester: Requester.cases.Agent.make({
+              agentId: careful.id,
+              threadId: thread.id,
+              turnId,
+            }),
             call: { name: "Book", params: { name: "Sofi" }, callId: "call-1-2" },
             reason: "Booking Sofi.",
           },
@@ -1117,6 +1174,9 @@ it.effect(
 
       const [, next] = yield* model.prompts;
 
+      // You stopped the turn, so it asks nothing of you any more.
+      assert.deepStrictEqual(yield* approvals.pending, []);
+
       const results = Array.flatMap(next?.content ?? [], (message) =>
         message.role === "tool" ? message.content : [],
       );
@@ -1133,26 +1193,351 @@ it.effect(
       );
     }).pipe(
       Effect.provide(
-        Layer.mergeAll(travel, Approvals.layer).pipe(
+        carefulWith([
+          Effect.succeed({
+            text: "Booking Sofi.",
+            calls: [
+              { tool: "Look", params: {} },
+              { tool: "Book", params: { name: "Sofi" } },
+              { tool: "Cancel", params: { name: "Juli" } },
+            ],
+          }),
+          Effect.succeed("Okay."),
+        ]),
+      ),
+    ),
+);
+
+it.effect(
+  "goes on with a waiting turn once you decide its calls, at the next start: runs what you approved once, and denies the rest",
+  () => {
+    const booked = Ref.makeUnsafe<ReadonlyArray<string>>([]);
+
+    return Effect.gen(function* () {
+      const store = yield* ThreadStore.Service;
+      const approvals = yield* Approvals.Service;
+      const model = yield* ScriptedModel.Service;
+      const you = Actor.cases.You.make({});
+
+      const { thread, turnId } = yield* parked("Book Sofi and Juli").pipe(
+        Effect.provide(Threads.layer),
+      );
+
+      const [sofi, juli] = yield* approvals.pending;
+
+      assert.isDefined(sofi);
+      assert.isDefined(juli);
+
+      // Decided while goodbots is down: the next start goes on with the turn.
+      yield* approvals.decide(sofi.id, "approved", you);
+      yield* approvals.decide(sofi.id, "approved", you);
+      yield* approvals.decide(juli.id, "denied", you);
+
+      // Approving again once the turn is done runs nothing more.
+      const turn = yield* Effect.gen(function* () {
+        const done = yield* ended(thread.id, turnId);
+
+        yield* approvals.decide(sofi.id, "approved", you);
+        yield* Effect.yieldNow;
+
+        return done;
+      }).pipe(Effect.provide(Threads.layer));
+
+      const [, step, last] = yield* store.history(thread.id);
+
+      assert.strictEqual(outcome(turn), "done ");
+      assert.deepStrictEqual(yield* Ref.get(booked), ["Sofi"]);
+      assert.deepStrictEqual(
+        Array.filter(step?.parts ?? [], ({ type }) => type === "tool-result"),
+        [
+          {
+            type: "tool-result",
+            id: "call-1-1",
+            name: "Book",
+            isFailure: false,
+            result: "Sofi is booked.",
+          },
+          {
+            type: "tool-result",
+            id: "call-1-2",
+            name: "Book",
+            isFailure: true,
+            result:
+              "Denied by the user. It did not run. Don't retry it or reach the same result another way; ask the user.",
+          },
+        ],
+      );
+      assert.strictEqual(last === undefined ? "" : textOf(last), "Sofi is booked; Juli isn't.");
+      assert.strictEqual((yield* model.prompts).length, 2);
+    }).pipe(
+      Effect.provide(
+        carefulWith(
+          [
+            Effect.succeed({
+              calls: [
+                { tool: "Book", params: { name: "Sofi" } },
+                { tool: "Book", params: { name: "Juli" } },
+              ],
+            }),
+            Effect.succeed("Sofi is booked; Juli isn't."),
+          ],
+          travelWith(booked),
+        ),
+      ),
+    );
+  },
+);
+
+it.effect("keeps each approved call's result when a later one fails, and goes on", () =>
+  Effect.gen(function* () {
+    const store = yield* ThreadStore.Service;
+    const approvals = yield* Approvals.Service;
+    const you = Actor.cases.You.make({});
+
+    const { thread, turnId } = yield* parked("Book Sofi and Max").pipe(
+      Effect.provide(Threads.layer),
+    );
+
+    yield* Effect.forEach(yield* approvals.pending, ({ id }) =>
+      approvals.decide(id, "approved", you),
+    );
+
+    const turn = yield* ended(thread.id, turnId).pipe(Effect.provide(Threads.layer));
+
+    const [, step] = yield* store.history(thread.id);
+
+    assert.strictEqual(outcome(turn), "done ");
+    assert.deepStrictEqual(
+      Array.filterMap(step?.parts ?? [], (part) =>
+        part.type === "tool-result" ? Result.succeed([part.id, part.isFailure]) : Result.failVoid,
+      ),
+      [
+        ["call-1-1", false],
+        ["call-1-2", true],
+      ],
+    );
+  }).pipe(
+    Effect.provide(
+      carefulWith([
+        Effect.succeed({
+          calls: [
+            { tool: "Book", params: { name: "Sofi" } },
+            { tool: "Book", params: { name: "Max" } },
+          ],
+        }),
+        Effect.succeed("Sofi is booked; Max isn't."),
+      ]),
+    ),
+  ),
+);
+
+it.effect(
+  "goes on once you approve, and a call stopped while it runs answers that it may have run",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const approvals = yield* Approvals.Service;
+      const model = yield* ScriptedModel.Service;
+      const you = Actor.cases.You.make({});
+      const { thread, turnId } = yield* parked("Book Tomi");
+      const [tomi] = yield* approvals.pending;
+
+      // The turn's own check, once it waits, finds the call pending; the decision then reaches it on its own.
+      yield* Effect.yieldNow;
+
+      assert.isDefined(tomi);
+
+      yield* approvals.decide(tomi.id, "approved", you);
+      yield* reached(thread.id, turnId, "running");
+      yield* approvals.decide(tomi.id, "approved", you);
+      yield* threads.stop(thread.id);
+
+      const turn = yield* ended(thread.id, turnId);
+
+      yield* settled(thread.id, "Never mind");
+
+      const [, next] = yield* model.prompts;
+
+      const results = Array.flatMap(next?.content ?? [], (message) =>
+        message.role === "tool" ? message.content : [],
+      );
+
+      assert.strictEqual(outcome(turn), "interrupted ");
+      assert.deepStrictEqual(
+        Array.map(results, (part) =>
+          part.type === "tool-result" ? [part.id, part.isFailure, part.result] : [],
+        ),
+        [
+          [
+            "call-1",
+            true,
+            "The turn stopped before this call had a result: it may not have run, or it may have. Check before you repeat it.",
+          ],
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        Threads.layer.pipe(
           Layer.provideMerge(
-            Layer.mergeAll(
-              SqliteDatabase.layer({ filename: ":memory:" }),
-              agentsOnly(careful),
-              ScriptedModel.layer([
-                Effect.succeed({
-                  text: "Booking Sofi.",
-                  calls: [
-                    { tool: "Look", params: {} },
-                    { tool: "Book", params: { name: "Sofi" } },
-                    { tool: "Cancel", params: { name: "Juli" } },
-                  ],
-                }),
-                Effect.succeed("Okay."),
-              ]),
-              layerWebCrypto,
-            ),
+            carefulWith([
+              Effect.succeed({ tool: "Book", params: { name: "Tomi" } }),
+              Effect.succeed("Okay."),
+            ]),
           ),
         ),
       ),
     ),
+);
+
+it.effect(
+  "refuses a call you approved when the agent's rules never allow its tool by the time it runs",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ThreadStore.Service;
+      const approvals = yield* Approvals.Service;
+
+      const { thread, turnId } = yield* parked("Book Sofi").pipe(Effect.provide(Threads.layer));
+
+      const [sofi] = yield* approvals.pending;
+
+      assert.isDefined(sofi);
+
+      yield* approvals.decide(sofi.id, "approved", Actor.cases.You.make({}));
+
+      // Careful's file now never allows booking.
+      const stricter = agentsOnly(Agent.make({ ...careful, rules: { Book: "never" } }));
+
+      yield* ended(thread.id, turnId).pipe(
+        Effect.provide(Threads.layer.pipe(Layer.provide(stricter))),
+      );
+
+      const [, step] = yield* store.history(thread.id);
+
+      assert.deepStrictEqual(
+        Array.filter(step?.parts ?? [], ({ type }) => type === "tool-result"),
+        [
+          {
+            type: "tool-result",
+            id: "call-1",
+            name: "Book",
+            isFailure: true,
+            result: "This agent's rules don't allow this tool. It did not run.",
+          },
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        carefulWith([
+          Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+          Effect.succeed("I can't book Sofi."),
+        ]),
+      ),
+    ),
+);
+
+it.effect(
+  "adds your message to a turn that waits on you, and answers it with the calls you decide, in one reply",
+  () => {
+    const booked = Ref.makeUnsafe<ReadonlyArray<string>>([]);
+
+    return Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const store = yield* ThreadStore.Service;
+      const approvals = yield* Approvals.Service;
+      const model = yield* ScriptedModel.Service;
+
+      const { thread, turnId } = yield* parked("Book Sofi");
+      const yours = yield* post(thread.id, "Also, a window seat.");
+
+      // No second turn: the waiting one holds your message until you decide.
+      assert.strictEqual(yours.turnId, turnId);
+      assert.deepStrictEqual(
+        Array.map(yield* store.turns(thread.id), ({ status }) => status),
+        ["waiting"],
+      );
+
+      const [sofi] = yield* approvals.pending;
+
+      assert.isDefined(sofi);
+
+      yield* approvals.decide(sofi.id, "approved", Actor.cases.You.make({}));
+
+      const turn = yield* ended(thread.id, turnId);
+      const prompts = yield* model.prompts;
+
+      assert.strictEqual(outcome(turn), "done ");
+      assert.deepStrictEqual(yield* Ref.get(booked), ["Sofi"]);
+      assert.deepStrictEqual(
+        Array.map(yield* threads.history(thread.id), (message) => [
+          message.author._tag,
+          textOf(message),
+        ]),
+        [
+          ["You", "Book Sofi"],
+          ["Agent", ""],
+          ["You", "Also, a window seat."],
+          ["Agent", "Sofi is booked, by the window."],
+        ],
+      );
+      // The answering step reads the call's result, then your message.
+      assert.deepStrictEqual(Array.map(prompts[1]?.content ?? [], ({ role }) => role).slice(-3), [
+        "assistant",
+        "tool",
+        "user",
+      ]);
+    }).pipe(
+      Effect.provide(Threads.layer),
+      Effect.provide(
+        carefulWith(
+          [
+            Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+            Effect.succeed("Sofi is booked, by the window."),
+          ],
+          travelWith(booked),
+        ),
+      ),
+    );
+  },
+);
+
+it.effect("goes on with a turn whose calls you decided before it waited", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
+    const { turnId } = yield* post(thread.id, "Book Sofi");
+
+    const turn = yield* ended(thread.id, turnId);
+
+    assert.strictEqual(outcome(turn), "done ");
+  }).pipe(
+    Effect.provide(
+      Threads.layer.pipe(
+        // You approve each call as soon as it's asked, while its step is still running.
+        Layer.provide(
+          Layer.effect(
+            Approvals.Service,
+            Effect.map(Approvals.Service, (approvals) =>
+              Approvals.Service.of({
+                ...approvals,
+                request: (request) =>
+                  approvals
+                    .request(request)
+                    .pipe(
+                      Effect.tap(({ id }) =>
+                        Effect.orDie(approvals.decide(id, "approved", Actor.cases.You.make({}))),
+                      ),
+                    ),
+              }),
+            ),
+          ),
+        ),
+        Layer.provideMerge(
+          carefulWith([
+            Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+            Effect.succeed("Sofi is booked."),
+          ]),
+        ),
+      ),
+    ),
+  ),
 );
