@@ -17,7 +17,8 @@ export const SetProjectStatus = Tool.make("SetProjectStatus", {
   success: Text,
   failure: ProjectNotFound,
   failureMode: "return",
-});
+  // It acts inside goodbots only, so it runs without asking unless the agent's rules say otherwise.
+}).annotate(Tool.OpenWorld, false);
 
 /** goodbots' own tools for a thread in a project. */
 export const toolkit = Toolkit.make(SetProjectStatus);

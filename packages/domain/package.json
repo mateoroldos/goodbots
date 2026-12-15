@@ -9,6 +9,7 @@
     "./approval": "./src/approval.ts",
     "./message": "./src/message.ts",
     "./project": "./src/project.ts",
+    "./rule": "./src/rule.ts",
     "./text": "./src/text.ts",
     "./thread": "./src/thread.ts",
     "./turn": "./src/turn.ts"

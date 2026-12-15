@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { PrefixedId } from "./id.ts";
+import { Rules } from "./rule.ts";
 import { Text } from "./text.ts";
 
 export const AgentId = PrefixedId("agt", "AgentId");
@@ -17,6 +18,8 @@ export const Agent = Schema.Struct({
   model: Schema.optionalKey(Schema.Union([Text, Schema.NonEmptyArray(Text)])),
   /** The most model steps a turn takes; the last one answers without tools. No limit when absent. */
   steps: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  /** Its rule per tool, by the tool's name; a tool without one follows `ruleFor`'s default. */
+  rules: Schema.optionalKey(Rules),
 });
 
 export type Agent = typeof Agent.Type;
