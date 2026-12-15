@@ -18,7 +18,8 @@ const Workspace = WorkspaceAgents.layerConfig({
 /** Every core service the web app calls, on SQLite, the workspace folder and the model. Each layer reads its own config. */
 export const layer = Layer.mergeAll(Threads.layer, Projects.layer).pipe(
   Layer.provideMerge(Workspace),
-  Layer.provide([Database, Model.layer, layerWebCrypto, BunFileSystem.layer, BunPath.layer]),
+  Layer.provide([Database, Model.layer, layerWebCrypto]),
+  Layer.provide([BunFileSystem.layer, BunPath.layer]),
 );
 
 export * as Core from "./core.ts";
