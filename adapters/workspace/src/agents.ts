@@ -30,7 +30,8 @@ const parse = (file: string, content: string) =>
   }).pipe(Effect.mapError((cause) => new InvalidAgentFile({ file, cause })));
 
 /**
- * Agents read from the workspace on every call, so an edit applies to the next turn.
+ * Agents read from the workspace on every call, so an edit applies to the next turn. They are also read once
+ * at start, so a missing or unreadable `agents/` folder stops goodbots there instead of failing every page.
  * A file that doesn't parse is skipped with a warning; when two files share an id, the first by name wins.
  */
 export const layer = (options: Options) =>
@@ -58,6 +59,8 @@ export const layer = (options: Options) =>
 
         return Array.dedupeWith(Array.getSomes(parsed), (a, b) => a.agent.id === b.agent.id);
       });
+
+      yield* readAll;
 
       return Agents.Service.of({
         list: Effect.map(
