@@ -30,6 +30,8 @@ export const ToolCallPart = Schema.Struct({
   params: Schema.Unknown,
 });
 
+export type ToolCallPart = typeof ToolCallPart.Type;
+
 /** What a tool answered, or why it failed, as the agent reads it. */
 export const ToolResultPart = Schema.Struct({
   type: Schema.Literal("tool-result"),
