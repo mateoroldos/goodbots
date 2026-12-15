@@ -2,7 +2,7 @@
   import "../app.css";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { HouseIcon, InboxIcon, PlusIcon } from "@lucide/svelte";
+  import { FolderIcon, HouseIcon, InboxIcon, PlusIcon } from "@lucide/svelte";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import {
@@ -21,6 +21,7 @@
     SidebarProvider,
     SidebarTrigger,
   } from "#lib/components/ui/sidebar/index.ts";
+  import { listProjects } from "#lib/projects/projects.remote.ts";
   import { listThreads } from "#lib/threads/threads.remote.ts";
 
   let { children } = $props();
@@ -28,6 +29,7 @@
   // Live: the count changes as your agents ask and as you decide, from any tab.
   const waiting = $derived((await waitingOnYou()).length);
   const agents = $derived(await listAgents());
+  const projects = $derived(await listProjects());
   const threads = $derived(await listThreads());
 
   /** The first letter of the thread's agent, standing in for its face. */
@@ -66,6 +68,28 @@
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarGroup>
+
+      {#if projects.length > 0}
+        <SidebarGroup>
+          <SidebarGroupLabel>Projects</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {#each projects as project (project.id)}
+                <SidebarMenuItem>
+                  <SidebarMenuButton isActive={page.params.projectId === project.id}>
+                    {#snippet child({ props })}
+                      <a
+                        href={resolve("/projects/[projectId]", { projectId: project.id })}
+                        {...props}><FolderIcon /><span>{project.title}</span></a
+                      >
+                    {/snippet}
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              {/each}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      {/if}
 
       <SidebarGroup>
         <SidebarGroupLabel>Threads</SidebarGroupLabel>
