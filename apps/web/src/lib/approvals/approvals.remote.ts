@@ -1,11 +1,13 @@
 import { command, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
+import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import { Actor } from "@goodbots/domain/activity";
 import type { Approval } from "@goodbots/domain/approval";
 import { ApprovalId, Decision, Requester } from "@goodbots/domain/approval";
 import { error } from "@sveltejs/kit";
+import type { Project } from "@goodbots/domain/project";
 import type { Thread } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Option, Schema, Stream, absurd } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
@@ -22,6 +24,8 @@ export interface Waiting {
   readonly name: string;
   /** Your agent's thread the call waits in. */
   readonly thread: { readonly id: string; readonly title: string } | undefined;
+  /** The project the call acts in. */
+  readonly project: { readonly id: string; readonly title: string } | undefined;
   /** The call's exact params, as indented JSON. */
   readonly params: string;
   readonly reason: string | undefined;
@@ -31,7 +35,12 @@ export interface Waiting {
 /** Indented, for reading. Params arrived as JSON, so they encode back; a failure is a defect. */
 const encodeParams = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
 
-const waitingOf = (agents: Agents.Interface, threads: ReadonlyArray<Thread>, approval: Approval) =>
+const waitingOf = (
+  agents: Agents.Interface,
+  threads: ReadonlyArray<Thread>,
+  projects: ReadonlyArray<Project>,
+  approval: Approval,
+) =>
   Effect.all([
     Requester.match(approval.requester, {
       Agent: ({ agentId }) =>
@@ -61,6 +70,12 @@ const waitingOf = (agents: Agents.Interface, threads: ReadonlyArray<Thread>, app
           ),
         Outside: () => undefined,
       }),
+      project: Option.getOrUndefined(
+        Option.map(
+          Array.findFirst(projects, ({ id }) => id === approval.projectId),
+          ({ id, title }) => ({ id, title }),
+        ),
+      ),
       params,
       reason: approval.reason,
       askedAt: DateTime.formatIso(approval.createdAt),
@@ -74,11 +89,14 @@ export const waitingOnYou = query.live(() =>
       const approvals = yield* Approvals.Service;
       const agents = yield* Agents.Service;
       const threads = yield* Threads.Service;
+      const projects = yield* Projects.Service;
 
       return approvals.watchPending.pipe(
         Stream.mapEffect((pending) =>
-          Effect.flatMap(threads.list, (all) =>
-            Effect.forEach(pending, (approval) => waitingOf(agents, all, approval)),
+          Effect.flatMap(Effect.all([threads.list, projects.list]), ([allThreads, allProjects]) =>
+            Effect.forEach(pending, (approval) =>
+              waitingOf(agents, allThreads, allProjects, approval),
+            ),
           ),
         ),
       );
