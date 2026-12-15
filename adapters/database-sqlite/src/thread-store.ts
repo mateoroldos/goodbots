@@ -2,6 +2,7 @@ import { ThreadStore } from "@goodbots/core/thread-store";
 import type { Attribution } from "@goodbots/domain/activity";
 import { threadStarted } from "@goodbots/domain/activity";
 import { Author, Message, MessageIdTaken, Part, textOf, Usage } from "@goodbots/domain/message";
+import type { MessageId, ToolResultPart } from "@goodbots/domain/message";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
 import type { TurnId } from "@goodbots/domain/turn";
@@ -113,6 +114,27 @@ export const layer = Layer.effect(
         .pipe(Effect.catchTag("SqlError", Effect.die));
     });
 
+    const answer = Effect.fn("ThreadStore.answer")(function* (
+      messageId: MessageId,
+      results: ReadonlyArray<ToolResultPart>,
+    ) {
+      yield* database.transaction(() =>
+        Effect.gen(function* () {
+          const [row] = yield* database.select().from(message).where(eq(message.id, messageId));
+          const stored = yield* messageFromRow(withoutNulls(yield* Effect.fromNullishOr(row)));
+
+          const answered = yield* messageToRow(
+            Message.make({ ...stored, parts: [...stored.parts, ...results] }),
+          );
+
+          yield* database
+            .update(message)
+            .set({ parts: answered.parts })
+            .where(eq(message.id, messageId));
+        }),
+      );
+    }, Effect.orDie);
+
     const history = Effect.fn("ThreadStore.history")(function* (threadId: ThreadId) {
       yield* requireThread(threadId);
 
@@ -131,6 +153,29 @@ export const layer = Layer.effect(
       );
     });
 
+    /** Your message as stored under its id, if it is: sent again, it answers as stored; reused for another, it fails. */
+    const storedAs = (yours: Message) =>
+      Effect.gen(function* () {
+        const [stored] = yield* database
+          .select()
+          .from(message)
+          .where(eq(message.id, yours.id))
+          .pipe(Effect.orDie);
+
+        if (stored === undefined) {
+          return Option.none<Message>();
+        }
+
+        const first = yield* messageFromRow(withoutNulls(stored)).pipe(Effect.orDie);
+
+        const same =
+          first.threadId === yours.threadId &&
+          Equal.equals(first.author, yours.author) &&
+          textOf(first) === textOf(yours);
+
+        return same ? Option.some(first) : yield* new MessageIdTaken({ messageId: yours.id });
+      });
+
     const queue = Effect.fn("ThreadStore.queue")(function* (value: Turn, yours: Message) {
       const turnRow = yield* turnToRow(value).pipe(Effect.orDie);
       const messageRow = yield* messageToRow(yours).pipe(Effect.orDie);
@@ -140,25 +185,35 @@ export const layer = Layer.effect(
           Effect.gen(function* () {
             yield* requireThread(value.threadId);
 
-            const [stored] = yield* database
-              .select()
-              .from(message)
-              .where(eq(message.id, yours.id))
-              .pipe(Effect.orDie);
+            const stored = yield* storedAs(yours);
 
-            if (stored !== undefined) {
-              const first = yield* messageFromRow(withoutNulls(stored)).pipe(Effect.orDie);
-
-              // The id names one message: sent again, it answers as stored; reused for another, it fails.
-              const same =
-                first.threadId === yours.threadId &&
-                Equal.equals(first.author, yours.author) &&
-                textOf(first) === textOf(yours);
-
-              return same ? first : yield* new MessageIdTaken({ messageId: yours.id });
+            if (Option.isSome(stored)) {
+              return stored.value;
             }
 
             yield* database.insert(turn).values(turnRow).pipe(Effect.orDie);
+            yield* database.insert(message).values(messageRow).pipe(Effect.orDie);
+
+            return yours;
+          }),
+        )
+        .pipe(Effect.catchTag("SqlError", Effect.die));
+    });
+
+    const join = Effect.fn("ThreadStore.join")(function* (yours: Message) {
+      const messageRow = yield* messageToRow(yours).pipe(Effect.orDie);
+
+      return yield* database
+        .transaction(() =>
+          Effect.gen(function* () {
+            yield* requireThread(yours.threadId);
+
+            const stored = yield* storedAs(yours);
+
+            if (Option.isSome(stored)) {
+              return stored.value;
+            }
+
             yield* database.insert(message).values(messageRow).pipe(Effect.orDie);
 
             return yours;
@@ -259,6 +314,8 @@ export const layer = Layer.effect(
       get,
       list,
       append,
+      join,
+      answer,
       history,
       queue,
       advance,

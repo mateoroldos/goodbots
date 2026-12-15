@@ -12,6 +12,7 @@ import type {
 import { Approval, ApprovalId as ApprovalIds } from "@goodbots/domain/approval";
 import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import { Context, DateTime, Effect, Layer, PubSub, Stream } from "effect";
+import type { Scope } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ApprovalStore } from "./approval-store.ts";
 
@@ -43,6 +44,10 @@ export interface Interface {
    * latest list, never a stale one.
    */
   readonly watchPending: Stream.Stream<ReadonlyArray<Approval>>;
+  /** Every approval `requester` asked for, in any status, oldest first. */
+  readonly requestedBy: (requester: Requester) => Effect.Effect<ReadonlyArray<Approval>>;
+  /** Subscribes now: the stream holds each approval as you decide it, from then on, until the scope closes. */
+  readonly decisions: Effect.Effect<Stream.Stream<Approval>, never, Scope.Scope>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Approvals") {}
@@ -52,7 +57,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* ApprovalStore.Service;
     const random = yield* SecureRandom;
-    const decided = yield* Effect.acquireRelease(PubSub.unbounded<ApprovalId>(), PubSub.shutdown);
+    const decided = yield* Effect.acquireRelease(PubSub.unbounded<Approval>(), PubSub.shutdown);
     const changed = yield* Effect.acquireRelease(PubSub.unbounded<void>(), PubSub.shutdown);
 
     const request = Effect.fn("Approvals.request")(function* ({
@@ -82,8 +87,8 @@ export const layer = Layer.effect(
         const activityId = ActivityId.fromUuid(yield* random.uuidV7());
 
         return yield* store.decide(approvalId, decision, { activityId, actor }).pipe(
-          Effect.tap(() =>
-            Effect.andThen(PubSub.publish(decided, approvalId), PubSub.publish(changed, undefined)),
+          Effect.tap((approval) =>
+            Effect.andThen(PubSub.publish(decided, approval), PubSub.publish(changed, undefined)),
           ),
           Effect.uninterruptible,
         );
@@ -96,11 +101,10 @@ export const layer = Layer.effect(
           const subscription = yield* PubSub.subscribe(decided);
 
           const signals = Stream.fromSubscription(subscription).pipe(
-            Stream.filter((id) => id === approvalId),
+            Stream.filter(({ id }) => id === approvalId),
           );
 
-          return Stream.concat(Stream.make(approvalId), signals).pipe(
-            Stream.mapEffect(store.get),
+          return Stream.concat(Stream.fromEffect(store.get(approvalId)), signals).pipe(
             Stream.takeUntil((approval) => approval.status !== "pending"),
           );
         }),
@@ -121,6 +125,8 @@ export const layer = Layer.effect(
       }),
     );
 
+    const decisions = Effect.map(PubSub.subscribe(decided), Stream.fromSubscription);
+
     return Service.of({
       request,
       decide,
@@ -128,6 +134,8 @@ export const layer = Layer.effect(
       pending: store.pending,
       watch,
       watchPending,
+      requestedBy: store.requestedBy,
+      decisions,
     });
   }),
 );

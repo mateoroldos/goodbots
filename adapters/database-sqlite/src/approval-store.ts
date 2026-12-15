@@ -163,7 +163,19 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }).pipe(Effect.orDie, Effect.withSpan("ApprovalStore.pending"));
 
-    return ApprovalStore.Service.of({ request, decide, get, pending });
+    const encodeRequester = Schema.encodeEffect(Schema.fromJsonString(Requester));
+
+    const requestedBy = Effect.fn("ApprovalStore.requestedBy")(function* (requester: Requester) {
+      const rows = yield* database
+        .select()
+        .from(table)
+        .where(eq(table.requester, yield* encodeRequester(requester)))
+        .orderBy(asc(table.createdAt), asc(table.id));
+
+      return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
+    }, Effect.orDie);
+
+    return ApprovalStore.Service.of({ request, decide, get, pending, requestedBy });
   }),
 );
 

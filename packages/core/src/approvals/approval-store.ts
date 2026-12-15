@@ -6,6 +6,7 @@ import type {
   ApprovalNotFound,
   CallIdTaken,
   Decision,
+  Requester,
 } from "@goodbots/domain/approval";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Effect } from "effect";
@@ -32,6 +33,8 @@ export interface Interface {
   readonly get: (approvalId: ApprovalId) => Effect.Effect<Approval, ApprovalNotFound>;
   /** Oldest first. */
   readonly pending: Effect.Effect<ReadonlyArray<Approval>>;
+  /** Every approval `requester` asked for, in any status, oldest first. */
+  readonly requestedBy: (requester: Requester) => Effect.Effect<ReadonlyArray<Approval>>;
 }
 
 export class Service extends Context.Service<Service, Interface>()(

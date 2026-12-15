@@ -3,6 +3,7 @@ import { ApprovalStore } from "@goodbots/core/approval-store";
 import { Approvals } from "@goodbots/core/approvals";
 import { Actor } from "@goodbots/domain/activity";
 import { Requester } from "@goodbots/domain/approval";
+import { ThreadId } from "@goodbots/domain/thread";
 import { TurnId } from "@goodbots/domain/turn";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Array, Deferred, Effect, Fiber, Latch, Layer, Queue, Stream } from "effect";
@@ -17,6 +18,7 @@ it.effect("lets a requester wait on an approval until you decide it, then ends",
     const approval = yield* service.request({
       requester: Requester.cases.Agent.make({
         agentId: randal.id,
+        threadId: ThreadId.make(`thr_${uuid(1)}`),
         turnId: TurnId.make(`trn_${uuid(1)}`),
       }),
       call: { name: "SendEmail", params: { to: "sofi@example.com" } },
@@ -64,6 +66,7 @@ it.effect(
       const approval = yield* service.request({
         requester: Requester.cases.Agent.make({
           agentId: randal.id,
+          threadId: ThreadId.make(`thr_${uuid(1)}`),
           turnId: TurnId.make(`trn_${uuid(1)}`),
         }),
         call: { name: "SendEmail", params: { to: "sofi@example.com" } },
@@ -119,6 +122,7 @@ it.effect(
       const approval = yield* service.request({
         requester: Requester.cases.Agent.make({
           agentId: randal.id,
+          threadId: ThreadId.make(`thr_${uuid(1)}`),
           turnId: TurnId.make(`trn_${uuid(1)}`),
         }),
         call: { name: "SendEmail", params: {} },
