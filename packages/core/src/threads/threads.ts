@@ -12,6 +12,7 @@ import {
   Context,
   DateTime,
   Effect,
+  ExecutionPlan,
   Exit,
   Fiber,
   FiberMap,
@@ -205,6 +206,9 @@ export const layer = Layer.effect(
 
       const model = yield* LanguageModel.LanguageModel;
 
+      // A model that answers after another failed starts the draft over.
+      yield* forget(thread.id);
+
       const written = yield* model.streamText({ prompt }).pipe(
         Stream.mapError((error) => new TurnFailed({ threadId: thread.id, reason: error.reason })),
         Stream.runForEach((part) => (part.type === "text-delta" ? write(part.delta) : Effect.void)),
@@ -261,7 +265,15 @@ export const layer = Layer.effect(
 
           // The draft goes once the reply is stored, or the turn ends without one.
           return yield* answer(thread, instructions, turnId).pipe(
-            Effect.provide(models.layer(Option.fromNullishOr(agent.model))),
+            // The next model answers when one fails; a turn fails only when the last one does.
+            Effect.withExecutionPlan(
+              ExecutionPlan.make(
+                ...Array.map(models.chain(Array.ensure(agent.model ?? [])), (provide) => ({
+                  provide,
+                  while: Schema.is(TurnFailed),
+                })),
+              ),
+            ),
             Effect.ensuring(forget(threadId)),
           );
         });

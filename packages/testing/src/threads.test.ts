@@ -454,17 +454,30 @@ const lost = Agent.make({
   model: "nowhere/model",
 });
 
-/** Randal on the default model, Tomi on his own, and Lost on one goodbots doesn't know. */
-const threeAgents = Layer.succeed(Agents.Service)(
-  Agents.Service.of({
-    list: Effect.succeed([randal, tomi, lost]),
-    get: (agentId) =>
-      Effect.fromOption(Array.findFirst([randal, tomi, lost], ({ id }) => id === agentId)).pipe(
-        Effect.map((agent) => ({ agent, instructions: "You plan trips." })),
-        Effect.mapError(() => new AgentNotFound({ agentId })),
+/** Threads in a workspace with `agents`, the model answering `replies` in order. */
+const threadsAmong = (
+  agents: ReadonlyArray<Agent>,
+  replies: Parameters<typeof ScriptedModel.layer>[0],
+) =>
+  Threads.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        SqliteDatabase.layer({ filename: ":memory:" }),
+        Layer.succeed(Agents.Service)(
+          Agents.Service.of({
+            list: Effect.succeed(agents),
+            get: (agentId) =>
+              Effect.fromOption(Array.findFirst(agents, ({ id }) => id === agentId)).pipe(
+                Effect.map((agent) => ({ agent, instructions: "You plan trips." })),
+                Effect.mapError(() => new AgentNotFound({ agentId })),
+              ),
+          }),
+        ),
+        ScriptedModel.layer(replies),
+        layerWebCrypto,
       ),
-  }),
-);
+    ),
+  );
 
 it.effect(
   "thinks with the model its agent names, else the default, and fails the turn for a model goodbots doesn't know",
@@ -502,16 +515,44 @@ it.effect(
       );
     }).pipe(
       Effect.provide(
-        Threads.layer.pipe(
-          Layer.provideMerge(
-            Layer.mergeAll(
-              SqliteDatabase.layer({ filename: ":memory:" }),
-              threeAgents,
-              ScriptedModel.layer([Effect.succeed("Yes."), Effect.succeed("Yes.")]),
-              layerWebCrypto,
-            ),
-          ),
-        ),
+        threadsAmong([randal, tomi, lost], [Effect.succeed("Yes."), Effect.succeed("Yes.")]),
+      ),
+    ),
+);
+
+const juli = Agent.make({
+  id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000004"),
+  name: "Juli",
+  model: ["openrouter/moonshotai/kimi-k2", "anthropic/claude-opus-5-5"],
+});
+
+it.effect(
+  "asks an agent's next model when one fails, and fails the turn only when the last one does",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: juli.id, title: "Flights" });
+
+      const first = yield* Effect.exit(threads.send(thread.id, "Is Sofi booked?"));
+      const second = yield* Effect.exit(threads.send(thread.id, "And Juli?"));
+
+      assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).models, [
+        "openrouter/moonshotai/kimi-k2",
+        "anthropic/claude-opus-5-5",
+        "openrouter/moonshotai/kimi-k2",
+        "anthropic/claude-opus-5-5",
+      ]);
+      assert.deepStrictEqual(
+        Exit.map(first, ({ reply }) => textOf(reply)),
+        Exit.succeed("Yes."),
+      );
+      assert.deepStrictEqual(
+        Exit.isFailure(second) ? Cause.squash(second.cause) : undefined,
+        new Threads.TurnFailed({ threadId: thread.id, reason: new AiError.RateLimitError({}) }),
+      );
+    }).pipe(
+      Effect.provide(
+        threadsAmong([juli], [rateLimited, Effect.succeed("Yes."), rateLimited, rateLimited]),
       ),
     ),
 );
