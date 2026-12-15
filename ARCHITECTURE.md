@@ -21,6 +21,7 @@ Domain and core never import SQL, git, a model SDK or a provider's client.
 
 - The server is the only writer of the database and the workspace. Every client goes through core in that process: the web app through remote functions, the CLI and integrations through `/api`.
 - Each thread runs one turn at a time. A message that arrives during a turn waits for it to end.
+- A turn runs on when the page that sent it closes; it ends interrupted only when goodbots stops.
 - Schedules live in the database and run inside the server.
 - Connections sit behind ports, so one that needs its own process (a WhatsApp Web socket, a coding agent over ACP) can move out without changing core.
 

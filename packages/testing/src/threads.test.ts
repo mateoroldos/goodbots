@@ -5,23 +5,24 @@ import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { AgentId } from "@goodbots/domain/agent";
 import { Author, textOf } from "@goodbots/domain/message";
 import { ProjectId } from "@goodbots/domain/project";
+import type { ThreadId } from "@goodbots/domain/thread";
 import { Array, Effect, Fiber, Layer, Ref, Schema } from "effect";
 import { AiError } from "effect/ai";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { randal, randalOnly } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
-const threadsWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
-  Threads.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        SqliteDatabase.layer({ filename: ":memory:" }),
-        randalOnly,
-        ScriptedModel.layer(replies),
-      ),
-    ),
-    Layer.provide(layerWebCrypto),
+/** Everything Threads needs, with the model answering `replies` in order. */
+const servicesWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
+  Layer.mergeAll(
+    SqliteDatabase.layer({ filename: ":memory:" }),
+    randalOnly,
+    ScriptedModel.layer(replies),
+    layerWebCrypto,
   );
+
+const threadsWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
+  Threads.layer.pipe(Layer.provideMerge(servicesWith(replies)));
 
 const rateLimited = Effect.fail(
   AiError.make({ module: "test", method: "generateText", reason: new AiError.RateLimitError({}) }),
@@ -157,23 +158,35 @@ it.effect("refuses to start a thread with an unknown agent or in a missing proje
   }).pipe(Effect.provide(threadsWith([]))),
 );
 
-it.effect("marks a dropped send's turn interrupted, whether it was running or queued", () =>
-  Effect.gen(function* () {
-    const threads = yield* Threads.Service;
-    const store = yield* ThreadStore.Service;
-    const thread = yield* startFlights;
+it.effect(
+  "keeps turns going when their senders stop waiting, and interrupts them when goodbots stops",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ThreadStore.Service;
 
-    const running = yield* Effect.forkChild(threads.send(thread.id, "First"));
-    const queued = yield* Effect.forkChild(threads.send(thread.id, "Second"));
+      const statuses = (threadId: ThreadId) =>
+        Effect.map(
+          store.turns(threadId),
+          Array.map(({ status }) => status),
+        );
 
-    yield* Effect.yieldNow;
+      const thread = yield* Effect.gen(function* () {
+        const threads = yield* Threads.Service;
+        const started = yield* startFlights;
 
-    yield* Fiber.interrupt(queued);
-    yield* Fiber.interrupt(running);
+        const first = yield* Effect.forkChild(threads.send(started.id, "First"));
+        const second = yield* Effect.forkChild(threads.send(started.id, "Second"));
 
-    assert.deepStrictEqual(
-      Array.map(yield* store.turns(thread.id), ({ status }) => status),
-      ["interrupted", "interrupted"],
-    );
-  }).pipe(Effect.provide(threadsWith([Effect.never]))),
+        yield* Effect.yieldNow;
+
+        yield* Fiber.interrupt(second);
+        yield* Fiber.interrupt(first);
+
+        assert.deepStrictEqual(yield* statuses(started.id), ["running", "queued"]);
+
+        return started;
+      }).pipe(Effect.provide(Threads.layer));
+
+      assert.deepStrictEqual(yield* statuses(thread.id), ["interrupted", "interrupted"]);
+    }).pipe(Effect.provide(servicesWith([Effect.never]))),
 );
