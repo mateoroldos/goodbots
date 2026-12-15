@@ -1,5 +1,7 @@
+import { error } from "@sveltejs/kit";
+import { getRequestEvent } from "$app/server";
 import type { Layer } from "effect";
-import { Effect, ManagedRuntime, Result } from "effect";
+import { Cause, Effect, Exit, ManagedRuntime, Result } from "effect";
 import { Core } from "./core.ts";
 
 type Services = Layer.Success<typeof Core.layer>;
@@ -37,6 +39,8 @@ export const start = () =>
 /**
  * Runs one core call on the process's runtime. `failed` turns each expected error into what the caller
  * returns: an outcome value the page branches on, or a thrown `error(status, message)`. A defect throws to `handleError`.
+ * The call stops when its request ends: the browser left, or shutdown force-closed it. Work that must
+ * outlive the request, like a turn, runs in a fiber its core service owns.
  */
 export function run<A>(effect: Effect.Effect<A, never, Services>): Promise<A>;
 export function run<A, E, B>(
@@ -55,18 +59,30 @@ export function run<A, E, B>(
     );
   }
 
-  return runtime.runPromise(Effect.result(effect)).then(
-    Result.match({
+  const { signal } = getRequestEvent().request;
+
+  return runtime.runPromiseExit(Effect.result(effect), { signal }).then((exit) => {
+    if (Exit.isFailure(exit)) {
+      if (Cause.hasInterruptsOnly(exit.cause)) {
+        error(503, "goodbots stopped before it finished this request.");
+      }
+
+      throw Cause.squash(exit.cause);
+    }
+
+    return Result.match(exit.value, {
       onSuccess: (value): A | B => value,
-      onFailure: (error): A | B => {
+      onFailure: (expected): A | B => {
         if (failed === undefined) {
-          throw new Error("A core call without expected errors failed with one.", { cause: error });
+          throw new Error("A core call without expected errors failed with one.", {
+            cause: expected,
+          });
         }
 
-        return failed(error);
+        return failed(expected);
       },
-    }),
-  );
+    });
+  });
 }
 
 export * as CoreRuntime from "./runtime.ts";
