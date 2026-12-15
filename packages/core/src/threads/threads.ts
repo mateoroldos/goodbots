@@ -90,11 +90,14 @@ export interface Interface {
   readonly draft: (threadId: ThreadId) => Stream.Stream<Option.Option<Draft>>;
 }
 
-/** A failed turn's short reason: the model's error kind, or the error's own tag. */
+/** How a failed turn ends: the model's error kind with its provider's words, or the error's own tag. */
 const failureOf = (cause: Cause.Cause<{ readonly _tag: string }>) =>
   Option.match(Cause.findErrorOption(cause), {
-    onNone: () => "Defect",
-    onSome: (error) => (Schema.is(TurnFailed)(error) ? error.reason._tag : error._tag),
+    onNone: () => Event.cases.Fail.make({ reason: "Defect" }),
+    onSome: (error) =>
+      Schema.is(TurnFailed)(error)
+        ? Event.cases.Fail.make({ reason: error.reason._tag, detail: error.reason.message })
+        : Event.cases.Fail.make({ reason: error._tag }),
   });
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Threads") {}
@@ -361,9 +364,7 @@ export const layer = Layer.effect(
           Exit.match(exit, {
             onSuccess: () => Event.cases.Finish.make({}),
             onFailure: (cause) =>
-              Cause.hasInterruptsOnly(cause)
-                ? Event.cases.Interrupt.make({})
-                : Event.cases.Fail.make({ reason: failureOf(cause) }),
+              Cause.hasInterruptsOnly(cause) ? Event.cases.Interrupt.make({}) : failureOf(cause),
           }),
         ).pipe(Effect.orDie);
 

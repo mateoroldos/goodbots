@@ -36,13 +36,25 @@ export interface Line {
   readonly text: string;
 }
 
-/** Why a failed turn didn't answer, from its short reason. */
-const problemOf = (reason: string | undefined) =>
-  Match.value(reason).pipe(
+/**
+ * Why a turn failed, for you. A sign-in problem gets a fixed hint; a limit or an outage says to wait; anything else
+ * quotes the model's provider, which names what it refused.
+ */
+const problemOf = ({ failure, failureDetail }: Turn) =>
+  Match.value(failure).pipe(
     Match.when(
       "AuthenticationError",
       () =>
         "The model's provider refused goodbots. Set its API key and restart goodbots, or for chatgpt/ run bun run login:chatgpt.",
+    ),
+    Match.when(
+      (reason) => reason === "RateLimitError" || reason === "QuotaExhaustedError",
+      () =>
+        `The model's provider is limiting goodbots for now: ${failureDetail ?? failure}. Wait, then send it again.`,
+    ),
+    Match.when(
+      (reason) => reason === "InternalProviderError" || reason === "NetworkError",
+      () => "The model's provider is down or unreachable. Send it again in a moment.",
     ),
     Match.when("AgentNotFound", () => "This thread's agent is gone from the workspace."),
     Match.when(
@@ -51,7 +63,11 @@ const problemOf = (reason: string | undefined) =>
         "This agent's model isn't one goodbots knows. Write it as provider/model, with provider anthropic, openrouter, openai or chatgpt.",
     ),
     Match.when("Threads.EmptyReply", () => "The agent answered with nothing. Send it again."),
-    Match.orElse(() => "The model couldn't answer. Send it again."),
+    Match.orElse(() =>
+      failureDetail === undefined
+        ? "The model couldn't answer. Send it again."
+        : `The model couldn't answer: ${failureDetail}`,
+    ),
   );
 
 /** Where a turn's reply goes: the reply, how the turn ended without one, or that it is running. */
@@ -72,9 +88,7 @@ const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Om
   // How the turn ended comes first: a turn stopped or failed after some steps is not a finished reply.
   return Match.value(turn.status).pipe(
     Match.when("running", () => Option.some({ kind: "working" as const, text: "" })),
-    Match.when("failed", () =>
-      Option.some({ kind: "problem" as const, text: problemOf(turn.failure) }),
-    ),
+    Match.when("failed", () => Option.some({ kind: "problem" as const, text: problemOf(turn) })),
     Match.when("interrupted", () => Option.some({ kind: "stopped" as const, text: "Stopped." })),
     Match.when(
       () => text !== "",

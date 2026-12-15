@@ -8,7 +8,7 @@ import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
 import type { TurnId } from "@goodbots/domain/turn";
 import { Event, Trigger, Turn, TurnConflict, TurnNotFound, next } from "@goodbots/domain/turn";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { Array, DateTime, Effect, Equal, Layer, Schema } from "effect";
+import { Array, DateTime, Effect, Equal, Layer, Option, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { withoutNulls } from "./rows.ts";
@@ -199,7 +199,11 @@ export const layer = Layer.effect(
             const base = { ...current, status, updatedAt };
 
             const moved = Event.guards.Fail(event)
-              ? Turn.make({ ...base, failure: event.reason })
+              ? Option.match(Option.fromUndefinedOr(event.detail), {
+                  onNone: () => Turn.make({ ...base, failure: event.reason }),
+                  onSome: (detail) =>
+                    Turn.make({ ...base, failure: event.reason, failureDetail: detail }),
+                })
               : Turn.make(base);
 
             const changes = yield* turnToRow(moved).pipe(Effect.orDie);
@@ -209,6 +213,7 @@ export const layer = Layer.effect(
               .set({
                 status: changes.status,
                 failure: changes.failure ?? null,
+                failureDetail: changes.failureDetail ?? null,
                 updatedAt: changes.updatedAt,
               })
               .where(and(eq(turn.id, turnId), eq(turn.status, current.status)))

@@ -34,8 +34,11 @@ export const Event = Schema.TaggedUnion({
   Wait: {},
   Resume: {},
   Finish: {},
-  /** `reason` is a short tag, such as `RateLimitError`; the full cause is in the log. */
-  Fail: { reason: Text },
+  /**
+   * `reason` is a short tag, such as `RateLimitError`; the full cause is in the log. `detail` is the model provider's
+   * own words, when it gave some.
+   */
+  Fail: { reason: Text, detail: Schema.optionalKey(Schema.String) },
   /** You stopped it. */
   Cancel: {},
   /** goodbots stopped it: a dropped request or a restart. */
@@ -52,6 +55,8 @@ export const Turn = Schema.Struct({
   status: Status,
   /** Present when `status` is `failed`. */
   failure: Schema.optionalKey(Text),
+  /** What the model's provider said, when it failed the turn. */
+  failureDetail: Schema.optionalKey(Schema.String),
   createdAt: Schema.DateTimeUtcFromString,
   updatedAt: Schema.DateTimeUtcFromString,
 });

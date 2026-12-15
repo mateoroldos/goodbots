@@ -852,6 +852,37 @@ it.effect(
     ),
 );
 
+it.effect("keeps what the model's provider said when it fails the turn", () =>
+  Effect.gen(function* () {
+    const thread = yield* startFlights;
+
+    const turn = yield* settled(thread.id, "Hi");
+
+    assert.deepStrictEqual(
+      [turn.failure, turn.failureDetail],
+      [
+        "InvalidRequestError",
+        "Invalid request. The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.",
+      ],
+    );
+  }).pipe(
+    Effect.provide(
+      threadsWith([
+        Effect.fail(
+          AiError.make({
+            module: "test",
+            method: "streamText",
+            reason: new AiError.InvalidRequestError({
+              description:
+                "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.",
+            }),
+          }),
+        ),
+      ]),
+    ),
+  ),
+);
+
 /** Calls that turn's agent messages hold, each with whether its result is a failure and what it says. */
 const toolResults = (messages: ReadonlyArray<Message>) =>
   Array.flatMap(messages, ({ parts }) =>

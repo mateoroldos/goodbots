@@ -49,6 +49,7 @@ export const turn = sqliteTable(
     trigger: text("trigger").notNull(),
     status: text("status").notNull(),
     failure: text("failure"),
+    failureDetail: text("failure_detail"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
