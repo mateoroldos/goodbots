@@ -11,6 +11,7 @@ goodbots is one process per install that owns one database and one workspace rep
 | `packages/ui`     | The interface's theme, fonts and shadcn-svelte components, shared by the app and the website                                          | None                  |
 | `adapters/*`      | One technology each (SQLite, git, a model provider, a connection), translated into core's ports, or a protocol that drives core (MCP) | Core, domain          |
 | `apps/web`        | The process: picks adapters, runs agents and schedules, serves the interface, `/api` and `/mcp`                                       | Any                   |
+| `apps/website`    | The public landing page: static Astro, served from Cloudflare                                                                         | None                  |
 
 ```text
 apps/web ──► adapters/* ──► core ──► domain

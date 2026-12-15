@@ -12,6 +12,9 @@ export default defineConfig({
     "tools/oxlint/anti-slop/**",
     "**/.svelte-kit/**",
     "**/build/**",
+    "**/.astro/**",
+    "**/dist/**",
+    "apps/website/src/lib/components/ui/**",
     "packages/ui/src/ui/**",
   ],
   jsPlugins: [
@@ -29,6 +32,11 @@ export default defineConfig({
         $effect: "readonly",
         $bindable: "readonly",
       },
+    },
+    {
+      // Astro injects `Astro` into component frontmatter.
+      files: ["**/*.astro"],
+      globals: { Astro: "readonly" },
     },
     {
       files: ["**/*.test.ts"],

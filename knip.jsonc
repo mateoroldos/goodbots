@@ -5,5 +5,7 @@
   "workspaces": {
     // Kit 3 reads environment variables from `src/env.ts` by convention.
     "apps/web": { "entry": ["src/env.ts"] },
+    // `cf` reads it; nothing imports it.
+    "apps/website": { "entry": ["cloudflare.config.ts"] },
   },
 }

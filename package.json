@@ -14,7 +14,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "knip": "knip",
-    "lint": "bun run --filter '@goodbots/web' prepare && oxlint . && bun run --filter '@goodbots/web' lint",
+    "lint": "bun run --filter '@goodbots/web' prepare && oxlint . && bun run --filter '@goodbots/web' lint && bun run --filter '@goodbots/website' lint",
     "lint:fix": "bun run --filter '@goodbots/web' prepare && oxlint --fix .",
     "prepare": "effect-tsgo patch --oxlint --tsrs",
     "test": "bun run --filter '*' test"
