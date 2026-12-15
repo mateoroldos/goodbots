@@ -44,6 +44,11 @@ const problemOf = (reason: string | undefined) =>
       () => "The model's provider rejected goodbots' key. Set its API key and restart goodbots.",
     ),
     Match.when("AgentNotFound", () => "This thread's agent is gone from the workspace."),
+    Match.when(
+      "ModelNotFound",
+      () =>
+        "This agent's model isn't one goodbots knows. Write it as provider/model, with provider anthropic, openrouter or openai.",
+    ),
     Match.when("Threads.EmptyReply", () => "The agent answered with nothing. Send it again."),
     Match.orElse(() => "The model couldn't answer. Send it again."),
   );
