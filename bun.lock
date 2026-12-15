@@ -32,6 +32,18 @@
         "vite": "8.4.2",
       },
     },
+    "adapters/mcp": {
+      "name": "@goodbots/mcp",
+      "version": "0.0.0",
+      "dependencies": {
+        "@goodbots/core": "workspace:*",
+        "@goodbots/domain": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.5",
+      },
+    },
     "adapters/workspace": {
       "name": "@goodbots/workspace",
       "version": "0.0.0",
@@ -114,6 +126,7 @@
         "@goodbots/core": "workspace:*",
         "@goodbots/database-sqlite": "workspace:*",
         "@goodbots/domain": "workspace:*",
+        "@goodbots/mcp": "workspace:*",
         "@types/bun": "1.4.5",
         "effect": "catalog:",
         "vite": "8.4.2",
@@ -198,6 +211,8 @@
     "@goodbots/database-sqlite": ["@goodbots/database-sqlite@workspace:adapters/database-sqlite"],
 
     "@goodbots/domain": ["@goodbots/domain@workspace:packages/domain"],
+
+    "@goodbots/mcp": ["@goodbots/mcp@workspace:adapters/mcp"],
 
     "@goodbots/testing": ["@goodbots/testing@workspace:packages/testing"],
 
