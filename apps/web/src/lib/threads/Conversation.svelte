@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from "$app/paths";
   import { isHttpError } from "@sveltejs/kit";
   import { Bubble, BubbleContent } from "#lib/components/ui/bubble/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -56,7 +57,11 @@
                 <ul class="mb-2 grid gap-1 text-sm text-muted-foreground">
                   {#each line.tools as tool (tool.id)}
                     <li class={tool.failed ? "text-destructive" : ""}>
-                      {tool.failed ? `Couldn't: ${tool.label}` : tool.label}
+                      {tool.failed
+                        ? `Couldn't: ${tool.label}`
+                        : tool.waiting
+                          ? `Waiting on you: ${tool.label}`
+                          : tool.label}
                     </li>
                   {/each}
                 </ul>
@@ -80,6 +85,23 @@
               {:else if line.kind === "working"}
                 <Marker role="status">
                   <MarkerContent class="shimmer">{thread.agent} is thinking…</MarkerContent>
+                </Marker>
+              {:else if line.kind === "waiting"}
+                {#if line.text !== ""}
+                  <Message align="start">
+                    <MessageContent>
+                      <Bubble variant="ghost">
+                        <BubbleContent class="whitespace-pre-wrap">{line.text}</BubbleContent>
+                      </Bubble>
+                    </MessageContent>
+                  </Message>
+                {/if}
+                <Marker role="status">
+                  <MarkerContent>
+                    {thread.agent} is waiting on you.
+                    <a href={resolve("/")} class="underline underline-offset-4">Approve or deny</a>;
+                    what you send meanwhile goes with it.
+                  </MarkerContent>
                 </Marker>
               {:else}
                 <Marker class={line.kind === "problem" ? "text-destructive" : ""}>

@@ -1,20 +1,27 @@
 import { command, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
+import { Threads } from "@goodbots/core/threads";
 import { Actor } from "@goodbots/domain/activity";
 import type { Approval } from "@goodbots/domain/approval";
 import { ApprovalId, Decision, Requester } from "@goodbots/domain/approval";
 import { error } from "@sveltejs/kit";
-import { DateTime, Effect, Match, Schema, Stream, absurd } from "effect";
+import type { Thread } from "@goodbots/domain/thread";
+import { Array, DateTime, Effect, Match, Option, Schema, Stream, absurd } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
+import { labelOf } from "#lib/tools/labels.ts";
 
 /** One approval waiting on you, as the page shows it. */
 export interface Waiting {
   readonly id: string;
   /** Who asks: your agent's name, or the outside agent's, such as claude-code. */
   readonly who: string;
+  /** What the call does, as you'd say it. */
+  readonly what: string;
   /** The tool's name. */
   readonly name: string;
+  /** Your agent's thread the call waits in. */
+  readonly thread: { readonly id: string; readonly title: string } | undefined;
   /** The call's exact params, as indented JSON. */
   readonly params: string;
   readonly reason: string | undefined;
@@ -24,7 +31,7 @@ export interface Waiting {
 /** Indented, for reading. Params arrived as JSON, so they encode back; a failure is a defect. */
 const encodeParams = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
 
-const waitingOf = (agents: Agents.Interface, approval: Approval) =>
+const waitingOf = (agents: Agents.Interface, threads: ReadonlyArray<Thread>, approval: Approval) =>
   Effect.all([
     Requester.match(approval.requester, {
       Agent: ({ agentId }) =>
@@ -39,7 +46,21 @@ const waitingOf = (agents: Agents.Interface, approval: Approval) =>
     Effect.map(([who, params]): Waiting => ({
       id: approval.id,
       who,
+      what: labelOf(approval.call),
       name: approval.call.name,
+      thread: Requester.match(approval.requester, {
+        Agent: ({ threadId }) =>
+          Option.getOrUndefined(
+            Option.map(
+              Array.findFirst(threads, ({ id }) => id === threadId),
+              ({ id, title }) => ({
+                id,
+                title,
+              }),
+            ),
+          ),
+        Outside: () => undefined,
+      }),
       params,
       reason: approval.reason,
       askedAt: DateTime.formatIso(approval.createdAt),
@@ -52,10 +73,13 @@ export const waitingOnYou = query.live(() =>
     Effect.gen(function* () {
       const approvals = yield* Approvals.Service;
       const agents = yield* Agents.Service;
+      const threads = yield* Threads.Service;
 
       return approvals.watchPending.pipe(
         Stream.mapEffect((pending) =>
-          Effect.forEach(pending, (approval) => waitingOf(agents, approval)),
+          Effect.flatMap(threads.list, (all) =>
+            Effect.forEach(pending, (approval) => waitingOf(agents, all, approval)),
+          ),
         ),
       );
     }).pipe(Stream.unwrap),

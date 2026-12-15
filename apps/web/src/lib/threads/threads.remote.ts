@@ -5,6 +5,7 @@ import { Threads } from "@goodbots/core/threads";
 import type { Message } from "@goodbots/domain/message";
 import { Author, MessageId, textOf } from "@goodbots/domain/message";
 import type { Turn } from "@goodbots/domain/turn";
+import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
 import { StartThread, ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
@@ -29,6 +30,8 @@ export interface ToolLine {
   readonly id: string;
   readonly label: string;
   readonly failed: boolean;
+  /** Its turn waits on you to approve or deny it. */
+  readonly waiting: boolean;
 }
 
 /**
@@ -37,7 +40,7 @@ export interface ToolLine {
  */
 export interface Line {
   readonly id: string;
-  readonly kind: "yours" | "working" | "agent" | "problem" | "stopped";
+  readonly kind: "yours" | "working" | "waiting" | "agent" | "problem" | "stopped";
   readonly text: string;
   readonly tools: ReadonlyArray<ToolLine>;
 }
@@ -55,12 +58,19 @@ const toolsOf = (turn: Turn, messages: ReadonlyArray<Message>): ReadonlyArray<To
       ),
     );
 
+    const answered = new Set(
+      Array.filterMap(message.parts, (part) =>
+        part.type === "tool-result" ? Result.succeed(part.id) : Result.failVoid,
+      ),
+    );
+
     return Array.filterMap(message.parts, (part) =>
       part.type === "tool-call"
         ? Result.succeed({
             id: `${message.id}/${part.id}`,
             label: labelOf(part),
             failed: failures.has(part.id),
+            waiting: turn.status === "waiting" && !answered.has(part.id),
           })
         : Result.failVoid,
     );
@@ -122,6 +132,7 @@ const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Om
   // How the turn ended comes first: a turn stopped or failed after some steps is not a finished reply.
   return Match.value(turn.status).pipe(
     Match.when("running", () => Option.some({ kind: "working" as const, text: "", tools })),
+    Match.when("waiting", () => Option.some({ kind: "waiting" as const, text, tools })),
     Match.when("failed", () =>
       Option.some({ kind: "problem" as const, text: problemOf(turn), tools }),
     ),
@@ -159,8 +170,8 @@ const linesOf = ({ messages, turns }: Threads.Conversation) =>
   ]);
 
 /**
- * A thread's title, its agent's name, its lines, and whether a turn is queued or running, kept current while
- * the page is open.
+ * A thread's title, its agent's name, its lines, and whether a turn is unfinished, which you can stop, kept current
+ * while the page is open.
  */
 export const conversation = query.live(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
   CoreRuntime.live(
@@ -177,9 +188,8 @@ export const conversation = query.live(Schema.toStandardSchemaV1(ThreadId), (thr
               title: current.thread.title,
               agent,
               lines: linesOf(current),
-              working: Array.some(
-                current.turns,
-                ({ status }) => status === "queued" || status === "running",
+              working: Array.some(current.turns, ({ status }) =>
+                Array.contains(unfinishedStatuses, status),
               ),
             })),
           ),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
 
@@ -14,16 +15,28 @@
       {#each waiting as approval (approval.id)}
         <li class="grid gap-3 rounded-lg border p-4">
           <div class="grid gap-1">
-            <p>
-              <span class="font-medium">{approval.who}</span> wants to run
-              <code class="rounded bg-muted px-1">{approval.name}</code>
+            <p class="font-medium">{approval.what}</p>
+            <p class="text-sm text-muted-foreground">
+              {#if approval.thread}
+                {approval.who} asks in
+                <a
+                  href={resolve("/threads/[threadId]", { threadId: approval.thread.id })}
+                  class="underline underline-offset-4">{approval.thread.title}</a
+                >.
+              {:else}
+                {approval.who} asks.
+              {/if}
             </p>
             {#if approval.reason}
               <p class="text-muted-foreground">{approval.reason}</p>
             {/if}
           </div>
 
-          <pre class="overflow-x-auto rounded bg-muted p-3 text-sm">{approval.params}</pre>
+          <!-- The exact call it runs, so you approve what happens, not a summary of it. -->
+          <div class="grid gap-1">
+            <code class="text-sm">{approval.name}</code>
+            <pre class="overflow-x-auto rounded bg-muted p-3 text-sm">{approval.params}</pre>
+          </div>
 
           <div class="flex gap-2">
             <Button onclick={() => decide({ approvalId: approval.id, decision: "approved" })}
