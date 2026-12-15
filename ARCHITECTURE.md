@@ -4,12 +4,12 @@ goodbots is one process per install that owns one database and one workspace rep
 
 ## Layers
 
-| Workspace         | Owns                                                                                             | Internal dependencies |
-| ----------------- | ------------------------------------------------------------------------------------------------ | --------------------- |
-| `packages/domain` | Values, schemas and decisions that mean the same everywhere: projects, threads, rules, approvals | None                  |
-| `packages/core`   | Operations and the ports they need: run a turn, request an approval, record activity             | Domain                |
-| `adapters/*`      | One technology each (SQLite, git, a model provider, a connection), translated into core's ports  | Core, domain          |
-| `apps/web`        | The process: picks adapters, runs agents and schedules, serves the interface and `/api`          | Any                   |
+| Workspace         | Owns                                                                                                                                  | Internal dependencies |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `packages/domain` | Values, schemas and decisions that mean the same everywhere: projects, threads, rules, approvals                                      | None                  |
+| `packages/core`   | Operations and the ports they need: run a turn, request an approval, record activity                                                  | Domain                |
+| `adapters/*`      | One technology each (SQLite, git, a model provider, a connection), translated into core's ports, or a protocol that drives core (MCP) | Core, domain          |
+| `apps/web`        | The process: picks adapters, runs agents and schedules, serves the interface, `/api` and `/mcp`                                       | Any                   |
 
 ```text
 apps/web ──► adapters/* ──► core ──► domain
@@ -19,7 +19,7 @@ Domain and core never import SQL, git, a model SDK or a provider's client.
 
 ## One process, one writer
 
-- The server is the only writer of the database and the workspace. Every client goes through core in that process: the web app through remote functions, the CLI and integrations through `/api`.
+- The server is the only writer of the database and the workspace. Every client goes through core in that process: the web app through remote functions, agents goodbots doesn't run through MCP at `/mcp`, the CLI and integrations through `/api`. `/mcp` and `/api` take the bearer token in `GOODBOTS_API_TOKEN`.
 - Each thread runs one turn at a time. A message that arrives during a turn waits for it to end.
 - A turn runs on when the page that sent it closes; it ends interrupted only when goodbots stops.
 - Schedules live in the database and run inside the server.

@@ -14,7 +14,7 @@
     "lint": "bun --bun eslint",
     "prepare": "svelte-kit sync || echo ''",
     "login:chatgpt": "mkdir -p ../../data && GOODBOTS_CHATGPT_AUTH=${GOODBOTS_CHATGPT_AUTH:-../../data/chatgpt.json} bun scripts/login-chatgpt.ts",
-    "start": "GOODBOTS_HTTP_ORIGIN=${GOODBOTS_HTTP_ORIGIN:-http://127.0.0.1:4321} GOODBOTS_HTTP_SHUTDOWN_TIMEOUT=${GOODBOTS_HTTP_SHUTDOWN_TIMEOUT:-3} bun ./build"
+    "start": "GOODBOTS_HTTP_ORIGIN=${GOODBOTS_HTTP_ORIGIN:-http://127.0.0.1:4321} GOODBOTS_HTTP_SHUTDOWN_TIMEOUT=${GOODBOTS_HTTP_SHUTDOWN_TIMEOUT:-3} GOODBOTS_HTTP_CONNECTION_IDLE_TIMEOUT=${GOODBOTS_HTTP_CONNECTION_IDLE_TIMEOUT:-255} bun ./build"
   },
   "dependencies": {
     "@effect/ai-anthropic": "4.2.1",
@@ -25,6 +25,7 @@
     "@goodbots/core": "workspace:*",
     "@goodbots/database-sqlite": "workspace:*",
     "@goodbots/domain": "workspace:*",
+    "@goodbots/mcp": "workspace:*",
     "@goodbots/workspace": "workspace:*",
     "effect": "catalog:",
     "uuid": "14.0.3"
