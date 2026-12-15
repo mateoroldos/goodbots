@@ -7,12 +7,13 @@ import {
   Effect,
   FileSystem,
   Option,
+  Predicate,
   Schedule,
   Schema,
   Semaphore,
   String,
 } from "effect";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 const issuer = "https://auth.openai.com";
 
@@ -48,6 +49,15 @@ const claimsOf = (accessToken: string) =>
 
 const file = Config.String("GOODBOTS_CHATGPT_AUTH").pipe(Config.withDefault("data/chatgpt.json"));
 
+/** Not signed in, and why, in the log: never the error itself, which can hold a token. */
+const unusable = (why: string) =>
+  Effect.as(
+    Effect.logWarning(
+      `ChatGPT sign-in unusable: ${why}. Sign in again with bun run login:chatgpt.`,
+    ),
+    Option.none<never>(),
+  );
+
 /** Posts a form or JSON to OpenAI's sign-in server and decodes the answer; any other status fails. */
 const ask = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Codec<A, unknown>) =>
   Effect.flatMap(HttpClient.HttpClient, (client) =>
@@ -67,9 +77,10 @@ const grant = (params: Record<string, string>) =>
 
 /**
  * The ChatGPT plan you signed in with `bun run login:chatgpt`, in `GOODBOTS_CHATGPT_AUTH` (default
- * `data/chatgpt.json`, readable by you only; `bun run dev` reads `../../data/chatgpt.json`, so sign in for it with that
- * path). Its access token is refreshed two minutes before it expires; one
- * refresh at a time, since OpenAI accepts each refresh token once.
+ * `data/chatgpt.json`, readable by you only; `bun run dev` and the sign-in script both use the repo's
+ * `data/chatgpt.json`). Its access token is refreshed five minutes before it expires, one refresh at a time, since
+ * OpenAI accepts each refresh token once. Use one file per server: two servers refreshing it would spend the same
+ * refresh token twice.
  */
 export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -77,10 +88,16 @@ export const make = Effect.gen(function* () {
   const path = yield* file;
   const refreshing = yield* Semaphore.make(1);
 
+  // Written whole to a file beside it, then renamed over it, so a crash never leaves half a file; readable by you only.
   const save = (tokens: Tokens) =>
-    Schema.encodeEffect(Schema.fromJsonString(Tokens))(tokens).pipe(
-      Effect.flatMap((json) => fileSystem.writeFileString(path, json, { mode: 0o600 })),
-    );
+    Effect.gen(function* () {
+      const json = yield* Schema.encodeEffect(Schema.fromJsonString(Tokens))(tokens);
+      const next = `${path}.next`;
+
+      yield* fileSystem.writeFileString(next, json, { mode: 0o600 });
+      yield* fileSystem.chmod(next, 0o600);
+      yield* fileSystem.rename(next, path);
+    });
 
   const fresh = (tokens: Tokens) =>
     Effect.gen(function* () {
@@ -90,35 +107,66 @@ export const make = Effect.gen(function* () {
 
       const now = yield* DateTime.now;
 
-      if (Option.isNone(expires) || expires.value - DateTime.toEpochMillis(now) / 1000 > 120) {
+      if (Option.isNone(expires) || expires.value - DateTime.toEpochMillis(now) / 1000 > 300) {
         return tokens;
       }
 
-      const granted = yield* grant({
-        grant_type: "refresh_token",
-        refresh_token: tokens.refreshToken,
-        client_id: clientId,
-      });
+      // OpenAI spends the old refresh token as it grants a new one, so the new one is saved even if the turn stops.
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const granted = yield* grant({
+            grant_type: "refresh_token",
+            refresh_token: tokens.refreshToken,
+            client_id: clientId,
+          });
 
-      const next = {
-        accessToken: granted.access_token,
-        refreshToken: granted.refresh_token ?? tokens.refreshToken,
-      };
+          const next = {
+            accessToken: granted.access_token,
+            refreshToken: granted.refresh_token ?? tokens.refreshToken,
+          };
 
-      yield* save(next);
+          yield* save(next);
 
-      return next;
+          return next;
+        }),
+      );
     });
 
+  // No file means you never signed in; anything else is a sign-in that broke, and the log says how.
   const tokens = refreshing.withPermit(
-    fileSystem
-      .readFileString(path)
-      .pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(Tokens))),
-        Effect.flatMap(fresh),
-        Effect.provideService(HttpClient.HttpClient, client),
-        Effect.option,
-      ),
+    Effect.gen(function* () {
+      const json = yield* fileSystem.readFileString(path).pipe(
+        Effect.asSome,
+        Effect.catchTag("PlatformError", (error) =>
+          Predicate.isTagged(error.reason, "NotFound")
+            ? Effect.succeedNone
+            : unusable(`can't read ${path} (${error.reason._tag})`),
+        ),
+      );
+
+      if (Option.isNone(json)) {
+        return Option.none<Tokens>();
+      }
+
+      const stored = yield* Schema.decodeEffect(Schema.fromJsonString(Tokens))(json.value).pipe(
+        Effect.asSome,
+        Effect.catchTag("SchemaError", () => unusable(`${path} isn't a sign-in`)),
+      );
+
+      if (Option.isNone(stored)) {
+        return Option.none<Tokens>();
+      }
+
+      return yield* fresh(stored.value).pipe(
+        Effect.asSome,
+        Effect.catchTags({
+          HttpClientError: (error) =>
+            unusable(`refreshing it failed (${error.response?.status ?? error.reason._tag})`),
+          SchemaError: () => unusable("OpenAI's refresh answer didn't decode"),
+          PlatformError: (error) => unusable(`saving ${path} failed (${error.reason._tag})`),
+        }),
+      );
+    }).pipe(Effect.provideService(HttpClient.HttpClient, client)),
   );
 
   /**
@@ -186,7 +234,10 @@ export const login = Effect.gen(function* () {
     Authorized,
   ).pipe(
     Effect.retry({
-      schedule: Schedule.spaced(Duration.seconds(Math.max(3, Number(device.interval ?? 5)))),
+      while: (error) =>
+        HttpClientError.isHttpClientError(error) &&
+        (error.response?.status === 403 || error.response?.status === 404),
+      schedule: Schedule.spaced(Duration.seconds(Math.max(3, Number(device.interval) || 5))),
     }),
     Effect.timeout("15 minutes"),
   );
@@ -199,10 +250,11 @@ export const login = Effect.gen(function* () {
     code_verifier: authorized.code_verifier,
   });
 
-  yield* account.save({
-    accessToken: granted.access_token,
-    refreshToken: granted.refresh_token ?? "",
-  });
+  if (granted.refresh_token === undefined) {
+    return yield* Effect.die("OpenAI signed you in without a refresh token. Sign in again.");
+  }
+
+  yield* account.save({ accessToken: granted.access_token, refreshToken: granted.refresh_token });
 
   yield* Console.log("Signed in. Agents can use chatgpt/<model>, such as chatgpt/gpt-6-luna.");
 });
