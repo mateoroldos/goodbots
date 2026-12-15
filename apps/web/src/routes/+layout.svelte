@@ -7,8 +7,10 @@
   let { children } = $props();
 </script>
 
-<div class="grid min-h-screen grid-cols-[15rem_minmax(0,1fr)]">
-  <aside class="flex flex-col gap-1 border-r bg-sidebar p-3 text-sidebar-foreground">
+<div class="grid h-dvh grid-cols-[15rem_minmax(0,1fr)]">
+  <aside
+    class="flex flex-col gap-1 overflow-y-auto border-r bg-sidebar p-3 text-sidebar-foreground"
+  >
     <a href={resolve("/")} class="px-2 pb-3 text-lg font-semibold tracking-tight">goodbots</a>
 
     <h2 id="threads" class="px-2 pt-2 text-xs font-medium text-muted-foreground">Threads</h2>
@@ -30,7 +32,7 @@
     </nav>
   </aside>
 
-  <main>
+  <main class="min-h-0 overflow-y-auto">
     {@render children()}
   </main>
 </div>
