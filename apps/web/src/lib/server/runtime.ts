@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
 import { getRequestEvent } from "$app/server";
 import type { Layer } from "effect";
-import { Cause, Effect, Exit, ManagedRuntime, Result } from "effect";
+import { Cause, Effect, Exit, ManagedRuntime, Result, Schedule, Stream } from "effect";
 import { Core } from "./core.ts";
 
 type Services = Layer.Success<typeof Core.layer>;
@@ -11,7 +11,25 @@ type Runtime = ManagedRuntime.ManagedRuntime<Services, Layer.Error<typeof Core.l
 declare global {
   /** Kept on `globalThis` so a dev reload of this module replaces the runtime instead of starting a second one. */
   var goodbotsRuntime: Runtime | undefined;
+  /** Aborted as the runtime starts to stop, so live streams on it end instead of waiting on services it closes. */
+  var goodbotsStopping: AbortController | undefined;
 }
+
+/** Stops the running runtime: its live streams end first, and `live` knows to follow the next one. */
+const halt = () => {
+  const runtime = globalThis.goodbotsRuntime;
+
+  globalThis.goodbotsStopping?.abort();
+  globalThis.goodbotsRuntime = undefined;
+
+  return runtime?.dispose() ?? Promise.resolve();
+};
+
+/** Makes `runtime` the running one, with a fresh signal for its stop. */
+const install = (runtime: Runtime) => {
+  globalThis.goodbotsStopping = new AbortController();
+  globalThis.goodbotsRuntime = runtime;
+};
 
 /**
  * Builds core's one runtime for this process, replacing any earlier one, and disposes it when the server shuts down.
@@ -20,21 +38,31 @@ declare global {
 export const start = () =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const previous = globalThis.goodbotsRuntime;
-
-      if (previous === undefined) {
-        process.once("sveltekit:shutdown", () => void globalThis.goodbotsRuntime?.dispose());
+      if (globalThis.goodbotsRuntime === undefined) {
+        process.once("sveltekit:shutdown", () => void halt());
       } else {
-        yield* Effect.promise(() => previous.dispose());
+        yield* Effect.promise(halt);
       }
 
       const runtime = ManagedRuntime.make(Core.layer);
 
       yield* Effect.promise(() => runtime.runPromise(Effect.void));
 
-      globalThis.goodbotsRuntime = runtime;
+      install(runtime);
     }),
   );
+
+const current = () => {
+  const runtime = globalThis.goodbotsRuntime;
+
+  if (runtime === undefined) {
+    throw new Error(
+      "Core's runtime is not running: the init hook builds it before the first request.",
+    );
+  }
+
+  return runtime;
+};
 
 /**
  * Runs one core call on the process's runtime. `failed` turns each expected error into what the caller
@@ -51,14 +79,7 @@ export function run<A, E, B>(
   effect: Effect.Effect<A, E, Services>,
   failed?: (error: E) => B,
 ): Promise<A | B> {
-  const runtime = globalThis.goodbotsRuntime;
-
-  if (runtime === undefined) {
-    throw new Error(
-      "Core's runtime is not running: the init hook builds it before the first request.",
-    );
-  }
-
+  const runtime = current();
   const { signal } = getRequestEvent().request;
 
   return runtime.runPromiseExit(Effect.result(effect), { signal }).then((exit) => {
@@ -83,6 +104,81 @@ export function run<A, E, B>(
       },
     });
   });
+}
+
+/** Succeeds once `signal` aborts. */
+const aborted = (signal: AbortSignal) =>
+  Effect.callback<void>((resume) => {
+    const done = () => resume(Effect.void);
+
+    if (signal.aborted) {
+      done();
+    }
+
+    signal.addEventListener("abort", done, { once: true });
+
+    return Effect.sync(() => signal.removeEventListener("abort", done));
+  });
+
+/** Resolves once the request ends, or a dev reload put a new runtime in place of `runtime`. */
+const replaced = (runtime: Runtime, signal: AbortSignal) =>
+  Effect.runPromise(
+    Effect.sync(() => {
+      const next = globalThis.goodbotsRuntime;
+
+      return signal.aborted || (next !== undefined && next !== runtime);
+    }).pipe(Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("250 millis") })),
+  );
+
+/**
+ * Yields a core stream's values to a `query.live` for as long as its request lasts. `failed` turns an expected
+ * error into a thrown `error(status, message)`, which ends the live query for good.
+ * The stream stops when the request ends, so a closed tab leaves nothing running: Kit can't interrupt a pending
+ * read, and leaves cleanup to the request's signal. It also stops when its runtime starts to stop; after a dev
+ * reload it starts again on the new runtime, and each value is a fresh read, so nothing is lost.
+ */
+// oxlint-disable-next-line effecttsgo/async-function -- Kit's query.live takes an async iterable, and this follows a dev reload onto the next runtime, which one Effect runtime can't do.
+export async function* live<A, E>(
+  stream: Stream.Stream<A, E, Services>,
+  failed: (error: E) => never,
+): AsyncGenerator<A> {
+  const { signal } = getRequestEvent().request;
+
+  while (!signal.aborted) {
+    const runtime = current();
+    const stopping = globalThis.goodbotsStopping?.signal ?? AbortSignal.abort();
+
+    // Expected errors travel as values, so only a defect throws.
+    const values = await runtime.runPromise(
+      Stream.toAsyncIterableEffect(
+        Stream.result(stream).pipe(
+          Stream.interruptWhen(aborted(AbortSignal.any([signal, stopping]))),
+        ),
+      ),
+    );
+
+    try {
+      for await (const value of values) {
+        if (Result.isFailure(value)) {
+          failed(value.failure);
+        }
+
+        yield value.success;
+      }
+    } catch (error_) {
+      // A stream cut short by its runtime stopping resumes on the next one; anything else is a defect.
+      if (!stopping.aborted) {
+        throw error_;
+      }
+    }
+
+    // Ended by the request, or on its own: done. Ended by its runtime stopping: follow the next one.
+    if (!stopping.aborted) {
+      return;
+    }
+
+    await replaced(runtime, signal);
+  }
 }
 
 export * as CoreRuntime from "./runtime.ts";

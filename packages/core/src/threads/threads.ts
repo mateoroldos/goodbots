@@ -67,6 +67,11 @@ export interface Interface {
     Exchange,
     ThreadNotFound | AgentNotFound | TurnFailed | EmptyReply | TurnStopped
   >;
+  /** Stores your message and queues the turn it starts, then returns: `watch` shows the turn run. */
+  readonly post: (
+    threadId: ThreadId,
+    text: string,
+  ) => Effect.Effect<void, ThreadNotFound | AgentNotFound>;
   /** Stops the thread's unfinished turns: the one running, and those queued or waiting. Each ends interrupted. */
   readonly stop: (threadId: ThreadId) => Effect.Effect<void, ThreadNotFound>;
   /** Newest first. */
@@ -224,7 +229,8 @@ export const layer = Layer.effect(
         return yield* lock.withPermit(running);
       }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
 
-    const send = Effect.fn("Threads.send")(function* (threadId: ThreadId, text: string) {
+    /** Stores your message and its queued turn, and starts the turn's fiber. */
+    const queue = Effect.fn("Threads.queue")(function* (threadId: ThreadId, text: string) {
       const thread = yield* store.get(threadId);
 
       yield* agents.get(thread.agentId);
@@ -249,6 +255,16 @@ export const layer = Layer.effect(
           FiberMap.run(turns, turnId, run(threadId, turnId)),
         ),
       );
+
+      return { yours, turn };
+    });
+
+    const post = Effect.fn("Threads.post")(function* (threadId: ThreadId, text: string) {
+      yield* queue(threadId, text);
+    });
+
+    const send = Effect.fn("Threads.send")(function* (threadId: ThreadId, text: string) {
+      const { yours, turn } = yield* queue(threadId, text);
 
       const exit = yield* Fiber.await(turn);
 
@@ -323,6 +339,7 @@ export const layer = Layer.effect(
     return Service.of({
       start,
       send,
+      post,
       stop,
       list: store.list,
       history: store.history,

@@ -13,7 +13,7 @@
     "dev": "mkdir -p ../../data && GOODBOTS_HTTP_ORIGIN=http://localhost:5173 GOODBOTS_WORKSPACE=../../workspace.example GOODBOTS_DATABASE=../../data/goodbots.sqlite bun --bun vite dev",
     "lint": "bun --bun eslint",
     "prepare": "svelte-kit sync || echo ''",
-    "start": "GOODBOTS_HTTP_ORIGIN=${GOODBOTS_HTTP_ORIGIN:-http://127.0.0.1:4321} bun ./build"
+    "start": "GOODBOTS_HTTP_ORIGIN=${GOODBOTS_HTTP_ORIGIN:-http://127.0.0.1:4321} GOODBOTS_HTTP_SHUTDOWN_TIMEOUT=${GOODBOTS_HTTP_SHUTDOWN_TIMEOUT:-3} bun ./build"
   },
   "dependencies": {
     "@effect/ai-anthropic": "4.2.1",
