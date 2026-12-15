@@ -46,11 +46,3 @@ export const textOf = (message: Message) =>
     Array.map(message.parts, ({ text }) => text),
     "",
   );
-
-/** One turn's two messages, as stored: what you sent and the agent's reply. */
-export const Exchange = Schema.Struct({
-  yours: Message,
-  reply: Message,
-});
-
-export type Exchange = typeof Exchange.Type;
