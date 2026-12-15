@@ -1,9 +1,10 @@
 import { ProjectStore } from "@goodbots/core/project-store";
 import type { Attribution } from "@goodbots/domain/activity";
-import { projectCreated } from "@goodbots/domain/activity";
-import { Project } from "@goodbots/domain/project";
-import { asc } from "drizzle-orm";
-import { Effect, Layer, Schema } from "effect";
+import { projectCreated, projectStatusSet } from "@goodbots/domain/activity";
+import type { ProjectId } from "@goodbots/domain/project";
+import { Project, ProjectNotFound } from "@goodbots/domain/project";
+import { asc, eq } from "drizzle-orm";
+import { DateTime, Effect, Layer, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { project as table } from "./schema.ts";
@@ -27,13 +28,41 @@ export const layer = Layer.effect(
       );
     });
 
+    const setStatus = Effect.fn("ProjectStore.setStatus")(function* (
+      projectId: ProjectId,
+      status: string,
+      by: Attribution,
+    ) {
+      const at = yield* DateTime.now;
+
+      const [row] = yield* database
+        .select()
+        .from(table)
+        .where(eq(table.id, projectId))
+        .pipe(Effect.orDie);
+
+      if (row === undefined) {
+        return yield* new ProjectNotFound({ projectId });
+      }
+
+      const changed = Project.make({ ...(yield* fromRow(row).pipe(Effect.orDie)), status });
+
+      yield* SqliteActivityLog.write(
+        database,
+        projectStatusSet(changed, at, by),
+        database.update(table).set({ status }).where(eq(table.id, projectId)).pipe(Effect.orDie),
+      );
+
+      return changed;
+    });
+
     const list = Effect.gen(function* () {
       const rows = yield* database.select().from(table).orderBy(asc(table.id));
 
       return yield* Effect.forEach(rows, (row) => fromRow(row));
     }).pipe(Effect.orDie, Effect.withSpan("ProjectStore.list"));
 
-    return ProjectStore.Service.of({ add, list });
+    return ProjectStore.Service.of({ add, setStatus, list });
   }),
 );
 

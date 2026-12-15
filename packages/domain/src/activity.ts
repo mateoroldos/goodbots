@@ -1,8 +1,10 @@
+import type { DateTime } from "effect";
 import { Schema, Struct } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
 import type { Project } from "./project.ts";
 import { ProjectId } from "./project.ts";
+import { Text } from "./text.ts";
 import type { Thread } from "./thread.ts";
 import { ThreadId } from "./thread.ts";
 
@@ -25,6 +27,7 @@ export type Actor = typeof Actor.Type;
 /** What changed in the install, beyond the conversation itself. */
 export const Action = Schema.TaggedUnion({
   ProjectCreated: { projectId: ProjectId },
+  ProjectStatusSet: { projectId: ProjectId, status: Text },
   ThreadStarted: { threadId: ThreadId },
 });
 
@@ -56,6 +59,16 @@ export const projectCreated = (project: Project, by: Attribution) =>
     action: Action.cases.ProjectCreated.make({ projectId: project.id }),
     projectId: project.id,
     createdAt: project.createdAt,
+  });
+
+/** The entry for a project's new status, written at `at`. */
+export const projectStatusSet = (project: Project, at: DateTime.Utc, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.ProjectStatusSet.make({ projectId: project.id, status: project.status }),
+    projectId: project.id,
+    createdAt: at,
   });
 
 /** The entry for a new thread, in the thread's project when it has one. */

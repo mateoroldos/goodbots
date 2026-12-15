@@ -12,6 +12,8 @@ export type Reply =
 export interface Interface {
   /** Every prompt the model was sent, in order, recorded when each call starts. */
   readonly prompts: Effect.Effect<ReadonlyArray<Prompt.Prompt>>;
+  /** The names of the tools each call offered, in order. */
+  readonly offered: Effect.Effect<ReadonlyArray<ReadonlyArray<string>>>;
   /** Each model a turn tried, in order: its agent's, or `default`. */
   readonly models: Effect.Effect<ReadonlyArray<string>>;
 }
@@ -58,6 +60,7 @@ export const layer = (replies: ReadonlyArray<Effect.Effect<Reply, AiError.AiErro
   Layer.effectContext(
     Effect.gen(function* () {
       const state = yield* Ref.make({ replies, prompts: Array.empty<Prompt.Prompt>() });
+      const tools = yield* Ref.make(Array.empty<ReadonlyArray<string>>());
       const asked = yield* Ref.make(Array.empty<string>());
 
       const take = (prompt: Prompt.Prompt) =>
@@ -75,7 +78,17 @@ export const layer = (replies: ReadonlyArray<Effect.Effect<Reply, AiError.AiErro
       const model = yield* LanguageModel.make({
         generateText: () => Effect.die("ScriptedModel only streams"),
         streamText: (options) =>
-          Stream.unwrap(Effect.map(take(options.prompt), Stream.fromIterable)),
+          Stream.unwrap(
+            Effect.andThen(
+              Ref.update(
+                tools,
+                Array.append(
+                  Array.map(options.tools, ({ name }: { readonly name: string }) => name),
+                ),
+              ),
+              Effect.map(take(options.prompt), Stream.fromIterable),
+            ),
+          ),
       });
 
       const layer = (name: string) =>
@@ -98,6 +111,7 @@ export const layer = (replies: ReadonlyArray<Effect.Effect<Reply, AiError.AiErro
         Context.add(Service, {
           prompts: Effect.map(Ref.get(state), ({ prompts }) => prompts),
           models: Ref.get(asked),
+          offered: Ref.get(tools),
         }),
       );
     }),

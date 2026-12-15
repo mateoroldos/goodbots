@@ -2,12 +2,14 @@ import { assert, it } from "@effect/vitest";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
 import { Steps } from "@goodbots/core/steps";
+import { ActivityLog } from "@goodbots/core/activity-log";
+import { ProjectStore } from "@goodbots/core/project-store";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Agents } from "@goodbots/core/agents";
-import { ActivityId, Actor } from "@goodbots/domain/activity";
+import { Action, ActivityId, Actor } from "@goodbots/domain/activity";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
-import { ProjectId } from "@goodbots/domain/project";
+import { Project, ProjectId } from "@goodbots/domain/project";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import {
@@ -31,23 +33,27 @@ import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
 import { noon, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
+/** Steps, built on the database and random ids the rest of the test uses. */
+type StepsLayer = Layer.Layer<Steps.Service, never, ProjectStore.Service | SecureRandom>;
+
 /** Everything Threads needs, with the model answering `replies` in order. */
 const servicesWith = (
   replies: Parameters<typeof ScriptedModel.layer>[0],
-  steps: Layer.Layer<Steps.Service> = Steps.layer,
+  steps: StepsLayer = Steps.layer,
 ) =>
-  Layer.mergeAll(
-    SqliteDatabase.layer({ filename: ":memory:" }),
-    randalOnly,
-    ScriptedModel.layer(replies),
-    steps,
-    layerWebCrypto,
+  steps.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        SqliteDatabase.layer({ filename: ":memory:" }),
+        randalOnly,
+        ScriptedModel.layer(replies),
+        layerWebCrypto,
+      ),
+    ),
   );
 
-const threadsWith = (
-  replies: Parameters<typeof ScriptedModel.layer>[0],
-  steps?: Layer.Layer<Steps.Service>,
-) => Threads.layer.pipe(Layer.provideMerge(servicesWith(replies, steps)));
+const threadsWith = (replies: Parameters<typeof ScriptedModel.layer>[0], steps?: StepsLayer) =>
+  Threads.layer.pipe(Layer.provideMerge(servicesWith(replies, steps)));
 
 const rateLimited = Effect.fail(
   AiError.make({ module: "test", method: "generateText", reason: new AiError.RateLimitError({}) }),
@@ -488,9 +494,10 @@ const lost = Agent.make({
 const threadsAmong = (
   agents: ReadonlyArray<Agent>,
   replies: Parameters<typeof ScriptedModel.layer>[0],
-  steps: Layer.Layer<Steps.Service> = Steps.layer,
+  steps: StepsLayer = Steps.layer,
 ) =>
   Threads.layer.pipe(
+    Layer.provideMerge(steps),
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
@@ -505,7 +512,6 @@ const threadsAmong = (
           }),
         ),
         ScriptedModel.layer(replies),
-        steps,
         layerWebCrypto,
       ),
     ),
@@ -775,6 +781,75 @@ it.effect("asks the agent's last step to answer without tools, and ends the turn
       ),
     ),
   ),
+);
+
+const rio = Project.make({
+  id: ProjectId.fromUuid(uuid(1)),
+  title: "Trip to Rio",
+  status: "Flights booked for two of three.",
+  createdAt: noon,
+});
+
+it.effect(
+  "lets an agent set its thread's project status, recorded as its activity, and returns a bad status to it",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const projects = yield* ProjectStore.Service;
+      const log = yield* ActivityLog.Service;
+
+      yield* projects.add(rio, {
+        activityId: ActivityId.fromUuid(uuid(1)),
+        actor: Actor.cases.You.make({}),
+      });
+
+      const thread = yield* threads.start({
+        agentId: randal.id,
+        projectId: rio.id,
+        title: "Flights",
+      });
+
+      const elsewhere = yield* startFlights;
+
+      const turn = yield* settled(thread.id, "All three are booked now.");
+      const other = yield* settled(elsewhere.id, "Hi");
+
+      const history = yield* threads.history(thread.id);
+
+      const statusSet = Array.filter(yield* log.list, ({ action }) =>
+        Action.guards.ProjectStatusSet(action),
+      );
+
+      assert.deepStrictEqual(Array.map([turn, other], outcome), ["done ", "done "]);
+      assert.deepStrictEqual(yield* projects.list, [{ ...rio, status: "All three booked." }]);
+      assert.deepStrictEqual(
+        Array.map(statusSet, ({ actor, projectId }) => [actor, projectId]),
+        [[Actor.cases.Agent.make({ agentId: randal.id }), rio.id]],
+      );
+      assert.deepStrictEqual(
+        Array.flatMap(history, ({ parts }) =>
+          Array.filterMap(parts, (part) =>
+            part.type === "tool-result" ? Result.succeed(part.isFailure) : Result.failVoid,
+          ),
+        ),
+        [true, false],
+      );
+      assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
+        ["SetProjectStatus"],
+        ["SetProjectStatus"],
+        ["SetProjectStatus"],
+        [],
+      ]);
+    }).pipe(
+      Effect.provide(
+        threadsWith([
+          Effect.succeed({ tool: "SetProjectStatus", params: { status: "  " } }),
+          Effect.succeed({ tool: "SetProjectStatus", params: { status: "All three booked." } }),
+          Effect.succeed("Done."),
+          Effect.succeed("Hi."),
+        ]),
+      ),
+    ),
 );
 
 /** Calls that turn's agent messages hold, each with whether its result is a failure and what it says. */

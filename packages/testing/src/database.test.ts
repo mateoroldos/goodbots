@@ -100,6 +100,40 @@ it.effect("keeps projects and threads in order, each with the activity that crea
   }).pipe(Effect.provide(database)),
 );
 
+it.effect(
+  "sets a project's status with the activity that set it, and refuses a missing project",
+  () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const log = yield* ActivityLog.Service;
+
+      const byRandal = {
+        activityId: ActivityId.fromUuid(uuid(4)),
+        actor: Actor.cases.Agent.make({ agentId: randal.id }),
+      };
+
+      yield* projects.add(project, byYou(1));
+
+      const changed = yield* projects.setStatus(project.id, "All three booked.", byRandal);
+
+      const missing = yield* Effect.flip(
+        projects.setStatus(ProjectId.fromUuid(uuid(9)), "Done.", byRandal),
+      );
+
+      const [latest] = yield* log.list;
+
+      assert.deepStrictEqual(yield* projects.list, [changed]);
+      assert.strictEqual(changed.status, "All three booked.");
+      assert.strictEqual(missing._tag, "ProjectNotFound");
+      assert.deepStrictEqual(latest && [latest.actor, latest.action, latest.projectId], [
+        byRandal.actor,
+        Action.cases.ProjectStatusSet.make({ projectId: project.id, status: "All three booked." }),
+        project.id,
+      ]);
+      assert.strictEqual((yield* log.list).length, 2);
+    }).pipe(Effect.provide(database)),
+);
+
 it.effect.prop(
   "returns a thread's messages oldest first, whatever order they arrive in",
   [Schema.UniqueArray(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999 })))],
