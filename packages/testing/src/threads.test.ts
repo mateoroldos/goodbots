@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
-import { Agent, AgentId, AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
+import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Agents } from "@goodbots/core/agents";
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
@@ -11,9 +11,7 @@ import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import {
   Array,
-  Cause,
   DateTime,
-  Exit,
   Effect,
   Fiber,
   Latch,
@@ -60,6 +58,27 @@ const transcript = Array.map((message: Parameters<typeof textOf>[0]) => [
   textOf(message),
 ]);
 
+/** Posts `text` and waits until the turn it starts ends: done, failed or interrupted. */
+const settled = (threadId: ThreadId, text: string) =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const { turnId } = yield* threads.post(threadId, text);
+
+    const ended = yield* threads.watch(threadId).pipe(
+      Stream.map(({ turns }) => Array.findFirst(turns, ({ id }) => id === turnId)),
+      Stream.filter(
+        (turn) =>
+          Option.isSome(turn) && ["done", "failed", "interrupted"].includes(turn.value.status),
+      ),
+      Stream.runHead,
+    );
+
+    return yield* Effect.fromOption(Option.flatten(ended)).pipe(Effect.orDie);
+  });
+
+/** How a turn ended: its status, and why it failed. */
+const outcome = ({ status, failure }: Turn) => `${status} ${failure ?? ""}`;
+
 it.effect(
   "sends the agent's instructions and the whole thread, and stores both sides in their turn",
   () =>
@@ -67,15 +86,22 @@ it.effect(
       const threads = yield* Threads.Service;
       const thread = yield* startFlights;
 
-      yield* threads.send(thread.id, "Is Sofi booked?");
-
-      const { reply } = yield* threads.send(thread.id, "And Juli?");
+      yield* settled(thread.id, "Is Sofi booked?");
+      yield* settled(thread.id, "And Juli?");
 
       const history = yield* threads.history(thread.id);
       const turns = yield* (yield* ThreadStore.Service).turns(thread.id);
       const [, second] = yield* (yield* ScriptedModel.Service).prompts;
 
-      assert.deepStrictEqual(reply.author, Author.cases.Agent.make({ agentId: randal.id }));
+      assert.deepStrictEqual(
+        Array.map(history, ({ author }) => author),
+        Array.flatten(
+          Array.replicate(
+            [Author.cases.You.make({}), Author.cases.Agent.make({ agentId: randal.id })],
+            2,
+          ),
+        ),
+      );
       assert.deepStrictEqual(transcript(history), [
         ["You", "Is Sofi booked?"],
         ["Agent", "Yes."],
@@ -99,9 +125,10 @@ it.effect("refuses a blank reply as EmptyReply", () =>
     const threads = yield* Threads.Service;
     const thread = yield* startFlights;
 
-    const error = yield* Effect.flip(threads.send(thread.id, "Hi"));
+    const turn = yield* settled(thread.id, "Hi");
 
-    assert.strictEqual(error._tag, "Threads.EmptyReply");
+    assert.strictEqual(outcome(turn), "failed Threads.EmptyReply");
+    assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [["You", "Hi"]]);
   }).pipe(Effect.provide(threadsWith([Effect.succeed("  ")]))),
 );
 
@@ -130,7 +157,7 @@ it.effect.prop(
 
         const sent = Array.map(answers, (_, n) => `Message ${n}`);
 
-        yield* Effect.forEach(sent, (text) => Effect.exit(threads.send(thread.id, text)), {
+        yield* Effect.forEach(sent, (text) => settled(thread.id, text), {
           concurrency: "unbounded",
         });
 
@@ -152,7 +179,7 @@ it.effect.prop(
         const turns = yield* (yield* ThreadStore.Service).turns(thread.id);
 
         assert.sameMembers(
-          Array.map(turns, ({ status, failure }) => `${status} ${failure ?? ""}`),
+          Array.map(turns, outcome),
           Array.map(answers, (answer) => (answer ? "done " : "failed RateLimitError")),
         );
       }).pipe(Effect.provide(threadsWith(Array.map(answers, tracked))));
@@ -177,7 +204,7 @@ it.effect("refuses to start a thread with an unknown agent or in a missing proje
 );
 
 it.effect(
-  "keeps turns going when their senders stop waiting, and interrupts them when goodbots stops",
+  "runs posted turns on their own, one at a time, and interrupts them when goodbots stops",
   () =>
     Effect.gen(function* () {
       const store = yield* ThreadStore.Service;
@@ -192,13 +219,9 @@ it.effect(
         const threads = yield* Threads.Service;
         const started = yield* startFlights;
 
-        const first = yield* Effect.forkChild(threads.send(started.id, "First"));
-        const second = yield* Effect.forkChild(threads.send(started.id, "Second"));
-
+        yield* threads.post(started.id, "First");
+        yield* threads.post(started.id, "Second");
         yield* Effect.yieldNow;
-
-        yield* Fiber.interrupt(second);
-        yield* Fiber.interrupt(first);
 
         assert.deepStrictEqual(yield* statuses(started.id), ["running", "queued"]);
 
@@ -260,11 +283,7 @@ it.effect(
       yield* TestClock.setTime(DateTime.toEpochMillis(noon));
 
       // Your next message queues behind the resumed turns, so its reply means they are done.
-      yield* Effect.gen(function* () {
-        const threads = yield* Threads.Service;
-
-        yield* threads.send(flights.id, "Fourth");
-      }).pipe(Effect.provide(Threads.layer));
+      yield* settled(flights.id, "Fourth").pipe(Effect.provide(Threads.layer));
 
       const turns = yield* store.turns(flights.id);
 
@@ -291,32 +310,23 @@ it.effect(
     ),
 );
 
-it.effect(
-  "stops the running turn and the ones queued behind it, and their sends end TurnStopped",
-  () =>
-    Effect.gen(function* () {
-      const threads = yield* Threads.Service;
-      const store = yield* ThreadStore.Service;
-      const thread = yield* startFlights;
+it.effect("stops the running turn and the ones queued behind it", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const store = yield* ThreadStore.Service;
+    const thread = yield* startFlights;
 
-      const first = yield* Effect.forkChild(Effect.flip(threads.send(thread.id, "First")));
-      const second = yield* Effect.forkChild(Effect.flip(threads.send(thread.id, "Second")));
+    yield* threads.post(thread.id, "First");
+    yield* threads.post(thread.id, "Second");
+    yield* Effect.yieldNow;
+    yield* threads.stop(thread.id);
 
-      yield* Effect.yieldNow;
-      yield* threads.stop(thread.id);
-
-      const errors = yield* Fiber.joinAll([first, second]);
-
-      assert.deepStrictEqual(
-        Array.map(errors, ({ _tag }) => _tag),
-        ["Threads.TurnStopped", "Threads.TurnStopped"],
-      );
-      assert.deepStrictEqual(
-        Array.map(yield* store.turns(thread.id), ({ status }) => status),
-        ["interrupted", "interrupted"],
-      );
-      assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 1);
-    }).pipe(Effect.provide(threadsWith([Effect.never]))),
+    assert.deepStrictEqual(
+      Array.map(yield* store.turns(thread.id), ({ status }) => status),
+      ["interrupted", "interrupted"],
+    );
+    assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 1);
+  }).pipe(Effect.provide(threadsWith([Effect.never]))),
 );
 
 /** Holds the model's answer until the watcher has seen the turn running. */
@@ -434,11 +444,11 @@ it.effect("drops the draft when the turn ends without a reply", () =>
 
     yield* watching.await;
 
-    const failure = yield* Effect.flip(threads.send(thread.id, "Is Sofi booked?"));
+    const turn = yield* settled(thread.id, "Is Sofi booked?");
 
     yield* Fiber.join(seen);
 
-    assert.strictEqual(failure._tag, "Threads.EmptyReply");
+    assert.strictEqual(outcome(turn), "failed Threads.EmptyReply");
   }).pipe(Effect.provide(threadsWith([Effect.succeed("  ")]))),
 );
 
@@ -484,35 +494,21 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
-      const store = yield* ThreadStore.Service;
 
-      const sends = yield* Effect.forEach([randal, tomi, lost], (agent) =>
+      const turns = yield* Effect.forEach([randal, tomi, lost], (agent) =>
         Effect.gen(function* () {
           const thread = yield* threads.start({ agentId: agent.id, title: agent.name });
 
-          return { thread, exit: yield* Effect.exit(threads.send(thread.id, "Are we booked?")) };
+          return yield* settled(thread.id, "Are we booked?");
         }),
       );
-
-      const exits = Array.map(sends, ({ exit }) => exit);
-
-      const lostTurns = yield* Effect.forEach(Array.drop(sends, 2), ({ thread }) =>
-        store.turns(thread.id),
-      ).pipe(Effect.map(Array.flatten));
 
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).models, [
         "default",
         "openrouter/moonshotai/kimi-k2",
         "nowhere/model",
       ]);
-      assert.deepStrictEqual(
-        Array.map(exits, (exit) => (Exit.isSuccess(exit) ? "answered" : Cause.squash(exit.cause))),
-        ["answered", "answered", new ModelNotFound({ model: "nowhere/model" })],
-      );
-      assert.deepStrictEqual(
-        Array.map(lostTurns, ({ status, failure }) => `${status} ${failure ?? ""}`),
-        ["failed ModelNotFound"],
-      );
+      assert.deepStrictEqual(Array.map(turns, outcome), ["done ", "done ", "failed ModelNotFound"]);
     }).pipe(
       Effect.provide(
         threadsAmong([randal, tomi, lost], [Effect.succeed("Yes."), Effect.succeed("Yes.")]),
@@ -533,8 +529,8 @@ it.effect(
       const threads = yield* Threads.Service;
       const thread = yield* threads.start({ agentId: juli.id, title: "Flights" });
 
-      const first = yield* Effect.exit(threads.send(thread.id, "Is Sofi booked?"));
-      const second = yield* Effect.exit(threads.send(thread.id, "And Juli?"));
+      const first = yield* settled(thread.id, "Is Sofi booked?");
+      const second = yield* settled(thread.id, "And Juli?");
 
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).models, [
         "openrouter/moonshotai/kimi-k2",
@@ -542,14 +538,15 @@ it.effect(
         "openrouter/moonshotai/kimi-k2",
         "anthropic/claude-opus-5-5",
       ]);
-      assert.deepStrictEqual(
-        Exit.map(first, ({ reply }) => textOf(reply)),
-        Exit.succeed("Yes."),
-      );
-      assert.deepStrictEqual(
-        Exit.isFailure(second) ? Cause.squash(second.cause) : undefined,
-        new Threads.TurnFailed({ threadId: thread.id, reason: new AiError.RateLimitError({}) }),
-      );
+      assert.deepStrictEqual(Array.map([first, second], outcome), [
+        "done ",
+        "failed RateLimitError",
+      ]);
+      assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+        ["You", "Is Sofi booked?"],
+        ["Agent", "Yes."],
+        ["You", "And Juli?"],
+      ]);
     }).pipe(
       Effect.provide(
         threadsAmong([juli], [rateLimited, Effect.succeed("Yes."), rateLimited, rateLimited]),

@@ -164,7 +164,7 @@ export const sendMessage = form(
   Schema.toStandardSchemaV1(Schema.Struct({ threadId: ThreadId, text: Text })),
   ({ threadId, text }, issue) =>
     CoreRuntime.run(
-      Threads.Service.use((threads) => threads.post(threadId, text)),
+      Threads.Service.use((threads) => Effect.asVoid(threads.post(threadId, text))),
       (failure) =>
         Match.valueTags(failure, {
           ThreadNotFound: () => error(404, "This thread doesn't exist."),

@@ -1,6 +1,5 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
-import type { Exchange } from "@goodbots/domain/message";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { StartThread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -14,7 +13,6 @@ import {
   Effect,
   ExecutionPlan,
   Exit,
-  Fiber,
   FiberMap,
   Layer,
   Option,
@@ -43,12 +41,6 @@ export class EmptyReply extends Schema.TaggedError<EmptyReply, { readonly brand:
   { threadId: ThreadId },
 ) {}
 
-/** The turn ended before it answered: you stopped it, or goodbots is stopping. */
-export class TurnStopped extends Schema.TaggedError<
-  TurnStopped,
-  { readonly brand: unique symbol }
->()("Threads.TurnStopped", { threadId: ThreadId }) {}
-
 /** A thread as stored: its messages and its turns, oldest first. */
 export interface Conversation {
   readonly thread: Thread;
@@ -66,21 +58,14 @@ export interface Draft {
 export interface Interface {
   readonly start: (input: StartThread) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound>;
   /**
-   * One turn: stores your message, asks the agent, stores its reply. Your message stays if the turn fails.
-   * The turn runs on if the caller stops waiting; it ends interrupted only when goodbots stops.
+   * Stores your message and queues the turn it starts, then returns your message: `watch` shows the turn run.
+   * The turn asks the agent and stores its reply; your message stays if it fails. It ends interrupted only when
+   * you stop it or goodbots stops.
    */
-  readonly send: (
-    threadId: ThreadId,
-    text: string,
-  ) => Effect.Effect<
-    Exchange,
-    ThreadNotFound | AgentNotFound | ModelNotFound | TurnFailed | EmptyReply | TurnStopped
-  >;
-  /** Stores your message and queues the turn it starts, then returns: `watch` shows the turn run. */
   readonly post: (
     threadId: ThreadId,
     text: string,
-  ) => Effect.Effect<void, ThreadNotFound | AgentNotFound>;
+  ) => Effect.Effect<Message, ThreadNotFound | AgentNotFound>;
   /** Stops the thread's unfinished turns: the one running, and those queued or waiting. Each ends interrupted. */
   readonly stop: (threadId: ThreadId) => Effect.Effect<void, ThreadNotFound>;
   /** Newest first. */
@@ -312,19 +297,9 @@ export const layer = Layer.effect(
     });
 
     const post = Effect.fn("Threads.post")(function* (threadId: ThreadId, text: string) {
-      yield* queue(threadId, text);
-    });
+      const { yours } = yield* queue(threadId, text);
 
-    const send = Effect.fn("Threads.send")(function* (threadId: ThreadId, text: string) {
-      const { yours, turn } = yield* queue(threadId, text);
-
-      const exit = yield* Fiber.await(turn);
-
-      if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) {
-        return yield* new TurnStopped({ threadId });
-      }
-
-      return { yours, reply: yield* exit };
+      return yours;
     });
 
     /**
@@ -390,7 +365,6 @@ export const layer = Layer.effect(
 
     return Service.of({
       start,
-      send,
       post,
       stop,
       list: store.list,
