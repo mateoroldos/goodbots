@@ -17,9 +17,11 @@ import {
   FiberMap,
   Layer,
   Option,
+  PubSub,
   RcMap,
   Schema,
   Semaphore,
+  Stream,
   String,
 } from "effect";
 import { AiError, LanguageModel, Prompt } from "effect/ai";
@@ -44,6 +46,13 @@ export class TurnStopped extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("Threads.TurnStopped", { threadId: ThreadId }) {}
 
+/** A thread as stored: its messages and its turns, oldest first. */
+export interface Conversation {
+  readonly thread: Thread;
+  readonly messages: ReadonlyArray<Message>;
+  readonly turns: ReadonlyArray<Turn>;
+}
+
 /** Conversations between you and an agent. Each thread runs one turn at a time, whoever sends. */
 export interface Interface {
   readonly start: (input: StartThread) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound>;
@@ -64,6 +73,11 @@ export interface Interface {
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   /** Oldest first. */
   readonly history: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Message>, ThreadNotFound>;
+  /**
+   * The thread as stored now, then again after each change to its messages or turns. A slow reader gets the
+   * latest conversation, never a stale one; changes that land together may come as one.
+   */
+  readonly watch: (threadId: ThreadId) => Stream.Stream<Conversation, ThreadNotFound>;
 }
 
 /** A failed turn's short reason: the model's error kind, or the error's own tag. */
@@ -94,6 +108,14 @@ export const layer = Layer.effect(
       Message,
       ThreadNotFound | AgentNotFound | TurnFailed | EmptyReply
     >();
+
+    /** The ids of threads whose messages or turns changed, published after each write. */
+    const changes = yield* Effect.acquireRelease(PubSub.unbounded<ThreadId>(), PubSub.shutdown);
+
+    const changed = (threadId: ThreadId) => Effect.asVoid(PubSub.publish(changes, threadId));
+
+    const advance = (turnId: TurnId, event: Event) =>
+      Effect.tap(store.advance(turnId, event), ({ threadId }) => changed(threadId));
 
     const message = (threadId: ThreadId, turnId: TurnId, author: Author, text: string) =>
       Effect.gen(function* () {
@@ -162,6 +184,7 @@ export const layer = Layer.effect(
       );
 
       yield* store.append(reply);
+      yield* changed(thread.id);
 
       return reply;
     });
@@ -170,18 +193,16 @@ export const layer = Layer.effect(
     const end =
       (turnId: TurnId) =>
       <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
-        store
-          .advance(
-            turnId,
-            Exit.match(exit, {
-              onSuccess: () => Event.cases.Finish.make({}),
-              onFailure: (cause) =>
-                Cause.hasInterruptsOnly(cause)
-                  ? Event.cases.Interrupt.make({})
-                  : Event.cases.Fail.make({ reason: failureOf(cause) }),
-            }),
-          )
-          .pipe(Effect.orDie);
+        advance(
+          turnId,
+          Exit.match(exit, {
+            onSuccess: () => Event.cases.Finish.make({}),
+            onFailure: (cause) =>
+              Cause.hasInterruptsOnly(cause)
+                ? Event.cases.Interrupt.make({})
+                : Event.cases.Fail.make({ reason: failureOf(cause) }),
+          }),
+        ).pipe(Effect.orDie);
 
     /**
      * Waits for the thread's lock, then answers with the agent as it is then. However it ends, the turn's
@@ -192,7 +213,7 @@ export const layer = Layer.effect(
         const lock = yield* RcMap.get(locks, threadId);
 
         const running = Effect.gen(function* () {
-          yield* store.advance(turnId, Event.cases.Start.make({})).pipe(Effect.orDie);
+          yield* advance(turnId, Event.cases.Start.make({})).pipe(Effect.orDie);
 
           const thread = yield* store.get(threadId);
           const { instructions } = yield* agents.get(thread.agentId);
@@ -224,7 +245,7 @@ export const layer = Layer.effect(
       // Uninterruptible, so a stored turn always gets its fiber.
       const turn = yield* Effect.uninterruptible(
         Effect.andThen(
-          store.queue(queued, yours),
+          Effect.andThen(store.queue(queued, yours), changed(threadId)),
           FiberMap.run(turns, turnId, run(threadId, turnId)),
         ),
       );
@@ -246,7 +267,7 @@ export const layer = Layer.effect(
       Effect.flatMap(FiberMap.has(turns, turnId), (hasFiber) =>
         hasFiber
           ? FiberMap.remove(turns, turnId)
-          : store.advance(turnId, Event.cases.Cancel.make({})).pipe(
+          : advance(turnId, Event.cases.Cancel.make({})).pipe(
               Effect.catchTag("TurnConflict", () => Effect.void),
               Effect.orDie,
             ),
@@ -267,7 +288,7 @@ export const layer = Layer.effect(
 
     yield* Effect.forEach(
       Array.filter(unfinished, ({ status }) => status === "running"),
-      ({ id }) => store.advance(id, Event.cases.Interrupt.make({})).pipe(Effect.orDie),
+      ({ id }) => advance(id, Event.cases.Interrupt.make({})).pipe(Effect.orDie),
     );
 
     yield* Effect.forEach(
@@ -275,7 +296,38 @@ export const layer = Layer.effect(
       (turn) => FiberMap.run(turns, turn.id, run(turn.threadId, turn.id)),
     );
 
-    return Service.of({ start, send, stop, list: store.list, history: store.history });
+    const read = (threadId: ThreadId) =>
+      Effect.all({
+        thread: store.get(threadId),
+        messages: store.history(threadId),
+        turns: store.turns(threadId),
+      });
+
+    const watch = (threadId: ThreadId) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          // Subscribed before the first read, so a write between the two still signals.
+          const subscription = yield* PubSub.subscribe(changes);
+
+          const signals = Stream.fromSubscription(subscription).pipe(
+            Stream.filter((id) => id === threadId),
+            Stream.buffer({ capacity: 1, strategy: "sliding" }),
+          );
+
+          return Stream.concat(Stream.make(threadId), signals).pipe(
+            Stream.mapEffect(() => read(threadId)),
+          );
+        }),
+      );
+
+    return Service.of({
+      start,
+      send,
+      stop,
+      list: store.list,
+      history: store.history,
+      watch,
+    });
   }),
 );
 
