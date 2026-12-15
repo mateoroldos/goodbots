@@ -1,8 +1,10 @@
 import type { Thread } from "@goodbots/domain/thread";
-import type { Stream } from "effect";
-import { Context, Layer } from "effect";
+import { Context, Effect, Layer, Stream } from "effect";
 import type { AiError, Prompt, Response, Tool, Toolkit } from "effect/ai";
 import { LanguageModel } from "effect/ai";
+import type { SecureRandom } from "effect/crypto/SecureRandom";
+import type { ProjectStore } from "../projects/project-store.ts";
+import { ProjectTools } from "../tools/project-tools.ts";
 
 /** A piece of a step's answer as the model streams it, tool results included. */
 export type Part = Response.StreamPart<Record<string, Tool.Any>>;
@@ -34,10 +36,24 @@ export const streamWith =
   (prompt: Prompt.Prompt, last: boolean) =>
     LanguageModel.streamText({ prompt, toolkit, disableToolCallResolution: last });
 
-/** No tools. */
-export const layer = Layer.succeed(
+/** The thread's agent gets goodbots' project tools when the thread is in a project, and no tools otherwise. */
+export const layer = Layer.effect(
   Service,
-  Service.of({ stream: (_, prompt) => LanguageModel.streamText({ prompt }) }),
+  Effect.gen(function* () {
+    const services = yield* Effect.context<ProjectStore.Service | SecureRandom>();
+
+    return Service.of({
+      stream: (thread, prompt, last) =>
+        thread.projectId === undefined
+          ? LanguageModel.streamText({ prompt })
+          : Stream.unwrap(
+              Effect.map(
+                Effect.provide(ProjectTools.forProject(thread.projectId, thread.agentId), services),
+                (ready) => streamWith(ready)(prompt, last),
+              ),
+            ),
+    });
+  }),
 );
 
 export * as Steps from "./steps.ts";
