@@ -6,8 +6,7 @@ import { ActivityLog } from "@goodbots/core/activity-log";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Projects } from "@goodbots/core/projects";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
-import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
-import { Agents } from "@goodbots/core/agents";
+import { Agent, AgentId } from "@goodbots/domain/agent";
 import { Action, ActivityId, Actor } from "@goodbots/domain/activity";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
@@ -31,7 +30,7 @@ import { AiError, Tool, Toolkit } from "effect/ai";
 import type { Prompt } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { noon, randal, randalOnly, uuid } from "./fixtures.ts";
+import { agentsOnly, noon, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Steps, built on the projects the rest of the test uses. */
@@ -503,16 +502,7 @@ const threadsAmong = (
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
-        Layer.succeed(Agents.Service)(
-          Agents.Service.of({
-            list: Effect.succeed(agents),
-            get: (agentId) =>
-              Effect.fromOption(Array.findFirst(agents, ({ id }) => id === agentId)).pipe(
-                Effect.map((agent) => ({ agent, instructions: "You plan trips." })),
-                Effect.mapError(() => new AgentNotFound({ agentId })),
-              ),
-          }),
-        ),
+        agentsOnly(...agents),
         ScriptedModel.layer(replies),
         layerWebCrypto,
       ),

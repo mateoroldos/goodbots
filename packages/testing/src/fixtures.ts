@@ -2,7 +2,7 @@ import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
-import { DateTime, Effect, Layer, String } from "effect";
+import { Array, DateTime, Effect, Layer, String } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
 /** A fixed time, so fixtures compare equal. */
@@ -16,16 +16,21 @@ export const randal = Agent.make({
   name: "Randal",
 });
 
+/** A workspace with `agents`, each one told to plan trips. */
+export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
+  Layer.succeed(Agents.Service)(
+    Agents.Service.of({
+      list: Effect.succeed(agents),
+      get: (agentId) =>
+        Effect.fromOption(Array.findFirst(agents, ({ id }) => id === agentId)).pipe(
+          Effect.map((agent) => ({ agent, instructions: "You plan trips." })),
+          Effect.mapError(() => new AgentNotFound({ agentId })),
+        ),
+    }),
+  );
+
 /** A workspace with one agent, Randal. */
-export const randalOnly = Layer.succeed(Agents.Service)(
-  Agents.Service.of({
-    list: Effect.succeed([randal]),
-    get: (agentId) =>
-      agentId === randal.id
-        ? Effect.succeed({ agent: randal, instructions: "You plan trips." })
-        : Effect.fail(new AgentNotFound({ agentId })),
-  }),
-);
+export const randalOnly = agentsOnly(randal);
 
 /** Approvals on their own database. */
 export const approvals = Approvals.layer.pipe(
