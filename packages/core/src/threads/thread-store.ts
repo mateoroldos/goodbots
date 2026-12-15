@@ -14,8 +14,11 @@ export interface Interface {
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   readonly append: (message: Message) => Effect.Effect<void, ThreadNotFound>;
-  /** Stores a queued turn and your message that triggers it in one write. */
-  readonly queue: (turn: Turn, message: Message) => Effect.Effect<void, ThreadNotFound>;
+  /**
+   * Stores a queued turn and your message that triggers it in one write, unless a message with that id is stored
+   * already. Answers your message as stored.
+   */
+  readonly queue: (turn: Turn, message: Message) => Effect.Effect<Message, ThreadNotFound>;
   /** Moves a turn by `event`, only from the status it is in when the write lands. Answers the moved turn. */
   readonly advance: (
     turnId: TurnId,

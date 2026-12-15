@@ -26,7 +26,8 @@
     "@goodbots/database-sqlite": "workspace:*",
     "@goodbots/domain": "workspace:*",
     "@goodbots/workspace": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "uuid": "14.0.3"
   },
   "devDependencies": {
     "@lucide/svelte": "1.91.0",

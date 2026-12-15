@@ -3,7 +3,7 @@ import { command, form, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Threads } from "@goodbots/core/threads";
 import type { Message } from "@goodbots/domain/message";
-import { Author, textOf } from "@goodbots/domain/message";
+import { Author, MessageId, textOf } from "@goodbots/domain/message";
 import type { Turn } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
 import { StartThread, ThreadId } from "@goodbots/domain/thread";
@@ -161,10 +161,12 @@ export const startThread = form(Schema.toStandardSchemaV1(StartThread), (input, 
 
 /** Sends your message. The conversation shows the turn it starts. */
 export const sendMessage = form(
-  Schema.toStandardSchemaV1(Schema.Struct({ threadId: ThreadId, text: Text })),
-  ({ threadId, text }, issue) =>
+  Schema.toStandardSchemaV1(
+    Schema.Struct({ threadId: ThreadId, messageId: MessageId, text: Text }),
+  ),
+  ({ threadId, messageId, text }, issue) =>
     CoreRuntime.run(
-      Threads.Service.use((threads) => Effect.asVoid(threads.post(threadId, text))),
+      Threads.Service.use((threads) => Effect.asVoid(threads.post(threadId, messageId, text))),
       (failure) =>
         Match.valueTags(failure, {
           ThreadNotFound: () => error(404, "This thread doesn't exist."),
