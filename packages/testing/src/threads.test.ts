@@ -3,13 +3,16 @@ import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { AgentId } from "@goodbots/domain/agent";
-import { Author, textOf } from "@goodbots/domain/message";
+import { ActivityId, Actor } from "@goodbots/domain/activity";
+import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import { ProjectId } from "@goodbots/domain/project";
-import type { ThreadId } from "@goodbots/domain/thread";
-import { Array, Effect, Fiber, Layer, Ref, Schema } from "effect";
+import { Thread, ThreadId } from "@goodbots/domain/thread";
+import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
+import { Array, DateTime, Effect, Fiber, Layer, Ref, Schema } from "effect";
 import { AiError } from "effect/ai";
+import { TestClock } from "effect/testing";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
-import { randal, randalOnly } from "./fixtures.ts";
+import { noon, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Everything Threads needs, with the model answering `replies` in order. */
@@ -189,4 +192,86 @@ it.effect(
 
       assert.deepStrictEqual(yield* statuses(thread.id), ["interrupted", "interrupted"]);
     }).pipe(Effect.provide(servicesWith([Effect.never]))),
+);
+
+it.effect(
+  "on start, ends a turn left running as interrupted without asking again, and runs queued ones in order",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ThreadStore.Service;
+
+      const flights = Thread.make({
+        id: ThreadId.fromUuid(uuid(1)),
+        agentId: randal.id,
+        title: "Flights",
+        createdAt: noon,
+      });
+
+      /** Stores the nth message you sent and the queued turn it started, as a previous run left them. */
+      const left = (n: number, text: string) => {
+        const turn = Turn.make({
+          id: TurnId.fromUuid(uuid(n)),
+          threadId: flights.id,
+          trigger: Trigger.cases.You.make({}),
+          status: "queued",
+          createdAt: noon,
+          updatedAt: noon,
+        });
+
+        const yours = Message.make({
+          id: MessageId.fromUuid(uuid(n)),
+          threadId: flights.id,
+          turnId: turn.id,
+          author: Author.cases.You.make({}),
+          parts: [{ type: "text", text }],
+          createdAt: noon,
+        });
+
+        return Effect.as(store.queue(turn, yours), turn.id);
+      };
+
+      yield* store.add(flights, {
+        activityId: ActivityId.fromUuid(uuid(1)),
+        actor: Actor.cases.You.make({}),
+      });
+
+      const crashed = yield* left(1, "First");
+
+      yield* store.advance(crashed, Event.cases.Start.make({}));
+      yield* left(2, "Second");
+      yield* left(3, "Third");
+
+      // goodbots starts again at noon, after the last run left these turns.
+      yield* TestClock.setTime(DateTime.toEpochMillis(noon));
+
+      // Your next message queues behind the resumed turns, so its reply means they are done.
+      yield* Effect.gen(function* () {
+        const threads = yield* Threads.Service;
+
+        yield* threads.send(flights.id, "Fourth");
+      }).pipe(Effect.provide(Threads.layer));
+
+      const turns = yield* store.turns(flights.id);
+
+      const replies = Array.filter(yield* store.history(flights.id), ({ author }) =>
+        Author.guards.Agent(author),
+      );
+
+      assert.deepStrictEqual(
+        Array.map(turns, ({ status }) => status),
+        ["interrupted", "done", "done", "done"],
+      );
+      assert.deepStrictEqual(
+        Array.map(replies, (reply) => [reply.turnId, textOf(reply)]),
+        Array.zip(
+          Array.map(Array.drop(turns, 1), ({ id }) => id),
+          ["Two", "Three", "Four"],
+        ),
+      );
+      assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 3);
+    }).pipe(
+      Effect.provide(
+        servicesWith([Effect.succeed("Two"), Effect.succeed("Three"), Effect.succeed("Four")]),
+      ),
+    ),
 );

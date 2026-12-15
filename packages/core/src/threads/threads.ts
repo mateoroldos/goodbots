@@ -78,7 +78,11 @@ export const layer = Layer.effect(
     });
 
     /** Turns that are queued or running. Closing the layer's scope interrupts them. */
-    const turns = yield* FiberMap.make<TurnId, Message, ThreadNotFound | TurnFailed | EmptyReply>();
+    const turns = yield* FiberMap.make<
+      TurnId,
+      Message,
+      ThreadNotFound | AgentNotFound | TurnFailed | EmptyReply
+    >();
 
     const message = (threadId: ThreadId, turnId: TurnId, author: Author, text: string) =>
       Effect.gen(function* () {
@@ -168,22 +172,30 @@ export const layer = Layer.effect(
           )
           .pipe(Effect.orDie);
 
-    /** Waits for the thread's lock, then answers. However it ends, the turn's status says so. */
-    const run = (thread: Thread, instructions: string, turnId: TurnId) =>
+    /**
+     * Waits for the thread's lock, then answers with the agent as it is then. However it ends, the turn's
+     * status says so.
+     */
+    const run = (threadId: ThreadId, turnId: TurnId) =>
       Effect.gen(function* () {
-        const lock = yield* RcMap.get(locks, thread.id);
+        const lock = yield* RcMap.get(locks, threadId);
 
-        const running = Effect.andThen(
-          store.advance(turnId, Event.cases.Start.make({})).pipe(Effect.orDie),
-          answer(thread, instructions, turnId),
-        );
+        const running = Effect.gen(function* () {
+          yield* store.advance(turnId, Event.cases.Start.make({})).pipe(Effect.orDie);
+
+          const thread = yield* store.get(threadId);
+          const { instructions } = yield* agents.get(thread.agentId);
+
+          return yield* answer(thread, instructions, turnId);
+        });
 
         return yield* lock.withPermit(running);
       }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
 
     const send = Effect.fn("Threads.send")(function* (threadId: ThreadId, text: string) {
       const thread = yield* store.get(threadId);
-      const { instructions } = yield* agents.get(thread.agentId);
+
+      yield* agents.get(thread.agentId);
 
       const turnId = TurnId.fromUuid(yield* random.uuidV7());
       const yours = yield* message(threadId, turnId, Author.cases.You.make({}), text);
@@ -202,12 +214,26 @@ export const layer = Layer.effect(
       const turn = yield* Effect.uninterruptible(
         Effect.andThen(
           store.queue(queued, yours),
-          FiberMap.run(turns, turnId, run(thread, instructions, turnId)),
+          FiberMap.run(turns, turnId, run(threadId, turnId)),
         ),
       );
 
       return { yours, reply: yield* Fiber.join(turn) };
     });
+
+    // A turn left running by the last process ends interrupted, never replayed: the model call or a tool may have
+    // half happened. Queued turns run, oldest first, each behind its thread's lock.
+    const unfinished = yield* store.unfinished;
+
+    yield* Effect.forEach(
+      Array.filter(unfinished, ({ status }) => status === "running"),
+      ({ id }) => store.advance(id, Event.cases.Interrupt.make({})).pipe(Effect.orDie),
+    );
+
+    yield* Effect.forEach(
+      Array.filter(unfinished, ({ status }) => status === "queued"),
+      (turn) => FiberMap.run(turns, turn.id, run(turn.threadId, turn.id)),
+    );
 
     return Service.of({ start, send, list: store.list, history: store.history });
   }),

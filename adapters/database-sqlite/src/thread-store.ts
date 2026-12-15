@@ -7,7 +7,7 @@ import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
 import type { TurnId } from "@goodbots/domain/turn";
 import { Event, Trigger, Turn, TurnConflict, TurnNotFound, next } from "@goodbots/domain/turn";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { Array, DateTime, Effect, Layer, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
@@ -213,7 +213,27 @@ export const layer = Layer.effect(
       );
     });
 
-    return ThreadStore.Service.of({ add, get, list, append, history, queue, advance, turns });
+    const unfinished = Effect.gen(function* () {
+      const rows = yield* database
+        .select()
+        .from(turn)
+        .where(inArray(turn.status, ["queued", "running", "waiting"]))
+        .orderBy(asc(turn.id));
+
+      return yield* Effect.forEach(rows, (row) => turnFromRow(withoutNulls(row)));
+    }).pipe(Effect.orDie, Effect.withSpan("ThreadStore.unfinished"));
+
+    return ThreadStore.Service.of({
+      add,
+      get,
+      list,
+      append,
+      history,
+      queue,
+      advance,
+      unfinished,
+      turns,
+    });
   }),
 );
 
