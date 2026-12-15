@@ -1,5 +1,5 @@
 import { resolve } from "$app/paths";
-import { form, query } from "$app/server";
+import { command, form, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Threads } from "@goodbots/core/threads";
 import { Author, textOf } from "@goodbots/domain/message";
@@ -118,4 +118,12 @@ export const sendMessage = form(
         .refresh()
         .then(() => sent),
     ),
+);
+
+/** Stops what the thread's agent is doing: the turn running and the ones queued behind it. */
+export const stopThread = command(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
+  CoreRuntime.run(
+    Threads.Service.use((threads) => threads.stop(threadId)),
+    () => error(404, "This thread doesn't exist."),
+  ),
 );
