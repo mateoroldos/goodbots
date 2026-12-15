@@ -1,17 +1,15 @@
 import { assert, it } from "@effect/vitest";
 import { Array, Option } from "effect";
-import { Event, next, Status } from "./turn.ts";
-
-const unfinished = ["queued", "running", "waiting"];
+import { Event, next, Status, unfinishedStatuses } from "./turn.ts";
 
 it.prop("a finished turn takes no event", [Status, Event], ([status, event]) => {
-  if (!Array.contains(unfinished, status)) {
+  if (!Array.contains(unfinishedStatuses, status)) {
     assert.isTrue(Option.isNone(next(status, event)));
   }
 });
 
 it.prop("you can cancel any unfinished turn", [Status], ([status]) => {
-  if (Array.contains(unfinished, status)) {
+  if (Array.contains(unfinishedStatuses, status)) {
     assert.deepStrictEqual(next(status, Event.cases.Cancel.make({})), Option.some("interrupted"));
   }
 });

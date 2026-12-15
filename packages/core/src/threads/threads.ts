@@ -5,7 +5,7 @@ import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
-import { Event, Trigger, Turn, TurnId, next } from "@goodbots/domain/turn";
+import { Event, Trigger, Turn, TurnId, unfinishedStatuses } from "@goodbots/domain/turn";
 import type { TurnFailure } from "@goodbots/domain/turn";
 import {
   Array,
@@ -479,7 +479,7 @@ export const layer = Layer.effect(
 
     const stop = Effect.fn("Threads.stop")(function* (threadId: ThreadId) {
       const unfinished = Array.filter(yield* store.turns(threadId), ({ status }) =>
-        Option.isSome(next(status, Event.cases.Cancel.make({}))),
+        Array.contains(unfinishedStatuses, status),
       );
 
       // Newest first, so stopping the running turn never lets a queued one start.

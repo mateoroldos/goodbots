@@ -5,7 +5,15 @@ import { Author, Message, MessageIdTaken, Part, textOf, Usage } from "@goodbots/
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
 import type { TurnId } from "@goodbots/domain/turn";
-import { Event, Trigger, Turn, TurnConflict, TurnNotFound, next } from "@goodbots/domain/turn";
+import {
+  Event,
+  Trigger,
+  Turn,
+  TurnConflict,
+  TurnNotFound,
+  next,
+  unfinishedStatuses,
+} from "@goodbots/domain/turn";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { Array, DateTime, Effect, Equal, Layer, Option, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
@@ -240,7 +248,7 @@ export const layer = Layer.effect(
       const rows = yield* database
         .select()
         .from(turn)
-        .where(inArray(turn.status, ["queued", "running", "waiting"]))
+        .where(inArray(turn.status, unfinishedStatuses))
         .orderBy(asc(turn.id));
 
       return yield* Effect.forEach(rows, (row) => turnFromRow(withoutNulls(row)));
