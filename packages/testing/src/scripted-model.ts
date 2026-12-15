@@ -4,10 +4,19 @@ import { Array, Context, Effect, Layer, Predicate, Ref, Stream, String } from "e
 import type { AiError, Prompt, Response } from "effect/ai";
 import { LanguageModel } from "effect/ai";
 
-/** What the model answers in one step: text, or a call to one tool, with any text it writes first. */
+interface Call {
+  readonly tool: string;
+  readonly params: unknown;
+}
+
+/**
+ * What the model answers in one step: text, or calls to tools, with any text it writes first. One call has the id
+ * `call-<step>`; of several, each has `call-<step>-<n>`.
+ */
 export type Reply =
   | string
-  | { readonly text?: string; readonly tool: string; readonly params: unknown };
+  | (Call & { readonly text?: string })
+  | { readonly text?: string; readonly calls: ReadonlyArray<Call> };
 
 export interface Interface {
   /** Every prompt the model was sent, in order, recorded when each call starts. */
@@ -47,7 +56,21 @@ const streamed = (
     ? [...written, finish]
     : [
         ...(text === "" ? [] : written),
-        { type: "tool-call" as const, id: `call-${step}`, name: reply.tool, params: reply.params },
+        ...("calls" in reply
+          ? Array.map(reply.calls, ({ tool, params }, i) => ({
+              type: "tool-call" as const,
+              id: `call-${step}-${i + 1}`,
+              name: tool,
+              params,
+            }))
+          : [
+              {
+                type: "tool-call" as const,
+                id: `call-${step}`,
+                name: reply.tool,
+                params: reply.params,
+              },
+            ]),
         finish,
       ];
 };

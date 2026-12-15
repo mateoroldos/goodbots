@@ -2,11 +2,14 @@ import { assert, it } from "@effect/vitest";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
 import { Steps } from "@goodbots/core/steps";
+import { Approvals } from "@goodbots/core/approvals";
+import { ToolRules } from "@goodbots/core/tool-rules";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Projects } from "@goodbots/core/projects";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId } from "@goodbots/domain/agent";
+import { Requester } from "@goodbots/domain/approval";
 import { Action, ActivityId, Actor } from "@goodbots/domain/activity";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
@@ -41,8 +44,7 @@ const servicesWith = (
   replies: Parameters<typeof ScriptedModel.layer>[0],
   steps: StepsLayer = Steps.layer,
 ) =>
-  steps.pipe(
-    Layer.provide(Projects.layer),
+  Layer.mergeAll(steps.pipe(Layer.provide(Projects.layer)), Approvals.layer).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
@@ -498,7 +500,7 @@ const threadsAmong = (
   steps: StepsLayer = Steps.layer,
 ) =>
   Threads.layer.pipe(
-    Layer.provideMerge(steps.pipe(Layer.provide(Projects.layer))),
+    Layer.provideMerge(Layer.mergeAll(steps.pipe(Layer.provide(Projects.layer)), Approvals.layer)),
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
@@ -623,7 +625,9 @@ const Booking = Toolkit.make(Book);
 const booking = Layer.effect(
   Steps.Service,
   Effect.map(Booking, (ready) =>
-    Steps.Service.of({ stream: (_, prompt, last) => Steps.streamWith(ready)(prompt, last) }),
+    Steps.Service.of({
+      stream: (_, _rules, prompt, last) => Steps.streamWith(ready)(prompt, last),
+    }),
   ),
 ).pipe(
   Layer.provide(Booking.toLayer({ Book: ({ name }) => Effect.succeed(`${name} is booked.`) })),
@@ -978,4 +982,177 @@ it.effect("gives the model a tool's failure to read, and goes on with the same m
       ),
     ),
   ),
+);
+
+const Look = Tool.make("Look", {
+  description: "Says which seats are free.",
+  parameters: Schema.Struct({}),
+  success: Schema.String,
+  failureMode: "return",
+}).annotate(Tool.OpenWorld, false);
+
+const Cancel = Tool.make("Cancel", {
+  description: "Cancels a traveller's seat.",
+  parameters: Schema.Struct({ name: Schema.String }),
+  success: Schema.String,
+  failureMode: "return",
+});
+
+/** `Book`, `Look` and `Cancel`, each as the agent's rules let it run. */
+const travel = Layer.succeed(
+  Steps.Service,
+  Steps.Service.of({
+    stream: (_, rules, prompt, last) => {
+      const toolkit = Toolkit.make(
+        ToolRules.apply(Book, rules),
+        ToolRules.apply(Look, rules),
+        ToolRules.apply(Cancel, rules),
+      );
+
+      return toolkit.pipe(
+        Effect.provide(
+          toolkit.toLayer({
+            Book: ({ name }) => Effect.succeed(`${name} is booked.`),
+            Look: () => Effect.succeed("12A is free."),
+            Cancel: ({ name }) => Effect.succeed(`${name} is cancelled.`),
+          }),
+        ),
+        Effect.map((ready) => Steps.streamWith(ready)(prompt, last)),
+        Stream.unwrap,
+      );
+    },
+  }),
+);
+
+const careful = Agent.make({
+  id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000004"),
+  name: "Careful",
+  rules: { Cancel: "never" },
+});
+
+/** Waits until a turn waits on you. */
+const waiting = (threadId: ThreadId, turnId: TurnId) =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+
+    const found = yield* threads.watch(threadId).pipe(
+      Stream.map(({ turns }) => Array.findFirst(turns, ({ id }) => id === turnId)),
+      Stream.filter((turn) => Option.isSome(turn) && turn.value.status === "waiting"),
+      Stream.runHead,
+    );
+
+    return yield* Effect.fromOption(Option.flatten(found)).pipe(Effect.orDie);
+  });
+
+it.effect(
+  "parks a turn on a call its agent's rules ask about, after running the allowed calls and refusing the others",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ThreadStore.Service;
+      const approvals = yield* Approvals.Service;
+      const model = yield* ScriptedModel.Service;
+
+      const { thread, turnId } = yield* Effect.gen(function* () {
+        const threads = yield* Threads.Service;
+        const started = yield* threads.start({ agentId: careful.id, title: "Flights" });
+        const posted = yield* post(started.id, "Book Sofi");
+
+        yield* waiting(started.id, posted.turnId);
+
+        return { thread: started, turnId: posted.turnId };
+      }).pipe(Effect.provide(Threads.layer));
+
+      // A restart leaves a waiting turn to its approvals, without asking the model again.
+      yield* Effect.provide(Effect.yieldNow, Threads.layer);
+
+      const [, step] = yield* store.history(thread.id);
+
+      assert.deepStrictEqual(
+        Array.map(yield* store.turns(thread.id), ({ status }) => status),
+        ["waiting"],
+      );
+      assert.deepStrictEqual(step?.parts, [
+        { type: "text", text: "Booking Sofi." },
+        { type: "tool-call", id: "call-1-1", name: "Look", params: {} },
+        { type: "tool-call", id: "call-1-2", name: "Book", params: { name: "Sofi" } },
+        { type: "tool-call", id: "call-1-3", name: "Cancel", params: { name: "Juli" } },
+        {
+          type: "tool-result",
+          id: "call-1-1",
+          name: "Look",
+          isFailure: false,
+          result: "12A is free.",
+        },
+        {
+          type: "tool-result",
+          id: "call-1-3",
+          name: "Cancel",
+          isFailure: true,
+          result: "This agent's rules don't allow this tool. It did not run.",
+        },
+      ]);
+      assert.deepStrictEqual(
+        Array.map(yield* approvals.pending, ({ requester, call, reason }) => ({
+          requester,
+          call,
+          reason,
+        })),
+        [
+          {
+            requester: Requester.cases.Agent.make({ agentId: careful.id, turnId }),
+            call: { name: "Book", params: { name: "Sofi" }, callId: "call-1-2" },
+            reason: "Booking Sofi.",
+          },
+        ],
+      );
+      assert.strictEqual((yield* model.prompts).length, 1);
+
+      // Stopped while it waits, the turn's asked call answers the next prompt that it never ran.
+      yield* Effect.gen(function* () {
+        const threads = yield* Threads.Service;
+
+        yield* threads.stop(thread.id);
+        yield* settled(thread.id, "Never mind");
+      }).pipe(Effect.provide(Threads.layer));
+
+      const [, next] = yield* model.prompts;
+
+      const results = Array.flatMap(next?.content ?? [], (message) =>
+        message.role === "tool" ? message.content : [],
+      );
+
+      assert.deepStrictEqual(
+        Array.map(results, (part) =>
+          part.type === "tool-result" ? [part.id, part.isFailure] : [],
+        ),
+        [
+          ["call-1-1", false],
+          ["call-1-3", true],
+          ["call-1-2", true],
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(travel, Approvals.layer).pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              SqliteDatabase.layer({ filename: ":memory:" }),
+              agentsOnly(careful),
+              ScriptedModel.layer([
+                Effect.succeed({
+                  text: "Booking Sofi.",
+                  calls: [
+                    { tool: "Look", params: {} },
+                    { tool: "Book", params: { name: "Sofi" } },
+                    { tool: "Cancel", params: { name: "Juli" } },
+                  ],
+                }),
+                Effect.succeed("Okay."),
+              ]),
+              layerWebCrypto,
+            ),
+          ),
+        ),
+      ),
+    ),
 );

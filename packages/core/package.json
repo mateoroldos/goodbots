@@ -14,7 +14,8 @@
     "./thread-store": "./src/threads/thread-store.ts",
     "./threads": "./src/threads/threads.ts",
     "./steps": "./src/steps/steps.ts",
-    "./project-tools": "./src/tools/project-tools.ts"
+    "./project-tools": "./src/tools/project-tools.ts",
+    "./tool-rules": "./src/tools/tool-rules.ts"
   },
   "scripts": {
     "check-types": "tsrs --noEmit"

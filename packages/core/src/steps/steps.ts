@@ -1,3 +1,4 @@
+import type { Rules } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
 import { Context, Effect, Layer, Stream } from "effect";
 import type { AiError, Prompt, Response, Tool, Toolkit } from "effect/ai";
@@ -15,10 +16,12 @@ export type Part = Response.StreamPart<Record<string, Tool.Any>>;
 export interface Interface {
   /**
    * Streams the model's answer, offering the thread's tools and running each one it calls, except on the turn's
-   * last step: its calls come back without results.
+   * last step: its calls come back without results. A call the agent's `rules` don't allow outright doesn't run
+   * either: it comes back with an approval request.
    */
   readonly stream: (
     thread: Thread,
+    rules: Rules | undefined,
     prompt: Prompt.Prompt,
     last: boolean,
   ) => Stream.Stream<Part, AiError.AiError, LanguageModel.LanguageModel>;
@@ -42,12 +45,15 @@ export const layer = Layer.effect(
     const services = yield* Effect.context<Projects.Service>();
 
     return Service.of({
-      stream: (thread, prompt, last) =>
+      stream: (thread, rules, prompt, last) =>
         thread.projectId === undefined
           ? LanguageModel.streamText({ prompt })
           : Stream.unwrap(
               Effect.map(
-                Effect.provide(ProjectTools.forProject(thread.projectId, thread.agentId), services),
+                Effect.provide(
+                  ProjectTools.forProject(thread.projectId, thread.agentId, rules),
+                  services,
+                ),
                 (ready) => streamWith(ready)(prompt, last),
               ),
             ),
