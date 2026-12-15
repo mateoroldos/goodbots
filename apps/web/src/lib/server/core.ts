@@ -7,7 +7,7 @@ import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { WorkspaceAgents } from "@goodbots/workspace/agents";
 import { Config, Layer } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
-import { Model } from "./model.ts";
+import { ProviderModels } from "@goodbots/models/provider-models";
 
 const Database = SqliteDatabase.layerConfig({
   filename: Config.String("GOODBOTS_DATABASE").pipe(Config.withDefault("data/goodbots.sqlite")),
@@ -22,7 +22,7 @@ export const layer = Layer.mergeAll(Threads.layer, Approvals.layer).pipe(
   Layer.provide(Steps.layer),
   Layer.provideMerge(Projects.layer),
   Layer.provideMerge(Workspace),
-  Layer.provide([Database, Model.layer, layerWebCrypto]),
+  Layer.provide([Database, ProviderModels.layer, layerWebCrypto]),
   Layer.provide([BunFileSystem.layer, BunPath.layer]),
 );
 

@@ -1,0 +1,25 @@
+{
+  "name": "@goodbots/models",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./chatgpt": "./src/chatgpt.ts",
+    "./provider-models": "./src/provider-models.ts"
+  },
+  "scripts": {
+    "check-types": "tsrs --noEmit"
+  },
+  "dependencies": {
+    "@effect/ai-anthropic": "4.2.1",
+    "@effect/ai-openai": "4.2.1",
+    "@effect/ai-openai-compat": "4.2.1",
+    "@effect/ai-openrouter": "4.2.1",
+    "@goodbots/core": "workspace:*",
+    "@goodbots/domain": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5"
+  }
+}
