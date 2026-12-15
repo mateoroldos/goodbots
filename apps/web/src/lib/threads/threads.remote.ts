@@ -2,7 +2,8 @@ import { resolve } from "$app/paths";
 import { command, form, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Threads } from "@goodbots/core/threads";
-import type { Message } from "@goodbots/domain/message";
+import { ProjectTools } from "@goodbots/core/project-tools";
+import type { Message, ToolCallPart } from "@goodbots/domain/message";
 import { Author, MessageId, textOf } from "@goodbots/domain/message";
 import type { Turn } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
@@ -29,12 +30,66 @@ export const listAgents = query(() =>
   ),
 );
 
-/** One row of the conversation as the page shows it: your message, or what a turn has answered so far. */
+/**
+ * A tool the agent called in a reply: what it did, said the way you would, and whether it failed. Its id joins the
+ * step's message id to the call's, as some providers reuse call ids across steps.
+ */
+export interface ToolLine {
+  readonly id: string;
+  readonly label: string;
+  readonly failed: boolean;
+}
+
+/**
+ * One row of the conversation as the page shows it: your message, or what a turn has answered so far. A reply's
+ * tool calls ride in its row, so the row stays one item while the turn runs.
+ */
 export interface Line {
   readonly id: string;
   readonly kind: "yours" | "working" | "agent" | "problem" | "stopped";
   readonly text: string;
+  readonly tools: ReadonlyArray<ToolLine>;
 }
+
+/** A tool call as you'd say it. A tool without its own label shows its name. */
+const labelOf = ({ name, params }: ToolCallPart) =>
+  Match.value(name).pipe(
+    Match.when(ProjectTools.SetProjectStatus.name, () =>
+      // Params the tool refuses, a blank status among them, read as no status.
+      Option.match(
+        Schema.decodeUnknownOption(ProjectTools.SetProjectStatus.parametersSchema)(params),
+        {
+          onNone: () => "Set the project's status",
+          onSome: ({ status }) => `Set the project's status: ${status}`,
+        },
+      ),
+    ),
+    Match.orElse(() => name),
+  );
+
+/** The tools a turn's steps called, in order, each with whether its result was a failure. */
+const toolsOf = (turn: Turn, messages: ReadonlyArray<Message>): ReadonlyArray<ToolLine> =>
+  Array.flatMap(messages, (message) => {
+    if (message.turnId !== turn.id || !Author.guards.Agent(message.author)) {
+      return [];
+    }
+
+    const failures = new Set(
+      Array.filterMap(message.parts, (part) =>
+        part.type === "tool-result" && part.isFailure ? Result.succeed(part.id) : Result.failVoid,
+      ),
+    );
+
+    return Array.filterMap(message.parts, (part) =>
+      part.type === "tool-call"
+        ? Result.succeed({
+            id: `${message.id}/${part.id}`,
+            label: labelOf(part),
+            failed: failures.has(part.id),
+          })
+        : Result.failVoid,
+    );
+  });
 
 /**
  * Why a turn failed, for you. A sign-in problem gets a fixed hint; a limit or an outage says to wait; anything else
@@ -72,6 +127,8 @@ const problemOf = ({ failure, failureDetail }: Turn) =>
 
 /** Where a turn's reply goes: the reply, how the turn ended without one, or that it is running. */
 const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Omit<Line, "id">> => {
+  const tools = toolsOf(turn, messages);
+
   // A reply is its steps' text; a step that only called tools adds none.
   const text = Array.join(
     Array.filter(
@@ -87,12 +144,16 @@ const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Om
 
   // How the turn ended comes first: a turn stopped or failed after some steps is not a finished reply.
   return Match.value(turn.status).pipe(
-    Match.when("running", () => Option.some({ kind: "working" as const, text: "" })),
-    Match.when("failed", () => Option.some({ kind: "problem" as const, text: problemOf(turn) })),
-    Match.when("interrupted", () => Option.some({ kind: "stopped" as const, text: "Stopped." })),
+    Match.when("running", () => Option.some({ kind: "working" as const, text: "", tools })),
+    Match.when("failed", () =>
+      Option.some({ kind: "problem" as const, text: problemOf(turn), tools }),
+    ),
+    Match.when("interrupted", () =>
+      Option.some({ kind: "stopped" as const, text: "Stopped.", tools }),
+    ),
     Match.when(
-      () => text !== "",
-      () => Option.some({ kind: "agent" as const, text }),
+      () => text !== "" || Array.isReadonlyArrayNonEmpty(tools),
+      () => Option.some({ kind: "agent" as const, text, tools }),
     ),
     Match.orElse(() => Option.none()),
   );
@@ -106,7 +167,12 @@ const linesOf = ({ messages, turns }: Threads.Conversation) =>
   Array.flatMap(turns, (turn): ReadonlyArray<Line> => [
     ...Array.filterMap(messages, (message) =>
       message.turnId === turn.id && Author.guards.You(message.author)
-        ? Result.succeed({ id: message.id, kind: "yours" as const, text: textOf(message) })
+        ? Result.succeed({
+            id: message.id,
+            kind: "yours" as const,
+            text: textOf(message),
+            tools: [],
+          })
         : Result.failVoid,
     ),
     ...Option.match(replyOf(turn, messages), {

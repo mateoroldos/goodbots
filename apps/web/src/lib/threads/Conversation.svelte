@@ -51,6 +51,16 @@
           {#each thread.lines as line (line.id)}
             <!-- Your message anchors its turn at the reading line; the reply grows below it. -->
             <MessageScrollerItem messageId={line.id} scrollAnchor={line.kind === "yours"}>
+              {#if line.tools.length > 0}
+                <!-- What the agent did on its way to the reply; a failed call reads as one. -->
+                <ul class="mb-2 grid gap-1 text-sm text-muted-foreground">
+                  {#each line.tools as tool (tool.id)}
+                    <li class={tool.failed ? "text-destructive" : ""}>
+                      {tool.failed ? `Couldn't: ${tool.label}` : tool.label}
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
               {#if line.kind === "yours" || line.kind === "agent"}
                 <Message align={line.kind === "yours" ? "end" : "start"}>
                   <MessageContent>
