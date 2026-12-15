@@ -1,11 +1,13 @@
 import { Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
+import type { Rules } from "@goodbots/domain/rule";
 import { ProjectNotFound, ProjectStatus } from "@goodbots/domain/project";
 import type { ProjectId } from "@goodbots/domain/project";
 import { Text } from "@goodbots/domain/text";
 import { Effect, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 import { Projects } from "../projects/projects.ts";
+import { ToolRules } from "./tool-rules.ts";
 
 /** A tool's failure goes back to the model as its result, so the model can try again or say what went wrong. */
 export const SetProjectStatus = Tool.make("SetProjectStatus", {
@@ -20,12 +22,11 @@ export const SetProjectStatus = Tool.make("SetProjectStatus", {
   // It acts inside goodbots only, so it runs without asking unless the agent's rules say otherwise.
 }).annotate(Tool.OpenWorld, false);
 
-/** goodbots' own tools for a thread in a project. */
-export const toolkit = Toolkit.make(SetProjectStatus);
+/** goodbots' own tools for a thread in a project, ready to run, acting on `projectId` as `agentId` by its `rules`. */
+export const forProject = (projectId: ProjectId, agentId: AgentId, rules: Rules | undefined) => {
+  const toolkit = Toolkit.make(ToolRules.apply(SetProjectStatus, rules));
 
-/** The tools, ready to run, acting on `projectId` as `agentId`. */
-export const forProject = (projectId: ProjectId, agentId: AgentId) =>
-  toolkit.pipe(
+  return toolkit.pipe(
     Effect.provide(
       toolkit.toLayer(
         Effect.gen(function* () {
@@ -41,5 +42,6 @@ export const forProject = (projectId: ProjectId, agentId: AgentId) =>
       ),
     ),
   );
+};
 
 export * as ProjectTools from "./project-tools.ts";

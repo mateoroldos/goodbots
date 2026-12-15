@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
 import { ProjectId } from "./project.ts";
+import { TurnId } from "./turn.ts";
 import { Text } from "./text.ts";
 
 export const ApprovalId = PrefixedId("apr", "ApprovalId");
@@ -10,7 +11,8 @@ export type ApprovalId = typeof ApprovalId.Type;
 
 /** Who asks: one of your agents, or an agent goodbots doesn't run, such as Claude Code, through its hook. */
 export const Requester = Schema.TaggedUnion({
-  Agent: { agentId: AgentId },
+  /** `turnId` is the turn the call waits in, which goes on once you decide. */
+  Agent: { agentId: AgentId, turnId: TurnId },
   /** `client` names the agent, such as `claude-code`; `session` is its own session id, when it has one. */
   Outside: { client: Text, session: Schema.optionalKey(Schema.String) },
 });

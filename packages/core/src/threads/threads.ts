@@ -5,6 +5,7 @@ import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
+import { Requester } from "@goodbots/domain/approval";
 import { Event, Trigger, Turn, TurnId, unfinishedStatuses } from "@goodbots/domain/turn";
 import type { TurnFailure } from "@goodbots/domain/turn";
 import {
@@ -28,10 +29,12 @@ import {
   String,
   SubscriptionRef,
 } from "effect";
+import type { Types } from "effect";
 import type { LanguageModel } from "effect/ai";
 import { AiError, Prompt } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { Agents } from "../agents/agents.ts";
+import { Approvals } from "../approvals/approvals.ts";
 import { Models } from "../models/models.ts";
 import { Steps } from "../steps/steps.ts";
 import { ThreadStore } from "./thread-store.ts";
@@ -120,6 +123,9 @@ const failureOf = (cause: Cause.Cause<TurnError>) =>
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Threads") {}
 
+/** What a call answers when its turn stopped while it waited on you. */
+const stopped = "It did not run: the turn stopped before the user decided on it.";
+
 /**
  * The prompt for a turn's next step: the agent's instructions, then the thread. Each step of the agent's goes
  * back as the model wrote it, its tool results after it.
@@ -131,7 +137,23 @@ const promptOf = (instructions: string, history: ReadonlyArray<Message>) =>
       Author.match(entry.author, {
         You: (): ReadonlyArray<Prompt.MessageEncoded> => [{ role: "user", content: textOf(entry) }],
         Agent: (): ReadonlyArray<Prompt.MessageEncoded> => {
-          const results = Array.filter(entry.parts, (part) => part.type === "tool-result");
+          const answered = Array.filter(entry.parts, (part) => part.type === "tool-result");
+
+          // A call that waited on you in a turn that stopped never ran, and providers want each call answered.
+          const results = [
+            ...answered,
+            ...Array.filterMap(entry.parts, (part) =>
+              part.type === "tool-call" && !Array.some(answered, ({ id }) => id === part.id)
+                ? Result.succeed({
+                    type: "tool-result" as const,
+                    id: part.id,
+                    name: part.name,
+                    isFailure: true,
+                    result: stopped,
+                  })
+                : Result.failVoid,
+            ),
+          ];
 
           const step = {
             role: "assistant" as const,
@@ -152,6 +174,9 @@ const promptOf = (instructions: string, history: ReadonlyArray<Message>) =>
  */
 const lastStep =
   "This is the last step this turn allows. Answer now without calling tools: say what you did, and what is left to do.";
+
+/** What a call answers when the agent's rules never allow its tool. */
+const refused = "This agent's rules don't allow this tool. It did not run.";
 
 /** What a call answers when its tool didn't run: on the last step, or when the tool gives no result here. */
 const unanswered = (last: boolean) =>
@@ -177,6 +202,7 @@ export const layer = Layer.effect(
     const store = yield* ThreadStore.Service;
     const agents = yield* Agents.Service;
     const models = yield* Models.Service;
+    const approvals = yield* Approvals.Service;
     const steps = yield* Steps.Service;
     const random = yield* SecureRandom;
 
@@ -186,11 +212,7 @@ export const layer = Layer.effect(
     });
 
     /** Turns that are queued or running. Closing the layer's scope interrupts them. */
-    const turns = yield* FiberMap.make<
-      TurnId,
-      Message,
-      ThreadNotFound | AgentNotFound | ModelNotFound | TurnFailed | EmptyReply
-    >();
+    const turns = yield* FiberMap.make<TurnId, "done" | "waiting", TurnError>();
 
     /** The ids of threads whose messages or turns changed, published after each write. */
     const changes = yield* Effect.acquireRelease(PubSub.unbounded<ThreadId>(), PubSub.shutdown);
@@ -256,10 +278,11 @@ export const layer = Layer.effect(
         (message) => message.turnId === turnId && Author.guards.Agent(message.author),
       ).length;
 
+      /** Runs steps from the `n`th: done when one calls no tool, waiting when a call needs your approval. */
       const step = (
         n: number,
       ): Effect.Effect<
-        Message,
+        "done" | "waiting",
         ThreadNotFound | TurnFailed | EmptyReply,
         LanguageModel.LanguageModel
       > =>
@@ -269,7 +292,12 @@ export const layer = Layer.effect(
           const prompt = promptOf(instructions, history);
 
           const parts = yield* steps
-            .stream(thread, last ? Prompt.concat(prompt, Prompt.make(lastStep)) : prompt, last)
+            .stream(
+              thread,
+              agent.rules,
+              last ? Prompt.concat(prompt, Prompt.make(lastStep)) : prompt,
+              last,
+            )
             .pipe(
               Stream.mapError(
                 (error) => new TurnFailed({ threadId: thread.id, reason: error.reason }),
@@ -310,18 +338,32 @@ export const layer = Layer.effect(
               : Result.failVoid,
           );
 
-          // Every call has a result, so the next prompt pairs each with its answer, as providers require.
+          // Calls the agent's rules held back: refused at once when they never allow the tool, else asked of you.
+          const held = Array.filter(calls, ({ id }) =>
+            Array.some(
+              parts,
+              (part) => part.type === "tool-approval-request" && part.toolCallId === id,
+            ),
+          );
+
+          const never = Array.filter(held, ({ name }) => agent.rules?.[name] === "never");
+          const asked = Array.filter(held, ({ name }) => agent.rules?.[name] !== "never");
+
+          // Every call but an asked one has a result, so the next prompt pairs each with its answer.
           const answered = [
             ...results,
             ...Array.filterMap(calls, ({ id, name }) =>
-              Array.some(results, (result) => result.id === id)
+              Array.some(results, (result) => result.id === id) ||
+              Array.some(asked, (call) => call.id === id)
                 ? Result.failVoid
                 : Result.succeed({
                     type: "tool-result" as const,
                     id,
                     name,
                     isFailure: true,
-                    result: unanswered(last),
+                    result: Array.some(never, (call) => call.id === id)
+                      ? refused
+                      : unanswered(last),
                   }),
             ),
           ];
@@ -356,10 +398,33 @@ export const layer = Layer.effect(
           });
 
           yield* store.append(stored);
+
+          yield* Effect.forEach(asked, ({ id, name, params }) => {
+            const request: Types.Mutable<Approvals.Request> = {
+              requester: Requester.cases.Agent.make({ agentId: thread.agentId, turnId }),
+              call: { name, params, callId: id },
+            };
+
+            if (thread.projectId !== undefined) {
+              request.projectId = thread.projectId;
+            }
+
+            // What the model wrote before its calls says why it makes them.
+            if (text !== "") {
+              request.reason = text;
+            }
+
+            return approvals.request(request).pipe(Effect.orDie);
+          });
+
           yield* changed(thread.id);
 
+          if (Array.isReadonlyArrayNonEmpty(asked)) {
+            return "waiting";
+          }
+
           if (last || !Array.isReadonlyArrayNonEmpty(calls)) {
-            return stored;
+            return "done";
           }
 
           // The next step's text starts a new paragraph of the draft, after a step that wrote some.
@@ -374,17 +439,16 @@ export const layer = Layer.effect(
     });
 
     /** Every turn ends: done, failed with a short reason, or interrupted. */
-    const end =
-      (turnId: TurnId) =>
-      <A>(exit: Exit.Exit<A, TurnError>) =>
-        advance(
-          turnId,
-          Exit.match(exit, {
-            onSuccess: () => Event.cases.Finish.make({}),
-            onFailure: (cause) =>
-              Cause.hasInterruptsOnly(cause) ? Event.cases.Interrupt.make({}) : failureOf(cause),
-          }),
-        ).pipe(Effect.orDie);
+    const end = (turnId: TurnId) => (exit: Exit.Exit<"done" | "waiting", TurnError>) =>
+      advance(
+        turnId,
+        Exit.match(exit, {
+          onSuccess: (ended) =>
+            ended === "waiting" ? Event.cases.Wait.make({}) : Event.cases.Finish.make({}),
+          onFailure: (cause) =>
+            Cause.hasInterruptsOnly(cause) ? Event.cases.Interrupt.make({}) : failureOf(cause),
+        }),
+      ).pipe(Effect.orDie);
 
     /**
      * Waits for the thread's lock, then answers with the agent as it is then. However it ends, the turn's
@@ -487,7 +551,8 @@ export const layer = Layer.effect(
     });
 
     // A turn left running by the last process ends interrupted, never replayed: the model call or a tool may have
-    // half happened. Queued turns run, oldest first, each behind its thread's lock.
+    // half happened. Queued turns run, oldest first, each behind its thread's lock. A waiting turn has no fiber to
+    // restart: it waits on its approvals.
     const unfinished = yield* store.unfinished;
 
     yield* Effect.forEach(

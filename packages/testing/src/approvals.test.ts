@@ -3,10 +3,11 @@ import { ApprovalStore } from "@goodbots/core/approval-store";
 import { Approvals } from "@goodbots/core/approvals";
 import { Actor } from "@goodbots/domain/activity";
 import { Requester } from "@goodbots/domain/approval";
+import { TurnId } from "@goodbots/domain/turn";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Array, Deferred, Effect, Fiber, Latch, Layer, Queue, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
-import { approvals, randal } from "./fixtures.ts";
+import { approvals, randal, uuid } from "./fixtures.ts";
 
 it.effect("lets a requester wait on an approval until you decide it, then ends", () =>
   Effect.gen(function* () {
@@ -14,7 +15,10 @@ it.effect("lets a requester wait on an approval until you decide it, then ends",
     const seen = yield* Deferred.make<void>();
 
     const approval = yield* service.request({
-      requester: Requester.cases.Agent.make({ agentId: randal.id }),
+      requester: Requester.cases.Agent.make({
+        agentId: randal.id,
+        turnId: TurnId.make(`trn_${uuid(1)}`),
+      }),
       call: { name: "SendEmail", params: { to: "sofi@example.com" } },
       reason: "Send Sofi the flight times.",
     });
@@ -58,7 +62,10 @@ it.effect(
       const seen = yield* Deferred.make<void>();
 
       const approval = yield* service.request({
-        requester: Requester.cases.Agent.make({ agentId: randal.id }),
+        requester: Requester.cases.Agent.make({
+          agentId: randal.id,
+          turnId: TurnId.make(`trn_${uuid(1)}`),
+        }),
         call: { name: "SendEmail", params: { to: "sofi@example.com" } },
       });
 
@@ -110,7 +117,10 @@ it.effect(
       const empty = yield* Queue.take(lists);
 
       const approval = yield* service.request({
-        requester: Requester.cases.Agent.make({ agentId: randal.id }),
+        requester: Requester.cases.Agent.make({
+          agentId: randal.id,
+          turnId: TurnId.make(`trn_${uuid(1)}`),
+        }),
         call: { name: "SendEmail", params: {} },
       });
 
