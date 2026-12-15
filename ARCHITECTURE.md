@@ -36,7 +36,7 @@ Two stores, each holding what it is good at:
 
 - Every change to the workspace is a commit, made by the server with the actor and reason. An accepted proposal is a commit; going back is a revert.
 - A thread records the commit it started on, so its activity shows which instructions an agent followed.
-- Secrets live in neither store's history: they stay in the server's environment.
+- Secrets live in neither store's history: API keys stay in the server's environment, and a ChatGPT sign-in's tokens in `data/chatgpt.json`, readable by you only.
 - Every write that changes the install beyond the conversation (a project created, a thread started, an approval decided, a proposal accepted) appends to the activity log in the same transaction: who, what, why, and under which rule. Messages are their own record.
 - Ids are a type prefix plus a UUIDv7 (`prj_…`), so an id says what it points to and sorts by creation time.
 - `adapters/database-sqlite` defines the tables with drizzle and runs queries through `@effect/sql-sqlite-bun`. After changing its schema, generate the migration with drizzle-kit; migrations are append-only once on `main`.

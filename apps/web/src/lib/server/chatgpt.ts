@@ -1,0 +1,210 @@
+import {
+  Array,
+  Config,
+  Console,
+  DateTime,
+  Duration,
+  Effect,
+  FileSystem,
+  Option,
+  Schedule,
+  Schema,
+  Semaphore,
+  String,
+} from "effect";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+
+const issuer = "https://auth.openai.com";
+
+/** Codex CLI's OAuth client, which Hermes and OpenClaw sign in with too: OpenAI has issued none to goodbots. */
+const clientId = "app_EMoamEEZ73f0CkXaXp7hrann";
+
+/** Where a ChatGPT plan's requests go: the Responses API that Codex uses. */
+export const apiUrl = "https://chatgpt.com/backend-api/codex";
+
+const Tokens = Schema.Struct({ accessToken: Schema.String, refreshToken: Schema.String });
+
+type Tokens = typeof Tokens.Type;
+
+const Granted = Schema.Struct({
+  access_token: Schema.String,
+  refresh_token: Schema.optionalKey(Schema.String),
+});
+
+const Claims = Schema.Struct({
+  exp: Schema.optionalKey(Schema.Finite),
+  "https://api.openai.com/auth": Schema.optionalKey(
+    Schema.Struct({ chatgpt_account_id: Schema.optionalKey(Schema.String) }),
+  ),
+});
+
+/** What the access token says about itself: when it expires, and which ChatGPT account it signs in. */
+const claimsOf = (accessToken: string) =>
+  Option.flatMap(Array.get(String.split(accessToken, "."), 1), (payload) =>
+    Option.flatMap(Schema.decodeOption(Schema.StringFromBase64Url)(payload), (json) =>
+      Schema.decodeOption(Schema.fromJsonString(Claims))(json),
+    ),
+  );
+
+const file = Config.String("GOODBOTS_CHATGPT_AUTH").pipe(Config.withDefault("data/chatgpt.json"));
+
+/** Posts a form or JSON to OpenAI's sign-in server and decodes the answer; any other status fails. */
+const ask = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Codec<A, unknown>) =>
+  Effect.flatMap(HttpClient.HttpClient, (client) =>
+    client
+      .execute(request)
+      .pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
+      ),
+  );
+
+const grant = (params: Record<string, string>) =>
+  ask(
+    HttpClientRequest.post(`${issuer}/oauth/token`).pipe(HttpClientRequest.bodyUrlParams(params)),
+    Granted,
+  );
+
+/**
+ * The ChatGPT plan you signed in with `bun run login:chatgpt`, in `GOODBOTS_CHATGPT_AUTH` (default
+ * `data/chatgpt.json`, readable by you only; `bun run dev` reads `../../data/chatgpt.json`, so sign in for it with that
+ * path). Its access token is refreshed two minutes before it expires; one
+ * refresh at a time, since OpenAI accepts each refresh token once.
+ */
+export const make = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const client = yield* HttpClient.HttpClient;
+  const path = yield* file;
+  const refreshing = yield* Semaphore.make(1);
+
+  const save = (tokens: Tokens) =>
+    Schema.encodeEffect(Schema.fromJsonString(Tokens))(tokens).pipe(
+      Effect.flatMap((json) => fileSystem.writeFileString(path, json, { mode: 0o600 })),
+    );
+
+  const fresh = (tokens: Tokens) =>
+    Effect.gen(function* () {
+      const expires = Option.flatMap(claimsOf(tokens.accessToken), ({ exp }) =>
+        Option.fromNullishOr(exp),
+      );
+
+      const now = yield* DateTime.now;
+
+      if (Option.isNone(expires) || expires.value - DateTime.toEpochMillis(now) / 1000 > 120) {
+        return tokens;
+      }
+
+      const granted = yield* grant({
+        grant_type: "refresh_token",
+        refresh_token: tokens.refreshToken,
+        client_id: clientId,
+      });
+
+      const next = {
+        accessToken: granted.access_token,
+        refreshToken: granted.refresh_token ?? tokens.refreshToken,
+      };
+
+      yield* save(next);
+
+      return next;
+    });
+
+  const tokens = refreshing.withPermit(
+    fileSystem
+      .readFileString(path)
+      .pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(Tokens))),
+        Effect.flatMap(fresh),
+        Effect.provideService(HttpClient.HttpClient, client),
+        Effect.option,
+      ),
+  );
+
+  /**
+   * Signs a request to the ChatGPT plan, naming goodbots as the client. Without a sign-in the request goes
+   * unsigned, and the provider's refusal tells you to sign in.
+   */
+  const authorize = (request: HttpClientRequest.HttpClientRequest) =>
+    Effect.map(tokens, (signedIn) =>
+      Option.match(signedIn, {
+        onNone: () => request,
+        onSome: ({ accessToken }) =>
+          request.pipe(
+            HttpClientRequest.bearerToken(accessToken),
+            HttpClientRequest.setHeaders({
+              originator: "goodbots",
+              "User-Agent": "goodbots",
+              ...Option.match(
+                Option.flatMap(claimsOf(accessToken), (claims) =>
+                  Option.fromNullishOr(claims["https://api.openai.com/auth"]?.chatgpt_account_id),
+                ),
+                { onNone: () => ({}), onSome: (account) => ({ "ChatGPT-Account-ID": account }) },
+              ),
+            }),
+          ),
+      }),
+    );
+
+  return { authorize, save };
+});
+
+const DeviceCode = Schema.Struct({
+  device_auth_id: Schema.String,
+  user_code: Schema.String,
+  interval: Schema.optionalKey(Schema.Union([Schema.String, Schema.Finite])),
+});
+
+const Authorized = Schema.Struct({
+  authorization_code: Schema.String,
+  code_verifier: Schema.String,
+});
+
+/** Signs in to your ChatGPT plan with a code you enter at OpenAI, and saves the tokens. */
+export const login = Effect.gen(function* () {
+  const account = yield* make;
+
+  const device = yield* ask(
+    HttpClientRequest.post(`${issuer}/api/accounts/deviceauth/usercode`).pipe(
+      HttpClientRequest.bodyJsonUnsafe({ client_id: clientId }),
+    ),
+    DeviceCode,
+  );
+
+  yield* Console.log(
+    `Open ${issuer}/codex/device and enter ${device.user_code}. Waiting for you to sign in…`,
+  );
+
+  // OpenAI answers 403 or 404 until you finish signing in.
+  const authorized = yield* ask(
+    HttpClientRequest.post(`${issuer}/api/accounts/deviceauth/token`).pipe(
+      HttpClientRequest.bodyJsonUnsafe({
+        device_auth_id: device.device_auth_id,
+        user_code: device.user_code,
+      }),
+    ),
+    Authorized,
+  ).pipe(
+    Effect.retry({
+      schedule: Schedule.spaced(Duration.seconds(Math.max(3, Number(device.interval ?? 5)))),
+    }),
+    Effect.timeout("15 minutes"),
+  );
+
+  const granted = yield* grant({
+    grant_type: "authorization_code",
+    code: authorized.authorization_code,
+    redirect_uri: `${issuer}/deviceauth/callback`,
+    client_id: clientId,
+    code_verifier: authorized.code_verifier,
+  });
+
+  yield* account.save({
+    accessToken: granted.access_token,
+    refreshToken: granted.refresh_token ?? "",
+  });
+
+  yield* Console.log("Signed in. Agents can use chatgpt/<model>, such as chatgpt/gpt-6-luna.");
+});
+
+export * as ChatGpt from "./chatgpt.ts";

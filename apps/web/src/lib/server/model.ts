@@ -1,17 +1,22 @@
 import { AnthropicClient, AnthropicLanguageModel } from "@effect/ai-anthropic";
+import {
+  OpenAiClient as OpenAiResponsesClient,
+  OpenAiLanguageModel as OpenAiResponsesModel,
+} from "@effect/ai-openai";
 import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat";
 import { OpenRouterClient, OpenRouterLanguageModel } from "@effect/ai-openrouter";
 import { Models } from "@goodbots/core/models";
 import { ModelNotFound } from "@goodbots/domain/agent";
 import { Array, Config, Effect, Layer, LayerMap, Match, Option, String } from "effect";
 import { LanguageModel } from "effect/ai";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient } from "effect/http";
+import { ChatGpt } from "./chatgpt.ts";
 
 const key = (name: string) =>
   Config.Redacted(name).pipe(Config.option, Config.map(Option.getOrUndefined));
 
 /** The provider's LanguageModel for `provider/model`, or none when goodbots doesn't know the provider. */
-const languageModel = (name: string) => {
+const languageModel = (name: string, chatGpt: Effect.Success<typeof ChatGpt.make>) => {
   const [provider = "", ...rest] = String.split(name, "/");
   const model = Array.join(rest, "/");
 
@@ -42,6 +47,16 @@ const languageModel = (name: string) => {
         ),
       ),
     ),
+    Match.when("chatgpt", () =>
+      OpenAiResponsesModel.layer({ model, config: { store: false } }).pipe(
+        Layer.provide(
+          OpenAiResponsesClient.layer({
+            apiUrl: ChatGpt.apiUrl,
+            transformClient: HttpClient.mapRequestEffect(chatGpt.authorize),
+          }),
+        ),
+      ),
+    ),
     Match.option,
   );
 };
@@ -55,6 +70,7 @@ const languageModel = (name: string) => {
  * - `openrouter/<model>`, such as `openrouter/moonshotai/kimi-k2`: OpenRouter, with `OPENROUTER_API_KEY`.
  * - `openai/<model>`: any server that speaks OpenAI's chat completions, with `OPENAI_API_KEY`; OpenAI's own API
  *   unless `OPENAI_BASE_URL` names another, such as Ollama's `http://localhost:11434/v1`.
+ * - `chatgpt/<model>`, such as `chatgpt/gpt-6-luna`: your ChatGPT plan, after `bun run login:chatgpt`.
  *
  * Without its key the server still starts; turns then fail until the key is set. An unknown provider in
  * `GOODBOTS_MODEL` stops goodbots; in an agent's file, it fails that agent's turns.
@@ -67,15 +83,16 @@ export const layer = Layer.effect(
     );
 
     const defaults = Array.map(String.split(setting, ","), String.trim);
+    const chatGpt = yield* ChatGpt.make;
 
-    if (Array.some(defaults, (name) => Option.isNone(languageModel(name)))) {
+    if (Array.some(defaults, (name) => Option.isNone(languageModel(name, chatGpt)))) {
       return yield* Effect.die(
-        `GOODBOTS_MODEL is "${setting}": write each model as provider/model, with provider anthropic, openrouter or openai.`,
+        `GOODBOTS_MODEL is "${setting}": write each model as provider/model, with provider anthropic, openrouter, openai or chatgpt.`,
       );
     }
 
     const models = yield* LayerMap.make((name: string) =>
-      Option.match(languageModel(name), {
+      Option.match(languageModel(name, chatGpt), {
         onNone: () =>
           Layer.effect(
             LanguageModel.LanguageModel,
