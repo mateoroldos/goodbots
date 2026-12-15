@@ -172,6 +172,7 @@ export const sendMessage = form(
           ThreadNotFound: () => error(404, "This thread doesn't exist."),
           AgentNotFound: () =>
             invalid(issue.text("This thread's agent is gone from the workspace.")),
+          MessageIdTaken: () => error(422, "This message's id belongs to another message."),
         }),
     ),
 );

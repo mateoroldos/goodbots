@@ -566,7 +566,7 @@ it.effect(
 );
 
 it.effect(
-  "stores and runs a message posted twice once, and orders it by when it was stored, whatever its id says",
+  "stores and runs a message posted twice once, refuses its id for another message, and orders it by when it was stored, whatever its id says",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
@@ -575,12 +575,20 @@ it.effect(
       // Named by a page whose clock runs far ahead, so its id sorts after the reply's.
       const resent = MessageId.fromUuid("ffffffff-ffff-7fff-bfff-ffffffffffff");
 
+      const elsewhere = yield* startFlights;
+
       const first = yield* threads.post(thread.id, resent, "Is Sofi booked?");
       const again = yield* threads.post(thread.id, resent, "Is Sofi booked?");
+      const otherText = yield* Effect.flip(threads.post(thread.id, resent, "And Juli?"));
+      const otherThread = yield* Effect.flip(threads.post(elsewhere.id, resent, "Is Sofi booked?"));
 
       yield* ended(thread.id, first.turnId);
 
       assert.deepStrictEqual(again, first);
+      assert.deepStrictEqual(
+        Array.map([otherText, otherThread], ({ _tag }) => _tag),
+        ["MessageIdTaken", "MessageIdTaken"],
+      );
       assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
         ["You", "Is Sofi booked?"],
         ["Agent", "Yes."],

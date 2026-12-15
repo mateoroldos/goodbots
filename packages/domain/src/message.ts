@@ -40,6 +40,12 @@ export const Message = Schema.Struct({
 
 export type Message = typeof Message.Type;
 
+/** A message id names one message: this id was sent before with another thread, author or text. */
+export class MessageIdTaken extends Schema.TaggedError<
+  MessageIdTaken,
+  { readonly brand: unique symbol }
+>()("MessageIdTaken", { messageId: MessageId }, { httpApiStatus: 422 }) {}
+
 /** A message's text parts, joined. */
 export const textOf = (message: Message) =>
   Array.join(
