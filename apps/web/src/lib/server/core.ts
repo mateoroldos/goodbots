@@ -18,9 +18,10 @@ const Workspace = WorkspaceAgents.layerConfig({
 });
 
 /** Every core service the web app calls, on SQLite, the workspace folder and the model. Each layer reads its own config. */
-export const layer = Layer.mergeAll(Threads.layer, Projects.layer, Approvals.layer).pipe(
-  Layer.provideMerge(Workspace),
+export const layer = Layer.mergeAll(Threads.layer, Approvals.layer).pipe(
   Layer.provide(Steps.layer),
+  Layer.provideMerge(Projects.layer),
+  Layer.provideMerge(Workspace),
   Layer.provide([Database, Model.layer, layerWebCrypto]),
   Layer.provide([BunFileSystem.layer, BunPath.layer]),
 );

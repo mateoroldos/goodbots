@@ -4,6 +4,7 @@ import { Threads } from "@goodbots/core/threads";
 import { Steps } from "@goodbots/core/steps";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { ProjectStore } from "@goodbots/core/project-store";
+import { Projects } from "@goodbots/core/projects";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Agents } from "@goodbots/core/agents";
@@ -33,8 +34,8 @@ import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
 import { noon, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
-/** Steps, built on the database and random ids the rest of the test uses. */
-type StepsLayer = Layer.Layer<Steps.Service, never, ProjectStore.Service | SecureRandom>;
+/** Steps, built on the projects the rest of the test uses. */
+type StepsLayer = Layer.Layer<Steps.Service, never, Projects.Service>;
 
 /** Everything Threads needs, with the model answering `replies` in order. */
 const servicesWith = (
@@ -42,6 +43,7 @@ const servicesWith = (
   steps: StepsLayer = Steps.layer,
 ) =>
   steps.pipe(
+    Layer.provide(Projects.layer),
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
@@ -497,7 +499,7 @@ const threadsAmong = (
   steps: StepsLayer = Steps.layer,
 ) =>
   Threads.layer.pipe(
-    Layer.provideMerge(steps),
+    Layer.provideMerge(steps.pipe(Layer.provide(Projects.layer))),
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),

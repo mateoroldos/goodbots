@@ -1,5 +1,6 @@
 import { McpApprovalTools } from "@goodbots/mcp/mcp-approval-tools";
 import type { Context } from "effect";
+import { McpProjectTools } from "@goodbots/mcp/mcp-project-tools";
 import { Config, Effect, Layer, Option, Redacted } from "effect";
 import { McpProtocol, McpServer } from "effect/ai";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -60,12 +61,12 @@ export const layer = Layer.mergeAll(
     name: "goodbots",
     version: "0.0.0",
     instructions:
-      "goodbots is where the user approves what agents do. Before a call that acts outside this machine or can't be undone, ask with request_approval and run it only once approved.",
+      "goodbots is where the user approves what agents do and follows their projects. Before a call that acts outside this machine or can't be undone, ask with request_approval and run it only once approved. When your work moves one of the user's projects forward, say where it stands with set_project_status.",
     path: "/mcp",
     protocols: [McpProtocol.v2025_11_25, McpProtocol.v2026_07_28],
     allowedOrigins: [],
     allowSessionTermination: true,
-    registrations: McpApprovalTools.layer,
+    registrations: Layer.mergeAll(McpApprovalTools.layer, McpProjectTools.layer),
   }),
   Auth,
 );

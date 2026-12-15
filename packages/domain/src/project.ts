@@ -6,6 +6,11 @@ export const ProjectId = PrefixedId("prj", "ProjectId");
 
 export type ProjectId = typeof ProjectId.Type;
 
+/** The one sentence that says where a project stands; agents read its description when they set it. */
+export const ProjectStatus = Text.annotate({
+  description: "One sentence, such as: Flights booked for two of three.",
+});
+
 /** A goal an agent moves forward; `status` is the one sentence that says where it stands. */
 export const Project = Schema.Struct({
   id: ProjectId,
