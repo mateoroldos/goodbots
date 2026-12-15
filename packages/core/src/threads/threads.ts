@@ -1,6 +1,7 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
+import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
@@ -67,7 +68,7 @@ export interface Interface {
     threadId: ThreadId,
     messageId: MessageId,
     text: string,
-  ) => Effect.Effect<Message, ThreadNotFound | AgentNotFound>;
+  ) => Effect.Effect<Message, ThreadNotFound | AgentNotFound | MessageIdTaken>;
   /** Stops the thread's unfinished turns: the one running, and those queued or waiting. Each ends interrupted. */
   readonly stop: (threadId: ThreadId) => Effect.Effect<void, ThreadNotFound>;
   /** Newest first. */

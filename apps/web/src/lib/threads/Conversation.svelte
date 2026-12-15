@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isHttpError } from "@sveltejs/kit";
   import { Bubble, BubbleContent } from "#lib/components/ui/bubble/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Marker, MarkerContent } from "#lib/components/ui/marker/index.ts";
@@ -17,8 +18,10 @@
 
   let { threadId }: { threadId: string } = $props();
 
-  // Kept until the send succeeds, so sending again after a failure can't store your message twice.
+  // Kept with your text until the send succeeds, so sending again after a failure can't store your message twice.
   let messageId = $state(nextMessageId());
+
+  let unsent = $state<string>();
 
   // Live: every change to the thread's messages or turns arrives here, from any tab.
   const thread = $derived(await conversation(threadId));
@@ -85,10 +88,19 @@
 
   <form
     {...sendMessage.enhance(async (form) => {
-      // The live conversation shows your message once it is stored.
-      if (await form.submit()) {
-        form.element.reset();
-        messageId = nextMessageId();
+      unsent = undefined;
+
+      // The live conversation shows your message once it is stored. A send that fails stays here to send again,
+      // where Kit would otherwise replace the page with its error page.
+      try {
+        if (await form.submit()) {
+          form.element.reset();
+          messageId = nextMessageId();
+        }
+      } catch (failure) {
+        unsent = isHttpError(failure)
+          ? failure.body.message
+          : "Couldn't reach goodbots. Send again once you're back online.";
       }
     })}
     class="mx-auto grid w-full max-w-2xl gap-1 px-8 pb-8"
@@ -111,5 +123,8 @@
     {#each sendMessage.fields.text.issues() ?? [] as issue (issue.message)}
       <p class="text-sm text-destructive">{issue.message}</p>
     {/each}
+    {#if unsent !== undefined}
+      <p role="alert" class="text-sm text-destructive">{unsent}</p>
+    {/if}
   </form>
 </div>

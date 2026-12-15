@@ -1,5 +1,5 @@
 import type { Attribution } from "@goodbots/domain/activity";
-import type { Message } from "@goodbots/domain/message";
+import type { Message, MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Thread, ThreadId, ThreadNotFound } from "@goodbots/domain/thread";
 import type { Event, Turn, TurnConflict, TurnId, TurnNotFound } from "@goodbots/domain/turn";
@@ -16,9 +16,12 @@ export interface Interface {
   readonly append: (message: Message) => Effect.Effect<void, ThreadNotFound>;
   /**
    * Stores a queued turn and your message that triggers it in one write, unless a message with that id is stored
-   * already. Answers your message as stored.
+   * already: then the same message answers as stored, and another message fails.
    */
-  readonly queue: (turn: Turn, message: Message) => Effect.Effect<Message, ThreadNotFound>;
+  readonly queue: (
+    turn: Turn,
+    message: Message,
+  ) => Effect.Effect<Message, ThreadNotFound | MessageIdTaken>;
   /** Moves a turn by `event`, only from the status it is in when the write lands. Answers the moved turn. */
   readonly advance: (
     turnId: TurnId,

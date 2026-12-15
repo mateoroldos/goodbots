@@ -1,14 +1,14 @@
 import { ThreadStore } from "@goodbots/core/thread-store";
 import type { Attribution } from "@goodbots/domain/activity";
 import { threadStarted } from "@goodbots/domain/activity";
-import { Author, Message, Part } from "@goodbots/domain/message";
+import { Author, Message, MessageIdTaken, Part, textOf } from "@goodbots/domain/message";
 import { ProjectNotFound } from "@goodbots/domain/project";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
 import type { TurnId } from "@goodbots/domain/turn";
 import { Event, Trigger, Turn, TurnConflict, TurnNotFound, next } from "@goodbots/domain/turn";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { Array, DateTime, Effect, Layer, Schema } from "effect";
+import { Array, DateTime, Effect, Equal, Layer, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { withoutNulls } from "./rows.ts";
@@ -145,7 +145,15 @@ export const layer = Layer.effect(
               .pipe(Effect.orDie);
 
             if (stored !== undefined) {
-              return yield* messageFromRow(stored).pipe(Effect.orDie);
+              const first = yield* messageFromRow(stored).pipe(Effect.orDie);
+
+              // The id names one message: sent again, it answers as stored; reused for another, it fails.
+              const same =
+                first.threadId === yours.threadId &&
+                Equal.equals(first.author, yours.author) &&
+                textOf(first) === textOf(yours);
+
+              return same ? first : yield* new MessageIdTaken({ messageId: yours.id });
             }
 
             yield* database.insert(turn).values(turnRow).pipe(Effect.orDie);
