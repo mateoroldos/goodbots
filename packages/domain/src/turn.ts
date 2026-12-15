@@ -26,6 +26,9 @@ export const Status = Schema.Literals([
 
 export type Status = typeof Status.Type;
 
+/** A turn that hasn't ended yet: it can still run, and you can still cancel it. */
+export const unfinishedStatuses: ReadonlyArray<Status> = ["queued", "running", "waiting"];
+
 /**
  * Why a turn failed. Saved with the turn, so it names what happened, not the error that said so: renaming an error
  * never changes a saved turn.
