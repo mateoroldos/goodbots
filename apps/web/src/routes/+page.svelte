@@ -4,7 +4,8 @@
   import { Label } from "#lib/components/ui/label/index.ts";
   import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.ts";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
-  import { listAgents, startThread } from "#lib/threads/threads.remote.ts";
+  import { listAgents } from "#lib/agents/agents.remote.ts";
+  import { startThread } from "#lib/threads/threads.remote.ts";
 
   const agents = $derived(await listAgents());
 </script>
