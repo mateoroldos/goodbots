@@ -1,13 +1,13 @@
 import { Models } from "@goodbots/core/models";
 import { ModelNotFound } from "@goodbots/domain/agent";
-import { Array, Context, Effect, Layer, Option, Ref, Stream, String } from "effect";
+import { Array, Context, Effect, Layer, Ref, Stream, String } from "effect";
 import type { AiError, Prompt } from "effect/ai";
 import { LanguageModel } from "effect/ai";
 
 export interface Interface {
   /** Every prompt the model was sent, in order, recorded when each call starts. */
   readonly prompts: Effect.Effect<ReadonlyArray<Prompt.Prompt>>;
-  /** The model each turn asked for, in order: its agent's, or `default`. */
+  /** Each model a turn tried, in order: its agent's, or `default`. */
   readonly models: Effect.Effect<ReadonlyArray<string>>;
 }
 
@@ -49,20 +49,20 @@ export const layer = (replies: ReadonlyArray<Effect.Effect<string, AiError.AiErr
           ),
       });
 
-      const models = Models.Service.of({
-        layer: (named) => {
-          const name = Option.getOrElse(named, () => "default");
+      const layer = (name: string) =>
+        Layer.effect(
+          LanguageModel.LanguageModel,
+          Effect.andThen(
+            Ref.update(asked, Array.append(name)),
+            String.startsWith("nowhere/")(name)
+              ? Effect.fail(new ModelNotFound({ model: name }))
+              : Effect.succeed(model),
+          ),
+        );
 
-          return Layer.effect(
-            LanguageModel.LanguageModel,
-            Effect.andThen(
-              Ref.update(asked, Array.append(name)),
-              String.startsWith("nowhere/")(name)
-                ? Effect.fail(new ModelNotFound({ model: name }))
-                : Effect.succeed(model),
-            ),
-          );
-        },
+      const models = Models.Service.of({
+        chain: (names) =>
+          Array.map(Array.isReadonlyArrayNonEmpty(names) ? names : Array.of("default"), layer),
       });
 
       return Context.make(Models.Service, models).pipe(

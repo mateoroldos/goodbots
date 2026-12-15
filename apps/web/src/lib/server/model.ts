@@ -47,8 +47,9 @@ const languageModel = (name: string) => {
 };
 
 /**
- * The models agents think with: an agent's `model:`, else `GOODBOTS_MODEL` (default `anthropic/claude-opus-5-5`),
- * each written `provider/model`:
+ * The models agents think with: an agent's `model:`, else `GOODBOTS_MODEL` (default `anthropic/claude-opus-5-5`).
+ * Either may list several, in a YAML list or comma-separated; each next one answers when the one before fails.
+ * Each is written `provider/model`:
  *
  * - `anthropic/<model>`: Anthropic's API, with `ANTHROPIC_API_KEY`.
  * - `openrouter/<model>`, such as `openrouter/moonshotai/kimi-k2`: OpenRouter, with `OPENROUTER_API_KEY`.
@@ -61,13 +62,15 @@ const languageModel = (name: string) => {
 export const layer = Layer.effect(
   Models.Service,
   Effect.gen(function* () {
-    const fallback = yield* Config.String("GOODBOTS_MODEL").pipe(
+    const setting = yield* Config.String("GOODBOTS_MODEL").pipe(
       Config.withDefault("anthropic/claude-opus-5-5"),
     );
 
-    if (Option.isNone(languageModel(fallback))) {
+    const defaults = Array.map(String.split(setting, ","), String.trim);
+
+    if (Array.some(defaults, (name) => Option.isNone(languageModel(name)))) {
       return yield* Effect.die(
-        `GOODBOTS_MODEL is "${fallback}": write it as provider/model, with provider anthropic, openrouter or openai.`,
+        `GOODBOTS_MODEL is "${setting}": write each model as provider/model, with provider anthropic, openrouter or openai.`,
       );
     }
 
@@ -83,7 +86,10 @@ export const layer = Layer.effect(
     );
 
     return Models.Service.of({
-      layer: (model) => models.get(Option.getOrElse(model, () => fallback)),
+      chain: (names) =>
+        Array.map(Array.isReadonlyArrayNonEmpty(names) ? names : defaults, (name) =>
+          models.get(name),
+        ),
     });
   }),
 ).pipe(Layer.provide(FetchHttpClient.layer));

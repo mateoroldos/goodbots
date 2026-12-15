@@ -10,8 +10,11 @@ export type AgentId = typeof AgentId.Type;
 export const Agent = Schema.Struct({
   id: AgentId,
   name: Text,
-  /** The model it thinks with, as `provider/model`; goodbots' default when absent. */
-  model: Schema.optionalKey(Text),
+  /**
+   * The model it thinks with, as `provider/model`, or a list: each next one answers when the one before fails.
+   * goodbots' default when absent.
+   */
+  model: Schema.optionalKey(Schema.Union([Text, Schema.NonEmptyArray(Text)])),
 });
 
 export type Agent = typeof Agent.Type;
