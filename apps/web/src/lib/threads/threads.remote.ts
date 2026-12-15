@@ -13,11 +13,11 @@ import { Array, Effect, Match, Option, Result, Schema, Stream, absurd } from "ef
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { labelOf } from "#lib/tools/labels.ts";
 
-/** Your threads, newest first. */
+/** Your threads, newest first, each with its agent's id. */
 export const listThreads = query(() =>
   CoreRuntime.run(
     Threads.Service.use((threads) => threads.list).pipe(
-      Effect.map(Array.map(({ id, title }) => ({ id, title }))),
+      Effect.map(Array.map(({ id, title, agentId }) => ({ id, title, agentId }))),
     ),
   ),
 );
