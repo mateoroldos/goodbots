@@ -16,7 +16,10 @@ const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
 const decodeAgent = Schema.decodeUnknownEffect(Agent);
 
-/** `agents/<name>.md`: YAML front matter with `id` and `name` between `---` lines, then the instructions. */
+/**
+ * `agents/<name>.md`: YAML front matter between `---` lines, with `id`, `name` and optionally `model`, `steps` and
+ * `rules`, then the instructions.
+ */
 const parse = (file: string, content: string) =>
   Effect.gen(function* () {
     const [, header = "", body = ""] = yield* Effect.fromOption(
