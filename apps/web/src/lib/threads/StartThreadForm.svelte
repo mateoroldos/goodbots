@@ -6,6 +6,9 @@
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { startThread } from "#lib/threads/threads.remote.ts";
 
+  /** The project the thread belongs to; without one, the thread stands on its own. */
+  let { projectId }: { projectId?: string } = $props();
+
   const agents = $derived(await listAgents());
 </script>
 
@@ -13,6 +16,10 @@
   <p>There's no agent yet. Add one to the workspace's <code>agents</code> folder.</p>
 {:else}
   <form {...startThread} class="grid gap-4">
+    {#if projectId}
+      <input {...startThread.fields.projectId.as("hidden", projectId)} />
+    {/if}
+
     <div class="grid gap-2">
       <Label for="title">Title</Label>
       <Input
