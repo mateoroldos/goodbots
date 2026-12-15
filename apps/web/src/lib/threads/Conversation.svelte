@@ -12,24 +12,12 @@
     MessageScrollerViewport,
   } from "#lib/components/ui/message-scroller/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
-  import { Sent } from "#lib/threads/sent.ts";
   import { conversation, sendMessage, stopThread } from "#lib/threads/threads.remote.ts";
 
   let { threadId }: { threadId: string } = $props();
 
-  const current = $derived(conversation(threadId));
-  const thread = $derived(await current);
-
-  // Shown once the send ends: why the agent didn't answer.
-  const problem = $derived(
-    sendMessage.pending === 0 && sendMessage.result !== undefined
-      ? Sent.match(sendMessage.result, {
-          Answered: () => "",
-          Unanswered: ({ problem }) => problem,
-          Stopped: () => "",
-        })
-      : "",
-  );
+  // Live: every change to the thread's messages or turns arrives here, from any tab.
+  const thread = $derived(await conversation(threadId));
 </script>
 
 <div class="flex h-full flex-col">
@@ -44,33 +32,28 @@
         <MessageScrollerContent class="mx-auto w-full max-w-2xl gap-5 px-8 py-6">
           {#each thread.lines as line (line.id)}
             <!-- Your message anchors its turn at the reading line; the reply grows below it. -->
-            <MessageScrollerItem messageId={line.id} scrollAnchor={line.yours}>
-              <Message align={line.yours ? "end" : "start"}>
-                <MessageContent>
-                  <Bubble variant={line.yours ? "muted" : "ghost"}>
-                    <BubbleContent class="whitespace-pre-wrap">{line.text}</BubbleContent>
-                  </Bubble>
-                </MessageContent>
-              </Message>
+            <MessageScrollerItem messageId={line.id} scrollAnchor={line.kind === "yours"}>
+              {#if line.kind === "yours" || line.kind === "agent"}
+                <Message align={line.kind === "yours" ? "end" : "start"}>
+                  <MessageContent>
+                    <Bubble variant={line.kind === "yours" ? "muted" : "ghost"}>
+                      <BubbleContent class="whitespace-pre-wrap">{line.text}</BubbleContent>
+                    </Bubble>
+                  </MessageContent>
+                </Message>
+              {:else if line.kind === "working"}
+                <Marker role="status">
+                  <MarkerContent class="shimmer">{thread.agent} is thinking…</MarkerContent>
+                </Marker>
+              {:else}
+                <Marker class={line.kind === "problem" ? "text-destructive" : ""}>
+                  <MarkerContent>{line.text}</MarkerContent>
+                </Marker>
+              {/if}
             </MessageScrollerItem>
           {:else}
             <p class="text-muted-foreground">Say what you need. {thread.agent} answers here.</p>
           {/each}
-
-          {#if sendMessage.pending > 0}
-            <MessageScrollerItem messageId="thinking">
-              <Marker role="status">
-                <MarkerContent class="shimmer">{thread.agent} is thinking…</MarkerContent>
-              </Marker>
-            </MessageScrollerItem>
-          {/if}
-          {#if problem !== ""}
-            <MessageScrollerItem messageId="problem">
-              <Marker role="alert" class="text-destructive">
-                <MarkerContent>{problem}</MarkerContent>
-              </Marker>
-            </MessageScrollerItem>
-          {/if}
         </MessageScrollerContent>
       </MessageScrollerViewport>
       <MessageScrollerButton />
@@ -79,33 +62,29 @@
 
   <form
     {...sendMessage.enhance(async (form) => {
-      const text = form.fields.text.value() ?? "";
+      // The live conversation shows your message once it is stored.
+      await form.submit();
 
       form.element.reset();
-
-      // Your message shows at once; the refreshed conversation replaces it when the turn ends.
-      await form.submit().updates(
-        current.withOverride((shown) => ({
-          ...shown,
-          lines: [...shown.lines, { id: "sending", yours: true, text }],
-        })),
-      );
     })}
-    class="mx-auto flex w-full max-w-2xl items-end gap-2 px-8 pb-8"
+    class="mx-auto grid w-full max-w-2xl gap-1 px-8 pb-8"
   >
-    <input {...sendMessage.fields.threadId.as("hidden", threadId)} />
-    <Textarea
-      {...sendMessage.fields.text.as("text")}
-      aria-label="Message to {thread.agent}"
-      placeholder="Write to {thread.agent}"
-      rows={2}
-      required
-      disabled={sendMessage.pending > 0}
-    />
-    {#if sendMessage.pending > 0}
-      <Button type="button" variant="outline" onclick={() => stopThread(threadId)}>Stop</Button>
-    {:else}
-      <Button type="submit">Send</Button>
-    {/if}
+    <div class="flex items-end gap-2">
+      <input {...sendMessage.fields.threadId.as("hidden", threadId)} />
+      <Textarea
+        {...sendMessage.fields.text.as("text")}
+        aria-label="Message to {thread.agent}"
+        placeholder="Write to {thread.agent}"
+        rows={2}
+        required
+      />
+      {#if thread.working}
+        <Button type="button" variant="outline" onclick={() => stopThread(threadId)}>Stop</Button>
+      {/if}
+      <Button type="submit" disabled={sendMessage.pending > 0}>Send</Button>
+    </div>
+    {#each sendMessage.fields.text.issues() ?? [] as issue (issue.message)}
+      <p class="text-sm text-destructive">{issue.message}</p>
+    {/each}
   </form>
 </div>

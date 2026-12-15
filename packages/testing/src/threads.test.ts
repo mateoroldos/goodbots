@@ -319,46 +319,53 @@ it.effect(
 /** Holds the model's answer until the watcher has seen the turn running. */
 const answerGate = Latch.makeUnsafe();
 
-it.effect("watches a thread: as stored first, then each change, its turn only moving forward", () =>
-  Effect.gen(function* () {
-    const threads = yield* Threads.Service;
-    const thread = yield* startFlights;
-    const watching = yield* Latch.make();
+it.effect(
+  "watches a posted message's turn: the thread as stored first, then each change, only moving forward",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* startFlights;
+      const watching = yield* Latch.make();
 
-    const seen = yield* Effect.forkChild(
-      threads.watch(thread.id).pipe(
-        Stream.tap(({ turns }) =>
-          Effect.andThen(
-            watching.open,
-            Array.some(turns, ({ status }) => status === "running") ? answerGate.open : Effect.void,
+      const seen = yield* Effect.forkChild(
+        threads.watch(thread.id).pipe(
+          Stream.tap(({ turns }) =>
+            Effect.andThen(
+              watching.open,
+              Array.some(turns, ({ status }) => status === "running")
+                ? answerGate.open
+                : Effect.void,
+            ),
           ),
+          Stream.takeUntil(({ turns }) => Array.some(turns, ({ status }) => status === "done")),
+          Stream.runCollect,
         ),
-        Stream.takeUntil(({ turns }) => Array.some(turns, ({ status }) => status === "done")),
-        Stream.runCollect,
-      ),
-    );
+      );
 
-    yield* watching.await;
-    yield* threads.send(thread.id, "Is Sofi booked?");
+      yield* watching.await;
+      // `post` returns before the turn runs; only the watcher sees it finish.
+      yield* threads.post(thread.id, "Is Sofi booked?");
 
-    const conversations = yield* Fiber.join(seen);
+      const conversations = yield* Fiber.join(seen);
 
-    // Where the turn was in each conversation seen: 0 queued, 1 running, 2 done.
-    const steps = Array.flatMap(conversations, ({ turns }) =>
-      Array.map(turns, ({ status }) => ["queued", "running", "done"].indexOf(status)),
-    );
+      // Where the turn was in each conversation seen: 0 queued, 1 running, 2 done.
+      const steps = Array.flatMap(conversations, ({ turns }) =>
+        Array.map(turns, ({ status }) => ["queued", "running", "done"].indexOf(status)),
+      );
 
-    assert.deepStrictEqual(
-      Option.map(Array.head(conversations), ({ messages }) => messages),
-      Option.some([]),
-    );
-    assert.deepStrictEqual(
-      Option.map(Array.last(conversations), ({ messages }) => transcript(messages)),
-      Option.some([
-        ["You", "Is Sofi booked?"],
-        ["Agent", "Yes."],
-      ]),
-    );
-    assert.deepStrictEqual(steps, Array.sort(steps, Number.Order));
-  }).pipe(Effect.provide(threadsWith([Effect.andThen(answerGate.await, Effect.succeed("Yes."))]))),
+      assert.deepStrictEqual(
+        Option.map(Array.head(conversations), ({ messages }) => messages),
+        Option.some([]),
+      );
+      assert.deepStrictEqual(
+        Option.map(Array.last(conversations), ({ messages }) => transcript(messages)),
+        Option.some([
+          ["You", "Is Sofi booked?"],
+          ["Agent", "Yes."],
+        ]),
+      );
+      assert.deepStrictEqual(steps, Array.sort(steps, Number.Order));
+    }).pipe(
+      Effect.provide(threadsWith([Effect.andThen(answerGate.await, Effect.succeed("Yes."))])),
+    ),
 );

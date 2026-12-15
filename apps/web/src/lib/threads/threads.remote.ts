@@ -2,13 +2,14 @@ import { resolve } from "$app/paths";
 import { command, form, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Threads } from "@goodbots/core/threads";
+import type { Message } from "@goodbots/domain/message";
 import { Author, textOf } from "@goodbots/domain/message";
+import type { Turn } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
-import { StartThread, ThreadId, ThreadNotFound } from "@goodbots/domain/thread";
+import { StartThread, ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
-import { Array, Effect, Match, Option, Predicate, Schema } from "effect";
+import { Array, Effect, Match, Option, Result, Schema, Stream } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
-import { Sent } from "./sent.ts";
 
 /** Your threads, newest first. */
 export const listThreads = query(() =>
@@ -28,47 +29,93 @@ export const listAgents = query(() =>
   ),
 );
 
-/** One message as the page shows it. */
+/** One row of the conversation as the page shows it: your message, or what a turn has answered so far. */
 export interface Line {
   readonly id: string;
-  readonly yours: boolean;
+  readonly kind: "yours" | "working" | "agent" | "problem" | "stopped";
   readonly text: string;
 }
 
-/** A thread's title, its agent's name and its messages, oldest first. */
-export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
-  CoreRuntime.run(
+/** Why a failed turn didn't answer, from its short reason. */
+const problemOf = (reason: string | undefined) =>
+  Match.value(reason).pipe(
+    Match.when(
+      "AuthenticationError",
+      () => "The model rejected goodbots' key. Set ANTHROPIC_API_KEY and restart goodbots.",
+    ),
+    Match.when("AgentNotFound", () => "This thread's agent is gone from the workspace."),
+    Match.when("Threads.EmptyReply", () => "The agent answered with nothing. Send it again."),
+    Match.orElse(() => "The model couldn't answer. Send it again."),
+  );
+
+/** Where a turn's reply goes: the reply, how the turn ended without one, or that it is running. */
+const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Omit<Line, "id">> =>
+  Option.match(
+    Array.findFirst(
+      messages,
+      (message) => message.turnId === turn.id && Author.guards.Agent(message.author),
+    ),
+    {
+      onSome: (reply) => Option.some({ kind: "agent" as const, text: textOf(reply) }),
+      onNone: () =>
+        Match.value(turn.status).pipe(
+          Match.when("running", () => Option.some({ kind: "working" as const, text: "" })),
+          Match.when("failed", () =>
+            Option.some({ kind: "problem" as const, text: problemOf(turn.failure) }),
+          ),
+          Match.when("interrupted", () =>
+            Option.some({ kind: "stopped" as const, text: "Stopped." }),
+          ),
+          Match.orElse(() => Option.none()),
+        ),
+    },
+  );
+
+/**
+ * Each turn's message from you, then its reply. The reply's row keeps the turn's id from "working" to the reply, so
+ * the page changes one row in place: the scroller jumps to the top when one row replaces another.
+ */
+const linesOf = ({ messages, turns }: Threads.Conversation) =>
+  Array.flatMap(turns, (turn): ReadonlyArray<Line> => [
+    ...Array.filterMap(messages, (message) =>
+      message.turnId === turn.id && Author.guards.You(message.author)
+        ? Result.succeed({ id: message.id, kind: "yours" as const, text: textOf(message) })
+        : Result.failVoid,
+    ),
+    ...Option.match(replyOf(turn, messages), {
+      onSome: (reply) => [{ id: turn.id, ...reply }],
+      onNone: () => [],
+    }),
+  ]);
+
+/**
+ * A thread's title, its agent's name, its lines, and whether a turn is queued or running, kept current while
+ * the page is open.
+ */
+export const conversation = query.live(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
+  CoreRuntime.live(
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
       const agents = yield* Agents.Service;
 
-      const thread = yield* threads.list.pipe(
-        Effect.map(Array.findFirst(({ id }) => id === threadId)),
-        Effect.flatMap(
-          Option.match({
-            onNone: () => Effect.fail(new ThreadNotFound({ threadId })),
-            onSome: Effect.succeed,
-          }),
+      return threads.watch(threadId).pipe(
+        Stream.mapEffect((current) =>
+          agents.get(current.thread.agentId).pipe(
+            Effect.map(({ agent }) => agent.name),
+            Effect.orElseSucceed(() => "Its agent"),
+            Effect.map((agent) => ({
+              title: current.thread.title,
+              agent,
+              lines: linesOf(current),
+              working: Array.some(
+                current.turns,
+                ({ status }) => status === "queued" || status === "running",
+              ),
+            })),
+          ),
         ),
       );
-
-      const agent = yield* agents.get(thread.agentId).pipe(
-        Effect.map(({ agent }) => agent.name),
-        Effect.orElseSucceed(() => "Its agent"),
-      );
-
-      const messages = yield* threads.history(threadId);
-
-      return {
-        title: thread.title,
-        agent,
-        lines: Array.map(messages, (message): Line => ({
-          id: message.id,
-          yours: Author.guards.You(message.author),
-          text: textOf(message),
-        })),
-      };
-    }),
+    }).pipe(Stream.unwrap),
     () => error(404, "This thread doesn't exist."),
   ),
 );
@@ -90,33 +137,18 @@ export const startThread = form(Schema.toStandardSchemaV1(StartThread), (input, 
   ),
 );
 
-const unanswered = (problem: string) => Sent.cases.Unanswered.make({ problem });
-
-/** Sends your message and waits for the agent's reply; the conversation comes back with the response. */
+/** Sends your message. The conversation shows the turn it starts. */
 export const sendMessage = form(
   Schema.toStandardSchemaV1(Schema.Struct({ threadId: ThreadId, text: Text })),
-  ({ threadId, text }) =>
+  ({ threadId, text }, issue) =>
     CoreRuntime.run(
-      Threads.Service.use((threads) => threads.send(threadId, text)).pipe(
-        Effect.as(Sent.cases.Answered.make({})),
-      ),
+      Threads.Service.use((threads) => threads.post(threadId, text)),
       (failure) =>
         Match.valueTags(failure, {
           ThreadNotFound: () => error(404, "This thread doesn't exist."),
-          AgentNotFound: () => unanswered("This thread's agent is gone from the workspace."),
-          "Threads.TurnFailed": ({ reason }) =>
-            unanswered(
-              Predicate.isTagged(reason, "AuthenticationError")
-                ? "The model rejected goodbots' key. Set ANTHROPIC_API_KEY and restart goodbots."
-                : "The model couldn't answer. Send it again.",
-            ),
-          "Threads.EmptyReply": () => unanswered("The agent answered with nothing. Send it again."),
-          "Threads.TurnStopped": () => Sent.cases.Stopped.make({}),
+          AgentNotFound: () =>
+            invalid(issue.text("This thread's agent is gone from the workspace.")),
         }),
-    ).then((sent) =>
-      conversation(threadId)
-        .refresh()
-        .then(() => sent),
     ),
 );
 
