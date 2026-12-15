@@ -13,6 +13,8 @@ import {
   DateTime,
   Effect,
   Exit,
+  Fiber,
+  FiberMap,
   Layer,
   Option,
   RcMap,
@@ -39,7 +41,10 @@ export class EmptyReply extends Schema.TaggedError<EmptyReply, { readonly brand:
 /** Conversations between you and an agent. Each thread runs one turn at a time, whoever sends. */
 export interface Interface {
   readonly start: (input: StartThread) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound>;
-  /** One turn: stores your message, asks the agent, stores its reply. Your message stays if the turn fails. */
+  /**
+   * One turn: stores your message, asks the agent, stores its reply. Your message stays if the turn fails.
+   * The turn runs on if the caller stops waiting; it ends interrupted only when goodbots stops.
+   */
   readonly send: (
     threadId: ThreadId,
     text: string,
@@ -71,6 +76,9 @@ export const layer = Layer.effect(
       lookup: (_: ThreadId) => Semaphore.make(1),
       idleTimeToLive: "1 minute",
     });
+
+    /** Turns that are queued or running. Closing the layer's scope interrupts them. */
+    const turns = yield* FiberMap.make<TurnId, Message, ThreadNotFound | TurnFailed | EmptyReply>();
 
     const message = (threadId: ThreadId, turnId: TurnId, author: Author, text: string) =>
       Effect.gen(function* () {
@@ -160,6 +168,19 @@ export const layer = Layer.effect(
           )
           .pipe(Effect.orDie);
 
+    /** Waits for the thread's lock, then answers. However it ends, the turn's status says so. */
+    const run = (thread: Thread, instructions: string, turnId: TurnId) =>
+      Effect.gen(function* () {
+        const lock = yield* RcMap.get(locks, thread.id);
+
+        const running = Effect.andThen(
+          store.advance(turnId, Event.cases.Start.make({})).pipe(Effect.orDie),
+          answer(thread, instructions, turnId),
+        );
+
+        return yield* lock.withPermit(running);
+      }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
+
     const send = Effect.fn("Threads.send")(function* (threadId: ThreadId, text: string) {
       const thread = yield* store.get(threadId);
       const { instructions } = yield* agents.get(thread.agentId);
@@ -177,19 +198,16 @@ export const layer = Layer.effect(
         updatedAt: now,
       });
 
-      yield* store.queue(queued, yours);
-
-      const lock = yield* RcMap.get(locks, threadId);
-
-      const running = Effect.andThen(
-        store.advance(queued.id, Event.cases.Start.make({})).pipe(Effect.orDie),
-        answer(thread, instructions, turnId),
+      // Uninterruptible, so a stored turn always gets its fiber.
+      const turn = yield* Effect.uninterruptible(
+        Effect.andThen(
+          store.queue(queued, yours),
+          FiberMap.run(turns, turnId, run(thread, instructions, turnId)),
+        ),
       );
 
-      const reply = yield* lock.withPermit(running).pipe(Effect.onExit(end(queued.id)));
-
-      return { yours, reply };
-    }, Effect.scoped);
+      return { yours, reply: yield* Fiber.join(turn) };
+    });
 
     return Service.of({ start, send, list: store.list, history: store.history });
   }),
