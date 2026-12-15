@@ -21,6 +21,8 @@ export interface Interface {
     turnId: TurnId,
     event: Event,
   ) => Effect.Effect<Turn, TurnNotFound | TurnConflict>;
+  /** Every queued, running or waiting turn, in any thread, oldest first. */
+  readonly unfinished: Effect.Effect<ReadonlyArray<Turn>>;
   /** Oldest first. */
   readonly turns: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Turn>, ThreadNotFound>;
   /** Oldest first. */
