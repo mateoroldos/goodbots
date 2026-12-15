@@ -6,6 +6,7 @@ import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, Trigger, Turn, TurnId, next } from "@goodbots/domain/turn";
+import type { TurnFailure } from "@goodbots/domain/turn";
 import {
   Array,
   Cause,
@@ -16,6 +17,7 @@ import {
   Exit,
   FiberMap,
   Layer,
+  Match,
   Option,
   PubSub,
   RcMap,
@@ -90,14 +92,30 @@ export interface Interface {
   readonly draft: (threadId: ThreadId) => Stream.Stream<Option.Option<Draft>>;
 }
 
-/** How a failed turn ends: the model's error kind with its provider's words, or the error's own tag. */
-const failureOf = (cause: Cause.Cause<{ readonly _tag: string }>) =>
+/** What can fail a turn. */
+type TurnError = ThreadNotFound | AgentNotFound | ModelNotFound | TurnFailed | EmptyReply;
+
+/** Why the model's provider failed a turn, by the kind of error it gave. */
+const providerFailure = (reason: AiError.AiErrorReason): TurnFailure =>
+  Match.value(reason._tag).pipe(
+    Match.when("AuthenticationError", () => "signedOut" as const),
+    Match.whenOr("RateLimitError", "QuotaExhaustedError", () => "limited" as const),
+    Match.whenOr("InternalProviderError", "NetworkError", () => "unreachable" as const),
+    Match.orElse(() => "refused" as const),
+  );
+
+/** How a failed turn ends: why, with the provider's words when it gave some. A thread gone mid-turn is a bug. */
+const failureOf = (cause: Cause.Cause<TurnError>) =>
   Option.match(Cause.findErrorOption(cause), {
-    onNone: () => Event.cases.Fail.make({ reason: "Defect" }),
-    onSome: (error) =>
-      Schema.is(TurnFailed)(error)
-        ? Event.cases.Fail.make({ reason: error.reason._tag, detail: error.reason.message })
-        : Event.cases.Fail.make({ reason: error._tag }),
+    onNone: () => Event.cases.Fail.make({ reason: "bug" }),
+    onSome: Match.valueTags({
+      "Threads.TurnFailed": ({ reason }) =>
+        Event.cases.Fail.make({ reason: providerFailure(reason), detail: reason.message }),
+      "Threads.EmptyReply": () => Event.cases.Fail.make({ reason: "emptyReply" }),
+      AgentNotFound: () => Event.cases.Fail.make({ reason: "agentMissing" }),
+      ModelNotFound: () => Event.cases.Fail.make({ reason: "modelUnknown" }),
+      ThreadNotFound: () => Event.cases.Fail.make({ reason: "bug" }),
+    }),
   });
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Threads") {}
@@ -358,7 +376,7 @@ export const layer = Layer.effect(
     /** Every turn ends: done, failed with a short reason, or interrupted. */
     const end =
       (turnId: TurnId) =>
-      <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
+      <A>(exit: Exit.Exit<A, TurnError>) =>
         advance(
           turnId,
           Exit.match(exit, {

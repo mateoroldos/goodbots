@@ -1,6 +1,5 @@
 import { Array, Option, Schema } from "effect";
 import { PrefixedId } from "./id.ts";
-import { Text } from "./text.ts";
 import { ThreadId } from "./thread.ts";
 
 export const TurnId = PrefixedId("trn", "TurnId");
@@ -27,6 +26,31 @@ export const Status = Schema.Literals([
 
 export type Status = typeof Status.Type;
 
+/**
+ * Why a turn failed. Saved with the turn, so it names what happened, not the error that said so: renaming an error
+ * never changes a saved turn.
+ * - `signedOut`: the model's provider refused goodbots' key or sign-in.
+ * - `limited`: the provider is limiting goodbots, or its quota ran out.
+ * - `unreachable`: the provider is down, or the network is.
+ * - `refused`: the provider refused the request for another reason, which `detail` gives.
+ * - `emptyReply`: the agent answered with nothing.
+ * - `agentMissing`: the thread's agent is gone from the workspace.
+ * - `modelUnknown`: the agent's model isn't one goodbots knows.
+ * - `bug`: a bug in goodbots; the log has it.
+ */
+export const TurnFailure = Schema.Literals([
+  "signedOut",
+  "limited",
+  "unreachable",
+  "refused",
+  "emptyReply",
+  "agentMissing",
+  "modelUnknown",
+  "bug",
+]);
+
+export type TurnFailure = typeof TurnFailure.Type;
+
 /** What can happen to a turn. */
 export const Event = Schema.TaggedUnion({
   Start: {},
@@ -34,11 +58,8 @@ export const Event = Schema.TaggedUnion({
   Wait: {},
   Resume: {},
   Finish: {},
-  /**
-   * `reason` is a short tag, such as `RateLimitError`; the full cause is in the log. `detail` is the model provider's
-   * own words, when it gave some.
-   */
-  Fail: { reason: Text, detail: Schema.optionalKey(Schema.String) },
+  /** The full cause is in the log. `detail` is the model provider's own words, when it gave some. */
+  Fail: { reason: TurnFailure, detail: Schema.optionalKey(Schema.String) },
   /** You stopped it. */
   Cancel: {},
   /** goodbots stopped it: a dropped request or a restart. */
@@ -54,7 +75,7 @@ export const Turn = Schema.Struct({
   trigger: Trigger,
   status: Status,
   /** Present when `status` is `failed`. */
-  failure: Schema.optionalKey(Text),
+  failure: Schema.optionalKey(TurnFailure),
   /** What the model's provider said, when it failed the turn. */
   failureDetail: Schema.optionalKey(Schema.String),
   createdAt: Schema.DateTimeUtcFromString,
