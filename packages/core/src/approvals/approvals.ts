@@ -32,6 +32,7 @@ export interface Interface {
     decision: Decision,
     by: Attribution,
   ) => Effect.Effect<Approval, ApprovalNotFound | ApprovalConflict>;
+  readonly get: (approvalId: ApprovalId) => Effect.Effect<Approval, ApprovalNotFound>;
   /** Oldest first. */
   readonly pending: Effect.Effect<ReadonlyArray<Approval>>;
   /** The approval as stored now, then again once it is decided, so a requester can wait on it for as long as it likes. */
@@ -89,7 +90,7 @@ export const layer = Layer.effect(
         }),
       );
 
-    return Service.of({ request, decide, pending: store.pending, watch });
+    return Service.of({ request, decide, get: store.get, pending: store.pending, watch });
   }),
 );
 

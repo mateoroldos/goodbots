@@ -1,6 +1,9 @@
 import { Agents } from "@goodbots/core/agents";
+import { Approvals } from "@goodbots/core/approvals";
+import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { DateTime, Effect, Layer, String } from "effect";
+import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
 /** A fixed time, so fixtures compare equal. */
 export const noon = DateTime.makeUnsafe("2026-12-11T12:00:00Z");
@@ -22,4 +25,9 @@ export const randalOnly = Layer.succeed(Agents.Service)(
         ? Effect.succeed({ agent: randal, instructions: "You plan trips." })
         : Effect.fail(new AgentNotFound({ agentId })),
   }),
+);
+
+/** Approvals on their own database. */
+export const approvals = Approvals.layer.pipe(
+  Layer.provide([SqliteDatabase.layer({ filename: ":memory:" }), layerWebCrypto]),
 );

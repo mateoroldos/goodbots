@@ -1,16 +1,12 @@
 import { assert, it } from "@effect/vitest";
 import { ApprovalStore } from "@goodbots/core/approval-store";
 import { Approvals } from "@goodbots/core/approvals";
-import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { Requester } from "@goodbots/domain/approval";
+import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Array, Deferred, Effect, Fiber, Latch, Layer, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
-import { randal, uuid } from "./fixtures.ts";
-
-const approvals = Approvals.layer.pipe(
-  Layer.provide([SqliteDatabase.layer({ filename: ":memory:" }), layerWebCrypto]),
-);
+import { approvals, randal, uuid } from "./fixtures.ts";
 
 it.effect("lets a requester wait on an approval until you decide it, then ends", () =>
   Effect.gen(function* () {
