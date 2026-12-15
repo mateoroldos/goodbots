@@ -24,7 +24,7 @@ import {
 } from "effect";
 import { AiError } from "effect/ai";
 import { TestClock } from "effect/testing";
-import { layerWebCrypto } from "effect/crypto/SecureRandom";
+import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
 import { noon, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
@@ -58,13 +58,21 @@ const transcript = Array.map((message: Parameters<typeof textOf>[0]) => [
   textOf(message),
 ]);
 
-/** Posts `text` and waits until the turn it starts ends: done, failed or interrupted. */
-const settled = (threadId: ThreadId, text: string) =>
+/** Posts `text` as a new message, the way the page names each message it sends. */
+const post = (threadId: ThreadId, text: string) =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;
-    const { turnId } = yield* threads.post(threadId, text);
+    const random = yield* SecureRandom;
 
-    const ended = yield* threads.watch(threadId).pipe(
+    return yield* threads.post(threadId, MessageId.fromUuid(yield* random.uuidV7()), text);
+  });
+
+/** Waits until a turn ends: done, failed or interrupted. */
+const ended = (threadId: ThreadId, turnId: TurnId) =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+
+    const found = yield* threads.watch(threadId).pipe(
       Stream.map(({ turns }) => Array.findFirst(turns, ({ id }) => id === turnId)),
       Stream.filter(
         (turn) =>
@@ -73,8 +81,12 @@ const settled = (threadId: ThreadId, text: string) =>
       Stream.runHead,
     );
 
-    return yield* Effect.fromOption(Option.flatten(ended)).pipe(Effect.orDie);
+    return yield* Effect.fromOption(Option.flatten(found)).pipe(Effect.orDie);
   });
+
+/** Posts `text` and waits until the turn it starts ends. */
+const settled = (threadId: ThreadId, text: string) =>
+  Effect.flatMap(post(threadId, text), ({ turnId }) => ended(threadId, turnId));
 
 /** How a turn ended: its status, and why it failed. */
 const outcome = ({ status, failure }: Turn) => `${status} ${failure ?? ""}`;
@@ -216,11 +228,10 @@ it.effect(
         );
 
       const thread = yield* Effect.gen(function* () {
-        const threads = yield* Threads.Service;
         const started = yield* startFlights;
 
-        yield* threads.post(started.id, "First");
-        yield* threads.post(started.id, "Second");
+        yield* post(started.id, "First");
+        yield* post(started.id, "Second");
         yield* Effect.yieldNow;
 
         assert.deepStrictEqual(yield* statuses(started.id), ["running", "queued"]);
@@ -316,8 +327,8 @@ it.effect("stops the running turn and the ones queued behind it", () =>
     const store = yield* ThreadStore.Service;
     const thread = yield* startFlights;
 
-    yield* threads.post(thread.id, "First");
-    yield* threads.post(thread.id, "Second");
+    yield* post(thread.id, "First");
+    yield* post(thread.id, "Second");
     yield* Effect.yieldNow;
     yield* threads.stop(thread.id);
 
@@ -357,7 +368,7 @@ it.effect(
 
       yield* watching.await;
       // `post` returns before the turn runs; only the watcher sees it finish.
-      yield* threads.post(thread.id, "Is Sofi booked?");
+      yield* post(thread.id, "Is Sofi booked?");
 
       const conversations = yield* Fiber.join(seen);
 
@@ -407,7 +418,7 @@ it.effect("drafts the reply as it streams, then drops the draft once the reply i
     );
 
     yield* watching.await;
-    yield* threads.post(thread.id, "Is Sofi booked?");
+    yield* post(thread.id, "Is Sofi booked?");
 
     const drafts = yield* Fiber.join(seen);
     const [, reply] = yield* threads.history(thread.id);
@@ -550,6 +561,37 @@ it.effect(
     }).pipe(
       Effect.provide(
         threadsAmong([juli], [rateLimited, Effect.succeed("Yes."), rateLimited, rateLimited]),
+      ),
+    ),
+);
+
+it.effect(
+  "stores and runs a message posted twice once, and orders it by when it was stored, whatever its id says",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* startFlights;
+
+      // Named by a page whose clock runs far ahead, so its id sorts after the reply's.
+      const resent = MessageId.fromUuid("ffffffff-ffff-7fff-bfff-ffffffffffff");
+
+      const first = yield* threads.post(thread.id, resent, "Is Sofi booked?");
+      const again = yield* threads.post(thread.id, resent, "Is Sofi booked?");
+
+      yield* ended(thread.id, first.turnId);
+
+      assert.deepStrictEqual(again, first);
+      assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+        ["You", "Is Sofi booked?"],
+        ["Agent", "Yes."],
+      ]);
+      assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 1);
+    }).pipe(
+      Effect.provide(
+        threadsWith([
+          Effect.andThen(TestClock.adjust("1 second"), Effect.succeed("Yes.")),
+          Effect.succeed("Again."),
+        ]),
       ),
     ),
 );

@@ -116,12 +116,15 @@ export const layer = Layer.effect(
     const history = Effect.fn("ThreadStore.history")(function* (threadId: ThreadId) {
       yield* requireThread(threadId);
 
-      const rows = yield* database
-        .select()
-        .from(message)
-        .where(eq(message.threadId, threadId))
-        .orderBy(asc(message.id))
-        .pipe(Effect.orDie);
+      const rows = yield* (
+        database
+          .select()
+          .from(message)
+          .where(eq(message.threadId, threadId))
+          // The page names your messages, so their ids follow its clock; the server's time orders them.
+          .orderBy(asc(message.createdAt), asc(message.id))
+          .pipe(Effect.orDie)
+      );
 
       return yield* Effect.forEach(rows, (row) => messageFromRow(row)).pipe(Effect.orDie);
     });
@@ -130,12 +133,25 @@ export const layer = Layer.effect(
       const turnRow = yield* turnToRow(value).pipe(Effect.orDie);
       const messageRow = yield* messageToRow(yours).pipe(Effect.orDie);
 
-      yield* database
+      return yield* database
         .transaction(() =>
           Effect.gen(function* () {
             yield* requireThread(value.threadId);
+
+            const [stored] = yield* database
+              .select()
+              .from(message)
+              .where(eq(message.id, yours.id))
+              .pipe(Effect.orDie);
+
+            if (stored !== undefined) {
+              return yield* messageFromRow(stored).pipe(Effect.orDie);
+            }
+
             yield* database.insert(turn).values(turnRow).pipe(Effect.orDie);
             yield* database.insert(message).values(messageRow).pipe(Effect.orDie);
+
+            return yours;
           }),
         )
         .pipe(Effect.catchTag("SqlError", Effect.die));

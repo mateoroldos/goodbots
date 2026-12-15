@@ -59,11 +59,13 @@ export interface Interface {
   readonly start: (input: StartThread) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound>;
   /**
    * Stores your message and queues the turn it starts, then returns your message: `watch` shows the turn run.
+   * You name the message, so posting it again stores and runs it once.
    * The turn asks the agent and stores its reply; your message stays if it fails. It ends interrupted only when
    * you stop it or goodbots stops.
    */
   readonly post: (
     threadId: ThreadId,
+    messageId: MessageId,
     text: string,
   ) => Effect.Effect<Message, ThreadNotFound | AgentNotFound>;
   /** Stops the thread's unfinished turns: the one running, and those queued or waiting. Each ends interrupted. */
@@ -266,15 +268,26 @@ export const layer = Layer.effect(
         return yield* lock.withPermit(running);
       }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
 
-    /** Stores your message and its queued turn, and starts the turn's fiber. */
-    const queue = Effect.fn("Threads.queue")(function* (threadId: ThreadId, text: string) {
+    const post = Effect.fn("Threads.post")(function* (
+      threadId: ThreadId,
+      messageId: MessageId,
+      text: string,
+    ) {
       const thread = yield* store.get(threadId);
 
       yield* agents.get(thread.agentId);
 
       const turnId = TurnId.fromUuid(yield* random.uuidV7());
-      const yours = yield* message(threadId, turnId, Author.cases.You.make({}), text);
       const now = yield* DateTime.now;
+
+      const yours = Message.make({
+        id: messageId,
+        threadId,
+        turnId,
+        author: Author.cases.You.make({}),
+        parts: [{ type: "text", text }],
+        createdAt: now,
+      });
 
       const queued = Turn.make({
         id: turnId,
@@ -285,21 +298,19 @@ export const layer = Layer.effect(
         updatedAt: now,
       });
 
-      // Uninterruptible, so a stored turn always gets its fiber.
-      const turn = yield* Effect.uninterruptible(
-        Effect.andThen(
-          Effect.andThen(store.queue(queued, yours), changed(threadId)),
-          FiberMap.run(turns, turnId, run(threadId, turnId)),
-        ),
+      // Uninterruptible, so a stored turn always gets its fiber. A message stored already has its turn.
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const stored = yield* store.queue(queued, yours);
+
+          if (stored.turnId === turnId) {
+            yield* changed(threadId);
+            yield* FiberMap.run(turns, turnId, run(threadId, turnId));
+          }
+
+          return stored;
+        }),
       );
-
-      return { yours, turn };
-    });
-
-    const post = Effect.fn("Threads.post")(function* (threadId: ThreadId, text: string) {
-      const { yours } = yield* queue(threadId, text);
-
-      return yours;
     });
 
     /**

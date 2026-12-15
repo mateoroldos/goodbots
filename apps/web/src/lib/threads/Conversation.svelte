@@ -12,9 +12,13 @@
     MessageScrollerViewport,
   } from "#lib/components/ui/message-scroller/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
+  import { nextMessageId } from "#lib/threads/message-id.ts";
   import { conversation, draft, sendMessage, stopThread } from "#lib/threads/threads.remote.ts";
 
   let { threadId }: { threadId: string } = $props();
+
+  // Kept until the send succeeds, so sending again after a failure can't store your message twice.
+  let messageId = $state(nextMessageId());
 
   // Live: every change to the thread's messages or turns arrives here, from any tab.
   const thread = $derived(await conversation(threadId));
@@ -82,14 +86,16 @@
   <form
     {...sendMessage.enhance(async (form) => {
       // The live conversation shows your message once it is stored.
-      await form.submit();
-
-      form.element.reset();
+      if (await form.submit()) {
+        form.element.reset();
+        messageId = nextMessageId();
+      }
     })}
     class="mx-auto grid w-full max-w-2xl gap-1 px-8 pb-8"
   >
     <div class="flex items-end gap-2">
       <input {...sendMessage.fields.threadId.as("hidden", threadId)} />
+      <input {...sendMessage.fields.messageId.as("hidden", messageId)} />
       <Textarea
         {...sendMessage.fields.text.as("text")}
         aria-label="Message to {thread.agent}"
