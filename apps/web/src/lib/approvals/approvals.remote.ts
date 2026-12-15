@@ -10,6 +10,7 @@ import { error } from "@sveltejs/kit";
 import type { Project } from "@goodbots/domain/project";
 import type { Thread } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Option, Schema, Stream, absurd } from "effect";
+import { recentActivity } from "#lib/activity/activity.remote.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { labelOf } from "#lib/tools/labels.ts";
 
@@ -105,7 +106,7 @@ export const waitingOnYou = query.live(() =>
   ),
 );
 
-/** Approves or denies an approval; the agent waiting on it gets the answer. */
+/** Approves or denies an approval; the agent waiting on it gets the answer, and your activity shows the decision. */
 export const decide = command(
   Schema.toStandardSchemaV1(Schema.Struct({ approvalId: ApprovalId, decision: Decision })),
   ({ approvalId, decision }) =>
@@ -118,5 +119,5 @@ export const decide = command(
           ApprovalNotFound: () => error(404, "This approval doesn't exist."),
           ApprovalConflict: ({ status }) => error(409, `You already ${status} this.`),
         }),
-    ),
+    ).then(() => recentActivity().refresh()),
 );
