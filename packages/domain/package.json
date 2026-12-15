@@ -6,6 +6,7 @@
   "exports": {
     "./activity": "./src/activity.ts",
     "./agent": "./src/agent.ts",
+    "./approval": "./src/approval.ts",
     "./message": "./src/message.ts",
     "./project": "./src/project.ts",
     "./text": "./src/text.ts",

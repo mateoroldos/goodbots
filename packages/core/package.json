@@ -6,6 +6,7 @@
   "exports": {
     "./activity-log": "./src/activity/activity-log.ts",
     "./agents": "./src/agents/agents.ts",
+    "./approval-store": "./src/approvals/approval-store.ts",
     "./models": "./src/models/models.ts",
     "./project-store": "./src/projects/project-store.ts",
     "./projects": "./src/projects/projects.ts",

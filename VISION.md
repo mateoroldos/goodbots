@@ -28,6 +28,7 @@ When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights s
 
 - Nothing goes out without a rule that allows it. The default is to ask.
 - An approval says what it allows, never expires, and acts once however many times you approve it.
+- Any agent can ask you through goodbots, not only yours: Claude Code or another harness sends its tool call and waits on your answer.
 - Agents are text files you write. They learn by proposing a diff; they never edit themselves.
 - Every action lands in the project's activity, with the rule that allowed it.
 - The core knows no provider. WhatsApp, Gmail and Claude Code are connections like any other.

@@ -1,6 +1,8 @@
 import type { DateTime } from "effect";
 import { Schema, Struct } from "effect";
 import { AgentId } from "./agent.ts";
+import type { Approval } from "./approval.ts";
+import { ApprovalId, Decision, Requester } from "./approval.ts";
 import { PrefixedId } from "./id.ts";
 import type { Project } from "./project.ts";
 import { ProjectId } from "./project.ts";
@@ -18,6 +20,8 @@ export const Actor = Schema.TaggedUnion({
   You: {},
   /** One of your agents, through a tool: Randal creates a project. */
   Agent: { agentId: AgentId },
+  /** An agent goodbots doesn't run, through goodbots' API: Claude Code asks for an approval. */
+  Outside: { client: Text },
   /** The install itself, with no agent involved: marking turns a restart cut off, firing a schedule. */
   Goodbots: {},
 });
@@ -28,6 +32,8 @@ export type Actor = typeof Actor.Type;
 export const Action = Schema.TaggedUnion({
   ProjectCreated: { projectId: ProjectId },
   ProjectStatusSet: { projectId: ProjectId, status: Text },
+  ApprovalRequested: { approvalId: ApprovalId },
+  ApprovalDecided: { approvalId: ApprovalId, decision: Decision },
   ThreadStarted: { threadId: ThreadId },
 });
 
@@ -68,6 +74,38 @@ export const projectStatusSet = (project: Project, at: DateTime.Utc, by: Attribu
     actor: by.actor,
     action: Action.cases.ProjectStatusSet.make({ projectId: project.id, status: project.status }),
     projectId: project.id,
+    createdAt: at,
+  });
+
+/** Who asked for an approval, as the activity names them. */
+const actorOf = (requester: Requester) =>
+  Requester.match(requester, {
+    Agent: ({ agentId }) => Actor.cases.Agent.make({ agentId }),
+    Outside: ({ client }) => Actor.cases.Outside.make({ client }),
+  });
+
+/** The entry for a new approval, by whoever asked for it. */
+export const approvalRequested = (approval: Approval, activityId: ActivityId) =>
+  Activity.make({
+    id: activityId,
+    actor: actorOf(approval.requester),
+    action: Action.cases.ApprovalRequested.make({ approvalId: approval.id }),
+    ...Struct.pick(approval, ["projectId"]),
+    createdAt: approval.createdAt,
+  });
+
+/** The entry for a decided approval, at `at`. */
+export const approvalDecided = (
+  approval: Approval,
+  decision: Decision,
+  at: DateTime.Utc,
+  by: Attribution,
+) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.ApprovalDecided.make({ approvalId: approval.id, decision }),
+    ...Struct.pick(approval, ["projectId"]),
     createdAt: at,
   });
 
