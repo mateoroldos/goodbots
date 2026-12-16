@@ -8,6 +8,8 @@ You see what is waiting on you, what your agents are doing, and where each proje
 
 Pre-alpha. It runs on your machine: threads with your agents, projects, and approvals that outside agents such as Claude Code ask for over MCP. What it stores may still change.
 
+Its pages have no login, unlike MCP, which needs `GOODBOTS_API_TOKEN`: anyone who can reach its address can read your threads and approve as you. It listens on `127.0.0.1` only; if you set `GOODBOTS_HTTP_HOST` (and `GOODBOTS_HTTP_ORIGIN` to match) to reach it from elsewhere, put something in front that signs you in.
+
 Why it exists and what it will and won't be: [VISION.md](VISION.md).
 
 ## License
