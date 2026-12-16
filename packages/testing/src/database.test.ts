@@ -88,21 +88,24 @@ const newerStarted = Activity.make(
   youDid(3, Action.cases.ThreadStarted.make({ threadId: newer.id })),
 );
 
-it.effect("keeps projects and threads in order, each with the activity that created it", () =>
-  Effect.gen(function* () {
-    const projects = yield* ProjectStore.Service;
-    const threads = yield* ThreadStore.Service;
-    const log = yield* ActivityLog.Service;
+it.effect(
+  "keeps projects and threads in order, each with the activity that created it, the newest first",
+  () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const threads = yield* ThreadStore.Service;
+      const log = yield* ActivityLog.Service;
 
-    yield* projects.add(project, byYou(1));
-    yield* threads.add(newer, byYou(3));
-    yield* threads.add(older, byYou(2));
+      yield* projects.add(project, byYou(1));
+      yield* threads.add(newer, byYou(3));
+      yield* threads.add(older, byYou(2));
 
-    assert.deepStrictEqual(yield* projects.list, [project]);
-    assert.deepStrictEqual(yield* threads.list, [newer, older]);
-    assert.deepStrictEqual(yield* threads.get(older.id), older);
-    assert.deepStrictEqual(yield* log.list, [newerStarted, olderStarted, projectCreated]);
-  }).pipe(Effect.provide(database)),
+      assert.deepStrictEqual(yield* projects.list, [project]);
+      assert.deepStrictEqual(yield* threads.list, [newer, older]);
+      assert.deepStrictEqual(yield* threads.get(older.id), older);
+      assert.deepStrictEqual(yield* log.latest(10), [newerStarted, olderStarted, projectCreated]);
+      assert.deepStrictEqual(yield* log.latest(2), [newerStarted, olderStarted]);
+    }).pipe(Effect.provide(database)),
 );
 
 it.effect(
@@ -125,7 +128,7 @@ it.effect(
         projects.setStatus(ProjectId.fromUuid(uuid(9)), "Done.", byRandal),
       );
 
-      const [latest] = yield* log.list;
+      const [latest] = yield* log.latest(10);
 
       assert.deepStrictEqual(yield* projects.list, [changed]);
       assert.strictEqual(changed.status, "All three booked.");
@@ -135,7 +138,7 @@ it.effect(
         Action.cases.ProjectStatusSet.make({ projectId: project.id, status: "All three booked." }),
         project.id,
       ]);
-      assert.strictEqual((yield* log.list).length, 2);
+      assert.strictEqual((yield* log.latest(10)).length, 2);
     }).pipe(Effect.provide(database)),
 );
 
@@ -192,7 +195,7 @@ it.effect(
       const twice = yield* approvals.decide(first.id, "approved", byYou(6));
       const conflict = yield* Effect.flip(approvals.decide(first.id, "denied", byYou(7)));
 
-      const entries = yield* log.list;
+      const entries = yield* log.latest(10);
 
       assert.deepStrictEqual(again, first);
       assert.deepStrictEqual(taken, new CallIdTaken({ callId: "toolu_1", approvalId: first.id }));
@@ -242,7 +245,7 @@ it.effect("decides an approval once when you approve and deny it at the same mom
 
     const stored = yield* approvals.get(asked.id);
 
-    const decided = Array.filter(yield* log.list, ({ action }) =>
+    const decided = Array.filter(yield* log.latest(10), ({ action }) =>
       Action.guards.ApprovalDecided(action),
     );
 
@@ -286,7 +289,7 @@ it.effect("refuses a thread in a missing project and writes nothing", () =>
 
     assert.strictEqual(error._tag, "ProjectNotFound");
     assert.deepStrictEqual(yield* threads.list, []);
-    assert.deepStrictEqual(yield* log.list, []);
+    assert.deepStrictEqual(yield* log.latest(10), []);
   }).pipe(Effect.provide(database)),
 );
 

@@ -37,7 +37,7 @@ export const recentActivity = query(() =>
       const approvals = yield* Approvals.Service;
 
       const [entries, projects, threads] = yield* Effect.all([
-        log.list,
+        log.latest(shown),
         Projects.Service.use((projects) => projects.list),
         Threads.Service.use((threads) => threads.list),
       ]);
@@ -79,7 +79,7 @@ export const recentActivity = query(() =>
           return { id: entry.id, text, at: DateTime.formatIso(entry.createdAt) } satisfies Line;
         });
 
-      return yield* Effect.forEach(Array.take(entries, shown), lineOf);
+      return yield* Effect.forEach(entries, lineOf);
     }),
   ),
 );

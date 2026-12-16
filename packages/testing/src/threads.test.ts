@@ -920,7 +920,7 @@ it.effect(
 
       const history = yield* threads.history(thread.id);
 
-      const statusSet = Array.filter(yield* log.list, ({ action }) =>
+      const statusSet = Array.filter(yield* log.latest(10), ({ action }) =>
         Action.guards.ProjectStatusSet(action),
       );
 

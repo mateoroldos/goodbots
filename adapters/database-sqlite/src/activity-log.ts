@@ -49,13 +49,13 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const database = yield* Drizzle.Service;
 
-    const list = Effect.gen(function* () {
-      const rows = yield* database.select().from(table).orderBy(desc(table.id));
+    const latest = Effect.fn("ActivityLog.latest")(function* (count: number) {
+      const rows = yield* database.select().from(table).orderBy(desc(table.id)).limit(count);
 
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
-    }).pipe(Effect.orDie, Effect.withSpan("ActivityLog.list"));
+    }, Effect.orDie);
 
-    return ActivityLog.Service.of({ list });
+    return ActivityLog.Service.of({ latest });
   }),
 );
 
