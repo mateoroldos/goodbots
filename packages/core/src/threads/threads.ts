@@ -203,6 +203,33 @@ const toolReasons: ReadonlySet<string> = new Set([
   "ToolkitRequiredError",
 ]);
 
+/** The calls a step's model made for goodbots to run, as they're stored. */
+const callsOf = (parts: ReadonlyArray<Steps.Part>) =>
+  Array.filterMap(parts, (part) =>
+    part.type === "tool-call" && !part.providerExecuted
+      ? Result.succeed({
+          type: "tool-call" as const,
+          id: part.id,
+          name: part.name,
+          params: part.params,
+        })
+      : Result.failVoid,
+  );
+
+/** The results of the calls goodbots ran in a step, as they're stored. */
+const resultsOf = (parts: ReadonlyArray<Steps.Part>) =>
+  Array.filterMap(parts, (part) =>
+    part.type === "tool-result" && !part.providerExecuted && !part.preliminary
+      ? Result.succeed({
+          type: "tool-result" as const,
+          id: part.id,
+          name: part.name,
+          isFailure: part.isFailure,
+          result: part.encodedResult,
+        })
+      : Result.failVoid,
+  );
+
 /** Whether the next model should answer: its provider failed, not a tool, which would fail the next model too. */
 const providerFailed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
   Schema.is(TurnFailed)(error) && !toolReasons.has(error.reason._tag);
@@ -330,28 +357,8 @@ export const layer = Layer.effect(
             ),
           );
 
-          const calls = Array.filterMap(parts, (part) =>
-            part.type === "tool-call" && !part.providerExecuted
-              ? Result.succeed({
-                  type: "tool-call" as const,
-                  id: part.id,
-                  name: part.name,
-                  params: part.params,
-                })
-              : Result.failVoid,
-          );
-
-          const results = Array.filterMap(parts, (part) =>
-            part.type === "tool-result" && !part.providerExecuted && !part.preliminary
-              ? Result.succeed({
-                  type: "tool-result" as const,
-                  id: part.id,
-                  name: part.name,
-                  isFailure: part.isFailure,
-                  result: part.encodedResult,
-                })
-              : Result.failVoid,
-          );
+          const calls = callsOf(parts);
+          const results = resultsOf(parts);
 
           // Calls the agent's rules held back: refused at once when they never allow the tool, else asked of you.
           const held = Array.filter(calls, ({ id }) =>
