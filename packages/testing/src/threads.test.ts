@@ -413,6 +413,52 @@ it.effect(
     ),
 );
 
+it.effect(
+  "counts each change to a thread, so a conversation read at a lower revision reads as out of date",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* startFlights;
+      const other = yield* startFlights;
+
+      const before = yield* threads.conversation(thread.id);
+
+      // What `follow` says of the thread until its count passes the conversation read before.
+      const moved = yield* Effect.forkChild(
+        threads.follow.pipe(
+          Stream.map(({ revisions }) => revisions.get(thread.id) ?? 0),
+          Stream.takeUntil((count) => count > before.revision.count),
+          Stream.runLast,
+        ),
+      );
+
+      yield* settled(thread.id, "Is Sofi booked?");
+
+      const after = yield* threads.conversation(thread.id);
+      const now = yield* Stream.runHead(threads.follow);
+
+      assert.isAbove(
+        Option.getOrElse(yield* Fiber.join(moved), () => 0),
+        0,
+      );
+      assert.strictEqual(before.revision.count, 0);
+      assert.isAbove(after.revision.count, before.revision.count);
+      assert.deepStrictEqual(
+        Option.map(now, ({ run, revisions, drafts }) => [
+          run,
+          revisions.get(thread.id),
+          revisions.get(other.id),
+          drafts.size,
+        ]),
+        Option.some([after.revision.run, after.revision.count, undefined, 0]),
+      );
+      assert.deepStrictEqual(transcript(after.messages), [
+        ["You", "Is Sofi booked?"],
+        ["Agent", "Yes."],
+      ]);
+    }).pipe(Effect.provide(threadsWith([Effect.succeed("Yes.")]))),
+);
+
 it.effect("drafts the reply as it streams, then drops the draft once the reply is stored", () =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;

@@ -54,17 +54,37 @@ export class EmptyReply extends Schema.TaggedError<EmptyReply, { readonly brand:
   { threadId: ThreadId },
 ) {}
 
-/** A thread as stored: its messages and its turns, oldest first. */
+/**
+ * Where a thread stands: each change to its messages or turns counts `count` one up from when goodbots started,
+ * which `run` names. A conversation read at a lower count, or in another run, is out of date.
+ */
+export interface Revision {
+  readonly run: string;
+  readonly count: number;
+}
+
+/** A thread as stored: its messages and its turns, oldest first, read at `revision`. */
 export interface Conversation {
   readonly thread: Thread;
   readonly messages: ReadonlyArray<Message>;
   readonly turns: ReadonlyArray<Turn>;
+  readonly revision: Revision;
 }
 
 /** The reply a running turn has written so far. */
 export interface Draft {
   readonly turnId: TurnId;
   readonly text: string;
+}
+
+/**
+ * Every thread's revision count in this `run`, and every draft. A thread not changed since goodbots started has no
+ * count, which counts as 0.
+ */
+export interface Followed {
+  readonly run: string;
+  readonly revisions: ReadonlyMap<ThreadId, number>;
+  readonly drafts: ReadonlyMap<ThreadId, Draft>;
 }
 
 /** Conversations between you and an agent. Each thread runs one turn at a time, whoever sends. */
@@ -100,6 +120,13 @@ export interface Interface {
    * in memory only: the turn stores the finished reply as a message, and a turn that ends early drops it.
    */
   readonly draft: (threadId: ThreadId) => Stream.Stream<Option.Option<Draft>>;
+  /** The thread as stored now. */
+  readonly conversation: (threadId: ThreadId) => Effect.Effect<Conversation, ThreadNotFound>;
+  /**
+   * Every thread's revision and draft now, then again after each change: one stream for all threads, so a reader
+   * follows any of them at once, and reads a conversation again when its revision moves past it.
+   */
+  readonly follow: Stream.Stream<Followed>;
 }
 
 /** What can fail a turn. */
@@ -270,7 +297,17 @@ export const layer = Layer.effect(
     /** Each thread's draft, while its turn writes a reply. */
     const drafts = yield* SubscriptionRef.make<ReadonlyMap<ThreadId, Draft>>(new Map());
 
-    const changed = (threadId: ThreadId) => Effect.asVoid(PubSub.publish(changes, threadId));
+    /** Names this run of goodbots, from the layer's start, which revision counts start from. */
+    const thisRun = yield* random.uuidV7();
+
+    /** How many times each thread changed since the layer started. */
+    const revisions = yield* SubscriptionRef.make<ReadonlyMap<ThreadId, number>>(new Map());
+
+    // The revision moves before the signal, so whoever the signal wakes reads it moved.
+    const changed = (threadId: ThreadId) =>
+      SubscriptionRef.update(revisions, (current) =>
+        new Map(current).set(threadId, (current.get(threadId) ?? 0) + 1),
+      ).pipe(Effect.andThen(PubSub.publish(changes, threadId)), Effect.asVoid);
 
     const advance = (turnId: TurnId, event: Event) =>
       Effect.tap(store.advance(turnId, event), ({ threadId }) => changed(threadId));
@@ -839,12 +876,16 @@ export const layer = Layer.effect(
       (turn) => tryResume(turn).pipe(Effect.catchCause(Effect.logError)),
     );
 
+    // The revision first: a change after it counts higher, so a reader never takes a stale read for a current one.
     const read = (threadId: ThreadId) =>
-      Effect.all({
-        thread: store.get(threadId),
-        messages: store.history(threadId),
-        turns: store.turns(threadId),
-      });
+      Effect.flatMap(SubscriptionRef.get(revisions), (current) =>
+        Effect.all({
+          thread: store.get(threadId),
+          messages: store.history(threadId),
+          turns: store.turns(threadId),
+          revision: Effect.succeed({ run: thisRun, count: current.get(threadId) ?? 0 }),
+        }),
+      );
 
     const watch = (threadId: ThreadId) =>
       Stream.unwrap(
@@ -875,6 +916,12 @@ export const layer = Layer.effect(
           Stream.map((current) => Option.fromNullishOr(current.get(threadId))),
           Stream.changes,
         ),
+      conversation: read,
+      follow: Stream.zipLatestWith(
+        SubscriptionRef.changes(revisions),
+        SubscriptionRef.changes(drafts),
+        (revisions, drafts) => ({ run: thisRun, revisions, drafts }),
+      ),
     });
   }),
 );
