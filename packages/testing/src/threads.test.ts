@@ -635,6 +635,115 @@ const booking = Layer.effect(
   Layer.provide(Booking.toLayer({ Book: ({ name }) => Effect.succeed(`${name} is booked.`) })),
 );
 
+/** Juli, who may book without asking. */
+const booker = Agent.make({ ...juli, rules: { Book: "allow" } });
+
+it.effect(
+  "keeps what a step ran when its model fails partway, so the next model goes on without running it again",
+  () => {
+    const booked = Ref.makeUnsafe<ReadonlyArray<string>>([]);
+
+    return Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
+
+      const turn = yield* settled(thread.id, "Book Sofi");
+
+      const history = yield* threads.history(thread.id);
+      const [, second] = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.strictEqual(outcome(turn), "done ");
+      assert.deepStrictEqual(yield* Ref.get(booked), ["Sofi"]);
+      assert.deepStrictEqual(
+        Array.map(history, ({ parts }) => parts),
+        [
+          [{ type: "text", text: "Book Sofi" }],
+          [
+            { type: "tool-call", id: "call-1", name: "Book", params: { name: "Sofi" } },
+            {
+              type: "tool-result",
+              id: "call-1",
+              name: "Book",
+              isFailure: false,
+              result: "Sofi is booked.",
+            },
+          ],
+          [{ type: "text", text: "Done, Sofi is booked." }],
+        ],
+      );
+      assert.isDefined(second);
+      assert.deepStrictEqual(
+        Array.map(second.content, ({ role }) => role),
+        ["system", "user", "assistant", "tool"],
+      );
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [booker],
+          [
+            Effect.succeed({
+              tool: "Book",
+              params: { name: "Sofi" },
+              cut: new AiError.RateLimitError({}),
+            }),
+            Effect.succeed("Done, Sofi is booked."),
+          ],
+          travelWith(booked),
+        ),
+      ),
+    );
+  },
+);
+
+it.effect("keeps a call a stopped step left running, answered that it may have run", () => {
+  const started = Latch.makeUnsafe();
+
+  const stuck = Layer.effect(
+    Steps.Service,
+    Effect.map(Booking, (ready) =>
+      Steps.Service.of({
+        stream: (_, _rules, prompt, last) => Steps.streamWith(ready)(prompt, last),
+        call: (_, call) => Steps.callWith(ready)(call),
+      }),
+    ),
+  ).pipe(
+    Layer.provide(Booking.toLayer({ Book: () => Effect.andThen(started.open, Effect.never) })),
+  );
+
+  return Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+
+    yield* post(thread.id, "Book Sofi");
+    yield* started.await;
+    yield* threads.stop(thread.id);
+
+    const history = yield* threads.history(thread.id);
+
+    assert.deepStrictEqual(
+      Array.map(history, ({ parts }) => parts),
+      [
+        [{ type: "text", text: "Book Sofi" }],
+        [
+          { type: "tool-call", id: "call-1", name: "Book", params: { name: "Sofi" } },
+          {
+            type: "tool-result",
+            id: "call-1",
+            name: "Book",
+            isFailure: true,
+            result:
+              "The turn stopped before this call had a result: it may not have run, or it may have. Check before you repeat it.",
+          },
+        ],
+      ],
+    );
+  }).pipe(
+    Effect.provide(
+      threadsWith([Effect.succeed({ tool: "Book", params: { name: "Sofi" } })], stuck),
+    ),
+  );
+});
+
 it.effect(
   "stores each step as a message, its tool calls with their results and its usage, and sends them back",
   () =>
