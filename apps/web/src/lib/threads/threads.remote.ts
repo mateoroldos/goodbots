@@ -47,10 +47,10 @@ export interface Line {
   readonly tools: ReadonlyArray<ToolLine>;
 }
 
-/** The tools a turn's steps called, in order, each with whether its result was a failure. */
+/** The tools a turn's steps called, in order, each with whether its result was a failure. Takes the turn's messages. */
 const toolsOf = (turn: Turn, messages: ReadonlyArray<Message>): ReadonlyArray<ToolLine> =>
   Array.flatMap(messages, (message) => {
-    if (message.turnId !== turn.id || !Author.guards.Agent(message.author)) {
+    if (!Author.guards.Agent(message.author)) {
       return [];
     }
 
@@ -114,7 +114,10 @@ const problemOf = ({ failure, failureDetail }: Turn) =>
     Match.exhaustive,
   );
 
-/** Where a turn's reply goes: the reply, how the turn ended without one, or that it is running. */
+/**
+ * Where a turn's reply goes: the reply, how the turn ended without one, or that it is running. Takes the turn's
+ * messages.
+ */
 const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Omit<Line, "id">> => {
   const tools = toolsOf(turn, messages);
 
@@ -122,9 +125,7 @@ const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Om
   const text = Array.join(
     Array.filter(
       Array.filterMap(messages, (message) =>
-        message.turnId === turn.id && Author.guards.Agent(message.author)
-          ? Result.succeed(textOf(message))
-          : Result.failVoid,
+        Author.guards.Agent(message.author) ? Result.succeed(textOf(message)) : Result.failVoid,
       ),
       (step) => step !== "",
     ),
@@ -153,23 +154,31 @@ const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Om
  * Each turn's message from you, then its reply. The reply's row keeps the turn's id from "working" to the reply, so
  * the page changes one row in place: the scroller jumps to the top when one row replaces another.
  */
-const linesOf = ({ messages, turns }: Threads.Conversation) =>
-  Array.flatMap(turns, (turn): ReadonlyArray<Line> => [
-    ...Array.filterMap(messages, (message) =>
-      message.turnId === turn.id && Author.guards.You(message.author)
-        ? Result.succeed({
-            id: message.id,
-            kind: "yours" as const,
-            text: textOf(message),
-            tools: [],
-          })
-        : Result.failVoid,
-    ),
-    ...Option.match(replyOf(turn, messages), {
-      onSome: (reply) => [{ id: turn.id, ...reply }],
-      onNone: () => [],
-    }),
-  ]);
+const linesOf = ({ messages, turns }: Threads.Conversation) => {
+  // Each turn's messages, found once, so a long thread costs one pass rather than one per turn.
+  const byTurn = Array.groupBy(messages, ({ turnId }) => turnId);
+
+  return Array.flatMap(turns, (turn): ReadonlyArray<Line> => {
+    const own = byTurn[turn.id] ?? [];
+
+    return [
+      ...Array.filterMap(own, (message) =>
+        Author.guards.You(message.author)
+          ? Result.succeed({
+              id: message.id,
+              kind: "yours" as const,
+              text: textOf(message),
+              tools: [],
+            })
+          : Result.failVoid,
+      ),
+      ...Option.match(replyOf(turn, own), {
+        onSome: (reply) => [{ id: turn.id, ...reply }],
+        onNone: () => [],
+      }),
+    ];
+  });
+};
 
 /**
  * A thread's title, its agent's name, its lines, whether a turn is unfinished, which you can stop, and the reply its
