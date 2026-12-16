@@ -9,7 +9,7 @@ import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
 import { StartThread, ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
-import { Array, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
+import { Array, Effect, Match, Option, Result, Schema, Stream } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { labelOf } from "#lib/tools/labels.ts";
 
@@ -172,8 +172,9 @@ const linesOf = ({ messages, turns }: Threads.Conversation) =>
   ]);
 
 /**
- * A thread's title, its agent's name, its lines, and whether a turn is unfinished, which you can stop, kept current
- * while the page is open.
+ * A thread's title, its agent's name, its lines, whether a turn is unfinished, which you can stop, and the reply its
+ * agent is writing, kept current while the page is open. One stream, so each open thread holds one connection. The
+ * reply comes at most every 100ms, each time with the whole thread.
  */
 export const conversation = query.live(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
   CoreRuntime.live(
@@ -181,7 +182,7 @@ export const conversation = query.live(Schema.toStandardSchemaV1(ThreadId), (thr
       const threads = yield* Threads.Service;
       const agents = yield* Agents.Service;
 
-      return threads.watch(threadId).pipe(
+      const stored = threads.watch(threadId).pipe(
         Stream.mapEffect((current) =>
           agents.get(current.thread.agentId).pipe(
             Effect.map(({ agent }) => agent.name),
@@ -197,24 +198,20 @@ export const conversation = query.live(Schema.toStandardSchemaV1(ThreadId), (thr
           ),
         ),
       );
+
+      const written = threads
+        .draft(threadId)
+        .pipe(
+          Stream.buffer({ capacity: 1, strategy: "sliding" }),
+          Stream.throttle({ cost: () => 1, units: 1, duration: "100 millis" }),
+        );
+
+      return Stream.zipLatestWith(stored, written, (current, draft) => ({
+        ...current,
+        draft: Option.getOrUndefined(draft),
+      }));
     }).pipe(Stream.unwrap),
     () => error(404, "This thread doesn't exist."),
-  ),
-);
-
-/**
- * The reply the thread's agent is writing, while it writes. Sent at most every 100ms: each value carries the whole
- * reply so far, and the page shows only the latest.
- */
-export const draft = query.live(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
-  CoreRuntime.live(
-    Threads.Service.use((threads) => Effect.succeed(threads.draft(threadId))).pipe(
-      Stream.unwrap,
-      Stream.buffer({ capacity: 1, strategy: "sliding" }),
-      Stream.throttle({ cost: () => 1, units: 1, duration: "100 millis" }),
-      Stream.map(Option.getOrUndefined),
-    ),
-    absurd,
   ),
 );
 
