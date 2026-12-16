@@ -10,7 +10,22 @@ import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, next, Trigger, Turn, TurnConflict, TurnId } from "@goodbots/domain/turn";
-import { Array, Cause, Effect, Exit, Number, Option, Result, Scheduler, Schema } from "effect";
+import { Database } from "bun:sqlite";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  Array,
+  Cause,
+  Effect,
+  Exit,
+  Layer,
+  Number,
+  Option,
+  Result,
+  Scheduler,
+  Schema,
+} from "effect";
 import { noon, randal, uuid } from "./fixtures.ts";
 
 const database = SqliteDatabase.layer({ filename: ":memory:" });
@@ -278,6 +293,46 @@ it.effect.prop(
       ]);
       assert.deepStrictEqual(yield* threads.history(newer.id), []);
     }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "refuses a row that points to a row that doesn't exist, and won't open a database that has one",
+  () =>
+    Effect.gen(function* () {
+      const folder = yield* Effect.acquireRelease(
+        Effect.promise(() => mkdtemp(join(tmpdir(), "goodbots-"))),
+        (path) => Effect.promise(() => rm(path, { recursive: true })),
+      );
+
+      const filename = join(folder, "goodbots.sqlite");
+
+      yield* Effect.gen(function* () {
+        const projects = yield* ProjectStore.Service;
+        const threads = yield* ThreadStore.Service;
+
+        yield* projects.add(project, byYou(1));
+        yield* threads.add(older, byYou(2));
+
+        // No turn `queued` is stored.
+        const unqueued = yield* Effect.exit(threads.append(message(1, "Book Sofi.")));
+
+        assert.isTrue(Exit.hasDies(unqueued));
+      }).pipe(Effect.provide(SqliteDatabase.layer({ filename })));
+
+      // A second connection has foreign keys off, as SQLite starts.
+      const raw = new Database(filename);
+
+      raw.run(
+        "INSERT INTO message (id, thread_id, turn_id, author, parts, created_at) VALUES ('msg_1', 'thr_1', 'trn_1', '{}', '[]', '')",
+      );
+      raw.close();
+
+      const opened = yield* Effect.exit(
+        Effect.scoped(Layer.build(SqliteDatabase.layer({ filename }))),
+      );
+
+      assert.isTrue(Exit.hasDies(opened));
+    }),
 );
 
 it.effect("refuses a thread in a missing project and writes nothing", () =>

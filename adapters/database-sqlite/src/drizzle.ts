@@ -24,15 +24,46 @@ const migrations = Record.mapKeys(
   (path) => Option.getOrElse(Array.get(String.split(path, "/"), 2), () => path),
 );
 
-/** Opens the database once: foreign keys on, then every pending migration. Needs a SqliteClient. */
+/** A row `PRAGMA foreign_key_check` finds: one that points to a row that doesn't exist. */
+interface Broken {
+  readonly table: string;
+  readonly rowid: number;
+  readonly parent: string;
+}
+
+/**
+ * Opens the database once: every pending migration, then foreign keys on. Migrations run first because they run in a
+ * transaction, where SQLite ignores turning foreign keys off, and rebuilding a table others point to needs them off.
+ * The migrations and the check that no row points nowhere share one transaction, so a migration that breaks a row
+ * is undone and stops the open, as SQLite's own guide to changing a table does. Needs a SqliteClient.
+ */
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const database = yield* makeWithDefaults();
 
-    yield* database.run(sql`PRAGMA foreign_keys = ON`);
+    yield* database.transaction(() =>
+      Effect.gen(function* () {
+        yield* migrate(readMigrationsFromRecord(migrations), database._.session);
 
-    yield* migrate(readMigrationsFromRecord(migrations), database._.session);
+        const broken = yield* database.all<Broken>(sql`PRAGMA foreign_key_check`);
+
+        if (Array.isReadonlyArrayNonEmpty(broken)) {
+          const named = Array.map(
+            Array.take(broken, 5),
+            ({ table, rowid, parent }) => `${table} row ${rowid} points to a missing ${parent}`,
+          );
+
+          return yield* Effect.die(
+            new Error(
+              `${broken.length} rows point to rows that don't exist, so the database stays as it was: ${Array.join(named, "; ")}.`,
+            ),
+          );
+        }
+      }),
+    );
+
+    yield* database.run(sql`PRAGMA foreign_keys = ON`);
 
     return database;
   }),
