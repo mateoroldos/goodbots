@@ -24,6 +24,7 @@ import {
   Option,
   PubSub,
   RcMap,
+  Ref,
   Scope,
   Result,
   Schema,
@@ -230,6 +231,13 @@ const resultsOf = (parts: ReadonlyArray<Steps.Part>) =>
       : Result.failVoid,
   );
 
+/** The parts that say what a step called, what ran, and what waited on you. */
+const callParts: ReadonlySet<string> = new Set([
+  "tool-call",
+  "tool-result",
+  "tool-approval-request",
+]);
+
 /** Whether the next model should answer: its provider failed, not a tool, which would fail the next model too. */
 const providerFailed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
   Schema.is(TurnFailed)(error) && !toolReasons.has(error.reason._tag);
@@ -295,6 +303,60 @@ export const layer = Layer.effect(
       });
 
     /**
+     * Stores what a step cut short already called, so the next model, or the next turn, doesn't run it again: each
+     * call with its result, or, without one, that it may have run; on the last step, where tools don't run, that it
+     * didn't. Calls that waited on you never ran, so they go.
+     */
+    const keepRan = (
+      thread: Thread,
+      turnId: TurnId,
+      last: boolean,
+      seen: ReadonlyArray<Steps.Part>,
+    ) =>
+      Effect.gen(function* () {
+        const held = new Set(
+          Array.filterMap(seen, (part) =>
+            part.type === "tool-approval-request"
+              ? Result.succeed(part.toolCallId)
+              : Result.failVoid,
+          ),
+        );
+
+        const calls = Array.filter(callsOf(seen), ({ id }) => !held.has(id));
+        const results = resultsOf(seen);
+
+        if (!Array.isReadonlyArrayNonEmpty(calls)) {
+          return;
+        }
+
+        const answered = Array.map(calls, ({ id, name }) =>
+          Option.getOrElse(
+            Array.findFirst(results, (result) => result.id === id),
+            () => ({
+              type: "tool-result" as const,
+              id,
+              name,
+              isFailure: true,
+              result: last ? unanswered(true) : stopped,
+            }),
+          ),
+        );
+
+        yield* store.append(
+          Message.make({
+            id: MessageId.fromUuid(yield* random.uuidV7()),
+            threadId: thread.id,
+            turnId,
+            author: Author.cases.Agent.make({ agentId: thread.agentId }),
+            parts: [...calls, ...answered],
+            createdAt: yield* DateTime.now,
+          }),
+        );
+
+        yield* changed(thread.id);
+      }).pipe(Effect.orDie);
+
+    /**
      * A turn's steps: each asks the model once, runs the tools it calls, and stores what it wrote as one message.
      * The turn goes on while the model calls tools, up to the agent's step limit. Answers the last step's message.
      */
@@ -333,6 +395,10 @@ export const layer = Layer.effect(
           const history = yield* store.history(thread.id);
           const prompt = promptOf(instructions, history);
 
+          // The step's calls and results as they arrive: tools run while the model still streams, so a step that
+          // fails or stops partway may have run some, which the next model must see.
+          const ran = yield* Ref.make<ReadonlyArray<Steps.Part>>([]);
+
           const parts = yield* steps
             .stream(
               thread,
@@ -345,7 +411,13 @@ export const layer = Layer.effect(
                 (error) => new TurnFailed({ threadId: thread.id, reason: error.reason }),
               ),
               Stream.tap((part) => (part.type === "text-delta" ? write(part.delta) : Effect.void)),
+              Stream.tap((part) =>
+                callParts.has(part.type) ? Ref.update(ran, Array.append(part)) : Effect.void,
+              ),
               Stream.runCollect,
+              Effect.onError(() =>
+                Effect.flatMap(Ref.get(ran), (seen) => keepRan(thread, turnId, last, seen)),
+              ),
             );
 
           const text = String.trim(

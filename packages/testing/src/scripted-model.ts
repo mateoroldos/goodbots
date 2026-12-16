@@ -1,8 +1,8 @@
 import { Models } from "@goodbots/core/models";
 import { ModelNotFound } from "@goodbots/domain/agent";
 import { Array, Context, Effect, Layer, Predicate, Ref, Stream, String } from "effect";
-import type { AiError, Prompt, Response } from "effect/ai";
-import { LanguageModel } from "effect/ai";
+import type { Prompt, Response } from "effect/ai";
+import { AiError, LanguageModel } from "effect/ai";
 
 interface Call {
   readonly tool: string;
@@ -11,11 +11,12 @@ interface Call {
 
 /**
  * What the model answers in one step: text, or calls to tools, with any text it writes first. One call has the id
- * `call-<step>`; of several, each has `call-<step>-<n>`.
+ * `call-<step>`; of several, each has `call-<step>-<n>`. A step `cut` streams its calls, then its provider fails that
+ * way before the step finishes.
  */
 export type Reply =
   | string
-  | (Call & { readonly text?: string })
+  | (Call & { readonly text?: string; readonly cut?: AiError.AiErrorReason })
   | { readonly text?: string; readonly calls: ReadonlyArray<Call> };
 
 export interface Interface {
@@ -30,6 +31,10 @@ export interface Interface {
 export class Service extends Context.Service<Service, Interface>()(
   "@goodbots/testing/ScriptedModel",
 ) {}
+
+/** How a reply's provider fails before its step finishes, if it does. */
+const cutOf = (reply: Reply) =>
+  Predicate.isString(reply) || !("cut" in reply) ? undefined : reply.cut;
 
 /** A reply as a provider streams it: text a word at a time, then the usage, counted in prompt messages and words. */
 const streamed = (
@@ -71,8 +76,30 @@ const streamed = (
                 params: reply.params,
               },
             ]),
-        finish,
+        ...(cutOf(reply) === undefined ? [finish] : []),
       ];
+};
+
+/**
+ * The stream of a reply. A cut step streams more after its calls, so their tools start, as a provider's next chunk
+ * starts them; its provider fails once they have run.
+ */
+const streamOf = (reply: Reply, parts: ReadonlyArray<Response.StreamPartEncoded>) => {
+  const cut = cutOf(reply);
+
+  return cut === undefined
+    ? Stream.fromIterable(parts)
+    : Stream.fromIterable(parts).pipe(
+        Stream.concat(Stream.make({ type: "text-start" as const, id: "after" })),
+        Stream.concat(
+          Stream.fromEffect(
+            Effect.andThen(
+              Effect.yieldNow,
+              Effect.fail(AiError.make({ module: "test", method: "streamText", reason: cut })),
+            ),
+          ),
+        ),
+      );
 };
 
 /**
@@ -94,7 +121,7 @@ export const layer = (replies: ReadonlyArray<Effect.Effect<Reply, AiError.AiErro
           Effect.flatMap(({ next, step }) =>
             next === undefined
               ? Effect.die("The script ran out of replies")
-              : Effect.map(next, (reply) => streamed(reply, prompt, step)),
+              : Effect.map(next, (reply) => streamOf(reply, streamed(reply, prompt, step))),
           ),
         );
 
@@ -109,7 +136,7 @@ export const layer = (replies: ReadonlyArray<Effect.Effect<Reply, AiError.AiErro
                   Array.map(options.tools, ({ name }: { readonly name: string }) => name),
                 ),
               ),
-              Effect.map(take(options.prompt), Stream.fromIterable),
+              take(options.prompt),
             ),
           ),
       });
