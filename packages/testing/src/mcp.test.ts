@@ -172,7 +172,7 @@ it.effect(
         arguments: { projectId: ProjectId.fromUuid(uuid(9)), status: "Done." },
       });
 
-      const statusSet = Array.filter(yield* log.list, ({ action }) =>
+      const statusSet = Array.filter(yield* log.latest(10), ({ action }) =>
         Action.guards.ProjectStatusSet(action),
       );
 
