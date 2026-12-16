@@ -115,16 +115,13 @@ export interface Interface {
    * latest conversation, never a stale one; changes that land together may come as one.
    */
   readonly watch: (threadId: ThreadId) => Stream.Stream<Conversation, ThreadNotFound>;
-  /**
-   * The reply the agent is writing in the thread now, then again after each piece; none between turns. It is held
-   * in memory only: the turn stores the finished reply as a message, and a turn that ends early drops it.
-   */
-  readonly draft: (threadId: ThreadId) => Stream.Stream<Option.Option<Draft>>;
   /** The thread as stored now. */
   readonly conversation: (threadId: ThreadId) => Effect.Effect<Conversation, ThreadNotFound>;
   /**
    * Every thread's revision and draft now, then again after each change: one stream for all threads, so a reader
-   * follows any of them at once, and reads a conversation again when its revision moves past it.
+   * follows any of them at once, and reads a conversation again when its revision moves past it. A draft is the
+   * reply a running turn has written so far, held in memory only: the turn stores the finished reply as a message,
+   * and a turn that ends early drops it.
    */
   readonly follow: Stream.Stream<Followed>;
 }
@@ -911,11 +908,6 @@ export const layer = Layer.effect(
       list: store.list,
       history: store.history,
       watch,
-      draft: (threadId) =>
-        SubscriptionRef.changes(drafts).pipe(
-          Stream.map((current) => Option.fromNullishOr(current.get(threadId))),
-          Stream.changes,
-        ),
       conversation: read,
       follow: Stream.zipLatestWith(
         SubscriptionRef.changes(revisions),

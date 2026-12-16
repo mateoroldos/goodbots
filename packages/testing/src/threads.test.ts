@@ -459,6 +459,13 @@ it.effect(
     }).pipe(Effect.provide(threadsWith([Effect.succeed("Yes.")]))),
 );
 
+/** The thread's draft as `follow` gives it: now, then each time it changes. */
+const draftOf = (threads: Threads.Interface, threadId: ThreadId) =>
+  threads.follow.pipe(
+    Stream.map(({ drafts }) => Option.fromNullishOr(drafts.get(threadId))),
+    Stream.changes,
+  );
+
 it.effect("drafts the reply as it streams, then drops the draft once the reply is stored", () =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;
@@ -467,7 +474,7 @@ it.effect("drafts the reply as it streams, then drops the draft once the reply i
 
     // Every draft until the first one written is gone again.
     const seen = yield* Effect.forkChild(
-      threads.draft(thread.id).pipe(
+      draftOf(threads, thread.id).pipe(
         Stream.tap(() => watching.open),
         Stream.mapAccum(
           () => false,
@@ -507,7 +514,7 @@ it.effect("drops the draft when the turn ends without a reply", () =>
 
     // Every draft until the first one written is gone again.
     const seen = yield* Effect.forkChild(
-      threads.draft(thread.id).pipe(
+      draftOf(threads, thread.id).pipe(
         Stream.tap(() => watching.open),
         Stream.mapAccum(
           () => false,
@@ -850,7 +857,7 @@ it.effect("drafts a turn's steps as one reply, each step's text a new paragraph"
 
     // Every draft until the first one written is gone again.
     const seen = yield* Effect.forkChild(
-      threads.draft(thread.id).pipe(
+      draftOf(threads, thread.id).pipe(
         Stream.tap(() => watching.open),
         Stream.mapAccum(
           () => false,

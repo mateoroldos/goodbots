@@ -9,7 +9,7 @@ import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
 import { StartThread, ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
-import { Array, Effect, Match, Option, Result, Schema, Stream } from "effect";
+import { Array, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { labelOf } from "#lib/tools/labels.ts";
 
@@ -181,46 +181,55 @@ const linesOf = ({ messages, turns }: Threads.Conversation) => {
 };
 
 /**
- * A thread's title, its agent's name, its lines, whether a turn is unfinished, which you can stop, and the reply its
- * agent is writing, kept current while the page is open. One stream, so each open thread holds one connection. The
- * reply comes at most every 100ms, each time with the whole thread.
+ * A thread's title, its agent's name, its lines, whether a turn is unfinished, which you can stop, and the revision
+ * it was read at. A page reads it again once `followThreads` shows a later revision.
  */
-export const conversation = query.live(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
-  CoreRuntime.live(
+export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
+  CoreRuntime.run(
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
       const agents = yield* Agents.Service;
 
-      const stored = threads.watch(threadId).pipe(
-        Stream.mapEffect((current) =>
-          agents.get(current.thread.agentId).pipe(
-            Effect.map(({ agent }) => agent.name),
-            Effect.orElseSucceed(() => "Its agent"),
-            Effect.map((agent) => ({
-              title: current.thread.title,
-              agent,
-              lines: linesOf(current),
-              working: Array.some(current.turns, ({ status }) =>
-                Array.contains(unfinishedStatuses, status),
-              ),
-            })),
-          ),
-        ),
+      const current = yield* threads.conversation(threadId);
+
+      const agent = yield* agents.get(current.thread.agentId).pipe(
+        Effect.map(({ agent }) => agent.name),
+        Effect.orElseSucceed(() => "Its agent"),
       );
 
-      const written = threads
-        .draft(threadId)
-        .pipe(
-          Stream.buffer({ capacity: 1, strategy: "sliding" }),
-          Stream.throttle({ cost: () => 1, units: 1, duration: "100 millis" }),
-        );
-
-      return Stream.zipLatestWith(stored, written, (current, draft) => ({
-        ...current,
-        draft: Option.getOrUndefined(draft),
-      }));
-    }).pipe(Stream.unwrap),
+      return {
+        title: current.thread.title,
+        agent,
+        lines: linesOf(current),
+        working: Array.some(current.turns, ({ status }) =>
+          Array.contains(unfinishedStatuses, status),
+        ),
+        revision: current.revision,
+      };
+    }),
     () => error(404, "This thread doesn't exist."),
+  ),
+);
+
+/**
+ * Every thread's revision in this run of goodbots, and the reply each agent is writing, kept current while a page is
+ * open. It takes no
+ * argument, so a tab holds one connection for it, however many threads you open: Kit closes a live query's
+ * connection only once the browser collects it, and the browser allows six per address. Sent at most every 100ms.
+ */
+export const followThreads = query.live(() =>
+  CoreRuntime.live(
+    Threads.Service.use((threads) => Effect.succeed(threads.follow)).pipe(
+      Stream.unwrap,
+      Stream.buffer({ capacity: 1, strategy: "sliding" }),
+      Stream.throttle({ cost: () => 1, units: 1, duration: "100 millis" }),
+      Stream.map(({ run, revisions, drafts }) => ({
+        run,
+        revisions: Object.fromEntries(revisions),
+        drafts: Object.fromEntries(drafts),
+      })),
+    ),
+    absurd,
   ),
 );
 
@@ -241,7 +250,7 @@ export const startThread = form(Schema.toStandardSchemaV1(StartThread), (input, 
   ),
 );
 
-/** Sends your message. The conversation shows the turn it starts. */
+/** Sends your message, and shows it with the turn it starts. */
 export const sendMessage = form(
   Schema.toStandardSchemaV1(
     Schema.Struct({ threadId: ThreadId, messageId: MessageId, text: Text }),
@@ -256,7 +265,7 @@ export const sendMessage = form(
             invalid(issue.text("This thread's agent is gone from the workspace.")),
           MessageIdTaken: () => error(422, "This message's id belongs to another message."),
         }),
-    ),
+    ).then(() => conversation(threadId).refresh()),
 );
 
 /** Stops what the thread's agent is doing: the turn running and the ones queued behind it. */
@@ -264,5 +273,5 @@ export const stopThread = command(Schema.toStandardSchemaV1(ThreadId), (threadId
   CoreRuntime.run(
     Threads.Service.use((threads) => threads.stop(threadId)),
     () => error(404, "This thread doesn't exist."),
-  ),
+  ).then(() => conversation(threadId).refresh()),
 );

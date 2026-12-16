@@ -15,7 +15,12 @@
   } from "#lib/components/ui/message-scroller/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import { nextMessageId } from "#lib/threads/message-id.ts";
-  import { conversation, sendMessage, stopThread } from "#lib/threads/threads.remote.ts";
+  import {
+    conversation,
+    followThreads,
+    sendMessage,
+    stopThread,
+  } from "#lib/threads/threads.remote.ts";
 
   let { threadId }: { threadId: string } = $props();
 
@@ -24,15 +29,35 @@
 
   let unsent = $state<string>();
 
-  // Live: every change to the thread's messages or turns arrives here, from any tab.
   const thread = $derived(await conversation(threadId));
+
+  // Live, over the tab's one connection: each thread's revision, and the reply its agent is writing.
+  const followed = $derived(await followThreads());
+
+  // The revision the page last asked to read, so each change reads the thread once, not once per draft tick.
+  let asked: string | undefined;
+
+  // A change from anywhere, this tab or another, moves the revision past what the page read: read it again. After a
+  // restart the counts start over in a new run, so a different run counts as newer too.
+  $effect(() => {
+    const now = `${followed.run}/${followed.revisions[threadId] ?? 0}`;
+
+    const newer =
+      followed.run !== thread.revision.run ||
+      (followed.revisions[threadId] ?? 0) > thread.revision.count;
+
+    if (newer && now !== asked) {
+      asked = now;
+      void conversation(threadId).refresh();
+    }
+  });
 
   // The draft can go before the stored reply shows. A turn's row keeps its last draft until then, instead of falling
   // back to "thinking".
-  let last: typeof thread.draft;
+  let last: (typeof followed.drafts)[string] | undefined;
 
   const shown = $derived.by(() => {
-    last = thread.draft ?? last;
+    last = followed.drafts[threadId] ?? last;
 
     return last;
   });
