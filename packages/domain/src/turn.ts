@@ -71,6 +71,19 @@ export const Event = Schema.TaggedUnion({
 
 export type Event = typeof Event.Type;
 
+/** A turn holds a failure exactly when it failed, and a provider's words only with a failure. */
+export const turnFailsOnlyWhenFailed = Schema.makeFilter(
+  (turn: {
+    readonly status: Status;
+    readonly failure?: TurnFailure;
+    readonly failureDetail?: string;
+  }) =>
+    (turn.status === "failed") === (turn.failure !== undefined) &&
+    (turn.failureDetail === undefined || turn.failure !== undefined)
+      ? undefined
+      : `A ${turn.status} turn can't hold ${turn.failure === undefined ? "a failure's detail without its failure" : `the failure "${turn.failure}"`}.`,
+);
+
 /** One run of an agent in a thread, from its trigger to its end. Its UUIDv7 id orders it within the thread. */
 export const Turn = Schema.Struct({
   id: TurnId,
@@ -83,7 +96,7 @@ export const Turn = Schema.Struct({
   failureDetail: Schema.optionalKey(Schema.String),
   createdAt: Schema.DateTimeUtcFromString,
   updatedAt: Schema.DateTimeUtcFromString,
-});
+}).check(turnFailsOnlyWhenFailed);
 
 export type Turn = typeof Turn.Type;
 
