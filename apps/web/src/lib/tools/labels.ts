@@ -1,4 +1,5 @@
 import { ProjectTools } from "@goodbots/core/project-tools";
+import { ResultTools } from "@goodbots/core/result-tools";
 import type { ToolCallPart } from "@goodbots/domain/message";
 import { RuledBy } from "@goodbots/domain/rule";
 import { Match, Option, Schema } from "effect";
@@ -16,6 +17,7 @@ export const labelOf = ({ name, params }: Pick<ToolCallPart, "name" | "params">)
         },
       ),
     ),
+    Match.when(ResultTools.ReadResult.name, () => "Read more of a long result"),
     Match.orElse(() => name),
   );
 

@@ -16,6 +16,7 @@
     "./steps": "./src/steps/steps.ts",
     "./versions": "./src/versions/versions.ts",
     "./project-tools": "./src/tools/project-tools.ts",
+    "./result-tools": "./src/tools/result-tools.ts",
     "./tool-rules": "./src/tools/tool-rules.ts"
   },
   "scripts": {

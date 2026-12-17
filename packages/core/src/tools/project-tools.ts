@@ -22,26 +22,22 @@ export const SetProjectStatus = Tool.make("SetProjectStatus", {
   // It acts inside goodbots only, so it runs without asking unless the agent's rules say otherwise.
 }).annotate(Tool.OpenWorld, false);
 
-/** goodbots' own tools for a thread in a project, ready to run, acting on `projectId` as `agentId` under `policy`. */
-export const forProject = (projectId: ProjectId, agentId: AgentId, policy: Policy) => {
-  const toolkit = Toolkit.make(ToolRules.apply(SetProjectStatus, policy));
+/** goodbots' own tools for a thread in a project, as its agent may use them under `policy`. */
+export const toolkit = (policy: Policy) => Toolkit.make(ToolRules.apply(SetProjectStatus, policy));
 
-  return toolkit.pipe(
-    Effect.provide(
-      toolkit.toLayer(
-        Effect.gen(function* () {
-          const projects = yield* Projects.Service;
+/** Runs them on `projectId`, as `agentId`. */
+export const handlers = (projectId: ProjectId, agentId: AgentId) =>
+  Toolkit.make(SetProjectStatus).toLayer(
+    Effect.gen(function* () {
+      const projects = yield* Projects.Service;
 
-          return {
-            SetProjectStatus: ({ status }) =>
-              projects
-                .setStatus(projectId, status, Actor.cases.Agent.make({ agentId }))
-                .pipe(Effect.map((project) => project.status)),
-          };
-        }),
-      ),
-    ),
+      return {
+        SetProjectStatus: ({ status }) =>
+          projects
+            .setStatus(projectId, status, Actor.cases.Agent.make({ agentId }))
+            .pipe(Effect.map((project) => project.status)),
+      };
+    }),
   );
-};
 
 export * as ProjectTools from "./project-tools.ts";
