@@ -10,6 +10,7 @@ import {
   Event,
   Trigger,
   Turn,
+  turnFailsOnlyWhenFailed,
   TurnConflict,
   TurnNotFound,
   next,
@@ -39,7 +40,9 @@ const messageToRow = Schema.encodeEffect(MessageRow);
 const messageFromRow = Schema.decodeUnknownEffect(MessageRow);
 
 /** A turn row: the domain turn with its trigger as JSON text. */
-const TurnRow = Schema.Struct({ ...Turn.fields, trigger: Schema.fromJsonString(Trigger) });
+const TurnRow = Schema.Struct({ ...Turn.fields, trigger: Schema.fromJsonString(Trigger) }).check(
+  turnFailsOnlyWhenFailed,
+);
 
 const turnToRow = Schema.encodeEffect(TurnRow);
 

@@ -354,6 +354,59 @@ it.effect("counts each change written with its activity, and not one refused", (
   }).pipe(Effect.provide(database)),
 );
 
+it.effect("refuses to read a turn or approval row whose fields contradict its status", () =>
+  Effect.gen(function* () {
+    const folder = yield* Effect.acquireRelease(
+      Effect.promise(() => mkdtemp(join(tmpdir(), "goodbots-"))),
+      (path) => Effect.promise(() => rm(path, { recursive: true })),
+    );
+
+    const stored = SqliteDatabase.layer({ filename: join(folder, "goodbots.sqlite") });
+    const approvalId = ApprovalId.fromUuid(uuid(1));
+
+    yield* Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const threads = yield* ThreadStore.Service;
+      const approvals = yield* ApprovalStore.Service;
+
+      yield* projects.add(project, byYou(1));
+      yield* threads.add(older, byYou(2));
+      yield* threads.queue(queued, message(0, "Book Sofi."));
+
+      yield* approvals.request(
+        Approval.make({
+          id: approvalId,
+          requester: Requester.cases.Outside.make({ client: "claude-code" }),
+          call: { name: "Bash", params: { command: "git push" } },
+          status: "pending",
+          createdAt: noon,
+        }),
+        ActivityId.fromUuid(uuid(3)),
+      );
+    }).pipe(Effect.provide(stored));
+
+    const raw = new Database(join(folder, "goodbots.sqlite"));
+
+    // A failed turn with no failure, and an approved approval with no time it was decided.
+    raw.run("UPDATE turn SET status = 'failed'");
+    raw.run("UPDATE approval SET status = 'approved'");
+    raw.close();
+
+    const [turns, approval] = yield* Effect.gen(function* () {
+      const threads = yield* ThreadStore.Service;
+      const approvals = yield* ApprovalStore.Service;
+
+      return [
+        yield* Effect.exit(threads.turns(older.id)),
+        yield* Effect.exit(approvals.get(approvalId)),
+      ] as const;
+    }).pipe(Effect.provide(stored));
+
+    assert.isTrue(Exit.hasDies(turns));
+    assert.isTrue(Exit.hasDies(approval));
+  }),
+);
+
 it.effect("refuses a thread in a missing project and writes nothing", () =>
   Effect.gen(function* () {
     const threads = yield* ThreadStore.Service;

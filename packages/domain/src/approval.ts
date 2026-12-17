@@ -40,6 +40,16 @@ export const ApprovalStatus = Schema.Literals(["pending", "approved", "denied"])
 
 export type ApprovalStatus = typeof ApprovalStatus.Type;
 
+/** An approval holds when it was decided exactly when it was. */
+export const approvalDatedWhenDecided = Schema.makeFilter(
+  (approval: { readonly status: ApprovalStatus; readonly decidedAt?: unknown }) =>
+    (approval.status === "pending") === (approval.decidedAt === undefined)
+      ? undefined
+      : approval.status === "pending"
+        ? "A pending approval can't have been decided."
+        : `An ${approval.status} approval needs the time it was decided.`,
+);
+
 /** An action waiting on you. It never expires; once decided, its decision never changes. */
 export const Approval = Schema.Struct({
   id: ApprovalId,
@@ -52,7 +62,7 @@ export const Approval = Schema.Struct({
   status: ApprovalStatus,
   createdAt: Schema.DateTimeUtcFromString,
   decidedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
-});
+}).check(approvalDatedWhenDecided);
 
 export type Approval = typeof Approval.Type;
 

@@ -5,6 +5,7 @@ import type { ApprovalId, Decision } from "@goodbots/domain/approval";
 import {
   Approval,
   ApprovalConflict,
+  approvalDatedWhenDecided,
   ApprovalNotFound,
   CallIdTaken,
   Requester,
@@ -17,12 +18,12 @@ import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
 import { approval as table } from "./schema.ts";
 
-/** An approval row: the domain value with its requester and call as JSON text. */
+/** An approval row: the domain value, checked as one, with its requester and call as JSON text. */
 const Row = Schema.Struct({
   ...Approval.fields,
   requester: Schema.fromJsonString(Requester),
   call: Schema.fromJsonString(ToolCall),
-});
+}).check(approvalDatedWhenDecided);
 
 const toRow = Schema.encodeEffect(Row);
 
