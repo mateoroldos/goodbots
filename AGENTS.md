@@ -8,7 +8,7 @@ Write code, docs and UI copy in English. Use the vision's names for concepts (Pr
 
 - `mise run setup`: install bun and dependencies.
 - `bun run check`: format, lint, knip, types, tests. Run it before landing.
-- `bun run dev`: the web app with core in-process, on `workspace.example` and `data/`.
+- `bun run dev`: the web app with core in-process, on `data/`. Delete `data/workspace` to start its workspace over; `bun run dev:agent` copies the example agent into it.
 - `bun run format`, `bun run lint:fix`: apply fixes.
 
 Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` and confirm APIs in that package's `src`. This project uses Effect 4.2, whose APIs differ from v3.

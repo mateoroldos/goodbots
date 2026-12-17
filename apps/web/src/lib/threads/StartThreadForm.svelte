@@ -3,7 +3,7 @@
   import { Input } from "@goodbots/ui/ui/input";
   import { Label } from "@goodbots/ui/ui/label";
   import { NativeSelect, NativeSelectOption } from "@goodbots/ui/ui/native-select";
-  import { listAgents } from "#lib/agents/agents.remote.ts";
+  import { firstAgent, listAgents } from "#lib/agents/agents.remote.ts";
   import { startThread } from "#lib/threads/threads.remote.ts";
 
   /** The project the thread belongs to; without one, the thread stands on its own. */
@@ -13,7 +13,16 @@
 </script>
 
 {#if agents.length === 0}
-  <p>There's no agent yet. Add one to the workspace's <code>agents</code> folder.</p>
+  {@const { folder, id } = await firstAgent()}
+  <div class="grid gap-3">
+    <p class="font-medium">Create your first agent</p>
+    <p class="text-muted-foreground">
+      An agent is a text file you write. Save this one as <code>{folder}/randal.md</code>, change
+      what you like, and reload the page.
+    </p>
+    <pre
+      class="overflow-x-auto rounded-md bg-muted p-4 text-sm">{`---\nid: ${id}\nname: Randal\n---\n\nYou are Randal, a personal agent. Be brief.`}</pre>
+  </div>
 {:else}
   <form {...startThread} class="grid gap-4">
     {#if projectId}

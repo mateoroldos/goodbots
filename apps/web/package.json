@@ -10,7 +10,7 @@
   "scripts": {
     "build": "bun --bun vite build",
     "check-types": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "dev": "mkdir -p ../../data && GOODBOTS_HTTP_ORIGIN=http://localhost:5173 GOODBOTS_WORKSPACE=../../workspace.example GOODBOTS_DATABASE=../../data/goodbots.sqlite GOODBOTS_CHATGPT_AUTH=../../data/chatgpt.json bun --bun vite dev",
+    "dev": "mkdir -p ../../data && GOODBOTS_HTTP_ORIGIN=http://localhost:5173 GOODBOTS_WORKSPACE=../../data/workspace GOODBOTS_DATABASE=../../data/goodbots.sqlite GOODBOTS_CHATGPT_AUTH=../../data/chatgpt.json bun --bun vite dev",
     "lint": "bun --bun eslint",
     "prepare": "svelte-kit sync || echo ''",
     "login:chatgpt": "mkdir -p ../../data && GOODBOTS_CHATGPT_AUTH=${GOODBOTS_CHATGPT_AUTH:-../../data/chatgpt.json} bun scripts/login-chatgpt.ts",

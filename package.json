@@ -11,6 +11,7 @@
     "check": "bun run format:check && bun run lint && bun run knip && bun run check-types && bun run test",
     "check-types": "tsrs --noEmit && bun run --filter '*' check-types",
     "dev": "bun run --filter '@goodbots/web' dev",
+    "dev:agent": "mkdir -p data/workspace && cp -R workspace.example/agents data/workspace/",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "knip": "knip",
