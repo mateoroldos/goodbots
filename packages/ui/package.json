@@ -8,6 +8,8 @@
   ],
   "exports": {
     "./theme.css": "./src/theme.css",
+    "./fonts": "./src/fonts.ts",
+    "./fonts.js": "./src/fonts.ts",
     "./utils": "./src/utils.ts",
     "./utils.js": "./src/utils.ts",
     "./hooks/*.svelte.js": "./src/hooks/*.svelte.ts",
