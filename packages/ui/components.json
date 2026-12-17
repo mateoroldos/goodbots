@@ -1,0 +1,17 @@
+{
+  "$schema": "https://shadcn-svelte.com/schema.json",
+  "tailwind": {
+    "css": "src/theme.css",
+    "baseColor": "mist"
+  },
+  "aliases": {
+    "components": "@goodbots/ui/ui",
+    "ui": "@goodbots/ui/ui",
+    "lib": "@goodbots/ui",
+    "utils": "@goodbots/ui/utils",
+    "hooks": "@goodbots/ui/hooks"
+  },
+  "typescript": true,
+  "iconLibrary": "phosphor",
+  "registry": "https://shadcn-svelte.com/registry"
+}
