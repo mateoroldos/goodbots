@@ -1,10 +1,10 @@
 ---
-import ArrowUpDownIcon from "@lucide/svelte/icons/arrow-up-down";
-import BotIcon from "@lucide/svelte/icons/bot";
-import HouseIcon from "@lucide/svelte/icons/house";
-import InboxIcon from "@lucide/svelte/icons/inbox";
-import MessageSquareIcon from "@lucide/svelte/icons/message-square";
-import ReceiptTextIcon from "@lucide/svelte/icons/receipt-text";
+import ArrowsDownUpIcon from "phosphor-svelte/lib/ArrowsDownUpIcon";
+import RobotIcon from "phosphor-svelte/lib/RobotIcon";
+import HouseIcon from "phosphor-svelte/lib/HouseIcon";
+import TrayIcon from "phosphor-svelte/lib/TrayIcon";
+import ChatIcon from "phosphor-svelte/lib/ChatIcon";
+import ReceiptIcon from "phosphor-svelte/lib/ReceiptIcon";
 import { getImage } from "astro:assets";
 import randalSource from "../assets/randal.png";
 
@@ -15,9 +15,9 @@ const randal = await getImage({ src: randalSource, width: 48, height: 48 });
 type Who = "randal" | "claude" | "accountant" | "tomi";
 
 const waiting = [
-  { icon: MessageSquareIcon, title: "Send Tomi the flight summary", note: "", project: "Trip to Rio", age: "20 min", action: "Review", primary: true },
-  { icon: ReceiptTextIcon, title: "Issue 5 November invoices", note: "one OK for all 5", project: "Invoicing", age: "3 h", action: "Review", primary: false },
-  { icon: ArrowUpDownIcon, title: "Randal proposes a change to his instructions", note: "", project: "Agent", age: "1 h", action: "View diff", primary: false },
+  { icon: ChatIcon, title: "Send Tomi the flight summary", note: "", project: "Trip to Rio", age: "20 min", action: "Review", primary: true },
+  { icon: ReceiptIcon, title: "Issue 5 November invoices", note: "one OK for all 5", project: "Invoicing", age: "3 h", action: "Review", primary: false },
+  { icon: ArrowsDownUpIcon, title: "Randal proposes a change to his instructions", note: "", project: "Agent", age: "1 h", action: "View diff", primary: false },
 ];
 
 const working = [
@@ -67,10 +67,10 @@ const fakeButton = "shrink-0 rounded-lg border px-2.5 py-1.5 text-[13px] font-me
     <ul class="flex flex-col gap-0.5 text-[13px] font-medium">
       <li class="flex items-center gap-2 rounded-md bg-muted px-2 py-1.5"><HouseIcon class="size-3.5" />Home</li>
       <li class="flex items-center gap-2 px-2 py-1.5 text-muted-foreground">
-        <InboxIcon class="size-3.5" />Waiting on you<span class="ml-auto font-semibold text-brand">3</span>
+        <TrayIcon class="size-3.5" />Waiting on you<span class="ml-auto font-semibold text-brand">3</span>
       </li>
       <li class="flex items-center gap-2 px-2 py-1.5 text-muted-foreground">
-        <BotIcon class="size-3.5" />Agents<span class="ml-auto font-semibold text-brand">1</span>
+        <RobotIcon class="size-3.5" />Agents<span class="ml-auto font-semibold text-brand">1</span>
       </li>
     </ul>
     <div>

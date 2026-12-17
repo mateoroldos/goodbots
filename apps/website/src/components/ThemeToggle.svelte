@@ -1,6 +1,6 @@
 <script lang="ts">
-  import MoonIcon from "@lucide/svelte/icons/moon";
-  import SunIcon from "@lucide/svelte/icons/sun";
+  import MoonIcon from "phosphor-svelte/lib/MoonIcon";
+  import SunIcon from "phosphor-svelte/lib/SunIcon";
   import { Button } from "#lib/components/ui/button/index.js";
 
   // The inline script in Layout.astro applies the stored choice before first paint.
