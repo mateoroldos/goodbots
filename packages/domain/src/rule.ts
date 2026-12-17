@@ -10,9 +10,15 @@ export const Rules = Schema.Record(Schema.String, Rule);
 
 export type Rules = typeof Rules.Type;
 
-/**
- * The rule for one tool: the agent's own, else ask for a tool that acts outside goodbots, and allow one that
- * doesn't. Nothing goes out without a rule that allows it.
- */
-export const ruleFor = (rules: Rules | undefined, tool: string, outside: boolean): Rule =>
-  Option.getOrElse(Record.get(rules ?? {}, tool), () => (outside ? "ask" : "allow"));
+/** What a tool touches: goodbots itself, or the outside, which it only reads or also changes. */
+export type Reach = "inside" | "reads" | "writes";
+
+const defaults: Readonly<Record<Reach, Rule>> = {
+  inside: "allow",
+  reads: "allow",
+  writes: "ask",
+};
+
+/** The rule for one tool: the agent's own, else the default for what the tool touches. */
+export const ruleFor = (rules: Rules | undefined, tool: string, reach: Reach): Rule =>
+  Option.getOrElse(Record.get(rules ?? {}, tool), () => defaults[reach]);
