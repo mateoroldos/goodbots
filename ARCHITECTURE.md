@@ -8,6 +8,7 @@ goodbots is one process per install that owns one database and one workspace rep
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | `packages/domain` | Values, schemas and decisions that mean the same everywhere: projects, threads, rules, approvals                                      | None                  |
 | `packages/core`   | Operations and the ports they need: run a turn, request an approval, record activity                                                  | Domain                |
+| `packages/ui`     | The interface's theme, fonts and shadcn-svelte components, shared by the app and the website                                          | None                  |
 | `adapters/*`      | One technology each (SQLite, git, a model provider, a connection), translated into core's ports, or a protocol that drives core (MCP) | Core, domain          |
 | `apps/web`        | The process: picks adapters, runs agents and schedules, serves the interface, `/api` and `/mcp`                                       | Any                   |
 
