@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
+import { Versions } from "@goodbots/core/versions";
 import {
   Array,
   ConfigProvider,
@@ -8,6 +9,7 @@ import {
   Exit,
   FileSystem,
   Logger,
+  Option,
   Path,
   Record,
   String,
@@ -62,6 +64,12 @@ const git = Effect.fnUntraced(function* (folder: string, ...args: ReadonlyArray<
 
   return yield* spawner.lines(ChildProcess.make("git", args, { cwd: folder }));
 });
+
+/** Saves the edits made outside goodbots in `folder`, and answers the version it is at. */
+const current = (folder: string) =>
+  Versions.Service.use((versions) => versions.current).pipe(
+    Effect.provide(GitWorkspace.layer({ folder })),
+  );
 
 /** Every version of `folder`, as `author: subject`. */
 const versions = (folder: string) => git(folder, "log", "--format=%an: %s");
@@ -240,6 +248,172 @@ it.layer(BunServices.layer)((it) => {
 
       assert.deepStrictEqual(agents, []);
       assert.isFalse(yield* fileSystem.exists(`${folder}/.git`));
+    }),
+  );
+
+  it.effect(
+    "saves every edit made outside goodbots as one version, and nothing when there is none",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia, "agents/tom.md": mia });
+
+        yield* start(folder);
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+        yield* fileSystem.remove(`${folder}/agents/tom.md`);
+        yield* fileSystem.writeFileString(`${folder}/agents/zoé *.md`, mia);
+        yield* fileSystem.writeFileString(`${folder}/goodbots.yaml`, "# Mine.\n");
+        yield* git(folder, "add", "goodbots.yaml");
+
+        const version = yield* current(folder);
+        const again = yield* current(folder);
+
+        assert.deepStrictEqual(yield* versions(folder), [
+          "Outside goodbots: Edited outside goodbots",
+          ...firstVersion,
+        ]);
+        assert.deepStrictEqual(
+          yield* git(
+            folder,
+            "-c",
+            "core.quotePath=false",
+            "show",
+            "--format=%H",
+            "--name-status",
+            "--no-renames",
+          ),
+          [
+            Option.getOrThrow(version),
+            "",
+            "M\tagents/mia.md",
+            "D\tagents/tom.md",
+            "A\tagents/zoé *.md",
+            "M\tgoodbots.yaml",
+          ],
+        );
+        assert.deepStrictEqual(again, version);
+      }),
+  );
+
+  it.effect("saves an edit once when several turns start at once", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, "Be brief.\n");
+
+      const answers = yield* Versions.Service.use((service) =>
+        Effect.all(Array.replicate(service.current, 5), { concurrency: "unbounded" }),
+      ).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+      const [latest] = yield* git(folder, "rev-parse", "HEAD");
+
+      assert.deepStrictEqual(Array.map(answers, Option.getOrUndefined), Array.replicate(latest, 5));
+      assert.strictEqual((yield* versions(folder)).length, 1 + firstVersion.length);
+    }),
+  );
+
+  it.effect(
+    "keeps secrets and files that aren't text out of every version, and as you staged them",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia, "agents/notes.txt": "Mine.\n" });
+
+        yield* start(folder);
+        yield* fileSystem.writeFileString(`${folder}/agents/.env.local`, "KEY=not-a-key\n");
+        yield* fileSystem.makeDirectory(`${folder}/agents/.env`);
+        yield* fileSystem.writeFileString(`${folder}/agents/.env/production`, "KEY=not-a-key\n");
+        yield* fileSystem.writeFileString(`${folder}/photo.png`, "\u0000");
+        yield* git(folder, "add", "--force", "agents/.env.local", "photo.png");
+        yield* git(folder, "rm", "--quiet", "--cached", "agents/notes.txt");
+        // Your own ignore file, which no longer names .env files.
+        yield* fileSystem.writeFileString(`${folder}/.gitignore`, "*.log\n");
+        yield* fileSystem.remove(`${folder}/agents/mia.md`);
+        yield* current(folder);
+
+        assert.deepStrictEqual(yield* git(folder, "show", "--format=", "--name-status"), [
+          "M\t.gitignore",
+          "D\tagents/mia.md",
+        ]);
+        assert.deepStrictEqual(yield* git(folder, "status", "--porcelain"), [
+          "A  agents/.env.local",
+          "D  agents/notes.txt",
+          "A  photo.png",
+          "?? agents/.env/",
+          "?? agents/notes.txt",
+        ]);
+      }),
+  );
+
+  it.effect("saves a deletion and a rename you staged, and a folder that became a file", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      const folder = yield* folderWith({ "agents/mia.md": mia, "agents/tom.md": mia });
+
+      yield* start(folder);
+      yield* fileSystem.makeDirectory(`${folder}/skills/trips`, { recursive: true });
+      yield* fileSystem.writeFileString(`${folder}/skills/trips/SKILL.md`, "Plan trips.\n");
+      yield* current(folder);
+      yield* git(folder, "rm", "--quiet", "agents/tom.md");
+      yield* git(folder, "mv", "agents/mia.md", "agents/ana.md");
+      yield* fileSystem.remove(`${folder}/skills/trips`, { recursive: true });
+      yield* fileSystem.writeFileString(`${folder}/skills/trips`, "Plan trips.\n");
+
+      const version = yield* current(folder);
+
+      assert.isTrue(Option.isSome(version));
+      assert.deepStrictEqual(
+        yield* git(folder, "show", "--format=", "--name-status", "--no-renames"),
+        [
+          "A\tagents/ana.md",
+          "D\tagents/mia.md",
+          "D\tagents/tom.md",
+          "A\tskills/trips",
+          "D\tskills/trips/SKILL.md",
+        ],
+      );
+      assert.deepStrictEqual(yield* git(folder, "status", "--porcelain"), []);
+
+      // Only its line endings change, which the history doesn't hold: there is nothing to save, and no failure.
+      yield* fileSystem.writeFileString(`${folder}/agents/ana.md`, mia.replaceAll("\n", "\r\n"));
+
+      assert.deepStrictEqual(yield* current(folder), version);
+    }),
+  );
+
+  it.effect.each([
+    { case: "a merge", command: ["merge", "theirs"] },
+    { case: "a rebase", command: ["rebase", "theirs"] },
+    { case: "a conflict that leaves no merge behind", command: ["cherry-pick", "-n", "theirs"] },
+    { case: "a checkout of no branch", command: ["checkout", "--quiet", "--detach"] },
+  ])("answers no version during $case, and saves nothing", ({ command }) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      const edit = (text: string) =>
+        Effect.andThen(
+          fileSystem.writeFileString(`${folder}/agents/mia.md`, text),
+          current(folder),
+        );
+
+      yield* start(folder);
+      yield* git(folder, "config", "user.name", "You");
+      yield* git(folder, "config", "user.email", "you@example.com");
+      yield* git(folder, "switch", "--quiet", "--create", "theirs");
+      yield* edit("Theirs.\n");
+      yield* git(folder, "switch", "--quiet", "main");
+      yield* edit("Ours.\n");
+      yield* git(folder, ...command);
+      yield* fileSystem.writeFileString(`${folder}/agents/tom.md`, mia);
+
+      const before = yield* git(folder, "rev-list", "--all", "--count");
+
+      assert.deepStrictEqual(yield* current(folder), Option.none());
+      assert.deepStrictEqual(yield* git(folder, "rev-list", "--all", "--count"), before);
     }),
   );
 });

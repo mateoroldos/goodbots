@@ -76,6 +76,7 @@ A version is a commit in the workspace. The interface says version, History and 
 - Restore commits the old content again, with a trailer naming the version it came from; "who wrote this line" follows that trailer to the author.
 - goodbots never rewrites history: the database stores commit ids.
 - A thread records the commit it started on, and each turn the commit it ran on. Before a turn, edits made in another program are committed as "Edited outside goodbots", so that commit holds the exact instructions the turn followed.
+- When those edits can't be saved, because git fails or you are part way through a merge or rebase, the turn runs without a version and the log says why.
 - Commits made outside goodbots are versions too. If they rewrote history, goodbots keeps the old one under its own ref and asks you.
 - A save is refused if the file changed since you opened it.
 - Backup to GitHub is opt-in and pushes every version. On a conflict it pauses and asks you; it never merges silently.

@@ -16,7 +16,7 @@ export const layer = ({ folder }: Options) =>
       const options = { folder: path.resolve(folder) };
 
       return WorkspaceAgents.layer(options).pipe(
-        Layer.provide(WorkspaceHistory.layer(options)),
+        Layer.provideMerge(WorkspaceHistory.layer(options)),
         Layer.provide(WorkspaceFolder.layer(options)),
         // Logged here, since what prints a defect can leave its message out.
         Layer.tapError((error) => Effect.logError(`Can't open the workspace: ${error.message}`)),
