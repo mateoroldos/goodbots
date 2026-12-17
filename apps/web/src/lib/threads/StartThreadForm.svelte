@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Button } from "#lib/components/ui/button/index.ts";
-  import { Input } from "#lib/components/ui/input/index.ts";
-  import { Label } from "#lib/components/ui/label/index.ts";
-  import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.ts";
+  import { Button } from "@goodbots/ui/ui/button";
+  import { Input } from "@goodbots/ui/ui/input";
+  import { Label } from "@goodbots/ui/ui/label";
+  import { NativeSelect, NativeSelectOption } from "@goodbots/ui/ui/native-select";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { startThread } from "#lib/threads/threads.remote.ts";
 

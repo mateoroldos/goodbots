@@ -2,7 +2,7 @@
   import { resolve } from "$app/paths";
   import { isHttpError } from "@sveltejs/kit";
   import { HandIcon } from "@lucide/svelte";
-  import { Button } from "#lib/components/ui/button/index.ts";
+  import { Button } from "@goodbots/ui/ui/button";
   import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
 
   // Live: an agent's request appears here as it asks, and leaves once you decide it, from any tab.
