@@ -3,7 +3,7 @@ node_modules/
 coverage/
 dist/
 .astro/
-.cloudflare/
+.alchemy/
 .env
 .env.*
 !.env.example
