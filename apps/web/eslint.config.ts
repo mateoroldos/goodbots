@@ -6,8 +6,7 @@ import svelte from "eslint-plugin-svelte";
 import { defineConfig } from "eslint/config";
 
 export default defineConfig([
-  // shadcn-svelte generates components/ui; it stays as generated so `shadcn-svelte add` diffs cleanly.
-  { ignores: [".svelte-kit/**", "build/**", "src/lib/components/ui/**"] },
+  { ignores: [".svelte-kit/**", "build/**"] },
   { files: ["src/**/*.{svelte,ts}"], extends: [svelte.configs.recommended] },
   {
     files: ["src/**/*.ts"],
