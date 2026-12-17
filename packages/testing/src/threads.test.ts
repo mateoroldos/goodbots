@@ -907,7 +907,7 @@ const booking = Layer.effect(
   Steps.Service,
   Effect.map(Booking, (ready) =>
     Steps.Service.of({
-      stream: (_, _rules, prompt, last) => Steps.streamWith(ready)(prompt, last),
+      stream: (_, _rules, prompt, last) => Steps.streamWith(ready, undefined)(prompt, last),
       call: (_, call) => Steps.callWith(ready)(call),
     }),
   ),
@@ -923,7 +923,7 @@ const longBooking = Layer.effect(
   Steps.Service,
   Effect.map(Booking, (ready) =>
     Steps.Service.of({
-      stream: (_, _rules, prompt, last) => Steps.streamWith(ready)(prompt, last),
+      stream: (_, _rules, prompt, last) => Steps.streamWith(ready, undefined)(prompt, last),
       call: (_, call) => Steps.callWith(ready)(call),
     }),
   ),
@@ -1032,7 +1032,7 @@ it.effect("keeps a call a stopped step left running, answered that it may have r
     Steps.Service,
     Effect.map(Booking, (ready) =>
       Steps.Service.of({
-        stream: (_, _rules, prompt, last) => Steps.streamWith(ready)(prompt, last),
+        stream: (_, _rules, prompt, last) => Steps.streamWith(ready, undefined)(prompt, last),
         call: (_, call) => Steps.callWith(ready)(call),
       }),
     ),
@@ -1286,6 +1286,42 @@ it.effect(
     ),
 );
 
+it.effect(
+  "hides a project's tool from an agent whose rules never allow it, and refuses its call",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const projects = yield* ProjectStore.Service;
+
+      yield* projects.add(rio, {
+        activityId: ActivityId.fromUuid(uuid(1)),
+        actor: Actor.cases.You.make({}),
+      });
+
+      const thread = yield* threads.start({
+        agentId: randal.id,
+        projectId: rio.id,
+        title: "Flights",
+      });
+
+      const turn = yield* settled(thread.id, "All three are booked now.");
+
+      assert.strictEqual(outcome(turn), "done ");
+      assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [[], []]);
+      assert.deepStrictEqual(yield* projects.list, [rio]);
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [Agent.make({ ...randal, rules: { SetProjectStatus: "never" } })],
+          [
+            Effect.succeed({ tool: "SetProjectStatus", params: { status: "All three booked." } }),
+            Effect.succeed("I can't set the status."),
+          ],
+        ),
+      ),
+    ),
+);
+
 /** A model call that fails the way `reason` says. */
 const failingWith = (reason: AiError.AiErrorReason) =>
   Effect.fail(AiError.make({ module: "test", method: "streamText", reason }));
@@ -1458,7 +1494,7 @@ const travelWith = (booked: Ref.Ref<ReadonlyArray<string>>) =>
                 ToolRules.apply(Cancel, rules),
               ),
             ),
-            (toolkit) => Steps.streamWith(toolkit)(prompt, last),
+            (toolkit) => Steps.streamWith(toolkit, rules)(prompt, last),
           ),
         ),
       call: (_, call) =>
@@ -1587,7 +1623,8 @@ it.effect(
           },
         ],
       );
-      assert.strictEqual((yield* model.prompts).length, 1);
+      // Careful's rules never allow Cancel, so the model wasn't offered the tool it called anyway.
+      assert.deepStrictEqual(yield* model.offered, [["Book", "Look"]]);
 
       // Stopped while it waits, the turn's asked call answers the next prompt that it never ran.
       yield* Effect.gen(function* () {

@@ -27,7 +27,7 @@ When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights s
 
 ## Rules
 
-- Nothing goes out without a rule that allows it. The default is to ask.
+- Agents read on their own. An action that changes or sends something outside goodbots asks first, unless a rule you wrote says otherwise.
 - An approval says what it allows, never expires, and acts once however many times you approve it.
 - Any agent can ask you through goodbots, not only yours: Claude Code or another harness sends its tool call and waits on your answer.
 - Agents are text files you write. They learn by proposing a diff; they never edit themselves.

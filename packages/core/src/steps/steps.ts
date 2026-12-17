@@ -5,6 +5,7 @@ import type { AiError, Prompt, Response, Tool, Toolkit } from "effect/ai";
 import { LanguageModel } from "effect/ai";
 import type { Projects } from "../projects/projects.ts";
 import { ProjectTools } from "../tools/project-tools.ts";
+import { ToolRules } from "../tools/tool-rules.ts";
 
 /** A piece of a step's answer as the model streams it, tool results included. */
 export type Part = Response.StreamPart<Record<string, Tool.Any>>;
@@ -17,7 +18,7 @@ export interface Interface {
   /**
    * Streams the model's answer, offering the thread's tools and running each one it calls, except on the turn's
    * last step: its calls come back without results. A call the agent's `rules` don't allow outright doesn't run
-   * either: it comes back with an approval request.
+   * either: it comes back with an approval request. A tool they never allow isn't offered.
    */
   readonly stream: (
     thread: Thread,
@@ -45,13 +46,25 @@ export interface Answer {
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Steps") {}
 
 /**
- * One step with `toolkit`'s tools. Declare each tool with `failureMode: "return"`: its failures, bad parameters
- * included, then go back to the model to read, and the turn goes on.
+ * One step with `toolkit`'s tools, as an agent with `rules` may use them. A tool it never may stays in the toolkit,
+ * hidden from the model: a call to it anyway never runs. It comes back for the turn to refuse, unless the model's
+ * adapter fails the step first, as Anthropic's and OpenAI's do for a tool they weren't given.
+ *
+ * Declare each tool with `failureMode: "return"`: its failures, bad parameters included, then go back to the model to
+ * read, and the turn goes on.
  */
 export const streamWith =
-  <T extends Record<string, Tool.Any>>(toolkit: Toolkit.WithHandler<T>) =>
+  <T extends Record<string, Tool.Any>>(toolkit: Toolkit.WithHandler<T>, rules: Rules | undefined) =>
   (prompt: Prompt.Prompt, last: boolean) =>
-    LanguageModel.streamText({ prompt, toolkit, disableToolCallResolution: last });
+    LanguageModel.streamText({
+      prompt,
+      toolkit,
+      // SAFETY: the names are those of the toolkit's own tools.
+      toolChoice: {
+        oneOf: ToolRules.offered(toolkit.tools, rules) as ReadonlyArray<T[keyof T]["name"]>,
+      },
+      disableToolCallResolution: last,
+    });
 
 /** A call's params as the model wrote them: JSON, which `handle` decodes with the tool's schema. */
 const decodeJson = Schema.decodeUnknownEffect(Schema.Json);
@@ -88,7 +101,7 @@ export const layer = Layer.effect(
                   ProjectTools.forProject(thread.projectId, thread.agentId, rules),
                   services,
                 ),
-                (ready) => streamWith(ready)(prompt, last),
+                (ready) => streamWith(ready, rules)(prompt, last),
               ),
             ),
       call: (thread, call) =>

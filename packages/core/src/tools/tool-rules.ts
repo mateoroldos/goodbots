@@ -1,14 +1,32 @@
-import type { Rules } from "@goodbots/domain/rule";
+import type { Reach, Rules } from "@goodbots/domain/rule";
 import { ruleFor } from "@goodbots/domain/rule";
 import type { Schema } from "effect";
-import { Context } from "effect";
+import { Array, Context, Record, Result } from "effect";
 import { Tool } from "effect/ai";
 
-/** Whether an agent with `rules` may run `tool` without asking: tools that act outside goodbots ask by default. */
-export const allows = (
-  tool: { readonly name: string; readonly annotations: Context.Context<never> },
-  rules: Rules | undefined,
-) => ruleFor(rules, tool.name, Context.get(tool.annotations, Tool.OpenWorld)) === "allow";
+interface Annotated {
+  readonly name: string;
+  readonly annotations: Context.Context<never>;
+}
+
+/** What `tool` says it touches. One that says nothing writes outside, so it asks. */
+const reachOf = ({ annotations }: Annotated): Reach => {
+  if (!Context.get(annotations, Tool.OpenWorld)) {
+    return "inside";
+  }
+
+  return Context.get(annotations, Tool.Readonly) ? "reads" : "writes";
+};
+
+/** The rule an agent with `rules` follows for `tool`. */
+export const ruleOf = (tool: Annotated, rules: Rules | undefined) =>
+  ruleFor(rules, tool.name, reachOf(tool));
+
+/** The names of the `tools` an agent with `rules` sees: all but those its rules never allow. */
+export const offered = (tools: Readonly<Record<string, Annotated>>, rules: Rules | undefined) =>
+  Array.filterMap(Record.values(tools), (tool) =>
+    ruleOf(tool, rules) === "never" ? Result.failVoid : Result.succeed(tool.name),
+  );
 
 /**
  * `tool` as an agent with `rules` may use it. A call its rule doesn't allow outright comes back unrun, as an
@@ -26,6 +44,6 @@ export const apply = <
 >(
   tool: Tool.Tool<Name, Config, Requirements>,
   rules: Rules | undefined,
-) => tool.setNeedsApproval(!allows(tool, rules));
+) => tool.setNeedsApproval(ruleOf(tool, rules) !== "allow");
 
 export * as ToolRules from "./tool-rules.ts";
