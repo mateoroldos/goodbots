@@ -20,7 +20,7 @@
     SidebarMenuItem,
     SidebarProvider,
     SidebarTrigger,
-  } from "#lib/components/ui/sidebar/index.ts";
+  } from "@goodbots/ui/ui/sidebar";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import { listThreads } from "#lib/threads/threads.remote.ts";
 

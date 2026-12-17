@@ -12,7 +12,6 @@ export default defineConfig({
     "tools/oxlint/anti-slop/**",
     "**/.svelte-kit/**",
     "**/build/**",
-    "apps/web/src/lib/components/ui/**",
     "packages/ui/src/ui/**",
   ],
   jsPlugins: [
