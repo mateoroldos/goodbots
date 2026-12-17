@@ -1,6 +1,7 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { Agent, AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
+import type { SummaryPart } from "@goodbots/domain/message";
 import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { StartThread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -162,47 +163,85 @@ const stopped =
 const denied =
   "Denied by the user. It did not run. Don't retry it or reach the same result another way; ask the user.";
 
+/** A message as the model reads it. Each step of the agent's goes back as the model wrote it, its tool results after it. */
+const messagesOf = (entry: Message): ReadonlyArray<Prompt.MessageEncoded> =>
+  Author.match(entry.author, {
+    You: (): ReadonlyArray<Prompt.MessageEncoded> => [{ role: "user", content: textOf(entry) }],
+    Agent: (): ReadonlyArray<Prompt.MessageEncoded> => {
+      const answered = Array.filter(entry.parts, (part) => part.type === "tool-result");
+
+      // A call left without a result, in a turn that stopped, may or may not have run; providers want each call answered.
+      const results = [
+        ...answered,
+        ...Array.filterMap(entry.parts, (part) =>
+          part.type === "tool-call" && !Array.some(answered, ({ id }) => id === part.id)
+            ? Result.succeed({
+                type: "tool-result" as const,
+                id: part.id,
+                name: part.name,
+                isFailure: true,
+                result: stopped,
+              })
+            : Result.failVoid,
+        ),
+      ];
+
+      const step = {
+        role: "assistant" as const,
+        content: Array.filter(
+          entry.parts,
+          (part) => part.type === "text" || part.type === "tool-call",
+        ),
+      };
+
+      return Array.isReadonlyArrayNonEmpty(results)
+        ? [step, { role: "tool" as const, content: results }]
+        : [step];
+    },
+  });
+
+/** Whether a message holds a summary, which the model reads in place of the messages before what it keeps. */
+const summarises = (message: Message) =>
+  Array.some(message.parts, ({ type }) => type === "summary");
+
+/** The messages from `keptFrom` on; all of them when none has that id, so no message is lost to a bad cut. */
+const keptOf = (history: ReadonlyArray<Message>, keptFrom: MessageId) =>
+  Array.some(history, ({ id }) => id === keptFrom)
+    ? Array.dropWhile(history, ({ id }) => id !== keptFrom)
+    : history;
+
+/** How the model is told what a summary is. */
+const summaryLead = "The earlier part of this thread, summarised to save room:";
+
 /**
- * The prompt for a turn's next step: the agent's instructions, then the thread. Each step of the agent's goes
- * back as the model wrote it, its tool results after it.
+ * The prompt for a turn's next step: the agent's instructions, then the thread. With a summary, the latest one
+ * stands in for every message before the one it keeps from.
  */
-const promptOf = (instructions: string, history: ReadonlyArray<Message>) =>
-  Prompt.make([
+const promptOf = (instructions: string, history: ReadonlyArray<Message>) => {
+  const summary = Array.findLast(
+    Array.flatMap(history, ({ parts }) => parts),
+    (part): part is SummaryPart => part.type === "summary",
+  );
+
+  const kept = Option.match(summary, {
+    onNone: () => history,
+    onSome: ({ keptFrom }) => keptOf(history, keptFrom),
+  });
+
+  return Prompt.make([
     { role: "system", content: instructions },
-    ...Array.flatMap(history, (entry) =>
-      Author.match(entry.author, {
-        You: (): ReadonlyArray<Prompt.MessageEncoded> => [{ role: "user", content: textOf(entry) }],
-        Agent: (): ReadonlyArray<Prompt.MessageEncoded> => {
-          const answered = Array.filter(entry.parts, (part) => part.type === "tool-result");
-
-          // A call left without a result, in a turn that stopped, may or may not have run; providers want each call answered.
-          const results = [
-            ...answered,
-            ...Array.filterMap(entry.parts, (part) =>
-              part.type === "tool-call" && !Array.some(answered, ({ id }) => id === part.id)
-                ? Result.succeed({
-                    type: "tool-result" as const,
-                    id: part.id,
-                    name: part.name,
-                    isFailure: true,
-                    result: stopped,
-                  })
-                : Result.failVoid,
-            ),
-          ];
-
-          const step = {
-            role: "assistant" as const,
-            content: Array.filter(entry.parts, (part) => part.type !== "tool-result"),
-          };
-
-          return Array.isReadonlyArrayNonEmpty(results)
-            ? [step, { role: "tool" as const, content: results }]
-            : [step];
-        },
-      }),
+    ...Option.match(summary, {
+      onNone: (): ReadonlyArray<Prompt.MessageEncoded> => [],
+      onSome: ({ text }): ReadonlyArray<Prompt.MessageEncoded> => [
+        { role: "user", content: `${summaryLead}\n\n${text}` },
+      ],
+    }),
+    ...Array.flatMap(
+      Array.filter(kept, (message) => !summarises(message)),
+      messagesOf,
     ),
   ]);
+};
 
 /**
  * Asked of the model on a turn's last step. Its tools stay offered, as a changed tool set costs the provider's cache;

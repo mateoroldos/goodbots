@@ -43,8 +43,23 @@ export const ToolResultPart = Schema.Struct({
 
 export type ToolResultPart = typeof ToolResultPart.Type;
 
-/** One piece of a message, shaped like effect/ai's prompt parts. A step's tool results stay with its calls. */
-export const Part = Schema.Union([TextPart, ToolCallPart, ToolResultPart]);
+/**
+ * The thread before `keptFrom`, summarised, so a model reads the summary and the messages from `keptFrom` on instead
+ * of the whole thread. The messages it stands for stay stored.
+ */
+export const SummaryPart = Schema.Struct({
+  type: Schema.Literal("summary"),
+  text: Schema.String,
+  keptFrom: MessageId,
+});
+
+export type SummaryPart = typeof SummaryPart.Type;
+
+/**
+ * One piece of a message, shaped like effect/ai's prompt parts, but for a summary. A step's tool results stay with
+ * its calls.
+ */
+export const Part = Schema.Union([TextPart, ToolCallPart, ToolResultPart, SummaryPart]);
 
 export type Part = typeof Part.Type;
 
