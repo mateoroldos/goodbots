@@ -38,6 +38,7 @@ export const layer = Layer.effect(
   ApprovalStore.Service,
   Effect.gen(function* () {
     const database = yield* Drizzle.Service;
+    const { write } = yield* SqliteActivityLog.Writer;
 
     const find = (approvalId: ApprovalId) =>
       database
@@ -58,8 +59,7 @@ export const layer = Layer.effect(
       const { projectId } = value;
 
       // The insert itself finds a call asked for already, so two requests at once still store one approval.
-      return yield* SqliteActivityLog.write(
-        database,
+      return yield* write(
         approvalRequested(value, activityId),
         Effect.gen(function* () {
           if (projectId !== undefined) {
@@ -133,8 +133,7 @@ export const layer = Layer.effect(
       const changed = Approval.make({ ...current, status: decision, decidedAt: at });
 
       // The update finds a decision made since the read, so two decisions at once still store one.
-      return yield* SqliteActivityLog.write(
-        database,
+      return yield* write(
         approvalDecided(changed, decision, at, by),
         Effect.gen(function* () {
           const updated = yield* database

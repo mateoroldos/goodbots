@@ -18,7 +18,12 @@ export const layer = (options: Options) =>
     SqliteThreadStore.layer,
     SqliteApprovalStore.layer,
     SqliteActivityLog.layer,
-  ).pipe(Layer.provide(Drizzle.layer), Layer.provide(SqliteClient.layer(options)), Layer.orDie);
+  ).pipe(
+    Layer.provide(SqliteActivityLog.Writer.layer),
+    Layer.provide(Drizzle.layer),
+    Layer.provide(SqliteClient.layer(options)),
+    Layer.orDie,
+  );
 
 /** `layer`, with its options read from config. */
 export const layerConfig = (options: Config.Wrap<Options>) =>

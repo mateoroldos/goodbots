@@ -1,11 +1,16 @@
 import type { Activity } from "@goodbots/domain/activity";
-import type { Effect } from "effect";
+import type { Effect, Stream } from "effect";
 import { Context } from "effect";
 
 /** What changed in the install. Stores write entries together with the change they record. */
 export interface Interface {
   /** The newest `count` entries, newest first. */
   readonly latest: (count: number) => Effect.Effect<ReadonlyArray<Activity>>;
+  /**
+   * How many entries were written since goodbots started, now and after each: every change with activity moves it,
+   * so a reader of anything activity records reads it again when it moves.
+   */
+  readonly follow: Stream.Stream<number>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/ActivityLog") {}

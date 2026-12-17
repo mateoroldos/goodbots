@@ -25,6 +25,7 @@ import {
   Result,
   Scheduler,
   Schema,
+  Stream,
 } from "effect";
 import { noon, randal, uuid } from "./fixtures.ts";
 
@@ -333,6 +334,24 @@ it.effect(
 
       assert.isTrue(Exit.hasDies(opened));
     }),
+);
+
+it.effect("counts each change written with its activity, and not one refused", () =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectStore.Service;
+    const threads = yield* ThreadStore.Service;
+    const log = yield* ActivityLog.Service;
+
+    const before = yield* Stream.runHead(log.follow);
+
+    yield* Effect.flip(threads.add(older, byYou(2)));
+    yield* projects.add(project, byYou(1));
+    yield* threads.add(older, byYou(2));
+
+    const after = yield* Stream.runHead(log.follow);
+
+    assert.deepStrictEqual([before, after], [Option.some(0), Option.some(2)]);
+  }).pipe(Effect.provide(database)),
 );
 
 it.effect("refuses a thread in a missing project and writes nothing", () =>

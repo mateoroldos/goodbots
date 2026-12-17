@@ -2,8 +2,7 @@ import { ActivityLog } from "@goodbots/core/activity-log";
 import type { Activity as ActivityType } from "@goodbots/domain/activity";
 import { Action, Activity, Actor } from "@goodbots/domain/activity";
 import { desc } from "drizzle-orm";
-import type { EffectSQLiteBunDatabase } from "drizzle-orm/effect-sqlite-bun";
-import { Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer, Schema, SubscriptionRef } from "effect";
 import { Drizzle } from "./drizzle.ts";
 import { withoutNulls } from "./rows.ts";
 import { activity as table } from "./schema.ts";
@@ -19,35 +18,58 @@ const toRow = Schema.encodeEffect(Row);
 
 const fromRow = Schema.decodeUnknownEffect(Row);
 
-/**
- * The only way a store writes a change that has activity: `body` and the entry commit together or not at all.
- * Storage failures are defects; `body`'s own failures roll the transaction back and pass through.
- */
-export const write = <A, E>(
-  database: EffectSQLiteBunDatabase,
-  entry: ActivityType,
-  body: Effect.Effect<A, E>,
-) =>
-  database
-    .transaction(() =>
-      Effect.gen(function* () {
-        const result = yield* body;
-        const row = yield* toRow(entry).pipe(Effect.orDie);
+/** Writes changes that have activity, and counts them. Each store writes through it; the log follows the count. */
+export class Writer extends Context.Service<
+  Writer,
+  {
+    /**
+     * The only way a store writes a change that has activity: `body` and the entry commit together or not at all,
+     * then the count moves. Storage failures are defects; `body`'s own failures roll the transaction back and pass
+     * through.
+     */
+    readonly write: <A, E>(entry: ActivityType, body: Effect.Effect<A, E>) => Effect.Effect<A, E>;
+    /** How many changes were written since the layer started. */
+    readonly written: SubscriptionRef.SubscriptionRef<number>;
+  }
+>()("@goodbots/database-sqlite/ActivityWriter") {
+  static readonly layer = Layer.effect(
+    Writer,
+    Effect.gen(function* () {
+      const database = yield* Drizzle.Service;
+      const written = yield* SubscriptionRef.make(0);
 
-        yield* database
-          .insert(table)
-          .values({ ...row, kind: entry.action._tag })
-          .pipe(Effect.orDie);
+      const write = <A, E>(entry: ActivityType, body: Effect.Effect<A, E>) =>
+        database
+          .transaction(() =>
+            Effect.gen(function* () {
+              const result = yield* body;
+              const row = yield* toRow(entry).pipe(Effect.orDie);
 
-        return result;
-      }),
-    )
-    .pipe(Effect.catchTag("SqlError", Effect.die));
+              yield* database
+                .insert(table)
+                .values({ ...row, kind: entry.action._tag })
+                .pipe(Effect.orDie);
+
+              return result;
+            }),
+          )
+          .pipe(
+            Effect.catchTag("SqlError", Effect.die),
+            Effect.tap(() => SubscriptionRef.update(written, (count) => count + 1)),
+            // A request that ends just after the commit can't stop the count from moving.
+            Effect.uninterruptible,
+          );
+
+      return Writer.of({ write, written });
+    }),
+  );
+}
 
 export const layer = Layer.effect(
   ActivityLog.Service,
   Effect.gen(function* () {
     const database = yield* Drizzle.Service;
+    const { written } = yield* Writer;
 
     const latest = Effect.fn("ActivityLog.latest")(function* (count: number) {
       const rows = yield* database.select().from(table).orderBy(desc(table.id)).limit(count);
@@ -55,7 +77,7 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }, Effect.orDie);
 
-    return ActivityLog.Service.of({ latest });
+    return ActivityLog.Service.of({ latest, follow: SubscriptionRef.changes(written) });
   }),
 );
 

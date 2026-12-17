@@ -17,12 +17,12 @@ export const layer = Layer.effect(
   ProjectStore.Service,
   Effect.gen(function* () {
     const database = yield* Drizzle.Service;
+    const { write } = yield* SqliteActivityLog.Writer;
 
     const add = Effect.fn("ProjectStore.add")(function* (value: Project, by: Attribution) {
       const row = yield* toRow(value).pipe(Effect.orDie);
 
-      yield* SqliteActivityLog.write(
-        database,
+      yield* write(
         projectCreated(value, by),
         database.insert(table).values(row).pipe(Effect.orDie),
       );
@@ -47,8 +47,7 @@ export const layer = Layer.effect(
 
       const changed = Project.make({ ...(yield* fromRow(row).pipe(Effect.orDie)), status });
 
-      yield* SqliteActivityLog.write(
-        database,
+      yield* write(
         projectStatusSet(changed, at, by),
         database.update(table).set({ status }).where(eq(table.id, projectId)).pipe(Effect.orDie),
       );

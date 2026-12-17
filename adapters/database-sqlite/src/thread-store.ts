@@ -49,6 +49,7 @@ export const layer = Layer.effect(
   ThreadStore.Service,
   Effect.gen(function* () {
     const database = yield* Drizzle.Service;
+    const { write } = yield* SqliteActivityLog.Writer;
 
     const exists = (threadId: ThreadId) =>
       database
@@ -66,8 +67,7 @@ export const layer = Layer.effect(
       const row = yield* threadToRow(value).pipe(Effect.orDie);
       const { projectId } = value;
 
-      yield* SqliteActivityLog.write(
-        database,
+      yield* write(
         threadStarted(value, by),
         Effect.gen(function* () {
           if (projectId !== undefined) {
