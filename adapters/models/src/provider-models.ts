@@ -7,9 +7,23 @@ import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat";
 import { OpenRouterClient, OpenRouterLanguageModel } from "@effect/ai-openrouter";
 import { Models } from "@goodbots/core/models";
 import { ModelNotFound } from "@goodbots/domain/agent";
-import { Array, Config, Effect, Layer, LayerMap, Match, Option, String } from "effect";
+import {
+  Array,
+  Cache,
+  Config,
+  Duration,
+  Effect,
+  Exit,
+  Layer,
+  LayerMap,
+  Match,
+  Option,
+  Redacted,
+  Schema,
+  String,
+} from "effect";
 import { LanguageModel } from "effect/ai";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChatGpt } from "./chatgpt.ts";
 
 const key = (name: string) =>
@@ -61,6 +75,79 @@ const languageModel = (name: string, chatGpt: Effect.Success<typeof ChatGpt.make
   );
 };
 
+/** What Anthropic says of a model, only as far as goodbots reads it, so a field it adds never fails the read. */
+const AnthropicModel = Schema.Struct({
+  max_input_tokens: Schema.optional(Schema.NullOr(Schema.Int)),
+});
+
+/** What OpenRouter says of a model, only as far as goodbots reads it. */
+const OpenRouterModel = Schema.Struct({
+  data: Schema.Struct({ context_length: Schema.NullOr(Schema.Int) }),
+});
+
+/**
+ * The context window the provider reports for `provider/model`: Anthropic and OpenRouter say; the rest don't, and
+ * neither does a provider without its key, or one that refuses the ask. Fails while the provider can't be reached.
+ */
+const windowOf = (name: string) =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+
+    const [provider = "", ...rest] = String.split(name, "/");
+    const model = Array.join(rest, "/");
+    const [author = "", ...slug] = rest;
+
+    const anthropic = yield* key("ANTHROPIC_API_KEY");
+    const openRouter = yield* key("OPENROUTER_API_KEY");
+
+    const ask = Match.value(provider).pipe(
+      Match.when("anthropic", () =>
+        Option.map(Option.fromUndefinedOr(anthropic), (apiKey) => ({
+          request: HttpClientRequest.get(
+            `https://api.anthropic.com/v1/models/${encodeURIComponent(model)}`,
+          ).pipe(
+            HttpClientRequest.setHeaders({
+              "x-api-key": Redacted.value(apiKey),
+              "anthropic-version": "2023-06-01",
+            }),
+          ),
+          read: (response: HttpClientResponse.HttpClientResponse) =>
+            Effect.map(HttpClientResponse.schemaBodyJson(AnthropicModel)(response), (model) =>
+              Option.fromNullishOr(model.max_input_tokens),
+            ),
+        })),
+      ),
+      Match.when("openrouter", () =>
+        Option.map(
+          Option.filter(Option.fromUndefinedOr(openRouter), () => slug.length > 0),
+          (apiKey) => ({
+            request: HttpClientRequest.get(
+              `https://openrouter.ai/api/v1/model/${author}/${Array.join(slug, "/")}`,
+            ).pipe(HttpClientRequest.bearerToken(Redacted.value(apiKey))),
+            read: (response: HttpClientResponse.HttpClientResponse) =>
+              Effect.map(HttpClientResponse.schemaBodyJson(OpenRouterModel)(response), ({ data }) =>
+                Option.fromNullishOr(data.context_length),
+              ),
+          }),
+        ),
+      ),
+      Match.orElse(() => Option.none()),
+    );
+
+    if (Option.isNone(ask)) {
+      return Option.none();
+    }
+
+    const response = yield* client.execute(ask.value.request).pipe(Effect.timeout("3 seconds"));
+
+    // A refusal, such as a wrong key or an unknown model, holds until goodbots restarts.
+    if (response.status >= 400 && response.status < 500) {
+      return Option.none();
+    }
+
+    return yield* HttpClientResponse.filterStatusOk(response).pipe(Effect.flatMap(ask.value.read));
+  });
+
 /**
  * The models agents think with: an agent's `model:`, else `GOODBOTS_MODEL` (default `anthropic/claude-opus-5-5`).
  * Either may list several, in a YAML list or comma-separated; each next one answers when the one before fails.
@@ -71,6 +158,10 @@ const languageModel = (name: string, chatGpt: Effect.Success<typeof ChatGpt.make
  * - `openai/<model>`: any server that speaks OpenAI's chat completions, with `OPENAI_API_KEY`; OpenAI's own API
  *   unless `OPENAI_BASE_URL` names another, such as Ollama's `http://localhost:11434/v1`.
  * - `chatgpt/<model>`, such as `chatgpt/gpt-6-luna`: your ChatGPT plan, after `bun run login:chatgpt`.
+ *
+ * Anthropic and OpenRouter say how many tokens a model holds; goodbots asks once per model. For the rest, or while
+ * a provider can't be asked, it assumes `GOODBOTS_CONTEXT_WINDOW`, 128000 unless set: set it to what a local model
+ * holds, as Ollama cuts a longer prompt without saying so.
  *
  * Without its key the server still starts; turns then fail until the key is set. An unknown provider in
  * `GOODBOTS_MODEL` stops goodbots; in an agent's file, it fails that agent's turns.
@@ -83,6 +174,8 @@ export const layer = Layer.effect(
     );
 
     const defaults = Array.map(String.split(setting, ","), String.trim);
+
+    const assumed = yield* Config.Int("GOODBOTS_CONTEXT_WINDOW").pipe(Config.withDefault(128_000));
     const chatGpt = yield* ChatGpt.make;
 
     if (Array.some(defaults, (name) => Option.isNone(languageModel(name, chatGpt)))) {
@@ -102,10 +195,29 @@ export const layer = Layer.effect(
       }),
     );
 
+    const chainOf = (names: ReadonlyArray<string>) =>
+      Array.isReadonlyArrayNonEmpty(names) ? names : defaults;
+
+    // A provider's answer holds; a failed ask is tried again a minute later.
+    const windows = yield* Cache.makeWith(windowOf, {
+      capacity: 256,
+      timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.minutes(1)),
+    });
+
     return Models.Service.of({
-      chain: (names) =>
-        Array.map(Array.isReadonlyArrayNonEmpty(names) ? names : defaults, (name) =>
-          models.get(name),
+      chain: (names) => Array.map(chainOf(names), (name) => models.get(name)),
+      window: (names) =>
+        Effect.map(
+          Effect.forEach(
+            chainOf(names),
+            (name) =>
+              Cache.get(windows, name).pipe(
+                Effect.map(Option.getOrElse(() => assumed)),
+                Effect.orElseSucceed(() => assumed),
+              ),
+            { concurrency: "unbounded" },
+          ),
+          (each) => Math.min(...each),
         ),
     });
   }),
