@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { isHttpError } from "@sveltejs/kit";
-  import { HandIcon } from "@lucide/svelte";
+  import HandIcon from "phosphor-svelte/lib/HandIcon";
   import { Button } from "@goodbots/ui/ui/button";
   import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
 

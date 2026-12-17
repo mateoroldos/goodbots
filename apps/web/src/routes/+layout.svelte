@@ -2,7 +2,10 @@
   import "../app.css";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { FolderIcon, HouseIcon, InboxIcon, PlusIcon } from "@lucide/svelte";
+  import FolderIcon from "phosphor-svelte/lib/FolderIcon";
+  import HouseIcon from "phosphor-svelte/lib/HouseIcon";
+  import PlusIcon from "phosphor-svelte/lib/PlusIcon";
+  import TrayIcon from "phosphor-svelte/lib/TrayIcon";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import {
@@ -65,7 +68,7 @@
           <SidebarMenuItem>
             <SidebarMenuButton>
               {#snippet child({ props })}
-                <a href={resolve("/")} {...props}><InboxIcon />Waiting on you</a>
+                <a href={resolve("/")} {...props}><TrayIcon />Waiting on you</a>
               {/snippet}
             </SidebarMenuButton>
             {#if waiting > 0}
