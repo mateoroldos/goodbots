@@ -44,20 +44,24 @@ type StepsLayer = Layer.Layer<Steps.Service, never, Projects.Service>;
 const servicesWith = (
   replies: Parameters<typeof ScriptedModel.layer>[0],
   steps: StepsLayer = Steps.layer,
+  model?: Parameters<typeof ScriptedModel.layer>[1],
 ) =>
   Layer.mergeAll(steps.pipe(Layer.provide(Projects.layer)), Approvals.layer).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
         randalOnly,
-        ScriptedModel.layer(replies),
+        ScriptedModel.layer(replies, model),
         layerWebCrypto,
       ),
     ),
   );
 
-const threadsWith = (replies: Parameters<typeof ScriptedModel.layer>[0], steps?: StepsLayer) =>
-  Threads.layer.pipe(Layer.provideMerge(servicesWith(replies, steps)));
+const threadsWith = (
+  replies: Parameters<typeof ScriptedModel.layer>[0],
+  steps?: StepsLayer,
+  model?: Parameters<typeof ScriptedModel.layer>[1],
+) => Threads.layer.pipe(Layer.provideMerge(servicesWith(replies, steps, model)));
 
 const rateLimited = Effect.fail(
   AiError.make({ module: "test", method: "generateText", reason: new AiError.RateLimitError({}) }),
@@ -263,6 +267,103 @@ it.effect("sends the whole thread when a summary's cut names no message in it", 
       ["user", "And Juli?"],
     ]);
   }).pipe(Effect.provide(threadsWith([Effect.succeed("Yes."), Effect.succeed("Not yet.")]))),
+);
+
+/**
+ * Two turns on models that hold 8 tokens, one per prompt message and one per word: the second step uses 6, so the
+ * next message brings the prompt past 80% of the window, and the third turn's step summarises first.
+ */
+const nearlyFull = Effect.gen(function* () {
+  const thread = yield* startFlights;
+
+  yield* settled(thread.id, "Is Sofi booked?");
+  yield* settled(thread.id, "And Juli?");
+
+  return thread;
+});
+
+it.effect(
+  "summarises the older messages once a step nears the model's window, then sends the summary and the newer ones",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* nearlyFull;
+
+      yield* settled(thread.id, "Thanks.");
+      yield* settled(thread.id, "Done?");
+
+      const [, , asked, next, after] = yield* (yield* ScriptedModel.Service).prompts;
+      const [, summarised] = said(asked);
+
+      assert.deepStrictEqual(
+        Array.map(asked?.content ?? [], ({ role }) => role),
+        ["system", "user"],
+      );
+      assert.include(summarised?.[1], "[Person] Is Sofi booked?");
+      assert.include(summarised?.[1], "[Agent] Not yet.");
+      assert.notInclude(summarised?.[1], "Thanks.");
+      assert.deepStrictEqual(said(next), [
+        ["system", ""],
+        ["user", `${lead}Sofi is booked; Juli is not.`],
+        ["user", "Thanks."],
+      ]);
+      assert.deepStrictEqual(said(after), [
+        ["system", ""],
+        ["user", `${lead}Sofi is booked; Juli is not.`],
+        ["user", "Thanks."],
+        ["assistant", "Booking Juli."],
+        ["user", "Done?"],
+      ]);
+      assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+        ["You", "Is Sofi booked?"],
+        ["Agent", "Yes."],
+        ["You", "And Juli?"],
+        ["Agent", "Not yet."],
+        ["You", "Thanks."],
+        ["Agent", ""],
+        ["Agent", "Booking Juli."],
+        ["You", "Done?"],
+        ["Agent", "Yes."],
+      ]);
+    }).pipe(
+      Effect.provide(
+        threadsWith(
+          Array.map(
+            ["Yes.", "Not yet.", "Sofi is booked; Juli is not.", "Booking Juli.", "Yes."],
+            (reply) => Effect.succeed(reply),
+          ),
+          undefined,
+          { window: 8 },
+        ),
+      ),
+    ),
+);
+
+it.effect("sends the whole thread when the model can't summarise it, and stores no summary", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* nearlyFull;
+
+    const turn = yield* settled(thread.id, "Thanks.");
+    const [, , , next] = yield* (yield* ScriptedModel.Service).prompts;
+
+    assert.strictEqual(outcome(turn), "done ");
+    assert.strictEqual(said(next).length, 6);
+    assert.lengthOf(yield* threads.history(thread.id), 6);
+  }).pipe(
+    Effect.provide(
+      threadsWith(
+        [
+          Effect.succeed("Yes."),
+          Effect.succeed("Not yet."),
+          rateLimited,
+          Effect.succeed("Booking Juli."),
+        ],
+        undefined,
+        { window: 8 },
+      ),
+    ),
+  ),
 );
 
 it.effect("refuses a blank reply as EmptyReply", () =>
@@ -666,6 +767,7 @@ const threadsAmong = (
   agents: ReadonlyArray<Agent>,
   replies: Parameters<typeof ScriptedModel.layer>[0],
   steps: StepsLayer = Steps.layer,
+  model?: Parameters<typeof ScriptedModel.layer>[1],
 ) =>
   Threads.layer.pipe(
     Layer.provideMerge(Layer.mergeAll(steps.pipe(Layer.provide(Projects.layer)), Approvals.layer)),
@@ -673,7 +775,7 @@ const threadsAmong = (
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
         agentsOnly(...agents),
-        ScriptedModel.layer(replies),
+        ScriptedModel.layer(replies, model),
         layerWebCrypto,
       ),
     ),
@@ -804,6 +906,56 @@ const booking = Layer.effect(
 
 /** Juli, who may book without asking. */
 const booker = Agent.make({ ...juli, rules: { Book: "allow" } });
+
+/** `Book`, answering at length, as a tool that reads a whole file would. */
+const longBooking = Layer.effect(
+  Steps.Service,
+  Effect.map(Booking, (ready) =>
+    Steps.Service.of({
+      stream: (_, _rules, prompt, last) => Steps.streamWith(ready)(prompt, last),
+      call: (_, call) => Steps.callWith(ready)(call),
+    }),
+  ),
+).pipe(
+  Layer.provide(
+    Booking.toLayer({
+      Book: ({ name }) =>
+        Effect.succeed(`${name} is booked. ${"Seat 12A, by the window. ".repeat(200)}`),
+    }),
+  ),
+);
+
+it.effect(
+  "summarises before a step when the tool results stored since the provider counted would outgrow the window, keeping each call with its result",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
+
+      const turn = yield* settled(thread.id, "Book Sofi");
+      const [, asked, next] = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.strictEqual(outcome(turn), "done ");
+      assert.deepStrictEqual(said(asked)[1]?.[1], "Messages to summarise:\n\n[Person] Book Sofi");
+      assert.deepStrictEqual(
+        Array.map(next?.content ?? [], ({ role }) => role),
+        ["system", "user", "assistant", "tool"],
+      );
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [booker],
+          [
+            Effect.succeed({ calls: [{ tool: "Book", params: { name: "Sofi" } }] }),
+            Effect.succeed("Sofi wants a seat."),
+            Effect.succeed("Sofi is booked."),
+          ],
+          longBooking,
+          { window: 20 },
+        ),
+      ),
+    ),
+);
 
 it.effect(
   "keeps what a step ran when its model fails partway, so the next model goes on without running it again",
