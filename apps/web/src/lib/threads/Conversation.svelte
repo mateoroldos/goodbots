@@ -127,6 +127,15 @@
                     what you send meanwhile goes with it.
                   </MarkerContent>
                 </Marker>
+              {:else if line.kind === "summary"}
+                <Marker>
+                  <details class="min-w-0">
+                    <summary class="cursor-pointer">
+                      Earlier messages summarised. {thread.agent} reads this summary instead of them.
+                    </summary>
+                    <p class="mt-2 whitespace-pre-wrap text-foreground">{line.text}</p>
+                  </details>
+                </Marker>
               {:else}
                 <Marker class={line.kind === "problem" ? "text-destructive" : ""}>
                   <MarkerContent>{line.text}</MarkerContent>
