@@ -32,7 +32,7 @@ export const ToolCallPart = Schema.Struct({
 
 export type ToolCallPart = typeof ToolCallPart.Type;
 
-/** What a tool answered, or why it failed, as the agent reads it. */
+/** What a tool answered, or why it failed, whole: the agent may read a long one cut. */
 export const ToolResultPart = Schema.Struct({
   type: Schema.Literal("tool-result"),
   id: Schema.String,

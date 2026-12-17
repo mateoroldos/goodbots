@@ -11,7 +11,7 @@ import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId } from "@goodbots/domain/agent";
 import { Requester } from "@goodbots/domain/approval";
 import { Action, ActivityId, Actor } from "@goodbots/domain/activity";
-import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
+import { Author, Message, MessageId, readOutside, textOf } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
@@ -38,7 +38,7 @@ import { agentsOnly, noon, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Steps, built on the projects the rest of the test uses. */
-type StepsLayer = Layer.Layer<Steps.Service, never, Projects.Service>;
+type StepsLayer = Layer.Layer<Steps.Service, never, Projects.Service | ThreadStore.Service>;
 
 /** Everything Threads needs, with the model answering `replies` in order. */
 const servicesWith = (
@@ -621,15 +621,17 @@ it.effect(
     ),
 );
 
-it.effect("stops the running turn and the ones queued behind it", () =>
-  Effect.gen(function* () {
+it.effect("stops the running turn and the ones queued behind it", () => {
+  const called = Latch.makeUnsafe();
+
+  return Effect.gen(function* () {
     const threads = yield* Threads.Service;
     const store = yield* ThreadStore.Service;
     const thread = yield* startFlights;
 
     yield* post(thread.id, "First");
     yield* post(thread.id, "Second");
-    yield* Effect.yieldNow;
+    yield* called.await;
     yield* threads.stop(thread.id);
 
     assert.deepStrictEqual(
@@ -637,8 +639,8 @@ it.effect("stops the running turn and the ones queued behind it", () =>
       ["interrupted", "interrupted"],
     );
     assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 1);
-  }).pipe(Effect.provide(threadsWith([Effect.never]))),
-);
+  }).pipe(Effect.provide(threadsWith([Effect.andThen(called.open, Effect.never)])));
+});
 
 it.effect(
   "counts each change to a thread, so a conversation read at a lower revision reads as out of date",
@@ -919,23 +921,23 @@ const booking = Layer.effect(
 /** Juli, who may book without asking. */
 const booker = Agent.make({ ...juli, rules: { Book: "allow" } });
 
-/** `Book`, answering at length, as a tool that reads a whole file would. */
-const longBooking = Layer.effect(
-  Steps.Service,
-  Effect.map(Booking, (ready) =>
-    Steps.Service.of({
-      stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
-      call: (_, call) => Steps.callWith(ready)(call),
-    }),
-  ),
-).pipe(
-  Layer.provide(
-    Booking.toLayer({
-      Book: ({ name }) =>
-        Effect.succeed(`${name} is booked. ${"Seat 12A, by the window. ".repeat(200)}`),
-    }),
-  ),
-);
+/** `Book`, with `more` after its answer, as a tool that reads a whole file would. */
+const bookingWith = (more: string) =>
+  Layer.effect(
+    Steps.Service,
+    Effect.map(Booking, (ready) =>
+      Steps.Service.of({
+        stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
+        call: (_, call) => Steps.callWith(ready)(call),
+      }),
+    ),
+  ).pipe(
+    Layer.provide(
+      Booking.toLayer({
+        Book: ({ name }) => Effect.succeed(`${name} is booked. ${more}`),
+      }),
+    ),
+  );
 
 it.effect(
   "summarises before a step when the tool results stored since the provider counted would outgrow the window, keeping each call with its result",
@@ -958,13 +960,278 @@ it.effect(
         threadsAmong(
           [booker],
           [
-            Effect.succeed({ calls: [{ tool: "Book", params: { name: "Sofi" } }] }),
+            Effect.succeed({
+              calls: [
+                { tool: "Book", params: { name: "Sofi" } },
+                { tool: "Book", params: { name: "Juli" } },
+              ],
+            }),
             Effect.succeed("Sofi wants a seat."),
             Effect.succeed("Sofi is booked."),
           ],
-          longBooking,
-          { window: 20 },
+          bookingWith("Seat 12A, by the window. ".repeat(200)),
+          { window: 5 },
         ),
+      ),
+    ),
+);
+
+it.effect("cuts the middle out of a long tool result for the model, and stores it whole", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
+
+    yield* settled(thread.id, "Book Sofi");
+
+    const history = yield* threads.history(thread.id);
+    const [[, stored] = []] = toolResults(history);
+    const [, next] = yield* (yield* ScriptedModel.Service).prompts;
+
+    const [read] = Array.flatMap(next?.content ?? [], (message) =>
+      message.role === "tool"
+        ? Array.filterMap(message.content, (part) =>
+            part.type === "tool-result" ? Result.succeed(`${part.result}`) : Result.failVoid,
+          )
+        : [],
+    );
+
+    // 30% of 1,001 tokens is 1,201 characters: 840 of the start and 361 of the end, which splits a seat in two.
+    assert.strictEqual(stored, `Sofi is booked. ${"💺".repeat(2500)}`);
+    assert.strictEqual(
+      read,
+      `Sofi is booked. ${"💺".repeat(412)}\n\n[3816 of 5016 characters left out here. Read them with ReadResult: result "${history[1]?.id}/call-1", from 840.]\n\n${"💺".repeat(180)}`,
+    );
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [booker],
+        [
+          Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+          Effect.succeed("Sofi is booked."),
+        ],
+        bookingWith("💺".repeat(2500)),
+        { window: 1001 },
+      ),
+    ),
+  ),
+);
+
+it.effect(
+  "shares the room for one step's results among them: the long ones give way, a short one stays whole",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
+
+      yield* settled(thread.id, "Book Sofi, Juli and Max");
+
+      const [, next] = yield* (yield* ScriptedModel.Service).prompts;
+
+      const read = Array.flatMap(next?.content ?? [], (message) =>
+        message.role === "tool"
+          ? Array.filterMap(message.content, (part) =>
+              part.type === "tool-result" ? Result.succeed(`${part.result}`) : Result.failVoid,
+            )
+          : [],
+      );
+
+      // 30% of 1,001 tokens is 1,201 characters for the step: 15 for Max, and 593 for each of the others.
+      assert.deepStrictEqual(
+        Array.map(read, (result) => /^\w+ is booked\. x*(?:\n\n\[(\d+ of \d+))?/.exec(result)?.[1]),
+        ["2423 of 3016", "2423 of 3016", undefined],
+      );
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [booker],
+          [
+            Effect.succeed({
+              calls: Array.map(["Sofi", "Juli", "Max"], (name) => ({
+                tool: "Book",
+                params: { name },
+              })),
+            }),
+            Effect.succeed("All booked."),
+          ],
+          Layer.effect(
+            Steps.Service,
+            Effect.map(Booking, (ready) =>
+              Steps.Service.of({
+                stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
+                call: (_, call) => Steps.callWith(ready)(call),
+              }),
+            ),
+          ).pipe(
+            Layer.provide(
+              Booking.toLayer({
+                Book: ({ name }) =>
+                  Effect.succeed(`${name} is booked. ${name === "Max" ? "" : "x".repeat(3000)}`),
+              }),
+            ),
+          ),
+          { window: 1001 },
+        ),
+      ),
+    ),
+);
+
+it.effect("keeps the name of a cut result in the summary, so the agent can still read it", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
+
+    yield* settled(thread.id, "Book Sofi");
+    yield* settled(thread.id, "And Juli?");
+
+    const [, step] = yield* threads.history(thread.id);
+    const prompts = yield* (yield* ScriptedModel.Service).prompts;
+
+    assert.include(
+      said(prompts[3])[1]?.[1],
+      `[ReadResult reads all of it: result "${step?.id}/call-1"]`,
+    );
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [booker],
+        [
+          Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+          Effect.succeed("Sofi is booked."),
+          tooLong,
+          Effect.succeed("Sofi is booked; Juli is next."),
+          Effect.succeed("Juli isn't booked."),
+        ],
+        bookingWith("Seat 12A, by the window. ".repeat(400)),
+        { window: 4000 },
+      ),
+    ),
+  ),
+);
+
+it.effect(
+  "lets an agent read a long result page by page, from its own thread only, as text from outside",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const store = yield* ThreadStore.Service;
+
+      yield* (yield* ProjectStore.Service).add(rio, {
+        activityId: ActivityId.fromUuid(uuid(1)),
+        actor: Actor.cases.You.make({}),
+      });
+
+      const thread = yield* threads.start({
+        agentId: randal.id,
+        projectId: rio.id,
+        title: "Flights",
+      });
+
+      const other = yield* startFlights;
+
+      // A seat sits across the end of the first page.
+      const long = `${"x".repeat(19_999)}💺${"y".repeat(30_000)}`;
+      const name = `${MessageId.fromUuid(uuid(11))}/call`;
+
+      yield* Effect.forEach([thread, other], ({ id: threadId }, i) =>
+        Effect.gen(function* () {
+          const turnId = TurnId.fromUuid(uuid(i + 1));
+
+          const told = Message.make({
+            id: MessageId.fromUuid(uuid(i + 1)),
+            threadId,
+            turnId,
+            author: Author.cases.You.make({}),
+            parts: [{ type: "text", text: "Look it up" }],
+            createdAt: noon,
+          });
+
+          yield* store.queue(
+            Turn.make({
+              id: turnId,
+              threadId,
+              trigger: Trigger.cases.You.make({}),
+              status: "queued",
+              createdAt: noon,
+              updatedAt: noon,
+            }),
+            told,
+          );
+
+          yield* store.append(
+            Message.make({
+              ...told,
+              id: MessageId.fromUuid(uuid(i + 11)),
+              author: Author.cases.Agent.make({ agentId: randal.id }),
+              parts: [
+                { type: "tool-call", id: "call", name: "Look", params: {} },
+                { type: "tool-result", id: "call", name: "Look", isFailure: false, result: long },
+              ],
+            }),
+          );
+        }),
+      );
+
+      const { turnId } = yield* post(thread.id, "Read it all");
+
+      yield* ended(thread.id, turnId);
+
+      const steps = Array.filter(
+        yield* threads.history(thread.id),
+        (message) => message.turnId === turnId,
+      );
+
+      // The last names a result in the other thread.
+      assert.deepStrictEqual(
+        Array.map(toolResults(steps), ([failed, result]) => (failed === true ? "refused" : result)),
+        [
+          `${"x".repeat(19_999)}\n\n[Characters 0 to 19999 of 50001. Read on with ReadResult: result "${name}", from 19999.]`,
+          `💺${"y".repeat(19_998)}\n\n[Characters 19999 to 39999 of 50001. Read on with ReadResult: result "${name}", from 39999.]`,
+          `${"y".repeat(10_002)}\n\n[That is the end of result "${name}", 50001 characters long.]`,
+          `[Nothing from 60000 on: result "${name}" is 50001 characters long.]`,
+          "refused",
+        ],
+      );
+      const [first] = yield* (yield* ScriptedModel.Service).prompts;
+
+      // In a window with room to spare, the model still reads at most 50,000 characters of one result.
+      assert.include(
+        Array.join(
+          Array.flatMap(first?.content ?? [], (message) =>
+            message.role === "tool"
+              ? Array.filterMap(message.content, (part) =>
+                  part.type === "tool-result" ? Result.succeed(`${part.result}`) : Result.failVoid,
+                )
+              : [],
+          ),
+          "",
+        ),
+        "[1 of 50001 characters left out here.",
+      );
+      assert.isTrue(readOutside(steps, turnId));
+      assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
+        ["ReadResult", "SetProjectStatus"],
+        ["ReadResult", "SetProjectStatus"],
+      ]);
+    }).pipe(
+      Effect.provide(
+        threadsWith([
+          Effect.succeed({
+            calls: Array.map(
+              [
+                [11, 0],
+                [11, 19_999],
+                [11, 39_999],
+                [11, 60_000],
+                [12, 0],
+              ] as const,
+              ([n, from]) => ({
+                tool: "ReadResult",
+                params: { result: `${MessageId.fromUuid(uuid(n))}/call`, from },
+              }),
+            ),
+          }),
+          Effect.succeed("It has a seat."),
+        ]),
       ),
     ),
 );
@@ -1226,7 +1493,7 @@ const rio = Project.make({
 });
 
 it.effect(
-  "lets an agent set its thread's project status, recorded as its activity, and returns a bad status to it",
+  "lets an agent set its thread's project status, recorded as its activity, and returns a bad status to it; a thread outside a project gets no tools",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
@@ -1270,9 +1537,9 @@ it.effect(
         [true, false],
       );
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["SetProjectStatus"],
-        ["SetProjectStatus"],
-        ["SetProjectStatus"],
+        ["ReadResult", "SetProjectStatus"],
+        ["ReadResult", "SetProjectStatus"],
+        ["ReadResult", "SetProjectStatus"],
         [],
       ]);
     }).pipe(
@@ -1288,7 +1555,7 @@ it.effect(
 );
 
 it.effect(
-  "hides a project's tool from an agent whose rules never allow it, and refuses its call",
+  "hides a project's tool from an agent whose rules never allow it, and refuses its call; with no tool left, sends none",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;

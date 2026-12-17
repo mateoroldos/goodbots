@@ -1,10 +1,13 @@
+import type { ProjectId } from "@goodbots/domain/project";
 import type { Policy, RuledBy } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
-import { Context, Effect, Layer, Schema, Stream } from "effect";
-import type { AiError, Prompt, Response, Tool, Toolkit } from "effect/ai";
-import { LanguageModel } from "effect/ai";
+import { Array, Context, Effect, Layer, Schema, Stream } from "effect";
+import type { AiError, Prompt, Response, Tool } from "effect/ai";
+import { LanguageModel, Toolkit } from "effect/ai";
 import type { Projects } from "../projects/projects.ts";
+import type { ThreadStore } from "../threads/thread-store.ts";
 import { ProjectTools } from "../tools/project-tools.ts";
+import { ResultTools } from "../tools/result-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
 
 /** A piece of a step's answer as the model streams it, tool results included. */
@@ -128,35 +131,50 @@ export const callWith =
       Effect.catchTag("NoSuchElementError", () => Effect.die("The tool gave no final result")),
     );
 
-/** The thread's agent gets goodbots' project tools when the thread is in a project, and no tools otherwise. */
+/** `policy`, hiding the reader too when it hides every tool there is to read results of. */
+const reading = (policy: Policy): Policy =>
+  Array.isReadonlyArrayNonEmpty(ToolRules.offered(ProjectTools.toolkit(policy).tools, policy))
+    ? policy
+    : { ...policy, rules: { ...policy.rules, [ResultTools.ReadResult.name]: "never" } };
+
+/**
+ * The thread's agent gets goodbots' project tools when the thread is in a project, and no tools otherwise. With them
+ * comes the tool that reads long results again, as only a thread with some other tool has results to read: from the
+ * first step, as a tool added later would cost the provider's cache. A thread without tools sends none, so a model
+ * that takes no tools still holds it.
+ */
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const services = yield* Effect.context<Projects.Service>();
+    const services = yield* Effect.context<Projects.Service | ThreadStore.Service>();
+
+    const inProject = (projectId: ProjectId, { id, agentId }: Thread, policy: Policy) =>
+      Toolkit.merge(ResultTools.toolkit(policy), ProjectTools.toolkit(policy)).pipe(
+        Effect.provide([ResultTools.handlers(id), ProjectTools.handlers(projectId, agentId)]),
+        Effect.provide(services),
+      );
 
     return Service.of({
-      stream: (thread, policy, prompt, last) =>
-        thread.projectId === undefined
-          ? LanguageModel.streamText({ prompt })
-          : Stream.unwrap(
-              Effect.map(
-                Effect.provide(
-                  ProjectTools.forProject(thread.projectId, thread.agentId, policy),
-                  services,
-                ),
-                (ready) => streamWith(ready, policy)(prompt, last),
-              ),
-            ),
+      stream: (thread, policy, prompt, last) => {
+        if (thread.projectId === undefined) {
+          return LanguageModel.streamText({ prompt });
+        }
+
+        const allowed = reading(policy);
+
+        return Stream.unwrap(
+          Effect.map(inProject(thread.projectId, thread, allowed), (ready) =>
+            streamWith(ready, allowed)(prompt, last),
+          ),
+        );
+      },
       call: (thread, call) =>
         thread.projectId === undefined
           ? Effect.die("A thread outside a project has no tools to call")
-          : Effect.provide(
-              ProjectTools.forProject(thread.projectId, thread.agentId, {
-                rules: undefined,
-                readOutside: false,
-              }),
-              services,
-            ).pipe(Effect.flatMap((ready) => callWith(ready)(call))),
+          : Effect.flatMap(
+              inProject(thread.projectId, thread, { rules: undefined, readOutside: false }),
+              (ready) => callWith(ready)(call),
+            ),
     });
   }),
 );

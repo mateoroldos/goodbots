@@ -15,6 +15,7 @@
     "./threads": "./src/threads/threads.ts",
     "./steps": "./src/steps/steps.ts",
     "./project-tools": "./src/tools/project-tools.ts",
+    "./result-tools": "./src/tools/result-tools.ts",
     "./tool-rules": "./src/tools/tool-rules.ts"
   },
   "scripts": {

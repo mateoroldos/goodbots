@@ -40,6 +40,7 @@ import { Agents } from "../agents/agents.ts";
 import { Approvals } from "../approvals/approvals.ts";
 import { Models } from "../models/models.ts";
 import { Steps } from "../steps/steps.ts";
+import { Results } from "./results.ts";
 import { Summary } from "./summary.ts";
 import { ThreadStore } from "./thread-store.ts";
 
@@ -413,6 +414,15 @@ export const layer = Layer.effect(
       }).pipe(Effect.orDie);
 
     /**
+    /** The thread's messages as the agent's models read them, and the smallest window among those models. */
+    const readable = (thread: Thread, agent: Agent) =>
+      Effect.gen(function* () {
+        const window = yield* models.window(Array.ensure(agent.model ?? []));
+
+        return { history: Results.bounded(yield* store.history(thread.id), window), window };
+      });
+
+    /**
      * Summarises the thread's older messages when `Summary.plan` finds the next prompt near the smallest window
      * among the agent's models, or at once when `over`, as the model said the prompt is too long; so the next prompt
      * is the summary and the newer messages. The model the turn is on writes the summary, without tools. Answers whether
@@ -425,12 +435,9 @@ export const layer = Layer.effect(
       turnId: TurnId,
       over: boolean,
     ) {
-      const window = yield* models.window(Array.ensure(agent.model ?? []));
-
       const planned = Summary.plan({
         instructions,
-        history: yield* store.history(thread.id),
-        window,
+        ...(yield* readable(thread, agent)),
         over,
       });
 
@@ -520,7 +527,7 @@ export const layer = Layer.effect(
           const heard = yield* Ref.make(false);
 
           const request = Effect.gen(function* () {
-            const history = yield* store.history(thread.id);
+            const { history } = yield* readable(thread, agent);
             const prompt = promptOf(instructions, history);
 
             return steps
