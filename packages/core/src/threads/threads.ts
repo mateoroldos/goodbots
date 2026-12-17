@@ -22,7 +22,6 @@ import {
   Layer,
   Match,
   Option,
-  PubSub,
   RcMap,
   Ref,
   Scope,
@@ -90,7 +89,7 @@ export interface Followed {
 export interface Interface {
   readonly start: (input: StartThread) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound>;
   /**
-   * Stores your message and queues the turn it starts, then returns your message: `watch` shows the turn run.
+   * Stores your message and queues the turn it starts, then returns your message: `follow` shows the turn run.
    * You name the message, so posting it again stores and runs it once.
    * The turn asks the agent and stores its reply; your message stays if it fails. It ends interrupted only when
    * you stop it or goodbots stops. While a turn waits on you, your message joins it instead, and starts no turn.
@@ -109,11 +108,6 @@ export interface Interface {
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   /** Oldest first. */
   readonly history: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Message>, ThreadNotFound>;
-  /**
-   * The thread as stored now, then again after each change to its messages or turns. A slow reader gets the
-   * latest conversation, never a stale one; changes that land together may come as one.
-   */
-  readonly watch: (threadId: ThreadId) => Stream.Stream<Conversation, ThreadNotFound>;
   /** The thread as stored now. */
   readonly conversation: (threadId: ThreadId) => Effect.Effect<Conversation, ThreadNotFound>;
   /**
@@ -483,9 +477,6 @@ export const layer = Layer.effect(
     /** Turns that are queued or running. Closing the layer's scope interrupts them. */
     const turns = yield* FiberMap.make<TurnId, "done" | "waiting", TurnError>();
 
-    /** The ids of threads whose messages or turns changed, published after each write. */
-    const changes = yield* Effect.acquireRelease(PubSub.unbounded<ThreadId>(), PubSub.shutdown);
-
     /** Each thread's draft, while its turn writes a reply. */
     const drafts = yield* SubscriptionRef.make<ReadonlyMap<ThreadId, Draft>>(new Map());
 
@@ -495,11 +486,11 @@ export const layer = Layer.effect(
     /** How many times each thread changed since the layer started. */
     const revisions = yield* SubscriptionRef.make<ReadonlyMap<ThreadId, number>>(new Map());
 
-    // The revision moves before the signal, so whoever the signal wakes reads it moved.
+    // Each write moves its thread's revision after it lands, so a reader that `follow` wakes reads the write.
     const changed = (threadId: ThreadId) =>
       SubscriptionRef.update(revisions, (current) =>
         new Map(current).set(threadId, (current.get(threadId) ?? 0) + 1),
-      ).pipe(Effect.andThen(PubSub.publish(changes, threadId)), Effect.asVoid);
+      );
 
     const advance = (turnId: TurnId, event: Event) =>
       Effect.tap(store.advance(turnId, event), ({ threadId }) => changed(threadId));
@@ -1211,30 +1202,12 @@ export const layer = Layer.effect(
         }),
       );
 
-    const watch = (threadId: ThreadId) =>
-      Stream.unwrap(
-        Effect.gen(function* () {
-          // Subscribed before the first read, so a write between the two still signals.
-          const subscription = yield* PubSub.subscribe(changes);
-
-          const signals = Stream.fromSubscription(subscription).pipe(
-            Stream.filter((id) => id === threadId),
-            Stream.buffer({ capacity: 1, strategy: "sliding" }),
-          );
-
-          return Stream.concat(Stream.make(threadId), signals).pipe(
-            Stream.mapEffect(() => read(threadId)),
-          );
-        }),
-      );
-
     return Service.of({
       start,
       post,
       stop,
       list: store.list,
       history: store.history,
-      watch,
       conversation: read,
       follow: Stream.zipLatestWith(
         SubscriptionRef.changes(revisions),
