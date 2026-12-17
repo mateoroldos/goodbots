@@ -1,9 +1,9 @@
 ---
-import FileDiffIcon from "@lucide/svelte/icons/file-diff";
-import HandIcon from "@lucide/svelte/icons/hand";
-import KeyRoundIcon from "@lucide/svelte/icons/key-round";
-import ScaleIcon from "@lucide/svelte/icons/scale";
-import ServerIcon from "@lucide/svelte/icons/server";
+import GitDiffIcon from "phosphor-svelte/lib/GitDiffIcon";
+import HandIcon from "phosphor-svelte/lib/HandIcon";
+import KeyIcon from "phosphor-svelte/lib/KeyIcon";
+import ScalesIcon from "phosphor-svelte/lib/ScalesIcon";
+import HardDrivesIcon from "phosphor-svelte/lib/HardDrivesIcon";
 import { getImage } from "astro:assets";
 import { Badge } from "#lib/components/ui/badge/index.js";
 import { Button } from "#lib/components/ui/button/index.js";
@@ -79,9 +79,9 @@ const connections = [
 ] as const;
 
 const yours = [
-  { icon: ServerIcon, text: "Runs on your machine or your server." },
-  { icon: KeyRoundIcon, text: "Your data, agents and keys stay with you." },
-  { icon: ScaleIcon, text: "Source-available under the FSL. Each release becomes Apache 2.0 after two years." },
+  { icon: HardDrivesIcon, text: "Runs on your machine or your server." },
+  { icon: KeyIcon, text: "Your data, agents and keys stay with you." },
+  { icon: ScalesIcon, text: "Source-available under the FSL. Each release becomes Apache 2.0 after two years." },
 ];
 
 const wrap = "mx-auto w-full max-w-280 px-5 sm:px-10";
@@ -240,7 +240,7 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
         <figure class="min-w-0">
           <Proposal client:visible avatar={randal.src} />
           <figcaption class={caption}>
-            <FileDiffIcon class={captionIcon} aria-hidden="true" />
+            <GitDiffIcon class={captionIcon} aria-hidden="true" />
             A Proposal, in design. Accept it, then go back.
           </figcaption>
         </figure>
