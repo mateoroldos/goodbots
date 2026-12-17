@@ -1,13 +1,14 @@
 import { Config, Effect, Layer, Path } from "effect";
 import { WorkspaceAgents } from "./agents.ts";
 import { WorkspaceFolder } from "./folder.ts";
+import { WorkspaceHistory } from "./history.ts";
 
 export interface Options {
   /** The workspace folder, made when it doesn't exist. */
   readonly folder: string;
 }
 
-/** Every core port the workspace answers, on one folder that is ready before anything reads it. */
+/** Every core port the workspace answers, on one folder that is ready, its history open, before anything reads it. */
 export const layer = ({ folder }: Options) =>
   Layer.unwrap(
     Effect.gen(function* () {
@@ -15,6 +16,7 @@ export const layer = ({ folder }: Options) =>
       const options = { folder: path.resolve(folder) };
 
       return WorkspaceAgents.layer(options).pipe(
+        Layer.provide(WorkspaceHistory.layer(options)),
         Layer.provide(WorkspaceFolder.layer(options)),
         // Logged here, since what prints a defect can leave its message out.
         Layer.tapError((error) => Effect.logError(`Can't open the workspace: ${error.message}`)),
