@@ -1,10 +1,10 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { isHttpError } from "@sveltejs/kit";
-  import { Bubble, BubbleContent } from "#lib/components/ui/bubble/index.ts";
-  import { Button } from "#lib/components/ui/button/index.ts";
-  import { Marker, MarkerContent } from "#lib/components/ui/marker/index.ts";
-  import { Message, MessageContent } from "#lib/components/ui/message/index.ts";
+  import { Bubble, BubbleContent } from "@goodbots/ui/ui/bubble";
+  import { Button } from "@goodbots/ui/ui/button";
+  import { Marker, MarkerContent } from "@goodbots/ui/ui/marker";
+  import { Message, MessageContent } from "@goodbots/ui/ui/message";
   import {
     MessageScroller,
     MessageScrollerButton,
@@ -12,8 +12,8 @@
     MessageScrollerItem,
     MessageScrollerProvider,
     MessageScrollerViewport,
-  } from "#lib/components/ui/message-scroller/index.ts";
-  import { Textarea } from "#lib/components/ui/textarea/index.ts";
+  } from "@goodbots/ui/ui/message-scroller";
+  import { Textarea } from "@goodbots/ui/ui/textarea";
   import { nextMessageId } from "#lib/threads/message-id.ts";
   import {
     conversation,
