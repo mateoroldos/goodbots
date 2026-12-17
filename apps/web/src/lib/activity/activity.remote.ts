@@ -9,12 +9,14 @@ import { Action, Actor } from "@goodbots/domain/activity";
 import type { ApprovalId } from "@goodbots/domain/approval";
 import { Array, DateTime, Effect, Option } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
-import { labelOf } from "#lib/tools/labels.ts";
+import { labelOf, whyAsked } from "#lib/tools/labels.ts";
 
 /** One entry of the activity, as a sentence. */
 export interface Line {
   readonly id: string;
   readonly text: string;
+  /** What made a call ask you, when goodbots' rules did. */
+  readonly why?: string | undefined;
   readonly at: string;
 }
 
@@ -55,28 +57,38 @@ export const recentActivity = query(() =>
 
       const callOf = (approvalId: ApprovalId) =>
         approvals.get(approvalId).pipe(
-          Effect.map(({ call }) => labelOf(call)),
-          Effect.orElseSucceed(() => "a call"),
+          Effect.map(({ call, ruledBy }) => ({
+            call: labelOf(call),
+            why: ruledBy && whyAsked(ruledBy),
+          })),
+          Effect.orElseSucceed(() => ({ call: "a call", why: undefined })),
         );
 
-      const lineOf = (entry: Activity) =>
+      const lineOf = (entry: Activity): Effect.Effect<Line> =>
         Effect.gen(function* () {
           const who = yield* whoOf(entry.actor);
 
-          const text = yield* Action.match(entry.action, {
+          const said = yield* Action.match(entry.action, {
             ProjectCreated: ({ projectId }) =>
-              Effect.succeed(`${who} created ${titleOf(projects, projectId)}.`),
+              Effect.succeed({ text: `${who} created ${titleOf(projects, projectId)}.` }),
             ProjectStatusSet: ({ projectId, status }) =>
-              Effect.succeed(`${who} set ${titleOf(projects, projectId)}'s status: ${status}`),
+              Effect.succeed({
+                text: `${who} set ${titleOf(projects, projectId)}'s status: ${status}`,
+              }),
             ApprovalRequested: ({ approvalId }) =>
-              Effect.map(callOf(approvalId), (call) => `${who} asked you first: ${call}`),
+              Effect.map(callOf(approvalId), ({ call, why }) => ({
+                text: `${who} asked you first: ${call}`,
+                why,
+              })),
             ApprovalDecided: ({ approvalId, decision }) =>
-              Effect.map(callOf(approvalId), (call) => `${who} ${decision}: ${call}`),
+              Effect.map(callOf(approvalId), ({ call }) => ({
+                text: `${who} ${decision}: ${call}`,
+              })),
             ThreadStarted: ({ threadId }) =>
-              Effect.succeed(`${who} started ${titleOf(threads, threadId)}.`),
+              Effect.succeed({ text: `${who} started ${titleOf(threads, threadId)}.` }),
           });
 
-          return { id: entry.id, text, at: DateTime.formatIso(entry.createdAt) } satisfies Line;
+          return { id: entry.id, ...said, at: DateTime.formatIso(entry.createdAt) };
         });
 
       return yield* Effect.forEach(entries, lineOf);

@@ -32,6 +32,9 @@
       {#each lines as line (line.id)}
         <li class="grid gap-0.5">
           <p class="text-pretty">{line.text}</p>
+          {#if line.why}
+            <p class="text-xs text-pretty text-muted-foreground">{line.why}</p>
+          {/if}
           <time datetime={line.at} class="text-xs text-muted-foreground tabular-nums"
             >{whenOf(line.at)}</time
           >

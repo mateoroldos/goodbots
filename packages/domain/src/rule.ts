@@ -26,12 +26,35 @@ export interface Policy {
   readonly readOutside: boolean;
 }
 
+/** What decided a tool's rule. */
+export const RuledBy = Schema.TaggedUnion({
+  /** The default for what the tool touches, as no line in the agent's file covers it. */
+  Default: {},
+  /** A line in the agent's file, such as `SendEmail: ask`. */
+  AgentFile: { key: Schema.String, rule: Rule },
+  /** The turn holds text from outside goodbots, so it asks although a rule allows the tool. */
+  ReadOutside: {},
+});
+
+export type RuledBy = typeof RuledBy.Type;
+
+/** A tool's rule, with what decided it. */
+export interface Ruling {
+  readonly rule: Rule;
+  readonly by: RuledBy;
+}
+
 /**
  * The rule for one tool: the agent's own, else the default for what the tool touches. A turn that read outside asks
  * before it changes anything there, even when a rule allows it.
  */
-export const ruleFor = ({ rules, readOutside }: Policy, tool: string, reach: Reach): Rule => {
-  const rule = Option.getOrElse(Record.get(rules ?? {}, tool), () => defaults[reach]);
+export const ruleFor = ({ rules, readOutside }: Policy, tool: string, reach: Reach): Ruling => {
+  const usual = Option.match(Record.get(rules ?? {}, tool), {
+    onNone: (): Ruling => ({ rule: defaults[reach], by: RuledBy.cases.Default.make({}) }),
+    onSome: (rule) => ({ rule, by: RuledBy.cases.AgentFile.make({ key: tool, rule }) }),
+  });
 
-  return readOutside && reach === "writes" && rule === "allow" ? "ask" : rule;
+  return readOutside && reach === "writes" && usual.rule === "allow"
+    ? { rule: "ask", by: RuledBy.cases.ReadOutside.make({}) }
+    : usual;
 };

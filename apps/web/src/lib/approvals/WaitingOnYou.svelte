@@ -85,6 +85,9 @@
             {/if}
           </p>
           <pre class="overflow-x-auto rounded-md bg-background p-3">{open.params}</pre>
+          {#if open.why}
+            <p>{open.why}</p>
+          {/if}
         </div>
 
         <div class="flex gap-1">

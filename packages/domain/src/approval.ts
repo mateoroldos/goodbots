@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
 import { ProjectId } from "./project.ts";
+import { RuledBy } from "./rule.ts";
 import { ThreadId } from "./thread.ts";
 import { TurnId } from "./turn.ts";
 import { Text } from "./text.ts";
@@ -59,6 +60,8 @@ export const Approval = Schema.Struct({
   projectId: Schema.optionalKey(ProjectId),
   /** Why the requester wants it, in its words. */
   reason: Schema.optionalKey(Text),
+  /** What made the call ask, as it was then: your agent's file may say otherwise since. An outside agent's has none. */
+  ruledBy: Schema.optionalKey(RuledBy),
   status: ApprovalStatus,
   createdAt: Schema.DateTimeUtcFromString,
   decidedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),

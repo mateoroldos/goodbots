@@ -77,8 +77,8 @@ export const activity = sqliteTable(
 );
 
 /**
- * `requester` and `call` hold JSON. `call_id` copies the call's id out of it, so one requester's call is stored once;
- * SQLite counts nulls as distinct, so calls without an id never collide.
+ * `requester`, `call` and `ruled_by` hold JSON. `call_id` copies the call's id out of it, so one requester's call is
+ * stored once; SQLite counts nulls as distinct, so calls without an id never collide.
  */
 export const approval = sqliteTable(
   "approval",
@@ -89,6 +89,7 @@ export const approval = sqliteTable(
     callId: text("call_id"),
     projectId: text("project_id").references(() => project.id),
     reason: text("reason"),
+    ruledBy: text("ruled_by"),
     status: text("status").notNull(),
     createdAt: text("created_at").notNull(),
     decidedAt: text("decided_at"),

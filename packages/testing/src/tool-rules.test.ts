@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { ToolRules } from "@goodbots/core/tool-rules";
+import { RuledBy } from "@goodbots/domain/rule";
 import { Schema } from "effect";
 import { Tool } from "effect/ai";
 
@@ -13,9 +14,9 @@ it.prop(
       .annotate(Tool.Destructive, destructive)
       .annotate(Tool.Idempotent, idempotent);
 
-    assert.strictEqual(
-      ToolRules.ruleOf(tool, { rules: undefined, readOutside: false }),
-      openWorld && !readonly ? "ask" : "allow",
-    );
+    assert.deepStrictEqual(ToolRules.ruleOf(tool, { rules: undefined, readOutside: false }), {
+      rule: openWorld && !readonly ? "ask" : "allow",
+      by: RuledBy.cases.Default.make({}),
+    });
   },
 );

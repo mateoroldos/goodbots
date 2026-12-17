@@ -1,0 +1,1 @@
+ALTER TABLE `approval` ADD `ruled_by` text;

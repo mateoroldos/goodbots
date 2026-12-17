@@ -11,17 +11,19 @@ import type {
 } from "@goodbots/domain/approval";
 import { Approval, ApprovalId as ApprovalIds } from "@goodbots/domain/approval";
 import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
+import type { RuledBy } from "@goodbots/domain/rule";
 import { Context, DateTime, Effect, Layer, PubSub, Stream } from "effect";
 import type { Scope } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ApprovalStore } from "./approval-store.ts";
 
-/** What a requester asks for: the exact call, and optionally the project it acts in and why. */
+/** What a requester asks for: the exact call, and optionally the project it acts in, why, and what made it ask. */
 export interface Request {
   readonly requester: Requester;
   readonly call: ToolCall;
   readonly projectId?: ProjectId;
   readonly reason?: string;
+  readonly ruledBy?: RuledBy;
 }
 
 /** Actions waiting on you, from your agents or any other. One never expires, and is decided once. */

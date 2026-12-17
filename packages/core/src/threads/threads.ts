@@ -663,6 +663,15 @@ export const layer = Layer.effect(
               request.reason = text;
             }
 
+            const call = Array.findFirst(
+              parts,
+              (part) => part.type === "tool-call" && part.id === id,
+            );
+
+            if (Option.isSome(call) && call.value.ruledBy !== undefined) {
+              request.ruledBy = call.value.ruledBy;
+            }
+
             return approvals.request(request).pipe(Effect.orDie);
           });
 
