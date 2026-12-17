@@ -19,7 +19,8 @@
   --secondary: oklch(0.963 0.002 197.1);
   --secondary-foreground: oklch(0.218 0.008 223.9);
   --muted: oklch(0.963 0.002 197.1);
-  --muted-foreground: oklch(0.56 0.021 213.5);
+  /* Darker than shadcn's 0.56, so it reads at 4.7:1 on --muted, which AA asks 4.5:1 of. */
+  --muted-foreground: oklch(0.53 0.021 213.5);
   --accent: oklch(0.963 0.002 197.1);
   --accent-foreground: oklch(0.218 0.008 223.9);
   --destructive: oklch(0.577 0.245 27.325);
