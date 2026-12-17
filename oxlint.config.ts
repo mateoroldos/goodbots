@@ -14,7 +14,6 @@ export default defineConfig({
     "**/build/**",
     "**/.astro/**",
     "**/dist/**",
-    "apps/website/src/lib/components/ui/**",
     "packages/ui/src/ui/**",
   ],
   jsPlugins: [

@@ -1,5 +1,5 @@
 ---
-import { Font } from "astro:assets";
+import { preloadFonts } from "@goodbots/ui/fonts";
 import "../styles/global.css";
 
 interface Props {
@@ -17,9 +17,7 @@ const { title, description } = Astro.props;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <Font cssVariable="--font-geist" preload />
-    <Font cssVariable="--font-newsreader" preload />
-    <Font cssVariable="--font-geist-mono" />
+    {preloadFonts.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
     <slot name="head" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#090b0c" media="(prefers-color-scheme: dark)" />

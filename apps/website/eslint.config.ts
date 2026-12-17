@@ -7,8 +7,7 @@ import svelte from "eslint-plugin-svelte";
 import { defineConfig } from "eslint/config";
 
 export default defineConfig([
-  // shadcn-svelte generates components/ui; it stays as generated so `shadcn-svelte add` diffs cleanly.
-  { ignores: [".astro/**", "dist/**", "src/lib/components/ui/**"] },
+  { ignores: [".astro/**", "dist/**"] },
   // oxlint's rule set also matches .ts files, so ESLint parses them.
   { files: ["**/*.ts"], languageOptions: { parser: tsParser } },
   { files: ["src/**/*.svelte"], extends: [svelte.configs.recommended] },
