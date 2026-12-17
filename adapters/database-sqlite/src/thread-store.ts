@@ -17,7 +17,7 @@ import {
   unfinishedStatuses,
 } from "@goodbots/domain/turn";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { Array, DateTime, Effect, Equal, Layer, Option, Schema } from "effect";
+import { Array, DateTime, Effect, Equal, Layer, Option, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
@@ -253,7 +253,14 @@ export const layer = Layer.effect(
               Effect.mapError(() => conflict),
             );
 
-            const base = { ...current, status, updatedAt };
+            // A turn that goes on without a version drops the one it went on with before.
+            const held = Event.guards.Start(event)
+              ? { ...current, ...Struct.omit(event, ["_tag"]) }
+              : Event.guards.Resume(event)
+                ? { ...Struct.omit(current, ["resumedOn"]), ...Struct.omit(event, ["_tag"]) }
+                : current;
+
+            const base = { ...held, status, updatedAt };
 
             const moved = Event.guards.Fail(event)
               ? Option.match(Option.fromUndefinedOr(event.detail), {
@@ -271,6 +278,8 @@ export const layer = Layer.effect(
                 status: changes.status,
                 failure: changes.failure ?? null,
                 failureDetail: changes.failureDetail ?? null,
+                startedOn: changes.startedOn ?? null,
+                resumedOn: changes.resumedOn ?? null,
                 updatedAt: changes.updatedAt,
               })
               .where(and(eq(turn.id, turnId), eq(turn.status, current.status)))

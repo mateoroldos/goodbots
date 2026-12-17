@@ -23,7 +23,7 @@ export const Thread = Schema.Struct({
   projectId: Schema.optionalKey(ProjectId),
   title: Text,
   createdAt: Schema.DateTimeUtcFromString,
-  /** The workspace commit the thread started on: the instructions its agent followed. Absent while the workspace has no repository. */
+  /** The workspace commit the thread started on: the instructions its agent followed. Absent when the workspace had no version to name. */
   startedOn: Schema.optionalKey(CommitId),
 });
 

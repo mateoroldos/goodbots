@@ -1,5 +1,6 @@
 import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
+import { Versions } from "@goodbots/core/versions";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Array, DateTime, Effect, Layer, String } from "effect";
@@ -16,18 +17,21 @@ export const randal = Agent.make({
   name: "Randal",
 });
 
-/** A workspace with `agents`, each one told to plan trips. */
+/** A workspace with `agents`, each one told to plan trips, and History off. */
 export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
-  Layer.succeed(Agents.Service)(
-    Agents.Service.of({
-      folder: "/workspace/agents",
-      list: Effect.succeed(agents),
-      get: (agentId) =>
-        Effect.fromOption(Array.findFirst(agents, ({ id }) => id === agentId)).pipe(
-          Effect.map((agent) => ({ agent, instructions: "You plan trips." })),
-          Effect.mapError(() => new AgentNotFound({ agentId })),
-        ),
-    }),
+  Layer.merge(
+    Layer.succeed(Versions.Service)(Versions.Service.of({ current: Effect.succeedNone })),
+    Layer.succeed(Agents.Service)(
+      Agents.Service.of({
+        folder: "/workspace/agents",
+        list: Effect.succeed(agents),
+        get: (agentId) =>
+          Effect.fromOption(Array.findFirst(agents, ({ id }) => id === agentId)).pipe(
+            Effect.map((agent) => ({ agent, instructions: "You plan trips." })),
+            Effect.mapError(() => new AgentNotFound({ agentId })),
+          ),
+      }),
+    ),
   );
 
 /** A workspace with one agent, Randal. */

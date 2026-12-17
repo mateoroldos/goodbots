@@ -1,6 +1,8 @@
 import { assert, it } from "@effect/vitest";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
+import { Agents } from "@goodbots/core/agents";
+import { Versions } from "@goodbots/core/versions";
 import { Steps } from "@goodbots/core/steps";
 import { Approvals } from "@goodbots/core/approvals";
 import { ToolRules } from "@goodbots/core/tool-rules";
@@ -8,13 +10,13 @@ import { ActivityLog } from "@goodbots/core/activity-log";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Projects } from "@goodbots/core/projects";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
-import { Agent, AgentId } from "@goodbots/domain/agent";
+import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Requester } from "@goodbots/domain/approval";
 import { Action, ActivityId, Actor } from "@goodbots/domain/activity";
 import { Author, Message, MessageId, readOutside, textOf } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
-import { Thread, ThreadId } from "@goodbots/domain/thread";
+import { CommitId, Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import {
   Array,
@@ -2447,6 +2449,205 @@ it.effect("goes on with a turn whose calls you decided before it waited", () =>
           ]),
         ),
       ),
+    ),
+  ),
+);
+
+/** The workspace's nth version. */
+const version = (n: number) => CommitId.make(`${n}`.repeat(40));
+
+/**
+ * A workspace at version `from`, whose one agent's instructions name the version they are from. An edit lands just
+ * after each read that `lands` accepts, and makes the next version.
+ */
+const editedWorkspace = (agent: Agent, from: number, lands: (read: number) => boolean) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const latest = yield* Ref.make(from);
+      const reads = yield* Ref.make(0);
+
+      return Layer.merge(
+        Layer.succeed(Versions.Service)(
+          Versions.Service.of({
+            current: Effect.map(Ref.get(latest), (n) => Option.some(version(n))),
+          }),
+        ),
+        Layer.succeed(Agents.Service)(
+          Agents.Service.of({
+            folder: "/workspace/agents",
+            list: Effect.succeed([agent]),
+            get: () =>
+              Effect.gen(function* () {
+                const instructions = `Version ${yield* Ref.get(latest)}.`;
+
+                if (lands(yield* Ref.updateAndGet(reads, (n) => n + 1))) {
+                  yield* Ref.update(latest, (n) => n + 1);
+                }
+
+                return { agent, instructions };
+              }),
+          }),
+        ),
+      );
+    }),
+  );
+
+/** The instructions in each prompt the model got. */
+const instructionsSent = Effect.gen(function* () {
+  const prompts = yield* (yield* ScriptedModel.Service).prompts;
+
+  return Array.map(
+    prompts,
+    ({ content: [system] }) => /Version \d/.exec(`${system?.content}`)?.[0],
+  );
+});
+
+it.effect(
+  "records the version a thread and its turn started on, the one whose instructions the model got, when an edit lands meanwhile",
+  () =>
+    Effect.gen(function* () {
+      const thread = yield* startFlights;
+      const turn = yield* settled(thread.id, "Is Sofi booked?");
+
+      const stored = yield* (yield* ThreadStore.Service).get(thread.id);
+
+      assert.strictEqual(stored.startedOn, version(1));
+      assert.strictEqual(turn.startedOn, version(2));
+      assert.deepStrictEqual(yield* instructionsSent, ["Version 2"]);
+    }).pipe(
+      Effect.provide(
+        Threads.layer.pipe(
+          // Starting the thread and posting each read the agent once, so the edit lands during the turn's first read.
+          Layer.provide(editedWorkspace(randal, 1, (read) => read === 3)),
+          Layer.provideMerge(servicesWith([Effect.succeed("Yes.")])),
+        ),
+      ),
+    ),
+);
+
+it.effect("runs a turn without a version while edits keep landing", () =>
+  Effect.gen(function* () {
+    const thread = yield* startFlights;
+    const turn = yield* settled(thread.id, "Is Sofi booked?");
+
+    assert.strictEqual(turn.status, "done");
+    assert.isUndefined(turn.startedOn);
+  }).pipe(
+    Effect.provide(
+      Threads.layer.pipe(
+        Layer.provide(editedWorkspace(randal, 1, (read) => read > 2)),
+        Layer.provideMerge(servicesWith([Effect.succeed("Yes.")])),
+      ),
+    ),
+  ),
+);
+
+/** Threads in Careful's workspace at its nth version. */
+const carefulAt = (n: number) =>
+  Threads.layer.pipe(Layer.provide(editedWorkspace(careful, n, () => false)));
+
+it.effect(
+  "records the version a turn goes on with, beside the one it started on, when its instructions were edited since",
+  () =>
+    Effect.gen(function* () {
+      const approvals = yield* Approvals.Service;
+
+      const { thread, turnId } = yield* parked("Book Sofi").pipe(Effect.provide(carefulAt(1)));
+
+      const [sofi] = yield* approvals.pending;
+
+      assert.isDefined(sofi);
+
+      yield* approvals.decide(sofi.id, "denied", Actor.cases.You.make({}));
+
+      const turn = yield* ended(thread.id, turnId).pipe(Effect.provide(carefulAt(2)));
+
+      assert.strictEqual(turn.startedOn, version(1));
+      assert.strictEqual(turn.resumedOn, version(2));
+      assert.deepStrictEqual(yield* instructionsSent, ["Version 1", "Version 2"]);
+    }).pipe(
+      Effect.provide(
+        carefulWith([
+          Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+          Effect.succeed("Sofi isn't booked."),
+        ]),
+      ),
+    ),
+);
+
+it.effect(
+  "reads the agent again when an edit lands as a turn goes on, so the version holds its instructions",
+  () =>
+    Effect.gen(function* () {
+      const approvals = yield* Approvals.Service;
+
+      const { thread, turnId } = yield* parked("Book Sofi").pipe(Effect.provide(carefulAt(1)));
+
+      const [sofi] = yield* approvals.pending;
+
+      assert.isDefined(sofi);
+
+      yield* approvals.decide(sofi.id, "denied", Actor.cases.You.make({}));
+
+      // The first read of this start is the turn's, as it goes on; the edit lands during it.
+      const turn = yield* ended(thread.id, turnId).pipe(
+        Effect.provide(
+          Threads.layer.pipe(Layer.provide(editedWorkspace(careful, 2, (read) => read === 1))),
+        ),
+      );
+
+      assert.strictEqual(turn.resumedOn, version(3));
+      assert.deepStrictEqual(yield* instructionsSent, ["Version 1", "Version 3"]);
+    }).pipe(
+      Effect.provide(
+        carefulWith([
+          Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+          Effect.succeed("Sofi isn't booked."),
+        ]),
+      ),
+    ),
+);
+
+/** A workspace without History whose agent reads as Randal twice, to start a thread and to post, then as `later`. */
+const randalThen = (later: ReturnType<Agents.Interface["get"]>) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const reads = yield* Ref.make(0);
+
+      return Layer.merge(
+        Layer.succeed(Versions.Service)(Versions.Service.of({ current: Effect.succeedNone })),
+        Layer.succeed(Agents.Service)(
+          Agents.Service.of({
+            folder: "/workspace/agents",
+            list: Effect.succeed([randal]),
+            get: () =>
+              Effect.flatMap(
+                Ref.updateAndGet(reads, (n) => n + 1),
+                (read) =>
+                  read > 2 ? later : Effect.succeed({ agent: randal, instructions: "Plan." }),
+              ),
+          }),
+        ),
+      );
+    }),
+  );
+
+it.effect.each([
+  {
+    case: "is gone from the workspace",
+    later: Effect.fail(new AgentNotFound({ agentId: randal.id })),
+    ends: "failed agentMissing",
+  },
+  { case: "can't be read", later: Effect.die("An unreadable file."), ends: "failed bug" },
+])("fails a turn whose agent $case by the time it runs", ({ later, ends }) =>
+  Effect.gen(function* () {
+    const thread = yield* startFlights;
+    const turn = yield* settled(thread.id, "Is Sofi booked?");
+
+    assert.strictEqual(outcome(turn), ends);
+  }).pipe(
+    Effect.provide(
+      Threads.layer.pipe(Layer.provide(randalThen(later)), Layer.provideMerge(servicesWith([]))),
     ),
   ),
 );
