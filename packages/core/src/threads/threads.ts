@@ -447,6 +447,16 @@ const callParts: ReadonlySet<string> = new Set([
   "tool-approval-request",
 ]);
 
+/** How providers say a prompt holds more than the model does. */
+const tooLong =
+  /prompt is too long|context limit|context_length_exceeded|maximum context length|context window|too many tokens|exceeds the maximum number of tokens/i;
+
+/** Whether a step failed because its prompt holds more than the model does. */
+const overflowed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
+  Schema.is(TurnFailed)(error) &&
+  Schema.is(AiError.InvalidRequestError)(error.reason) &&
+  tooLong.test(error.reason.description ?? "");
+
 /** Whether the next model should answer: its provider failed, not a tool, which would fail the next model too. */
 const providerFailed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
   Schema.is(TurnFailed)(error) && !toolReasons.has(error.reason._tag);
@@ -577,34 +587,39 @@ export const layer = Layer.effect(
 
     /**
      * Summarises the thread's older messages once the step before used `fullAt` of the smallest window among the
-     * agent's models, so the next prompt is the summary and the newer messages. The model the turn is on writes
-     * the summary, without tools. When it can't, the step goes on with the whole thread.
+     * agent's models, or at once when `over`, as the model said the prompt is too long; so the next prompt is the
+     * summary and the newer messages. The model the turn is on writes the summary, without tools. Answers whether
+     * it did: when it can't, the step goes on with the whole thread.
      */
     const compact = Effect.fn("Threads.compact")(function* (
       thread: Thread,
       agent: Agent,
       instructions: string,
       turnId: TurnId,
+      over: boolean,
     ) {
       const { previous, rest } = unsummarised(yield* store.history(thread.id));
 
       const window = yield* models.window(Array.ensure(agent.model ?? []));
-      const { tokens, perToken } = measure(instructions, previous, rest);
+      const { chars, tokens, perToken } = measure(instructions, previous, rest);
 
-      if (tokens < window * fullAt) {
-        return;
+      if (!over && tokens < window * fullAt) {
+        return false;
       }
 
-      const cut = cutOf(rest, Math.min(keptTokens, window / 4) * perToken);
+      // A prompt the model refused held more than the window, so a token took at most `chars / window` characters.
+      const rate = over ? Math.min(perToken, chars / window) : perToken;
+
+      const cut = cutOf(rest, Math.min(keptTokens, window / 4) * rate);
 
       if (Option.isNone(cut)) {
-        return;
+        return false;
       }
 
       const covered = Array.takeWhile(rest, ({ id }) => id !== cut.value.id);
 
       // What goes to the summarising model takes at most 60% of its window.
-      const transcript = clipped(transcriptOf(covered), window * 0.6 * perToken);
+      const transcript = clipped(transcriptOf(covered), window * 0.6 * rate);
 
       const asked = Prompt.make([
         { role: "system", content: summaryInstructions },
@@ -638,7 +653,7 @@ export const layer = Layer.effect(
           Effect.annotateLogs({ threadId: thread.id }),
         );
 
-        return;
+        return false;
       }
 
       const usage = Array.findFirst(
@@ -668,6 +683,8 @@ export const layer = Layer.effect(
       );
 
       yield* changed(thread.id);
+
+      return true;
     });
 
     /**
@@ -708,26 +725,35 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const last = agent.steps !== undefined && n >= agent.steps;
 
-          yield* compact(thread, agent, instructions, turnId);
+          yield* compact(thread, agent, instructions, turnId, false);
 
-          const history = yield* store.history(thread.id);
-          const prompt = promptOf(instructions, history);
+          // Whether the model streamed anything: a refused prompt streams nothing, so asking again repeats nothing.
+          const heard = yield* Ref.make(false);
 
-          // The step's calls and results as they arrive: tools run while the model still streams, so a step that
-          // fails or stops partway may have run some, which the next model must see.
-          const ran = yield* Ref.make<ReadonlyArray<Steps.Part>>([]);
+          const request = Effect.gen(function* () {
+            const prompt = promptOf(instructions, yield* store.history(thread.id));
 
-          const parts = yield* steps
-            .stream(
-              thread,
-              agent.rules,
-              last ? Prompt.concat(prompt, Prompt.make(lastStep)) : prompt,
-              last,
-            )
-            .pipe(
-              Stream.mapError(
-                (error) => new TurnFailed({ threadId: thread.id, reason: error.reason }),
-              ),
+            return steps
+              .stream(
+                thread,
+                agent.rules,
+                last ? Prompt.concat(prompt, Prompt.make(lastStep)) : prompt,
+                last,
+              )
+              .pipe(
+                Stream.mapError(
+                  (error) => new TurnFailed({ threadId: thread.id, reason: error.reason }),
+                ),
+              );
+          });
+
+          const ask = Effect.gen(function* () {
+            // The step's calls and results as they arrive: tools run while the model still streams, so a step that
+            // fails or stops partway may have run some, which the next model must see.
+            const ran = yield* Ref.make<ReadonlyArray<Steps.Part>>([]);
+
+            return yield* Stream.unwrap(request).pipe(
+              Stream.tap(() => Ref.set(heard, true)),
               Stream.tap((part) => (part.type === "text-delta" ? write(part.delta) : Effect.void)),
               Stream.tap((part) =>
                 callParts.has(part.type) ? Ref.update(ran, Array.append(part)) : Effect.void,
@@ -737,6 +763,20 @@ export const layer = Layer.effect(
                 Effect.flatMap(Ref.get(ran), (seen) => keepRan(thread, turnId, last, seen)),
               ),
             );
+          });
+
+          // A model that refuses the prompt as too long is asked once more, the thread summarised.
+          const parts = yield* ask.pipe(
+            Effect.catchIf(overflowed, (error) =>
+              Effect.gen(function* () {
+                const summarised =
+                  !(yield* Ref.get(heard)) &&
+                  (yield* compact(thread, agent, instructions, turnId, true));
+
+                return summarised ? yield* ask : yield* error;
+              }),
+            ),
+          );
 
           const text = String.trim(
             Array.join(

@@ -67,6 +67,17 @@ const rateLimited = Effect.fail(
   AiError.make({ module: "test", method: "generateText", reason: new AiError.RateLimitError({}) }),
 );
 
+/** Anthropic's answer to a prompt longer than the model holds. */
+const tooLong = Effect.fail(
+  AiError.make({
+    module: "test",
+    method: "streamText",
+    reason: new AiError.InvalidRequestError({
+      description: "prompt is too long: 250000 tokens > 200000 maximum",
+    }),
+  }),
+);
+
 const stranger = AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000009");
 
 const nowhere = ProjectId.make("prj_0193b2c4-5d6e-7f80-9a1b-000000000009");
@@ -362,6 +373,54 @@ it.effect("sends the whole thread when the model can't summarise it, and stores 
         undefined,
         { window: 8 },
       ),
+    ),
+  ),
+);
+
+it.effect(
+  "summarises the thread and asks once more when the model says the prompt is too long",
+  () =>
+    Effect.gen(function* () {
+      const thread = yield* startFlights;
+
+      yield* settled(thread.id, "Is Sofi booked?");
+
+      const turn = yield* settled(thread.id, "And Juli?");
+      const [, refused, asked, again] = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.strictEqual(outcome(turn), "done ");
+      assert.lengthOf(said(refused), 4);
+      assert.include(said(asked)[1]?.[1], "[Person] Is Sofi booked?");
+      assert.deepStrictEqual(said(again), [
+        ["system", ""],
+        ["user", `${lead}Sofi is booked.`],
+        ["user", "And Juli?"],
+      ]);
+    }).pipe(
+      Effect.provide(
+        threadsWith([
+          Effect.succeed("Yes."),
+          tooLong,
+          Effect.succeed("Sofi is booked."),
+          Effect.succeed("Not yet."),
+        ]),
+      ),
+    ),
+);
+
+it.effect("fails the turn when the prompt is still too long once summarised", () =>
+  Effect.gen(function* () {
+    const thread = yield* startFlights;
+
+    yield* settled(thread.id, "Is Sofi booked?");
+
+    const turn = yield* settled(thread.id, "And Juli?");
+
+    assert.strictEqual(turn.status, "failed");
+    assert.lengthOf(yield* (yield* ScriptedModel.Service).prompts, 4);
+  }).pipe(
+    Effect.provide(
+      threadsWith([Effect.succeed("Yes."), tooLong, Effect.succeed("Sofi is booked."), tooLong]),
     ),
   ),
 );
