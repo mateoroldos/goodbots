@@ -40,6 +40,12 @@
       .toUpperCase() ?? "?";
 </script>
 
+<a
+  href="#content"
+  class="sr-only z-50 rounded-md bg-background text-sm shadow-sm focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:px-3 focus:py-2"
+  >Skip to content</a
+>
+
 <SidebarProvider class="h-dvh">
   <Sidebar>
     <SidebarHeader class="px-4 pt-4">
@@ -123,7 +129,7 @@
     </SidebarContent>
   </Sidebar>
 
-  <SidebarInset class="min-h-0">
+  <SidebarInset id="content" tabindex={-1} class="min-h-0 outline-none">
     <!-- Below a tablet's width the sidebar is a sheet; this bar opens it. -->
     <header class="flex items-center gap-2 border-b px-4 py-2 md:hidden">
       <SidebarTrigger />
