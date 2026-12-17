@@ -151,6 +151,120 @@ it.effect(
     }).pipe(Effect.provide(threadsWith([Effect.succeed("Yes."), Effect.succeed("Not yet.")]))),
 );
 
+/** A prompt message's text parts, joined. */
+const textIn = (parts: ReadonlyArray<Prompt.Part>) =>
+  Array.join(
+    Array.filterMap(parts, (part) =>
+      part.type === "text" ? Result.succeed(part.text) : Result.failVoid,
+    ),
+    "",
+  );
+
+/** Each prompt message's role and text, the system prompt's left out. */
+const said = (prompt: Prompt.Prompt | undefined) =>
+  Array.map(prompt?.content ?? [], (message) => [
+    message.role,
+    message.role === "system" ? "" : textIn(message.content),
+  ]);
+
+const lead = "The earlier part of this thread, summarised to save room:\n\n";
+
+it.effect(
+  "sends the latest summary in place of the messages before what it keeps, and keeps them stored",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const store = yield* ThreadStore.Service;
+      const thread = yield* startFlights;
+
+      yield* settled(thread.id, "Is Sofi booked?");
+      yield* settled(thread.id, "And Juli?");
+
+      const [sofi, , juli, notYet] = yield* threads.history(thread.id);
+
+      assert.isDefined(sofi);
+      assert.isDefined(juli);
+      assert.isDefined(notYet);
+
+      // A stale summary first, then the one that counts.
+      yield* Effect.forEach(
+        [
+          { n: 91, text: "Nothing yet.", keptFrom: sofi.id },
+          { n: 92, text: "Sofi is booked.", keptFrom: juli.id },
+        ],
+        ({ n, text, keptFrom }) =>
+          store.append(
+            Message.make({
+              id: MessageId.fromUuid(uuid(n)),
+              threadId: thread.id,
+              turnId: notYet.turnId,
+              author: Author.cases.Agent.make({ agentId: randal.id }),
+              parts: [{ type: "summary", text, keptFrom }],
+              createdAt: noon,
+            }),
+          ),
+      );
+
+      yield* settled(thread.id, "Thanks.");
+
+      const [, , third] = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.isDefined(third);
+      assert.deepStrictEqual(
+        Array.map(third.content, (message) => [
+          message.role,
+          message.role === "system" ? "" : textIn(message.content),
+        ]),
+        [
+          ["system", ""],
+          ["user", "The earlier part of this thread, summarised to save room:\n\nSofi is booked."],
+          ["user", "And Juli?"],
+          ["assistant", "Not yet."],
+          ["user", "Thanks."],
+        ],
+      );
+      assert.strictEqual((yield* threads.history(thread.id)).length, 8);
+    }).pipe(
+      Effect.provide(
+        threadsWith([Effect.succeed("Yes."), Effect.succeed("Not yet."), Effect.succeed("Okay.")]),
+      ),
+    ),
+);
+
+it.effect("sends the whole thread when a summary's cut names no message in it", () =>
+  Effect.gen(function* () {
+    const store = yield* ThreadStore.Service;
+    const thread = yield* startFlights;
+
+    const { id: turnId } = yield* settled(thread.id, "Is Sofi booked?");
+
+    yield* store.append(
+      Message.make({
+        id: MessageId.fromUuid(uuid(91)),
+        threadId: thread.id,
+        turnId,
+        author: Author.cases.Agent.make({ agentId: randal.id }),
+        parts: [
+          { type: "summary", text: "Sofi is booked.", keptFrom: MessageId.fromUuid(uuid(92)) },
+        ],
+        createdAt: noon,
+      }),
+    );
+
+    yield* settled(thread.id, "And Juli?");
+
+    const [, second] = yield* (yield* ScriptedModel.Service).prompts;
+
+    assert.deepStrictEqual(said(second), [
+      ["system", ""],
+      ["user", `${lead}Sofi is booked.`],
+      ["user", "Is Sofi booked?"],
+      ["assistant", "Yes."],
+      ["user", "And Juli?"],
+    ]);
+  }).pipe(Effect.provide(threadsWith([Effect.succeed("Yes."), Effect.succeed("Not yet.")]))),
+);
+
 it.effect("refuses a blank reply as EmptyReply", () =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;
