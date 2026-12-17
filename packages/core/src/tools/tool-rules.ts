@@ -1,4 +1,4 @@
-import type { Reach, Rules } from "@goodbots/domain/rule";
+import type { Policy, Reach } from "@goodbots/domain/rule";
 import { ruleFor } from "@goodbots/domain/rule";
 import type { Schema } from "effect";
 import { Array, Context, Record, Result } from "effect";
@@ -18,18 +18,21 @@ const reachOf = ({ annotations }: Annotated): Reach => {
   return Context.get(annotations, Tool.Readonly) ? "reads" : "writes";
 };
 
-/** The rule an agent with `rules` follows for `tool`. */
-export const ruleOf = (tool: Annotated, rules: Rules | undefined) =>
-  ruleFor(rules, tool.name, reachOf(tool));
+/** Whether `tool` only reads outside goodbots, so its results can hold text anyone wrote. */
+export const readsOutside = (tool: Annotated) => reachOf(tool) === "reads";
 
-/** The names of the `tools` an agent with `rules` sees: all but those its rules never allow. */
-export const offered = (tools: Readonly<Record<string, Annotated>>, rules: Rules | undefined) =>
+/** The rule an agent follows for `tool` under `policy`. */
+export const ruleOf = (tool: Annotated, policy: Policy) =>
+  ruleFor(policy, tool.name, reachOf(tool));
+
+/** The names of the `tools` an agent sees under `policy`: all but those its rules never allow. */
+export const offered = (tools: Readonly<Record<string, Annotated>>, policy: Policy) =>
   Array.filterMap(Record.values(tools), (tool) =>
-    ruleOf(tool, rules) === "never" ? Result.failVoid : Result.succeed(tool.name),
+    ruleOf(tool, policy) === "never" ? Result.failVoid : Result.succeed(tool.name),
   );
 
 /**
- * `tool` as an agent with `rules` may use it. A call its rule doesn't allow outright comes back unrun, as an
+ * `tool` as an agent may use it under `policy`. A call its rule doesn't allow outright comes back unrun, as an
  * approval request, and the step's other calls still run.
  */
 export const apply = <
@@ -43,7 +46,7 @@ export const apply = <
   Requirements,
 >(
   tool: Tool.Tool<Name, Config, Requirements>,
-  rules: Rules | undefined,
-) => tool.setNeedsApproval(ruleOf(tool, rules) !== "allow");
+  policy: Policy,
+) => tool.setNeedsApproval(ruleOf(tool, policy) !== "allow");
 
 export * as ToolRules from "./tool-rules.ts";
