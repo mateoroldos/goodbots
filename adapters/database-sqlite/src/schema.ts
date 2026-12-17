@@ -50,6 +50,8 @@ export const turn = sqliteTable(
     status: text("status").notNull(),
     failure: text("failure"),
     failureDetail: text("failure_detail"),
+    startedOn: text("started_on"),
+    resumedOn: text("resumed_on"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },

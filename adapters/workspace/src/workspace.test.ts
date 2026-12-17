@@ -690,4 +690,96 @@ exec ${Bun.which("git")} "$@"
       assert.deepStrictEqual(yield* fileSystem.readFile(`${folder}/.git/index`), index);
     }),
   );
+
+  it.effect(
+    "keeps each version it answers, and one of its own when the history stops holding it",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia });
+        const yours = ["-c", "user.name=You", "-c", "user.email=you@example.com"];
+
+        const kept = git(
+          folder,
+          "for-each-ref",
+          "--format=%(refname) %(objectname)",
+          "refs/goodbots",
+        );
+
+        const edit = (text: string) => fileSystem.writeFileString(`${folder}/agents/mia.md`, text);
+        let logged = "";
+
+        const logger = Logger.make(({ message }) => {
+          logged += `${message}\n`;
+        });
+
+        yield* start(folder);
+
+        // One goodbots, as it runs: it answers versions as you edit, switch branch, and amend one away.
+        const [first, second, onIdea, amended] = yield* Versions.Service.use((service) =>
+          Effect.gen(function* () {
+            const answer = Effect.map(service.current, Option.getOrThrow);
+
+            yield* edit("One.\n");
+
+            const one = yield* answer;
+
+            yield* edit("Two.\n");
+
+            const two = yield* answer;
+            const forward = yield* kept;
+
+            yield* git(folder, "switch", "--quiet", "--create", "idea");
+            yield* edit("An idea.\n");
+
+            const idea = yield* answer;
+
+            yield* git(folder, "switch", "--quiet", "main");
+            yield* answer;
+
+            const switched = logged;
+
+            yield* edit("Three.\n");
+
+            const three = yield* answer;
+
+            yield* git(folder, ...yours, "commit", "--quiet", "--amend", "--message=Mine");
+            yield* answer;
+
+            assert.deepStrictEqual(forward, [`refs/goodbots/last-seen ${two}`]);
+            assert.notInclude(switched, "rewritten");
+
+            return [one, two, idea, three] as const;
+          }),
+        ).pipe(
+          Effect.provide(GitWorkspace.layer({ folder })),
+          Effect.provide(Logger.layer([logger])),
+        );
+
+        yield* git(folder, "branch", "--quiet", "-D", "idea");
+        yield* git(folder, "reflog", "expire", "--expire-unreachable=now", "--all");
+        yield* git(folder, "gc", "--quiet", "--prune=now");
+
+        const [head] = yield* git(folder, "rev-parse", "HEAD");
+
+        assert.deepStrictEqual(
+          yield* Effect.forEach([first, second, onIdea, amended], (version) =>
+            git(folder, "cat-file", "-t", version),
+          ),
+          Array.replicate(["commit"], 4),
+        );
+        assert.deepStrictEqual(
+          yield* kept,
+          [
+            `refs/goodbots/kept/${amended} ${amended}`,
+            `refs/goodbots/kept/${onIdea} ${onIdea}`,
+            `refs/goodbots/last-seen ${head}`,
+          ].sort(),
+        );
+        assert.include(
+          logged,
+          `rewritten. goodbots keeps the version before it as refs/goodbots/kept/${amended}`,
+        );
+      }),
+  );
 });

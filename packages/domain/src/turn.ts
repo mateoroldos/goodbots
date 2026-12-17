@@ -1,6 +1,6 @@
 import { Array, Option, Schema } from "effect";
 import { PrefixedId } from "./id.ts";
-import { ThreadId } from "./thread.ts";
+import { CommitId, ThreadId } from "./thread.ts";
 
 export const TurnId = PrefixedId("trn", "TurnId");
 
@@ -56,10 +56,12 @@ export type TurnFailure = typeof TurnFailure.Type;
 
 /** What can happen to a turn. */
 export const Event = Schema.TaggedUnion({
-  Start: {},
+  /** `startedOn` is the version the turn's agent was read at, when there is one. */
+  Start: { startedOn: Schema.optionalKey(CommitId) },
   /** The turn needs you, for an approval. */
   Wait: {},
-  Resume: {},
+  /** `resumedOn` is the version the turn's agent was read at to go on, when there is one. */
+  Resume: { resumedOn: Schema.optionalKey(CommitId) },
   Finish: {},
   /** The full cause is in the log. `detail` is the model provider's own words, when it gave some. */
   Fail: { reason: TurnFailure, detail: Schema.optionalKey(Schema.String) },
@@ -94,6 +96,16 @@ export const Turn = Schema.Struct({
   failure: Schema.optionalKey(TurnFailure),
   /** What the model's provider said, when it failed the turn. */
   failureDetail: Schema.optionalKey(Schema.String),
+  /**
+   * The workspace commit the turn started on: the instructions its agent followed. Absent before it starts, and when
+   * the workspace had no version to name.
+   */
+  startedOn: Schema.optionalKey(CommitId),
+  /**
+   * The commit the turn last went on with, after an approval: it reads its agent again then, so its later steps
+   * follow these instructions. Absent when it never waited, or the workspace had no version to name then.
+   */
+  resumedOn: Schema.optionalKey(CommitId),
   createdAt: Schema.DateTimeUtcFromString,
   updatedAt: Schema.DateTimeUtcFromString,
 }).check(turnFailsOnlyWhenFailed);

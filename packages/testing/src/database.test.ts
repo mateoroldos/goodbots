@@ -8,7 +8,7 @@ import { Action, Activity, ActivityId, Actor } from "@goodbots/domain/activity";
 import { Approval, ApprovalId, CallIdTaken, Requester } from "@goodbots/domain/approval";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
-import { Thread, ThreadId } from "@goodbots/domain/thread";
+import { CommitId, Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, next, Trigger, Turn, TurnConflict, TurnId } from "@goodbots/domain/turn";
 import { Database } from "bun:sqlite";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -447,6 +447,35 @@ it.effect("never overwrites: a duplicate id is a defect", () =>
 
     assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
   }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "stores the versions a turn started and went on with, and drops the last when it goes on without one",
+  () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const threads = yield* ThreadStore.Service;
+      const [first, second] = [CommitId.make("1".repeat(40)), CommitId.make("2".repeat(40))];
+
+      yield* projects.add(project, byYou(1));
+      yield* threads.add(older, byYou(2));
+      yield* threads.queue(queued, message(1, "Book Sofi."));
+      yield* threads.advance(queued.id, Event.cases.Start.make({ startedOn: first }));
+      yield* threads.advance(queued.id, Event.cases.Wait.make({}));
+
+      const resumed = yield* threads.advance(
+        queued.id,
+        Event.cases.Resume.make({ resumedOn: second }),
+      );
+
+      yield* threads.advance(queued.id, Event.cases.Wait.make({}));
+      yield* threads.advance(queued.id, Event.cases.Resume.make({}));
+
+      const [stored] = yield* threads.turns(older.id);
+
+      assert.deepStrictEqual([resumed.startedOn, resumed.resumedOn], [first, second]);
+      assert.deepStrictEqual([stored?.startedOn, stored?.resumedOn], [first, undefined]);
+    }).pipe(Effect.provide(database)),
 );
 
 it.effect.prop(

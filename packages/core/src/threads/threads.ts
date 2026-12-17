@@ -1,9 +1,9 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
-import type { Agent, AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
+import type { Agent, AgentId, AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
 import { Author, Message, MessageId, readOutside, textOf } from "@goodbots/domain/message";
 import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
-import type { StartThread, ThreadNotFound } from "@goodbots/domain/thread";
+import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Requester } from "@goodbots/domain/approval";
 import type { Approval } from "@goodbots/domain/approval";
@@ -15,6 +15,7 @@ import {
   Context,
   DateTime,
   Effect,
+  Equal,
   ExecutionPlan,
   Exit,
   Fiber,
@@ -41,6 +42,7 @@ import { Approvals } from "../approvals/approvals.ts";
 import { Models } from "../models/models.ts";
 import { Steps } from "../steps/steps.ts";
 import { Results } from "./results.ts";
+import { Versions } from "../versions/versions.ts";
 import { Summary } from "./summary.ts";
 import { ThreadStore } from "./thread-store.ts";
 
@@ -292,11 +294,18 @@ const overflowed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
 const providerFailed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
   Schema.is(TurnFailed)(error) && !toolReasons.has(error.reason._tag);
 
+/** The field that records `version`, left out when there is none. */
+const startedOn = Option.match({
+  onNone: () => ({}),
+  onSome: (version: CommitId) => ({ startedOn: version }),
+});
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* ThreadStore.Service;
     const agents = yield* Agents.Service;
+    const versions = yield* Versions.Service;
     const models = yield* Models.Service;
     const approvals = yield* Approvals.Service;
     const scope = yield* Scope.Scope;
@@ -332,11 +341,37 @@ export const layer = Layer.effect(
     const advance = (turnId: TurnId, event: Event) =>
       Effect.tap(store.advance(turnId, event), ({ threadId }) => changed(threadId));
 
+    /**
+     * The agent as it is now, once edits made outside goodbots are saved, and the version that holds it. An edit that
+     * lands during the read moves the version, so it reads again; after three reads it names no version rather than
+     * one that may not hold what it read.
+     */
+    const readAgent = Effect.fn("Threads.readAgent")(function* (agentId: AgentId) {
+      const read = Effect.gen(function* () {
+        const before = yield* versions.current;
+        const found = yield* Effect.result(agents.get(agentId));
+        // With no version to name there is nothing to compare, and a second try would log why twice.
+        const after = Option.isSome(before) ? yield* versions.current : before;
+
+        return { found, version: before, isSettled: Equal.equals(before, after) };
+      });
+
+      const { found, version, isSettled } = yield* Effect.repeat(read, {
+        until: ({ isSettled }) => isSettled,
+        times: 2,
+      });
+
+      return { found, version: isSettled ? version : Option.none() };
+    });
+
     const start = Effect.fn("Threads.start")(function* (input: StartThread) {
-      yield* agents.get(input.agentId);
+      const { found, version } = yield* readAgent(input.agentId);
+
+      yield* Effect.fromResult(found);
 
       const thread = Thread.make({
         ...input,
+        ...startedOn(version),
         id: ThreadId.fromUuid(yield* random.uuidV7()),
         createdAt: yield* DateTime.now,
       });
@@ -732,10 +767,24 @@ export const layer = Layer.effect(
         const lock = yield* RcMap.get(locks, threadId);
 
         const running = Effect.gen(function* () {
-          yield* advance(turnId, Event.cases.Start.make({})).pipe(Effect.orDie);
+          const read = yield* Effect.exit(
+            Effect.gen(function* () {
+              const thread = yield* store.get(threadId);
 
-          const thread = yield* store.get(threadId);
-          const { agent, instructions } = yield* agents.get(thread.agentId);
+              return { thread, ...(yield* readAgent(thread.agentId)) };
+            }),
+          );
+
+          const version = Exit.match(read, {
+            onFailure: () => Option.none(),
+            onSuccess: ({ version }) => version,
+          });
+
+          // Before whatever went wrong in the read fails the turn: only a turn that started can fail.
+          yield* advance(turnId, Event.cases.Start.make(startedOn(version))).pipe(Effect.orDie);
+
+          const { thread, found } = yield* read;
+          const { agent, instructions } = yield* Effect.fromResult(found);
 
           return yield* reply(thread, agent, instructions, turnId);
         });
@@ -764,12 +813,17 @@ export const layer = Layer.effect(
      * decided, then takes the next step. An approved call runs once, unless the agent's rules now never allow it.
      * Outside the model's fallbacks, so a model that fails doesn't run it again.
      */
-    const resume = (thread: Thread, turnId: TurnId, decided: ReadonlyArray<Approval>) =>
+    const resume = (
+      thread: Thread,
+      turnId: TurnId,
+      decided: ReadonlyArray<Approval>,
+      found: Result.Result<Agents.Definition, AgentNotFound>,
+    ) =>
       Effect.gen(function* () {
         const lock = yield* RcMap.get(locks, thread.id);
 
         const resuming = Effect.gen(function* () {
-          const { agent, instructions } = yield* agents.get(thread.agentId);
+          const { agent, instructions } = yield* Effect.fromResult(found);
 
           const last = yield* Effect.fromOption(
             Array.findLast(
@@ -847,7 +901,14 @@ export const layer = Layer.effect(
         }
 
         // The status moves from waiting once, so of two resumes at once only one goes on.
-        const resumed = yield* advance(turn.id, Event.cases.Resume.make({})).pipe(
+        const { found, version } = yield* readAgent(thread.agentId);
+
+        const resumedOn = Option.match(version, {
+          onNone: () => ({}),
+          onSome: (commit) => ({ resumedOn: commit }),
+        });
+
+        const resumed = yield* advance(turn.id, Event.cases.Resume.make(resumedOn)).pipe(
           Effect.as(true),
           Effect.catchTag("TurnConflict", () => Effect.succeed(false)),
         );
@@ -859,7 +920,7 @@ export const layer = Layer.effect(
             onSome: Fiber.await,
           });
 
-          yield* FiberMap.run(turns, turn.id, resume(thread, turn.id, asked));
+          yield* FiberMap.run(turns, turn.id, resume(thread, turn.id, asked, found));
         }
       }).pipe(Effect.orDie, (effect) => control.withPermit(effect));
 

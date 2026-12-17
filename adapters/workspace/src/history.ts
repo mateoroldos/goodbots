@@ -2,12 +2,14 @@ import {
   Array,
   Config,
   Effect,
+  Equal,
   FileSystem,
   Layer,
   Option,
   Path,
   Predicate,
   Record,
+  Ref,
   Result,
   Schedule,
   Schema,
@@ -475,6 +477,38 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
   return yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"])));
 });
 
+/** Where goodbots keeps the latest version it answered, so git never deletes one a thread or turn recorded. */
+const lastSeen = "refs/goodbots/last-seen";
+
+/**
+ * Keeps `head` and all before it for good. When `head` no longer holds the version answered before, that one gets a
+ * ref of its own: you switched branch, and may delete the one that holds it, or you rewrote the history by amending
+ * or resetting, which goodbots says.
+ */
+const keep = Effect.fnUntraced(function* (folder: string, git: Git, head: CommitId) {
+  const seen = String.trim(yield* git(["for-each-ref", "--format=%(objectname)", lastSeen]));
+
+  // Empty when `head` holds everything `seen` does.
+  const lost = String.isEmpty(seen)
+    ? ""
+    : yield* git(["rev-list", "--max-count=1", seen, "--not", head]);
+
+  if (!String.isEmpty(lost)) {
+    const own = `refs/goodbots/kept/${seen}`;
+    const branches = yield* git(["for-each-ref", "--contains", seen, "refs/heads"]);
+
+    yield* git(["update-ref", own, seen]);
+
+    if (String.isEmpty(branches)) {
+      yield* Effect.logWarning(
+        `The history of ${folder} was rewritten. goodbots keeps the version before it as ${own}`,
+      );
+    }
+  }
+
+  yield* git(["update-ref", lastSeen, head]);
+});
+
 /** The workspace's history, open before anything reads the workspace. Without git, goodbots runs without it. */
 export const layer = ({ folder }: Options) =>
   Layer.effect(
@@ -483,6 +517,7 @@ export const layer = ({ folder }: Options) =>
       const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
       const git = yield* open(folder);
       const lock = yield* Semaphore.make(1);
+      const kept = yield* Ref.make<Option.Option<CommitId>>(Option.none());
 
       yield* Effect.logInfo(`History of ${folder} is on`);
 
@@ -490,6 +525,15 @@ export const layer = ({ folder }: Options) =>
         // Uninterruptible, so stopping a turn never stops git halfway, which would leave its lock behind.
         current: saveOutside(folder, git).pipe(
           Effect.provideContext(context),
+          // Only when the version moved, so a turn on an unchanged workspace costs no more git calls.
+          Effect.tap((head) =>
+            Effect.gen(function* () {
+              if (!Equal.equals(yield* Ref.get(kept), Option.some(head))) {
+                yield* keep(folder, git, head);
+                yield* Ref.set(kept, Option.some(head));
+              }
+            }),
+          ),
           Effect.asSome,
           Effect.catch((error) =>
             Effect.as(Effect.logWarning(`Can't save a version: ${error.message}`), Option.none()),
