@@ -37,12 +37,13 @@ export interface ToolLine {
 }
 
 /**
- * One row of the conversation as the page shows it: your message, or what a turn has answered so far. A reply's
- * tool calls ride in its row, so the row stays one item while the turn runs.
+ * One row of the conversation as the page shows it: your message, what a turn has answered so far, or a summary
+ * the agent reads in place of the rows before it. A reply's tool calls ride in its row, so the row stays one item
+ * while the turn runs.
  */
 export interface Line {
   readonly id: string;
-  readonly kind: "yours" | "working" | "waiting" | "agent" | "problem" | "stopped";
+  readonly kind: "yours" | "summary" | "working" | "waiting" | "agent" | "problem" | "stopped";
   readonly text: string;
   readonly tools: ReadonlyArray<ToolLine>;
 }
@@ -151,14 +152,45 @@ const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Om
 };
 
 /**
- * Each turn's message from you, then its reply. The reply's row keeps the turn's id from "working" to the reply, so
- * the page changes one row in place: the scroller jumps to the top when one row replaces another.
+ * Each summary as a row, before the row of the first message the agent still reads word for word: your message's
+ * row, or the reply its step is part of. A summary whose cut names no message goes where it was written.
+ */
+const withSummaries = (lines: ReadonlyArray<Line>, messages: ReadonlyArray<Message>) =>
+  Array.reduce(messages, lines, (rows, message) =>
+    Array.reduce(message.parts, rows, (placed, part) => {
+      if (part.type !== "summary") {
+        return placed;
+      }
+
+      const target = Option.match(
+        Array.findFirst(messages, ({ id }) => id === part.keptFrom),
+        {
+          onNone: () => message.turnId,
+          onSome: (kept) => (Author.guards.You(kept.author) ? kept.id : kept.turnId),
+        },
+      );
+
+      const at = Option.getOrElse(
+        Array.findFirstIndex(placed, ({ id }) => id === target),
+        () => placed.length,
+      );
+
+      const row = { id: message.id, kind: "summary" as const, text: part.text, tools: [] };
+
+      return [...Array.take(placed, at), row, ...Array.drop(placed, at)];
+    }),
+  );
+
+/**
+ * Each turn's message from you, then its reply, with each summary before the rows it didn't cover. The reply's row
+ * keeps the turn's id from "working" to the reply, so the page changes one row in place: the scroller jumps to the
+ * top when one row replaces another.
  */
 const linesOf = ({ messages, turns }: Threads.Conversation) => {
   // Each turn's messages, found once, so a long thread costs one pass rather than one per turn.
   const byTurn = Array.groupBy(messages, ({ turnId }) => turnId);
 
-  return Array.flatMap(turns, (turn): ReadonlyArray<Line> => {
+  const lines = Array.flatMap(turns, (turn): ReadonlyArray<Line> => {
     const own = byTurn[turn.id] ?? [];
 
     return [
@@ -178,6 +210,8 @@ const linesOf = ({ messages, turns }: Threads.Conversation) => {
       }),
     ];
   });
+
+  return withSummaries(lines, messages);
 };
 
 /**
