@@ -1,6 +1,6 @@
 # Architecture
 
-goodbots is one process per install that owns one database and one workspace repository. You reach it through the web app, served by that process; agents reach the outside world through connections.
+goodbots is one process per install that owns one data folder. You reach it through the web app, served by that process; agents reach the outside world through connections.
 
 ## Layers
 
@@ -21,28 +21,72 @@ Domain and core never import SQL, git, a model SDK or a provider's client.
 
 ## One process, one writer
 
-- The server is the only writer of the database and the workspace. Every client goes through core in that process: the web app through remote functions, agents goodbots doesn't run through MCP at `/mcp`, the CLI and integrations through `/api`. `/mcp` and `/api` take the bearer token in `GOODBOTS_API_TOKEN`.
+- The server is the only writer of the database. The workspace's files you can also edit, and commit, yourself. Every client goes through core in that process: the web app through remote functions, agents goodbots doesn't run through MCP at `/mcp`, the CLI and integrations through `/api`. `/mcp` and `/api` take the bearer token in `GOODBOTS_API_TOKEN`.
 - Each thread runs one turn at a time. A message that arrives during a turn waits for it to end.
 - A turn runs on when the page that sent it closes; it ends interrupted only when goodbots stops.
 - Schedules live in the database and run inside the server.
 - Connections sit behind ports, so one that needs its own process (a WhatsApp Web socket, a coding agent over ACP) can move out without changing core.
 
+## Install
+
+goodbots runs as a versioned image, or with `bunx goodbots` on a laptop. Its data folder, plus any secrets you set in the environment, is all there is to back up or move; stop goodbots before you copy it:
+
+```text
+data/
+├── workspace/            a git repository
+│   ├── goodbots.yaml     settings, such as the default model
+│   ├── agents/*.md
+│   ├── skills/
+│   └── memory/
+├── goodbots.sqlite
+├── secrets/              keys and sign-ins, readable only by the user goodbots runs as
+└── backups/              copies of the database, one before each upgrade's migrations
+```
+
+- An empty data folder is enough to start: the server fills it, and setup happens in the browser.
+- The browser takes an API key only once the pages have a login.
+
+A setting has one home, the first row that fits:
+
+| The setting                         | Home                                                   |
+| ----------------------------------- | ------------------------------------------------------ |
+| Is a secret, or true of one machine | The environment or `secrets/`; the environment wins    |
+| Is something you'd want in a diff   | The workspace: `goodbots.yaml` or a file's frontmatter |
+| Is something that happened          | The database                                           |
+
 ## Storage
 
 Two stores, each holding what it is good at:
 
-| Store             | Holds                                                                     | Why                                           |
-| ----------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
-| Workspace (git)   | What you write: `agents/*.md`, `skills/`, memory notes                    | Diffs, review, rollback, optional GitHub sync |
-| Database (SQLite) | What happens: projects, threads, messages, approvals, activity, schedules | Queries, transactions, one file to back up    |
+| Store             | Holds                                                                     | Why                                          |
+| ----------------- | ------------------------------------------------------------------------- | -------------------------------------------- |
+| Workspace (git)   | What you'd want in a diff: agents, skills, memory notes, settings         | Diffs, review, restore, opt-in GitHub backup |
+| Database (SQLite) | What happens: projects, threads, messages, approvals, activity, schedules | Queries, transactions, one file to back up   |
 
-- Every change to the workspace is a commit, made by the server with the actor and reason. An accepted proposal is a commit; going back is a revert.
-- A thread records the commit it started on, so its activity shows which instructions an agent followed.
-- Secrets live in neither store's history: API keys stay in the server's environment, and a ChatGPT sign-in's tokens in `data/chatgpt.json`, readable by you only.
-- Every write that changes the install beyond the conversation (a project created, a thread started, an approval decided, a proposal accepted) appends to the activity log in the same transaction: who, what, why, and under which rule. Messages are their own record.
+- Every write that changes the install beyond the conversation (a project created, a thread started, an approval decided) appends to the activity log in the same transaction: who, what, why, and under which rule. A workspace change can't share that transaction: it makes its activity id, commits, then writes the activity with the commit id. Messages are their own record.
 - Ids are a type prefix plus a UUIDv7 (`prj_…`), so an id says what it points to and sorts by creation time.
 - `adapters/database-sqlite` defines the tables with drizzle and runs queries through `@effect/sql-sqlite-bun`. After changing its schema, generate the migration with drizzle-kit; migrations are append-only once on `main`.
 - The database sits behind core's ports, so a Postgres adapter can replace SQLite without touching core. Queries stay portable so that move stays small: text ids, ISO timestamps, JSON as text, `ON CONFLICT` and `RETURNING`.
+
+## Versions
+
+A version is a commit in the workspace. The interface says version, History and Restore, never commit.
+
+- Each edit is one commit, made by the server, with the actor, the reason and trailers that name its activity and thread. An accepted proposal is a commit.
+- Restore commits the old content again, with a trailer naming the version it came from; "who wrote this line" follows that trailer to the author.
+- goodbots never rewrites history: the database stores commit ids.
+- A thread records the commit it started on, and each turn the commit it ran on. Before a turn, edits made in another program are committed as "Edited outside goodbots", so that commit holds the exact instructions the turn followed.
+- Commits made outside goodbots are versions too. If they rewrote history, goodbots keeps the old one under its own ref and asks you.
+- A save is refused if the file changed since you opened it.
+- Backup to GitHub is opt-in and pushes every version. On a conflict it pauses and asks you; it never merges silently.
+
+One adapter runs the git CLI, which the image ships. On a laptop without git, goodbots runs with History off: edits save without a version, and History says what it needs.
+
+- Every git call goes through one lock; a stale `index.lock` is cleared at start.
+- Git runs with goodbots' own config, never yours: `safe.directory` set, hooks off, the author and committer set on each commit.
+- Agents never write `.git/`: a setting there can run code.
+- The workspace holds text files only, under a size cap, so its history stays small.
+- A daily job runs `git commit-graph write --reachable --changed-paths`, which keeps a file's History fast, then `git gc --auto`.
 
 ## Approvals
 
