@@ -12,7 +12,7 @@ import type { Thread } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Option, Schema, Stream, absurd } from "effect";
 import { recentActivity } from "#lib/activity/activity.remote.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
-import { labelOf } from "#lib/tools/labels.ts";
+import { labelOf, whyAsked } from "#lib/tools/labels.ts";
 
 /** One approval waiting on you, as the page shows it. */
 export interface Waiting {
@@ -30,6 +30,8 @@ export interface Waiting {
   /** The call's exact params, as indented JSON. */
   readonly params: string;
   readonly reason: string | undefined;
+  /** What made the call ask, when goodbots' rules did. */
+  readonly why: string | undefined;
   readonly askedAt: string;
 }
 
@@ -79,6 +81,7 @@ const waitingOf = (
       ),
       params,
       reason: approval.reason,
+      why: approval.ruledBy && whyAsked(approval.ruledBy),
       askedAt: DateTime.formatIso(approval.createdAt),
     })),
   );

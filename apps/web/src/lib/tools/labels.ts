@@ -1,5 +1,6 @@
 import { ProjectTools } from "@goodbots/core/project-tools";
 import type { ToolCallPart } from "@goodbots/domain/message";
+import { RuledBy } from "@goodbots/domain/rule";
 import { Match, Option, Schema } from "effect";
 
 /** A tool call as you'd say it, in a reply or an approval. A tool without its own label shows its name. */
@@ -17,3 +18,11 @@ export const labelOf = ({ name, params }: Pick<ToolCallPart, "name" | "params">)
     ),
     Match.orElse(() => name),
   );
+
+/** What made a call ask you first, as a sentence. */
+export const whyAsked = (ruledBy: RuledBy) =>
+  RuledBy.match(ruledBy, {
+    Default: () => "Asks by default, as it acts outside goodbots.",
+    AgentFile: ({ key, rule }) => `Asks because the agent's file says ${key}: ${rule}.`,
+    ReadOutside: () => "Asks because the turn holds text from the web, though a rule allows it.",
+  });

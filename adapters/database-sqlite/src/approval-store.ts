@@ -11,6 +11,7 @@ import {
   Requester,
   ToolCall,
 } from "@goodbots/domain/approval";
+import { RuledBy } from "@goodbots/domain/rule";
 import { and, asc, eq } from "drizzle-orm";
 import { Array, Data, DateTime, Effect, Equal, Layer, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
@@ -18,11 +19,12 @@ import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
 import { approval as table } from "./schema.ts";
 
-/** An approval row: the domain value, checked as one, with its requester and call as JSON text. */
+/** An approval row: the domain value, checked as one, with its requester, call and what ruled it as JSON text. */
 const Row = Schema.Struct({
   ...Approval.fields,
   requester: Schema.fromJsonString(Requester),
   call: Schema.fromJsonString(ToolCall),
+  ruledBy: Schema.optionalKey(Schema.fromJsonString(RuledBy)),
 }).check(approvalDatedWhenDecided);
 
 const toRow = Schema.encodeEffect(Row);

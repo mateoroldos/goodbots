@@ -21,14 +21,14 @@ const reachOf = ({ annotations }: Annotated): Reach => {
 /** Whether `tool` only reads outside goodbots, so its results can hold text anyone wrote. */
 export const readsOutside = (tool: Annotated) => reachOf(tool) === "reads";
 
-/** The rule an agent follows for `tool` under `policy`. */
+/** The rule an agent follows for `tool` under `policy`, and what decided it. */
 export const ruleOf = (tool: Annotated, policy: Policy) =>
   ruleFor(policy, tool.name, reachOf(tool));
 
 /** The names of the `tools` an agent sees under `policy`: all but those its rules never allow. */
 export const offered = (tools: Readonly<Record<string, Annotated>>, policy: Policy) =>
   Array.filterMap(Record.values(tools), (tool) =>
-    ruleOf(tool, policy) === "never" ? Result.failVoid : Result.succeed(tool.name),
+    ruleOf(tool, policy).rule === "never" ? Result.failVoid : Result.succeed(tool.name),
   );
 
 /**
@@ -47,6 +47,6 @@ export const apply = <
 >(
   tool: Tool.Tool<Name, Config, Requirements>,
   policy: Policy,
-) => tool.setNeedsApproval(ruleOf(tool, policy) !== "allow");
+) => tool.setNeedsApproval(ruleOf(tool, policy).rule !== "allow");
 
 export * as ToolRules from "./tool-rules.ts";

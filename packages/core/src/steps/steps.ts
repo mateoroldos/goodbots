@@ -1,4 +1,4 @@
-import type { Policy } from "@goodbots/domain/rule";
+import type { Policy, RuledBy } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
 import { Context, Effect, Layer, Schema, Stream } from "effect";
 import type { AiError, Prompt, Response, Tool, Toolkit } from "effect/ai";
@@ -8,11 +8,16 @@ import { ProjectTools } from "../tools/project-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
 
 /** A piece of a step's answer as the model streams it, tool results included. */
-export type Part = Response.StreamPart<Record<string, Tool.Any>> & ReadMark;
+export type Part = Response.StreamPart<Record<string, Tool.Any>> & ReadMark & Ruled;
 
 /** Set on a tool's result when the tool read outside goodbots. */
 interface ReadMark {
   readonly readOutside?: true;
+}
+
+/** Set on a call to one of the step's tools: what decided whether it runs, asks or is refused. */
+interface Ruled {
+  readonly ruledBy?: RuledBy;
 }
 
 /**
@@ -60,6 +65,17 @@ const markOf = (
   return tool !== undefined && ToolRules.readsOutside(tool) ? { readOutside: true } : {};
 };
 
+/** What decided the rule of the tool named `name` under `policy`. */
+const ruledBy = (
+  { tools }: { readonly tools: Readonly<Record<string, Tool.Any>> },
+  name: string,
+  policy: Policy,
+): Ruled => {
+  const tool = tools[name];
+
+  return tool === undefined ? {} : { ruledBy: ToolRules.ruleOf(tool, policy).by };
+};
+
 /**
  * One step with `toolkit`'s tools, as an agent may use them under `policy`. A tool it never may stays in the toolkit,
  * hidden from the model: a call to it anyway never runs. It comes back for the turn to refuse, unless the model's
@@ -80,9 +96,13 @@ export const streamWith =
       },
       disableToolCallResolution: last,
     }).pipe(
-      Stream.map((part): Part =>
-        part.type === "tool-result" ? { ...part, ...markOf(toolkit, part.name) } : part,
-      ),
+      Stream.map((part): Part => {
+        if (part.type === "tool-call") {
+          return { ...part, ...ruledBy(toolkit, part.name, policy) };
+        }
+
+        return part.type === "tool-result" ? { ...part, ...markOf(toolkit, part.name) } : part;
+      }),
     );
 
 /** A call's params as the model wrote them: JSON, which `handle` decodes with the tool's schema. */

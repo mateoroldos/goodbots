@@ -13,6 +13,7 @@ import { Requester } from "@goodbots/domain/approval";
 import { Action, ActivityId, Actor } from "@goodbots/domain/activity";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
+import { RuledBy } from "@goodbots/domain/rule";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import {
@@ -1606,10 +1607,11 @@ it.effect(
         },
       ]);
       assert.deepStrictEqual(
-        Array.map(yield* approvals.pending, ({ requester, call, reason }) => ({
+        Array.map(yield* approvals.pending, ({ requester, call, reason, ruledBy }) => ({
           requester,
           call,
           reason,
+          ruledBy,
         })),
         [
           {
@@ -1620,6 +1622,7 @@ it.effect(
             }),
             call: { name: "Book", params: { name: "Sofi" }, callId: "call-1-2" },
             reason: "Booking Sofi.",
+            ruledBy: RuledBy.cases.Default.make({}),
           },
         ],
       );
@@ -1978,8 +1981,13 @@ it.effect(
       yield* reached(thread.id, turnId, (status) => status === "waiting");
 
       const marked = yield* threads.conversation(thread.id);
+      const waiting = yield* Approvals.Service.use((approvals) => approvals.pending);
 
       assert.deepStrictEqual(yield* asked, ["Book"]);
+      assert.deepStrictEqual(
+        Array.map(waiting, ({ ruledBy }) => ruledBy),
+        [RuledBy.cases.ReadOutside.make({})],
+      );
       assert.isTrue(marked.readOutside);
 
       yield* approveAll;
