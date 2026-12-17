@@ -3,6 +3,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { FolderIcon, HouseIcon, InboxIcon, PlusIcon } from "@lucide/svelte";
+  import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import {
@@ -22,7 +23,7 @@
     SidebarTrigger,
   } from "#lib/components/ui/sidebar/index.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
-  import { listThreads } from "#lib/threads/threads.remote.ts";
+  import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
 
   let { children } = $props();
 
@@ -31,6 +32,17 @@
   const agents = $derived(await listAgents());
   const projects = $derived(await listProjects());
   const threads = $derived(await listThreads());
+
+  // Live, over the tab's one connection for it: a project or thread made anywhere shows in the sidebar.
+  const followed = $derived(await followInstall());
+
+  afterActivity(
+    () => followed,
+    () => {
+      void listProjects().refresh();
+      void listThreads().refresh();
+    },
+  );
 
   /** The first letter of the thread's agent, standing in for its face. */
   const initialOf = (agentId: string) =>
