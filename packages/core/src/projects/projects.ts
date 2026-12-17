@@ -1,11 +1,13 @@
-import type { Actor } from "@goodbots/domain/activity";
-import { ActivityId } from "@goodbots/domain/activity";
-import type { Project, ProjectId, ProjectNotFound } from "@goodbots/domain/project";
-import { Context, Effect, Layer } from "effect";
+import { ActivityId, Actor } from "@goodbots/domain/activity";
+import type { CreateProject, ProjectNotFound } from "@goodbots/domain/project";
+import { Project, ProjectId } from "@goodbots/domain/project";
+import { Context, DateTime, Effect, Layer } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ProjectStore } from "./project-store.ts";
 
 export interface Interface {
+  /** Creates it with a first status that says nothing is done yet, recorded as your activity. */
+  readonly create: (input: CreateProject) => Effect.Effect<Project>;
   /** Oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Project>>;
   /** Sets the one sentence that says where it stands, recorded as `actor`'s activity. Answers the project. */
@@ -24,6 +26,22 @@ export const layer = Layer.effect(
     const store = yield* ProjectStore.Service;
     const random = yield* SecureRandom;
 
+    const create = Effect.fn("Projects.create")(function* (input: CreateProject) {
+      const project = Project.make({
+        ...input,
+        id: ProjectId.fromUuid(yield* random.uuidV7()),
+        status: "Not started.",
+        createdAt: yield* DateTime.now,
+      });
+
+      yield* store.add(project, {
+        activityId: ActivityId.fromUuid(yield* random.uuidV7()),
+        actor: Actor.cases.You.make({}),
+      });
+
+      return project;
+    });
+
     const setStatus = Effect.fn("Projects.setStatus")(function* (
       projectId: ProjectId,
       status: string,
@@ -35,7 +53,7 @@ export const layer = Layer.effect(
       });
     });
 
-    return Service.of({ list: store.list, setStatus });
+    return Service.of({ create, list: store.list, setStatus });
   }),
 );
 

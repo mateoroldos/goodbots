@@ -25,6 +25,7 @@
     SidebarProvider,
     SidebarTrigger,
   } from "@goodbots/ui/ui/sidebar";
+  import CreateProjectDialog from "#lib/projects/CreateProjectDialog.svelte";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
 
@@ -90,27 +91,25 @@
         </SidebarMenu>
       </SidebarGroup>
 
-      {#if projects.length > 0}
-        <SidebarGroup>
-          <SidebarGroupLabel>Projects</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {#each projects as project (project.id)}
-                <SidebarMenuItem>
-                  <SidebarMenuButton isActive={page.params.projectId === project.id}>
-                    {#snippet child({ props })}
-                      <a
-                        href={resolve("/projects/[projectId]", { projectId: project.id })}
-                        {...props}><FolderIcon /><span>{project.title}</span></a
-                      >
-                    {/snippet}
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              {/each}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      {/if}
+      <SidebarGroup>
+        <SidebarGroupLabel>Projects</SidebarGroupLabel>
+        <CreateProjectDialog />
+        <SidebarGroupContent>
+          <SidebarMenu>
+            {#each projects as project (project.id)}
+              <SidebarMenuItem>
+                <SidebarMenuButton isActive={page.params.projectId === project.id}>
+                  {#snippet child({ props })}
+                    <a href={resolve("/projects/[projectId]", { projectId: project.id })} {...props}
+                      ><FolderIcon /><span>{project.title}</span></a
+                    >
+                  {/snippet}
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            {/each}
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
 
       <SidebarGroup>
         <SidebarGroupLabel>Threads</SidebarGroupLabel>
