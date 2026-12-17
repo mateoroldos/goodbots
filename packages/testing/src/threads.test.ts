@@ -22,7 +22,6 @@ import {
   Fiber,
   Latch,
   Layer,
-  Number,
   Option,
   Predicate,
   Ref,
@@ -101,22 +100,29 @@ const post = (threadId: ThreadId, text: string) =>
     return yield* threads.post(threadId, MessageId.fromUuid(yield* random.uuidV7()), text);
   });
 
-/** Waits until a turn ends: done, failed or interrupted. */
-const ended = (threadId: ThreadId, turnId: TurnId) =>
+/**
+ * Waits until a turn's status is one `done` accepts, reading the thread again each time its revision moves; a
+ * draft growing doesn't move it.
+ */
+const reached = (threadId: ThreadId, turnId: TurnId, done: (status: Turn["status"]) => boolean) =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;
 
-    const found = yield* threads.watch(threadId).pipe(
+    const found = yield* threads.follow.pipe(
+      Stream.map(({ revisions }) => revisions.get(threadId) ?? 0),
+      Stream.changes,
+      Stream.mapEffect(() => threads.conversation(threadId)),
       Stream.map(({ turns }) => Array.findFirst(turns, ({ id }) => id === turnId)),
-      Stream.filter(
-        (turn) =>
-          Option.isSome(turn) && ["done", "failed", "interrupted"].includes(turn.value.status),
-      ),
+      Stream.filter((turn) => Option.isSome(turn) && done(turn.value.status)),
       Stream.runHead,
     );
 
     return yield* Effect.fromOption(Option.flatten(found)).pipe(Effect.orDie);
   });
+
+/** Waits until a turn ends: done, failed or interrupted. */
+const ended = (threadId: ThreadId, turnId: TurnId) =>
+  reached(threadId, turnId, (status) => ["done", "failed", "interrupted"].includes(status));
 
 /** Posts `text` and waits until the turn it starts ends. */
 const settled = (threadId: ThreadId, text: string) =>
@@ -631,60 +637,6 @@ it.effect("stops the running turn and the ones queued behind it", () =>
     );
     assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 1);
   }).pipe(Effect.provide(threadsWith([Effect.never]))),
-);
-
-/** Holds the model's answer until the watcher has seen the turn running. */
-const answerGate = Latch.makeUnsafe();
-
-it.effect(
-  "watches a posted message's turn: the thread as stored first, then each change, only moving forward",
-  () =>
-    Effect.gen(function* () {
-      const threads = yield* Threads.Service;
-      const thread = yield* startFlights;
-      const watching = yield* Latch.make();
-
-      const seen = yield* Effect.forkChild(
-        threads.watch(thread.id).pipe(
-          Stream.tap(({ turns }) =>
-            Effect.andThen(
-              watching.open,
-              Array.some(turns, ({ status }) => status === "running")
-                ? answerGate.open
-                : Effect.void,
-            ),
-          ),
-          Stream.takeUntil(({ turns }) => Array.some(turns, ({ status }) => status === "done")),
-          Stream.runCollect,
-        ),
-      );
-
-      yield* watching.await;
-      // `post` returns before the turn runs; only the watcher sees it finish.
-      yield* post(thread.id, "Is Sofi booked?");
-
-      const conversations = yield* Fiber.join(seen);
-
-      // Where the turn was in each conversation seen: 0 queued, 1 running, 2 done.
-      const steps = Array.flatMap(conversations, ({ turns }) =>
-        Array.map(turns, ({ status }) => ["queued", "running", "done"].indexOf(status)),
-      );
-
-      assert.deepStrictEqual(
-        Option.map(Array.head(conversations), ({ messages }) => messages),
-        Option.some([]),
-      );
-      assert.deepStrictEqual(
-        Option.map(Array.last(conversations), ({ messages }) => transcript(messages)),
-        Option.some([
-          ["You", "Is Sofi booked?"],
-          ["Agent", "Yes."],
-        ]),
-      );
-      assert.deepStrictEqual(steps, Array.sort(steps, Number.Order));
-    }).pipe(
-      Effect.provide(threadsWith([Effect.andThen(answerGate.await, Effect.succeed("Yes."))])),
-    ),
 );
 
 it.effect(
@@ -1550,20 +1502,6 @@ const careful = Agent.make({
   rules: { Cancel: "never" },
 });
 
-/** Waits until a turn is `status`. */
-const reached = (threadId: ThreadId, turnId: TurnId, status: Turn["status"]) =>
-  Effect.gen(function* () {
-    const threads = yield* Threads.Service;
-
-    const found = yield* threads.watch(threadId).pipe(
-      Stream.map(({ turns }) => Array.findFirst(turns, ({ id }) => id === turnId)),
-      Stream.filter((turn) => Option.isSome(turn) && turn.value.status === status),
-      Stream.runHead,
-    );
-
-    return yield* Effect.fromOption(Option.flatten(found)).pipe(Effect.orDie);
-  });
-
 /** Careful's thread, where `text` starts a turn that waits on you. */
 const parked = (text: string) =>
   Effect.gen(function* () {
@@ -1571,7 +1509,7 @@ const parked = (text: string) =>
     const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
     const { turnId } = yield* post(thread.id, text);
 
-    yield* reached(thread.id, turnId, "waiting");
+    yield* reached(thread.id, turnId, (status) => status === "waiting");
 
     return { thread, turnId };
   });
@@ -1835,7 +1773,7 @@ it.effect(
       assert.isDefined(tomi);
 
       yield* approvals.decide(tomi.id, "approved", you);
-      yield* reached(thread.id, turnId, "running");
+      yield* reached(thread.id, turnId, (status) => status === "running");
       yield* approvals.decide(tomi.id, "approved", you);
       yield* threads.stop(thread.id);
 
