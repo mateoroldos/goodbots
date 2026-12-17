@@ -19,6 +19,19 @@ const defaults: Readonly<Record<Reach, Rule>> = {
   writes: "ask",
 };
 
-/** The rule for one tool: the agent's own, else the default for what the tool touches. */
-export const ruleFor = (rules: Rules | undefined, tool: string, reach: Reach): Rule =>
-  Option.getOrElse(Record.get(rules ?? {}, tool), () => defaults[reach]);
+/** What decides an agent's rule for a tool, at one step of a turn. */
+export interface Policy {
+  readonly rules: Rules | undefined;
+  /** Whether the turn has read text from outside goodbots, which can carry someone else's instructions. */
+  readonly readOutside: boolean;
+}
+
+/**
+ * The rule for one tool: the agent's own, else the default for what the tool touches. A turn that read outside asks
+ * before it changes anything there, even when a rule allows it.
+ */
+export const ruleFor = ({ rules, readOutside }: Policy, tool: string, reach: Reach): Rule => {
+  const rule = Option.getOrElse(Record.get(rules ?? {}, tool), () => defaults[reach]);
+
+  return readOutside && reach === "writes" && rule === "allow" ? "ask" : rule;
+};

@@ -1,6 +1,6 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { Agent, AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
-import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
+import { Author, Message, MessageId, readOutside, textOf } from "@goodbots/domain/message";
 import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { StartThread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -30,6 +30,7 @@ import {
   Semaphore,
   Stream,
   String,
+  Struct,
   SubscriptionRef,
 } from "effect";
 import type { Types } from "effect";
@@ -67,6 +68,11 @@ export interface Conversation {
   readonly thread: Thread;
   readonly messages: ReadonlyArray<Message>;
   readonly turns: ReadonlyArray<Turn>;
+  /**
+   * Whether a turn running or waiting on you read outside goodbots: it asks before it changes anything there. The
+   * mark ends with the turn.
+   */
+  readonly readOutside: boolean;
   readonly revision: Revision;
 }
 
@@ -259,6 +265,7 @@ const resultsOf = (parts: ReadonlyArray<Steps.Part>) =>
           name: part.name,
           isFailure: part.isFailure,
           result: part.encodedResult,
+          ...Struct.pick(part, ["readOutside"]),
         })
       : Result.failVoid,
   );
@@ -513,12 +520,16 @@ export const layer = Layer.effect(
           const heard = yield* Ref.make(false);
 
           const request = Effect.gen(function* () {
-            const prompt = promptOf(instructions, yield* store.history(thread.id));
+            const history = yield* store.history(thread.id);
+            const prompt = promptOf(instructions, history);
 
             return steps
               .stream(
                 thread,
-                agent.rules,
+                {
+                  rules: agent.rules,
+                  readOutside: readOutside(history, turnId),
+                },
                 last ? Prompt.concat(prompt, Prompt.make(lastStep)) : prompt,
                 last,
               )
@@ -984,14 +995,25 @@ export const layer = Layer.effect(
 
     // The revision first: a change after it counts higher, so a reader never takes a stale read for a current one.
     const read = (threadId: ThreadId) =>
-      Effect.flatMap(SubscriptionRef.get(revisions), (current) =>
-        Effect.all({
-          thread: store.get(threadId),
-          messages: store.history(threadId),
-          turns: store.turns(threadId),
-          revision: Effect.succeed({ run: thisRun, count: current.get(threadId) ?? 0 }),
-        }),
-      );
+      Effect.gen(function* () {
+        const current = yield* SubscriptionRef.get(revisions);
+
+        const thread = yield* store.get(threadId);
+        const messages = yield* store.history(threadId);
+        const turns = yield* store.turns(threadId);
+
+        return {
+          thread,
+          messages,
+          turns,
+          readOutside: Array.some(
+            turns,
+            ({ id, status }) =>
+              (status === "running" || status === "waiting") && readOutside(messages, id),
+          ),
+          revision: { run: thisRun, count: current.get(threadId) ?? 0 },
+        };
+      });
 
     return Service.of({
       start,

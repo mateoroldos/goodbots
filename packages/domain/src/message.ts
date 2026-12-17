@@ -39,6 +39,8 @@ export const ToolResultPart = Schema.Struct({
   name: Schema.String,
   isFailure: Schema.Boolean,
   result: Schema.Unknown,
+  /** Present when the tool read outside goodbots, so the result can hold text anyone wrote. */
+  readOutside: Schema.optionalKey(Schema.Literal(true)),
 });
 
 export type ToolResultPart = typeof ToolResultPart.Type;
@@ -91,6 +93,17 @@ export class MessageIdTaken extends Schema.TaggedError<
   MessageIdTaken,
   { readonly brand: unique symbol }
 >()("MessageIdTaken", { messageId: MessageId }, { httpApiStatus: 422 }) {}
+
+/**
+ * Whether a turn's prompt holds text read outside goodbots since the turn's first message, by it or by another turn
+ * that ran while it waited. Takes the thread's history, oldest first.
+ */
+export const readOutside = (history: ReadonlyArray<Message>, turn: TurnId) =>
+  Array.some(
+    Array.dropWhile(history, ({ turnId }) => turnId !== turn),
+    ({ parts }) =>
+      Array.some(parts, (part) => part.type === "tool-result" && part.readOutside === true),
+  );
 
 /** A message's text parts, joined. */
 export const textOf = (message: Message) =>

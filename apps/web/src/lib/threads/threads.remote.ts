@@ -216,8 +216,9 @@ const linesOf = ({ messages, turns }: Threads.Conversation) => {
 };
 
 /**
- * A thread's title, its agent's name, its lines, whether a turn is unfinished, which you can stop, and the revision
- * it was read at. A page reads it again once `followInstall` shows a later revision.
+ * A thread's title, its agent's name, its lines, whether its turn read outside goodbots, whether a turn is
+ * unfinished, which you can stop, and the revision it was read at. A page reads it again once `followInstall` shows a
+ * later revision.
  */
 export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
   CoreRuntime.run(
@@ -236,6 +237,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
         title: current.thread.title,
         agent,
         lines: linesOf(current),
+        readOutside: current.readOutside,
         working: Array.some(current.turns, ({ status }) =>
           Array.contains(unfinishedStatuses, status),
         ),

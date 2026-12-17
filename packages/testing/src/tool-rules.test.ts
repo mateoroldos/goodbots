@@ -13,6 +13,9 @@ it.prop(
       .annotate(Tool.Destructive, destructive)
       .annotate(Tool.Idempotent, idempotent);
 
-    assert.strictEqual(ToolRules.ruleOf(tool, undefined), openWorld && !readonly ? "ask" : "allow");
+    assert.strictEqual(
+      ToolRules.ruleOf(tool, { rules: undefined, readOutside: false }),
+      openWorld && !readonly ? "ask" : "allow",
+    );
   },
 );

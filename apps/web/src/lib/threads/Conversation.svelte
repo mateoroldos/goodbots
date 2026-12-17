@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { isHttpError } from "@sveltejs/kit";
+  import { Badge } from "@goodbots/ui/ui/badge";
   import { Bubble, BubbleContent } from "@goodbots/ui/ui/bubble";
   import { Button } from "@goodbots/ui/ui/button";
   import { Marker, MarkerContent } from "@goodbots/ui/ui/marker";
@@ -67,6 +68,9 @@
   <header class="flex items-baseline gap-2 border-b px-8 py-4">
     <h1 class="text-lg font-semibold tracking-tight">{thread.title}</h1>
     <span class="text-sm text-muted-foreground">with {thread.agent}</span>
+    {#if thread.readOutside}
+      <Badge variant="outline" class="ml-auto">Read the web · asks before sending</Badge>
+    {/if}
   </header>
 
   <MessageScrollerProvider autoScroll>

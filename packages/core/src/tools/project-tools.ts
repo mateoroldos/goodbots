@@ -1,6 +1,6 @@
 import { Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
-import type { Rules } from "@goodbots/domain/rule";
+import type { Policy } from "@goodbots/domain/rule";
 import { ProjectNotFound, ProjectStatus } from "@goodbots/domain/project";
 import type { ProjectId } from "@goodbots/domain/project";
 import { Text } from "@goodbots/domain/text";
@@ -22,9 +22,9 @@ export const SetProjectStatus = Tool.make("SetProjectStatus", {
   // It acts inside goodbots only, so it runs without asking unless the agent's rules say otherwise.
 }).annotate(Tool.OpenWorld, false);
 
-/** goodbots' own tools for a thread in a project, ready to run, acting on `projectId` as `agentId` by its `rules`. */
-export const forProject = (projectId: ProjectId, agentId: AgentId, rules: Rules | undefined) => {
-  const toolkit = Toolkit.make(ToolRules.apply(SetProjectStatus, rules));
+/** goodbots' own tools for a thread in a project, ready to run, acting on `projectId` as `agentId` under `policy`. */
+export const forProject = (projectId: ProjectId, agentId: AgentId, policy: Policy) => {
+  const toolkit = Toolkit.make(ToolRules.apply(SetProjectStatus, policy));
 
   return toolkit.pipe(
     Effect.provide(
