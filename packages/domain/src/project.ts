@@ -21,6 +21,13 @@ export const Project = Schema.Struct({
 
 export type Project = typeof Project.Type;
 
+/** What you choose when you create a project. */
+export const CreateProject = Schema.Struct({
+  title: Text,
+});
+
+export type CreateProject = typeof CreateProject.Type;
+
 export class ProjectNotFound extends Schema.TaggedError<
   ProjectNotFound,
   { readonly brand: unique symbol }
