@@ -80,9 +80,9 @@ A version is a commit in the workspace. The interface says version, History and 
 - A save is refused if the file changed since you opened it.
 - Backup to GitHub is opt-in and pushes every version. On a conflict it pauses and asks you; it never merges silently.
 
-One adapter runs the git CLI, which the image ships. On a laptop without git, goodbots runs with History off: edits save without a version, and History says what it needs.
+One adapter runs the git CLI, which the image ships. On a laptop without git 2.28 or later, goodbots runs with History off: edits save without a version, and History says what it needs.
 
-- Every git call goes through one lock; a stale `index.lock` is cleared at start.
+- goodbots' own git calls take turns. It waits for a lock another program holds, then names it; it never removes one.
 - Git runs with goodbots' own config, never yours: `safe.directory` set, hooks off, the author and committer set on each commit.
 - Agents never write `.git/`: a setting there can run code.
 - The workspace holds text files only, under a size cap, so its history stays small.
