@@ -17,7 +17,7 @@
   import { nextMessageId } from "#lib/threads/message-id.ts";
   import {
     conversation,
-    followThreads,
+    followInstall,
     sendMessage,
     stopThread,
   } from "#lib/threads/threads.remote.ts";
@@ -32,7 +32,7 @@
   const thread = $derived(await conversation(threadId));
 
   // Live, over the tab's one connection: each thread's revision, and the reply its agent is writing.
-  const followed = $derived(await followThreads());
+  const followed = $derived(await followInstall());
 
   // The revision the page last asked to read, so each change reads the thread once, not once per draft tick.
   let asked: string | undefined;

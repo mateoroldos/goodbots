@@ -1,11 +1,20 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { getProject } from "#lib/projects/projects.remote.ts";
   import StartThreadForm from "#lib/threads/StartThreadForm.svelte";
-  import { listThreads } from "#lib/threads/threads.remote.ts";
+  import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
 
   const project = $derived(await getProject(page.params.projectId ?? ""));
+
+  // The layout refreshes the threads; the project's status changes over MCP and by its agents.
+  const followed = $derived(await followInstall());
+
+  afterActivity(
+    () => followed,
+    () => void getProject(page.params.projectId ?? "").refresh(),
+  );
 
   const threads = $derived(
     (await listThreads()).filter(({ projectId }) => projectId === project.id),

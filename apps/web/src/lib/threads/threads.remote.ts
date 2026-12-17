@@ -1,5 +1,6 @@
 import { resolve } from "$app/paths";
 import { command, form, query } from "$app/server";
+import { ActivityLog } from "@goodbots/core/activity-log";
 import { Agents } from "@goodbots/core/agents";
 import { Threads } from "@goodbots/core/threads";
 import type { Message } from "@goodbots/domain/message";
@@ -216,7 +217,7 @@ const linesOf = ({ messages, turns }: Threads.Conversation) => {
 
 /**
  * A thread's title, its agent's name, its lines, whether a turn is unfinished, which you can stop, and the revision
- * it was read at. A page reads it again once `followThreads` shows a later revision.
+ * it was read at. A page reads it again once `followInstall` shows a later revision.
  */
 export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
   CoreRuntime.run(
@@ -246,21 +247,27 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
 );
 
 /**
- * Every thread's revision in this run of goodbots, and the reply each agent is writing, kept current while a page is
- * open. It takes no
- * argument, so a tab holds one connection for it, however many threads you open: Kit closes a live query's
- * connection only once the browser collects it, and the browser allows six per address. Sent at most every 100ms.
+ * What changed in this run of goodbots, kept current while a page is open: every thread's revision, the reply each
+ * agent is writing, and how many changes with activity were written. It takes no argument, so a tab holds one
+ * connection for it, opened by the layout: Kit closes a live query's connection only once the browser collects it,
+ * and the browser allows six per address. Sent at most every 100ms.
  */
-export const followThreads = query.live(() =>
+export const followInstall = query.live(() =>
   CoreRuntime.live(
-    Threads.Service.use((threads) => Effect.succeed(threads.follow)).pipe(
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const log = yield* ActivityLog.Service;
+
+      return Stream.zipLatest(threads.follow, log.follow);
+    }).pipe(
       Stream.unwrap,
       Stream.buffer({ capacity: 1, strategy: "sliding" }),
       Stream.throttle({ cost: () => 1, units: 1, duration: "100 millis" }),
-      Stream.map(({ run, revisions, drafts }) => ({
+      Stream.map(([{ run, revisions, drafts }, activity]) => ({
         run,
         revisions: Object.fromEntries(revisions),
         drafts: Object.fromEntries(drafts),
+        activity,
       })),
     ),
     absurd,

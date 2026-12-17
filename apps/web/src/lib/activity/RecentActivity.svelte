@@ -1,7 +1,16 @@
 <script lang="ts">
   import { recentActivity } from "#lib/activity/activity.remote.ts";
+  import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
+  import { followInstall } from "#lib/threads/threads.remote.ts";
 
   const lines = $derived(await recentActivity());
+
+  const followed = $derived(await followInstall());
+
+  afterActivity(
+    () => followed,
+    () => void recentActivity().refresh(),
+  );
 
   const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
   const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
