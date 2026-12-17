@@ -20,6 +20,7 @@ You don't ask an assistant one question at a time. You give an agent a project: 
 | Rule       | What an agent may do with a connection: on its own, ask you, or never           |
 | Approval   | An action waiting on you: what it does, why, and what it allows                 |
 | Proposal   | An agent's suggested change to its own instructions, shown as a diff            |
+| Version    | A change to an agent, skill, note or setting: who, when, why; restorable        |
 | Activity   | Every step an agent took in a project: who, what, why, and under which rule     |
 
 When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights sheet on its own, rewrites the project's status, and drafts a reply to Tomi. The reply waits for you, because messages to Tomi ask first.
