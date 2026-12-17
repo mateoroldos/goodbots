@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
 import { AgentId } from "@goodbots/domain/agent";
-import { Array, Cause, Effect, Exit, FileSystem, Layer, Path, Record } from "effect";
+import { Array, Effect, FileSystem, Layer, Path, Record } from "effect";
 import { WorkspaceAgents } from "./agents.ts";
 
 const randalId = "agt_0193b2c4-5d6e-7f80-9a1b-2c3d4e5f6a7b";
@@ -79,16 +79,4 @@ it.effect("answers AgentNotFound for an id no file has", () =>
 
     assert.strictEqual(error._tag, "AgentNotFound");
   }).pipe(Effect.provide(workspace)),
-);
-
-it.effect("refuses to start when the workspace has no agents folder", () =>
-  Effect.gen(function* () {
-    const missing = WorkspaceAgents.layer({ folder: "missing" }).pipe(
-      Layer.provide([FileSystem.layerNoop({}), Path.layer]),
-    );
-
-    const exit = yield* Effect.exit(Effect.scoped(Layer.build(missing)));
-
-    assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
-  }),
 );

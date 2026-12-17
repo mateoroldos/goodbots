@@ -34,7 +34,7 @@ goodbots runs as a versioned image, or with `bunx goodbots` on a laptop. Its dat
 ```text
 data/
 ├── workspace/            a git repository
-│   ├── goodbots.yaml     settings, such as the default model
+│   ├── goodbots.yaml     settings, such as the default model; marks the folder as a workspace
 │   ├── agents/*.md
 │   ├── skills/
 │   └── memory/

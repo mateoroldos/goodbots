@@ -1,11 +1,11 @@
-import { BunFileSystem, BunPath } from "@effect/platform-bun";
+import { BunServices } from "@effect/platform-bun";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Approvals } from "@goodbots/core/approvals";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import { Steps } from "@goodbots/core/steps";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
-import { WorkspaceAgents } from "@goodbots/workspace/agents";
+import { GitWorkspace } from "@goodbots/workspace/workspace";
 import { Config, Effect, Layer } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { ProviderModels } from "@goodbots/models/provider-models";
@@ -14,8 +14,8 @@ const Database = SqliteDatabase.layerConfig({
   filename: Config.String("GOODBOTS_DATABASE").pipe(Config.withDefault("data/goodbots.sqlite")),
 });
 
-const Workspace = WorkspaceAgents.layerConfig({
-  folder: Config.String("GOODBOTS_WORKSPACE").pipe(Config.withDefault("workspace")),
+const Workspace = GitWorkspace.layerConfig({
+  folder: Config.String("GOODBOTS_WORKSPACE").pipe(Config.withDefault("data/workspace")),
 });
 
 /** The activity log from the database, alone: pages read it, and the stores stay behind core's services. */
@@ -29,7 +29,7 @@ export const layer = Threads.layer.pipe(
   Layer.provideMerge(Workspace),
   Layer.provideMerge(Activity),
   Layer.provide([Database, ProviderModels.layer, layerWebCrypto]),
-  Layer.provide([BunFileSystem.layer, BunPath.layer]),
+  Layer.provide(BunServices.layer),
 );
 
 export * as Core from "./core.ts";

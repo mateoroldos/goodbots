@@ -1,6 +1,6 @@
 import { Agents } from "@goodbots/core/agents";
 import { Agent, AgentNotFound } from "@goodbots/domain/agent";
-import { Array, Config, Effect, FileSystem, Layer, Option, Path, Schema, String } from "effect";
+import { Array, Effect, FileSystem, Layer, Option, Path, Schema, String } from "effect";
 
 export interface Options {
   /** The workspace folder; agents live in its `agents/` folder. */
@@ -33,8 +33,9 @@ const parse = (file: string, content: string) =>
   }).pipe(Effect.mapError((cause) => new InvalidAgentFile({ file, cause })));
 
 /**
- * Agents read from the workspace on every call, so an edit applies to the next turn. They are also read once
- * at start, so a missing or unreadable `agents/` folder stops goodbots there instead of failing every page.
+ * Agents read from the workspace on every call, so an edit applies to the next turn. Without an
+ * `agents/` folder there are none. They are also read once at start, so an unreadable folder stops goodbots there
+ * instead of failing every page.
  * A file that doesn't parse is skipped with a warning; when two files share an id, the first by name wins.
  */
 export const layer = (options: Options) =>
@@ -46,7 +47,11 @@ export const layer = (options: Options) =>
       const folder = path.join(options.folder, "agents");
 
       const readAll = Effect.gen(function* () {
-        const names = yield* fileSystem.readDirectory(folder).pipe(Effect.orDie);
+        const names = yield* fileSystem.readDirectory(folder).pipe(
+          Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed([])),
+          Effect.orDie,
+        );
+
         const files = Array.sort(Array.filter(names, String.endsWith(".md")), String.Order);
 
         const parsed = yield* Effect.forEach(files, (file) =>
@@ -63,9 +68,15 @@ export const layer = (options: Options) =>
         return Array.dedupeWith(Array.getSomes(parsed), (a, b) => a.agent.id === b.agent.id);
       });
 
-      yield* readAll;
+      const atStart = yield* readAll;
+      const names = Array.map(atStart, ({ agent }) => agent.name);
+
+      yield* Effect.logInfo(
+        `Workspace ${options.folder}, agents: ${Array.join(names, ", ") || "none"}`,
+      );
 
       return Agents.Service.of({
+        folder,
         list: Effect.map(
           readAll,
           Array.map(({ agent }) => agent),
@@ -78,14 +89,6 @@ export const layer = (options: Options) =>
             ),
           ).pipe(Effect.withSpan("Agents.get")),
       });
-    }),
-  );
-
-/** `layer`, with its options read from config. */
-export const layerConfig = (options: Config.Wrap<Options>) =>
-  Layer.unwrap(
-    Effect.gen(function* () {
-      return layer(yield* Config.unwrap(options));
     }),
   );
 
