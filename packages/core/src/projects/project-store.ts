@@ -13,6 +13,7 @@ export interface Interface {
     status: string,
     by: Attribution,
   ) => Effect.Effect<Project, ProjectNotFound>;
+  readonly get: (projectId: ProjectId) => Effect.Effect<Project, ProjectNotFound>;
   /** Oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Project>>;
 }

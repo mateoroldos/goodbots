@@ -1,4 +1,4 @@
-import { Array, Result, Schema } from "effect";
+import { Array, Option, Result, Schema } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
 import { ThreadId } from "./thread.ts";
@@ -58,10 +58,27 @@ export const SummaryPart = Schema.Struct({
 export type SummaryPart = typeof SummaryPart.Type;
 
 /**
- * One piece of a message, shaped like effect/ai's prompt parts, but for a summary. A step's tool results stay with
- * its calls.
+ * What goodbots told the agent about the thread's project with your message, as it stood when you sent it: the
+ * exact text, so the thread can show what the agent read.
  */
-export const Part = Schema.Union([TextPart, ToolCallPart, ToolResultPart, SummaryPart]);
+export const ContextPart = Schema.Struct({
+  type: Schema.Literal("context"),
+  text: Schema.String,
+});
+
+export type ContextPart = typeof ContextPart.Type;
+
+/**
+ * One piece of a message, shaped like effect/ai's prompt parts, but for a summary and a context. A step's tool
+ * results stay with its calls.
+ */
+export const Part = Schema.Union([
+  TextPart,
+  ToolCallPart,
+  ToolResultPart,
+  SummaryPart,
+  ContextPart,
+]);
 
 export type Part = typeof Part.Type;
 
@@ -112,4 +129,10 @@ export const textOf = (message: Message) =>
       part.type === "text" ? Result.succeed(part.text) : Result.failVoid,
     ),
     "",
+  );
+
+/** The context a message came with, if any. */
+export const contextOf = (message: Message) =>
+  Array.findFirst(message.parts, (part): part is ContextPart => part.type === "context").pipe(
+    Option.map(({ text }) => text),
   );
