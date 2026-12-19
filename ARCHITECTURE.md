@@ -65,6 +65,7 @@ Two stores, each holding what it is good at:
 
 - Every write that changes the install beyond the conversation (a project created, a thread started, an approval decided) appends to the activity log in the same transaction: who, what, why, and under which rule. A workspace change can't share that transaction: it makes its activity id, commits, then writes the activity with the commit id. Messages are their own record.
 - Ids are a type prefix plus a UUIDv7 (`prj_…`), so an id says what it points to and sorts by creation time.
+- An agent's id is its file's name without `.md` (`randal` for `agents/randal.md`), so renaming the file renames the agent, and threads stored with the old id show their agent as missing.
 - `adapters/database-sqlite` defines the tables with drizzle and runs queries through `@effect/sql-sqlite-bun`. After changing its schema, generate the migration with drizzle-kit; migrations are append-only once on `main`.
 - The database sits behind core's ports, so a Postgres adapter can replace SQLite without touching core. Queries stay portable so that move stays small: text ids, ISO timestamps, JSON as text, `ON CONFLICT` and `RETURNING`.
 

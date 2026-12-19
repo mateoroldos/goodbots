@@ -13,7 +13,7 @@ export const noon = DateTime.makeUnsafe("2026-12-11T12:00:00Z");
 export const uuid = (n: number) => `0193b2c4-5d6e-7f80-9a1b-${String.padStart(12, "0")(`${n}`)}`;
 
 export const randal = Agent.make({
-  id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-2c3d4e5f6a7b"),
+  id: AgentId.make("randal"),
   name: "Randal",
 });
 

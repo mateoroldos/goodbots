@@ -1,6 +1,6 @@
 import { Agents } from "@goodbots/core/agents";
-import { Agent, AgentNotFound } from "@goodbots/domain/agent";
-import { Array, Effect, FileSystem, Layer, Option, Path, Schema, String } from "effect";
+import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
+import { Array, Effect, FileSystem, Layer, Option, Path, Schema, String, Struct } from "effect";
 import { constants, open } from "node:fs/promises";
 
 export interface Options {
@@ -21,6 +21,11 @@ class Skipped extends Schema.TaggedError<Skipped, { readonly brand: unique symbo
   "WorkspaceAgents.Skipped",
   { why: Schema.String, cause: Schema.optionalKey(Schema.Defect()) },
 ) {}
+
+const isAgentId = Schema.decodeUnknownEffect(AgentId);
+
+const idRule =
+  "its name isn't an agent id: lowercase letters and digits, in words joined by single dashes, such as trip-planner.md";
 
 const notPlain = "an agent is a plain file of at most 1 MiB, not a link or a folder";
 
@@ -71,28 +76,29 @@ const readPlain = (target: string) =>
 
 const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
-const decodeAgent = Schema.decodeUnknownEffect(Agent);
+/** The file names the agent, so its front matter holds the rest. */
+const decodeFields = Schema.decodeUnknownEffect(Agent.mapFields(Struct.omit(["id"])));
 
 /**
- * `agents/<name>.md`: YAML front matter between `---` lines, with `id`, `name` and optionally `model`, `steps` and
- * `rules`, then the instructions.
+ * `agents/<id>.md`: YAML front matter between `---` lines, with `name` and optionally `model`, `steps` and `rules`,
+ * then the instructions.
  */
-const parse = (file: string, content: string) =>
+const parse = (file: string, id: AgentId, content: string) =>
   Effect.gen(function* () {
     const [, header = "", body = ""] = yield* Effect.fromOption(
       Option.fromNullishOr(frontMatter.exec(content)),
     );
 
     const fields = yield* Effect.try(() => Bun.YAML.parse(header));
-    const agent = yield* decodeAgent(fields);
+    const agent: Agent = { id, ...(yield* decodeFields(fields)) };
 
     return { agent, instructions: String.trim(body) };
   }).pipe(Effect.mapError((cause) => new InvalidAgentFile({ file, cause })));
 
 /**
- * What the reader reads in `workspace`: each `agents/<name>.md` whose name doesn't start with a dot, that is a plain
- * file a version can hold and that parses, in order of name; and each file it skips, with the reason. History asks
- * the same question, so a version is judged by the files that were read.
+ * What the reader reads in `workspace`: each `agents/<id>.md` whose name doesn't start with a dot and is an `AgentId`,
+ * that is a plain file a version can hold and that parses, in order of name; and each file it skips, with the reason.
+ * History asks the same question, so a version is judged by the files that were read.
  */
 export const read = Effect.fnUntraced(function* (workspace: string) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -130,15 +136,23 @@ export const read = Effect.fnUntraced(function* (workspace: string) {
   );
 
   const [agents, skipped] = yield* Effect.partition(files, (name) =>
-    (name.startsWith(".")
-      ? Effect.fail(new Skipped({ why: "its name starts with a dot" }))
-      : Effect.flatMap(readPlain(path.join(folder, name)), (content) =>
-          Effect.mapError(
-            parse(name, content),
-            ({ cause }) => new Skipped({ why: "it doesn't parse", cause }),
-          ),
-        )
-    ).pipe(
+    Effect.gen(function* () {
+      if (name.startsWith(".")) {
+        return yield* new Skipped({ why: "its name starts with a dot" });
+      }
+
+      const id = yield* Effect.mapError(
+        isAgentId(name.slice(0, -".md".length)),
+        () => new Skipped({ why: idRule }),
+      );
+
+      const content = yield* readPlain(path.join(folder, name));
+
+      return yield* Effect.mapError(
+        parse(name, id, content),
+        ({ cause }) => new Skipped({ why: "it doesn't parse", cause }),
+      );
+    }).pipe(
       Effect.map((parsed) => ({ ...parsed, file: `agents/${name}` })),
       Effect.mapError(({ why, cause }) => ({ file: `agents/${name}`, why, cause })),
     ),
@@ -152,7 +166,7 @@ export const read = Effect.fnUntraced(function* (workspace: string) {
  * `agents/` folder there are none. They are also read once at start, so an unreadable folder stops goodbots there
  * instead of failing every page.
  * A file a version can't hold, that can't be read or that doesn't parse is skipped with a warning, and so is a whole
- * `agents/` that is a link; when two files share an id, the first by name wins.
+ * `agents/` that is a link, and a file whose name isn't an agent id.
  */
 export const layer = (options: Options) =>
   Layer.effect(
@@ -174,7 +188,7 @@ export const layer = (options: Options) =>
             : Effect.logWarning(`Skipping ${file}: ${why}`, cause),
         );
 
-        return Array.dedupeWith(agents, (a, b) => a.agent.id === b.agent.id);
+        return agents;
       });
 
       const atStart = yield* readAll;

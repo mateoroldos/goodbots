@@ -80,7 +80,7 @@ const tooLong = Effect.fail(
   }),
 );
 
-const stranger = AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000009");
+const stranger = AgentId.make("stranger");
 
 const nowhere = ProjectId.make("prj_0193b2c4-5d6e-7f80-9a1b-000000000009");
 
@@ -767,13 +767,13 @@ it.effect("drops the draft when the turn ends without a reply", () =>
 );
 
 const tomi = Agent.make({
-  id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000002"),
+  id: AgentId.make("tomi"),
   name: "Tomi",
   model: "openrouter/moonshotai/kimi-k2",
 });
 
 const lost = Agent.make({
-  id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000003"),
+  id: AgentId.make("lost"),
   name: "Lost",
   model: "nowhere/model",
 });
@@ -825,7 +825,7 @@ it.effect(
 );
 
 const juli = Agent.make({
-  id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000004"),
+  id: AgentId.make("juli"),
   name: "Juli",
   model: ["openrouter/moonshotai/kimi-k2", "anthropic/claude-opus-5-5"],
 });
@@ -1440,7 +1440,7 @@ it.effect("drafts a turn's steps as one reply, each step's text a new paragraph"
 );
 
 const sofi = Agent.make({
-  id: AgentId.fromUuid(uuid(7)),
+  id: AgentId.make("sofi"),
   name: "Sofi",
   steps: 2,
 });
@@ -1770,7 +1770,7 @@ const toolResults = (messages: ReadonlyArray<Message>) =>
   );
 
 const rafa = Agent.make({
-  id: AgentId.fromUuid(uuid(8)),
+  id: AgentId.make("rafa"),
   name: "Rafa",
   steps: 2,
   model: ["openrouter/moonshotai/kimi-k2", "anthropic/claude-opus-5-5"],
@@ -1905,7 +1905,7 @@ function ready<
 }
 
 const careful = Agent.make({
-  id: AgentId.make("agt_0193b2c4-5d6e-7f80-9a1b-000000000004"),
+  id: AgentId.make("careful"),
   name: "Careful",
   rules: { Cancel: "never" },
 });

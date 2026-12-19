@@ -68,6 +68,9 @@
   <header class="flex items-baseline gap-2 border-b px-8 py-4">
     <h1 class="text-lg font-semibold tracking-tight">{thread.title}</h1>
     <span class="text-sm text-muted-foreground">with {thread.agent}</span>
+    {#if thread.agentIsGone}
+      <span class="text-sm text-muted-foreground">(renamed or removed)</span>
+    {/if}
     {#if thread.readOutside}
       <Badge variant="outline" class="ml-auto">Read the web · asks before sending</Badge>
     {/if}

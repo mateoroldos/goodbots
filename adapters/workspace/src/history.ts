@@ -64,6 +64,19 @@ class GitLeftOut extends Schema.TaggedError<GitLeftOut, { readonly brand: unique
   }
 }
 
+/**
+ * An agent file goodbots reads that git holds under a name differing only in case: git set to ignore case, as on
+ * macOS, can't see a rename that changes only case.
+ */
+class GitCaseOnly extends Schema.TaggedError<GitCaseOnly, { readonly brand: unique symbol }>()(
+  "WorkspaceHistory.GitCaseOnly",
+  { file: Schema.String, held: Schema.String },
+) {
+  override get message() {
+    return `${this.file} is an agent goodbots reads, but git holds it as ${this.held} and ignores case, so History can't see the rename. Give the file its old name, or rename it in git with git mv.`;
+  }
+}
+
 /** Git is somewhere a commit by goodbots would do harm: part way through a merge or rebase, or on no branch. */
 class GitUnfinished extends Schema.TaggedError<GitUnfinished, { readonly brand: unique symbol }>()(
   "WorkspaceHistory.GitUnfinished",
@@ -350,8 +363,20 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
     (file) => differing.has(file) || !held.has(file),
   );
 
+  // Git ignoring case sees no rename that changes only case, and goes on holding the file by its old name.
+  const caseOnly = Array.flatMap(unheld, (file) =>
+    Array.map(
+      Array.filter(
+        Array.map(tracked, String.slice(2)),
+        (name) => name !== file && String.toLowerCase(name) === String.toLowerCase(file),
+      ),
+      (held) => ({ file, held }),
+    ),
+  );
+
   return {
     unheld,
+    caseOnly,
     kept: Array.map(kept, fileOf),
     added: Array.map(
       Array.filter(kept, (entry) => lettersOf(entry) === "??"),
@@ -458,7 +483,7 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
   // Before `status`, which already runs a filter the config names.
   yield* requireTrusted(folder, git);
 
-  const { kept, added, conflicts, unheld } = yield* changed(folder, git);
+  const { kept, added, conflicts, unheld, caseOnly } = yield* changed(folder, git);
 
   if (Array.isReadonlyArrayNonEmpty(kept) || Array.isReadonlyArrayNonEmpty(conflicts)) {
     const places = yield* git([
@@ -508,6 +533,10 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
   }
 
   // After the commit, so everything else you edited is saved all the same.
+  if (Array.isReadonlyArrayNonEmpty(caseOnly)) {
+    return yield* new GitCaseOnly(caseOnly[0]);
+  }
+
   if (Array.isReadonlyArrayNonEmpty(unheld)) {
     return yield* new GitLeftOut({ files: unheld });
   }

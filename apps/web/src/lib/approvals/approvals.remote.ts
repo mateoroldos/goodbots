@@ -49,7 +49,7 @@ const waitingOf = (
       Agent: ({ agentId }) =>
         agents.get(agentId).pipe(
           Effect.map(({ agent }) => agent.name),
-          Effect.orElseSucceed(() => "An agent no longer in the workspace"),
+          Effect.orElseSucceed(() => `${agentId} (renamed or removed)`),
         ),
       Outside: ({ client }) => Effect.succeed(client),
     }),
