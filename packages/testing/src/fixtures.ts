@@ -3,9 +3,10 @@ import { Approvals } from "@goodbots/core/approvals";
 import { Settings } from "@goodbots/core/settings";
 import type { Settings as SettingsValue } from "@goodbots/domain/settings";
 import { Versions } from "@goodbots/core/versions";
+import { Web } from "@goodbots/core/web";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
-import { Array, DateTime, Effect, Layer, String } from "effect";
+import { Array, DateTime, Effect, Layer, Option, String } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
 /** A fixed time, so fixtures compare equal. */
@@ -53,6 +54,9 @@ export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
 
 /** A workspace with one agent, Randal. */
 export const randalOnly = agentsOnly(randal);
+
+/** A web with no search service set up. */
+export const noSearch = Layer.succeed(Web.Service, Web.Service.of({ searcher: Option.none() }));
 
 /** Approvals on their own database. */
 export const approvals = Approvals.layer.pipe(

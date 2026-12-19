@@ -13,7 +13,8 @@
     "./settings": "./src/settings.ts",
     "./text": "./src/text.ts",
     "./thread": "./src/thread.ts",
-    "./turn": "./src/turn.ts"
+    "./turn": "./src/turn.ts",
+    "./web": "./src/web.ts"
   },
   "scripts": {
     "check-types": "tsrs --noEmit",
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
+    "@types/bun": "1.4.5",
     "vitest": "catalog:"
   }
 }

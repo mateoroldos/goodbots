@@ -10,6 +10,7 @@ import { ToolRules } from "@goodbots/core/tool-rules";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Projects } from "@goodbots/core/projects";
+import type { Web } from "@goodbots/core/web";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Requester } from "@goodbots/domain/approval";
@@ -37,11 +38,15 @@ import { AiError, Tool, Toolkit } from "effect/ai";
 import type { Prompt } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { agentsOnly, install, noon, randal, randalOnly, uuid } from "./fixtures.ts";
+import { agentsOnly, install, noon, noSearch, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Steps, built on the projects the rest of the test uses. */
-type StepsLayer = Layer.Layer<Steps.Service, never, Projects.Service | ThreadStore.Service>;
+type StepsLayer = Layer.Layer<
+  Steps.Service,
+  never,
+  Projects.Service | ThreadStore.Service | Web.Service | SecureRandom
+>;
 
 /** Everything Threads needs, with the model answering `replies` in order. */
 const servicesWith = (
@@ -55,6 +60,7 @@ const servicesWith = (
         SqliteDatabase.layer({ filename: ":memory:" }),
         randalOnly,
         ScriptedModel.layer(replies, model),
+        noSearch,
         layerWebCrypto,
       ),
     ),
@@ -794,6 +800,7 @@ const threadsAmong = (
         SqliteDatabase.layer({ filename: ":memory:" }),
         Layer.merge(agentsOnly(...agents), settings),
         ScriptedModel.layer(replies, model),
+        noSearch,
         layerWebCrypto,
       ),
     ),
