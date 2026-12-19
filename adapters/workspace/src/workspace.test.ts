@@ -96,6 +96,32 @@ it.layer(BunServices.layer)((it) => {
   );
 
   it.effect(
+    "skips an agent file it can't read, and an editor's lock file, and reads the rest",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia, "agents/notes.md/draft.txt": "" });
+
+        // Emacs makes this link to nowhere while a file has unsaved edits; a file removed mid-read fails the same way.
+        yield* fileSystem.symlink("you@laptop.4242:1700000000", `${folder}/agents/.#mia.md`);
+        yield* fileSystem.symlink("gone.md", `${folder}/agents/tom.md`);
+
+        let logged = "";
+
+        const logger = Logger.make(({ message }) => {
+          logged += `${message}\n`;
+        });
+
+        const agents = yield* start(folder).pipe(Effect.provide(Logger.layer([logger])));
+
+        assert.deepStrictEqual(agents, ["Mia"]);
+        assert.include(logged, "Skipping agents/notes.md");
+        assert.include(logged, "Skipping agents/tom.md");
+        assert.notInclude(logged, "Skipping agents/.#mia.md");
+      }),
+  );
+
+  it.effect(
     "stops on a folder of something else, names what it found and leaves it untouched",
     () =>
       Effect.gen(function* () {

@@ -36,7 +36,7 @@ const parse = (file: string, content: string) =>
  * Agents read from the workspace on every call, so an edit applies to the next turn. Without an
  * `agents/` folder there are none. They are also read once at start, so an unreadable folder stops goodbots there
  * instead of failing every page.
- * A file that doesn't parse is skipped with a warning; when two files share an id, the first by name wins.
+ * A file that can't be read or doesn't parse is skipped with a warning; when two files share an id, the first by name wins.
  */
 export const layer = (options: Options) =>
   Layer.effect(
@@ -52,14 +52,24 @@ export const layer = (options: Options) =>
           Effect.orDie,
         );
 
-        const files = Array.sort(Array.filter(names, String.endsWith(".md")), String.Order);
+        // A name that starts with a dot is an editor's own file, such as the lock Emacs keeps beside one you edit.
+        const files = Array.sort(
+          Array.filter(names, (name) => name.endsWith(".md") && !name.startsWith(".")),
+          String.Order,
+        );
 
         const parsed = yield* Effect.forEach(files, (file) =>
           fileSystem.readFileString(path.join(folder, file)).pipe(
-            Effect.orDie,
-            Effect.flatMap((content) => parse(file, content)),
+            // A folder, a link to nowhere, or a file your editor replaced since the folder was listed.
             Effect.tapError((error) =>
-              Effect.logWarning(`Skipping agents/${error.file}: it doesn't parse`, error.cause),
+              Effect.logWarning(`Skipping agents/${file}: it can't be read`, error),
+            ),
+            Effect.flatMap((content) =>
+              parse(file, content).pipe(
+                Effect.tapError((error) =>
+                  Effect.logWarning(`Skipping agents/${error.file}: it doesn't parse`, error.cause),
+                ),
+              ),
             ),
             Effect.option,
           ),
