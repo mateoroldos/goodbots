@@ -1,4 +1,3 @@
-import type { ProjectId } from "@goodbots/domain/project";
 import type { Policy, RuledBy } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
 import { Array, Context, Effect, Layer, Schema, Stream } from "effect";
@@ -25,7 +24,7 @@ interface Ruled {
 
 /**
  * One step of a turn: one model call, with the tools the thread's agent may use. Picking the tools and calling the
- * model happen together here, as a toolkit's type is invariant: the call must see each toolkit's own type.
+ * model happen together here, as the tools a model is offered are the tools its calls run with.
  */
 export interface Interface {
   /**
@@ -131,54 +130,90 @@ export const callWith =
       Effect.catchTag("NoSuchElementError", () => Effect.die("The tool gave no final result")),
     );
 
-/** `policy`, hiding the reader too when it hides every tool there is to read results of. */
-const reading = (policy: Policy): Policy =>
-  Array.isReadonlyArrayNonEmpty(ToolRules.offered(ProjectTools.toolkit(policy).tools, policy))
+/** `policy`, hiding the reader too when it hides every tool in `toolkits`: only they give results to read again. */
+const reading = (policy: Policy, toolkits: ReadonlyArray<Toolkit.Any>): Policy =>
+  Array.some(toolkits, ({ tools }) =>
+    Array.isReadonlyArrayNonEmpty(ToolRules.offered(tools, policy)),
+  )
     ? policy
     : { ...policy, rules: { ...policy.rules, [ResultTools.ReadResult.name]: "never" } };
 
+type Services = Projects.Service | ThreadStore.Service;
+
+/** Any of goodbots' tools: its schemas and its handler need nothing more than the kit's handlers give. */
+type Own = Tool.Tool<
+  string,
+  {
+    readonly parameters: Schema.Codec<unknown, unknown>;
+    readonly success: Schema.Codec<unknown, unknown>;
+    readonly failure: Schema.Codec<unknown, unknown>;
+    readonly failureMode: Tool.FailureMode;
+  }
+>;
+
+/** A toolkit and what runs its tools. Build one with `kit`, which checks that the handlers are the toolkit's. */
+interface Kit {
+  readonly toolkit: Toolkit.Any;
+  readonly handlers: Layer.Layer<never, never, Services>;
+}
+
+/** Pairs them while their types still say the handlers are this toolkit's: a list of kits forgets which is whose. */
+const kit = <T extends Record<string, Own>>(
+  toolkit: Toolkit.Toolkit<T>,
+  handlers: Layer.Layer<Tool.HandlersFor<T>, never, Services>,
+): Kit => ({ toolkit, handlers });
+
+/** The thread's tools besides the reader. */
+const others = ({ projectId, agentId }: Thread, policy: Policy): ReadonlyArray<Kit> =>
+  projectId === undefined
+    ? []
+    : [kit(ProjectTools.toolkit(policy), ProjectTools.handlers(projectId, agentId))];
+
 /**
- * The thread's agent gets goodbots' project tools when the thread is in a project, and no tools otherwise. With them
- * comes the tool that reads long results again, as only a thread with some other tool has results to read: from the
- * first step, as a tool added later would cost the provider's cache. A thread without tools sends none, so a model
- * that takes no tools still holds it.
+ * Every thread's tools come from one list: goodbots' project tools when the thread is in a project, and with any
+ * tool at all, the one that reads long results again, from the first step, as a tool added later would cost the
+ * provider's cache. A thread whose list is empty sends no tools, so a model that takes no tools still holds it.
  */
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const services = yield* Effect.context<Projects.Service | ThreadStore.Service>();
+    const services = yield* Effect.context<Services>();
 
-    const inProject = (projectId: ProjectId, { id, agentId }: Thread, policy: Policy) =>
-      Toolkit.merge(ResultTools.toolkit(policy), ProjectTools.toolkit(policy)).pipe(
-        Effect.provide([ResultTools.handlers(id), ProjectTools.handlers(projectId, agentId)]),
-        Effect.provide(services),
+    /** The thread's tools as its agent may use them under `policy`, and that policy with the reader's rule. */
+    const toolsOf = (thread: Thread, policy: Policy) => {
+      const list = others(thread, policy);
+
+      const allowed = reading(
+        policy,
+        Array.map(list, ({ toolkit }) => toolkit),
       );
+
+      const all = Array.isReadonlyArrayNonEmpty(list)
+        ? [kit(ResultTools.toolkit(allowed), ResultTools.handlers(thread.id)), ...list]
+        : list;
+
+      // SAFETY: `kit` took each toolkit with its own handlers, so the merged toolkit finds every one it asks for.
+      const ready = Toolkit.merge(...Array.map(all, ({ toolkit }) => toolkit)).pipe(
+        Effect.provide(Layer.mergeAll(Layer.empty, ...Array.map(all, ({ handlers }) => handlers))),
+        Effect.provide(services),
+      ) as Effect.Effect<Toolkit.WithHandler<Record<string, Own>>>;
+
+      return { ready, allowed };
+    };
 
     return Service.of({
       stream: (thread, policy, prompt, last) => {
-        if (thread.projectId === undefined) {
-          return LanguageModel.streamText({ prompt });
-        }
-
-        const allowed = reading(policy);
+        const { ready, allowed } = toolsOf(thread, policy);
 
         return Stream.unwrap(
-          Effect.map(inProject(thread.projectId, thread, allowed), (ready) =>
-            streamWith(ready, allowed)(prompt, last),
-          ),
+          Effect.map(ready, (tools) => streamWith(tools, allowed)(prompt, last)),
         );
       },
       call: (thread, call) =>
-        thread.projectId === undefined
-          ? Effect.die("A thread outside a project has no tools to call")
-          : Effect.flatMap(
-              inProject(thread.projectId, thread, {
-                rules: undefined,
-                install: {},
-                readOutside: false,
-              }),
-              (ready) => callWith(ready)(call),
-            ),
+        Effect.flatMap(
+          toolsOf(thread, { rules: undefined, install: {}, readOutside: false }).ready,
+          (tools) => callWith(tools)(call),
+        ),
     });
   }),
 );
