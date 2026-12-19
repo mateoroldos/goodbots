@@ -18,7 +18,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { GitWorkspace } from "./workspace.ts";
 
-const mia = "---\nid: agt_0193b2c4-5d6e-7f80-9a1b-000000000001\nname: Mia\n---\nHi.\n";
+const mia = "---\nname: Mia\n---\nHi.\n";
 
 /** A folder holding `files`, deleted when the test ends. */
 const folderWith = Effect.fnUntraced(function* (files: Record<string, string>) {
@@ -75,6 +75,17 @@ const current = (folder: string) =>
 const versions = (folder: string) => git(folder, "log", "--format=%an: %s");
 
 const firstVersion = ["goodbots: Set up goodbots"];
+
+/** Commits `agents/mia.md` as `agents/MIA.md`, gives the file back its own name, and makes git ignore case. */
+const heldAsMIA = Effect.fnUntraced(function* (folder: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const you = ["-c", "user.name=You", "-c", "user.email=you@example.com"];
+
+  yield* git(folder, "mv", "agents/mia.md", "agents/MIA.md");
+  yield* git(folder, ...you, "commit", "--quiet", "--message=Rename");
+  yield* fileSystem.rename(`${folder}/agents/MIA.md`, `${folder}/agents/mia.md`);
+  yield* git(folder, "config", "core.ignoreCase", "true");
+});
 
 it.layer(BunServices.layer)((it) => {
   it.effect.each([
@@ -874,11 +885,10 @@ exec ${Bun.which("git")} "$@"
       given: (folder: string) => git(folder, "update-index", "--assume-unchanged", "agents/mia.md"),
     },
     {
-      case: "has a name git takes for another's",
-      file: "agents/MIA.md",
-      given: (folder: string) => git(folder, "config", "core.ignoreCase", "true"),
+      case: "has a name git holds in another case",
+      file: "agents/mia.md",
+      given: heldAsMIA,
     },
-    { case: "is named like a secret", file: "agents/id_rsa_notes.md", given: () => Effect.void },
     {
       case: "you stopped tracking",
       file: "agents/mia.md",
@@ -909,6 +919,28 @@ exec ${Bun.which("git")} "$@"
       assert.deepStrictEqual(yield* git(folder, "show", "HEAD:memory/trip.md"), [
         "Sofi flies on Monday.",
       ]);
+    }),
+  );
+
+  it.effect("names the case when git ignoring case holds an agent file in another case", () =>
+    Effect.gen(function* () {
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+      let logged = "";
+
+      const logger = Logger.make(({ message }) => {
+        logged += `${message}\n`;
+      });
+
+      yield* start(folder);
+      yield* heldAsMIA(folder);
+
+      const version = yield* current(folder).pipe(Effect.provide(Logger.layer([logger])));
+
+      assert.deepStrictEqual(version, Option.none());
+      assert.include(
+        logged,
+        "agents/mia.md is an agent goodbots reads, but git holds it as agents/MIA.md and ignores case",
+      );
     }),
   );
 

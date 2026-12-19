@@ -229,7 +229,7 @@ const linesOf = ({ messages, turns }: Threads.Conversation) => {
 };
 
 /**
- * A thread's title, its agent's name, its lines, whether its turn read outside goodbots, whether a turn is
+ * A thread's title, its agent's name, or its id once no file has it, its lines, whether its turn read outside goodbots, whether a turn is
  * unfinished, which you can stop, and the revision it was read at. A page reads it again once `followInstall` shows a
  * later revision.
  */
@@ -242,13 +242,14 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
       const current = yield* threads.conversation(threadId);
 
       const agent = yield* agents.get(current.thread.agentId).pipe(
-        Effect.map(({ agent }) => agent.name),
-        Effect.orElseSucceed(() => "Its agent"),
+        Effect.map(({ agent }) => ({ name: agent.name, isGone: false })),
+        Effect.orElseSucceed(() => ({ name: current.thread.agentId, isGone: true })),
       );
 
       return {
         title: current.thread.title,
-        agent,
+        agent: agent.name,
+        agentIsGone: agent.isGone,
         lines: linesOf(current),
         readOutside: current.readOutside,
         working: Array.some(current.turns, ({ status }) =>

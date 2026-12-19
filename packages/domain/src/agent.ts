@@ -1,9 +1,15 @@
 import { Schema } from "effect";
-import { PrefixedId } from "./id.ts";
 import { Rules } from "./rule.ts";
 import { Text } from "./text.ts";
 
-export const AgentId = PrefixedId("agt", "AgentId");
+/**
+ * The name of the agent's file without `.md`: lowercase letters and digits, in words joined by single dashes, such as
+ * `randal` for `agents/randal.md`. Renaming the file renames the agent.
+ */
+export const AgentId = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)),
+  Schema.brand("AgentId"),
+);
 
 export type AgentId = typeof AgentId.Type;
 
