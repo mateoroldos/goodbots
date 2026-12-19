@@ -26,6 +26,8 @@ export interface Interface {
   readonly offered: Effect.Effect<ReadonlyArray<ReadonlyArray<string>>>;
   /** Each model a turn tried, in order: its agent's, or `default`. */
   readonly models: Effect.Effect<ReadonlyArray<string>>;
+  /** The models each prompt was sized for. */
+  readonly sized: Effect.Effect<ReadonlyArray<ReadonlyArray<string>>>;
 }
 
 export class Service extends Context.Service<Service, Interface>()(
@@ -116,6 +118,7 @@ export const layer = (
       const state = yield* Ref.make({ replies, prompts: Array.empty<Prompt.Prompt>() });
       const tools = yield* Ref.make(Array.empty<ReadonlyArray<string>>());
       const asked = yield* Ref.make(Array.empty<string>());
+      const sized = yield* Ref.make(Array.empty<ReadonlyArray<string>>());
 
       const take = (prompt: Prompt.Prompt) =>
         Ref.modify(state, ({ replies: [next, ...rest], prompts }) => [
@@ -157,15 +160,15 @@ export const layer = (
         );
 
       const models = Models.Service.of({
-        chain: (names) =>
-          Array.map(Array.isReadonlyArrayNonEmpty(names) ? names : Array.of("default"), layer),
-        window: () => Effect.succeed(window),
+        chain: (names) => Array.map(names, layer),
+        window: (names) => Effect.as(Ref.update(sized, Array.append(names)), window),
       });
 
       return Context.make(Models.Service, models).pipe(
         Context.add(Service, {
           prompts: Effect.map(Ref.get(state), ({ prompts }) => prompts),
           models: Ref.get(asked),
+          sized: Ref.get(sized),
           offered: Ref.get(tools),
         }),
       );

@@ -9,7 +9,7 @@ export interface Options {
 const marker = "goodbots.yaml";
 
 const markerContent =
-  "# Settings for this workspace. goodbots recognizes the folder by this file, so keep it.\n";
+  "# Settings for this workspace. goodbots recognizes the folder by this file, so keep it.\nversion: 1\n";
 
 /** What a folder can hold and still become a workspace: agents you put there first, and what systems and git leave. */
 const allowed = [".DS_Store", ".git", "agents", "lost+found"];

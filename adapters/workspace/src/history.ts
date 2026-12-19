@@ -19,6 +19,7 @@ import {
 } from "effect";
 import { Versions } from "@goodbots/core/versions";
 import { WorkspaceAgents } from "./agents.ts";
+import { WorkspaceSettings } from "./settings.ts";
 import { CommitId } from "@goodbots/domain/thread";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -60,7 +61,7 @@ class GitLeftOut extends Schema.TaggedError<GitLeftOut, { readonly brand: unique
   { files: Schema.Array(Schema.String) },
 ) {
   override get message() {
-    return `${Array.join(this.files, ", ")} is an agent goodbots reads, but History can't hold it: git ignores it or was told not to watch it, you stopped tracking it, it isn't text, or its name says it holds a secret.`;
+    return `${Array.join(this.files, ", ")} is a file a turn reads, but History can't hold it: git ignores it or was told not to watch it, you stopped tracking it, it isn't text, or its name says it holds a secret.`;
   }
 }
 
@@ -332,7 +333,10 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
   );
 
   // What git tracks in `agents/`, by exact name, each after a letter: `H` unless git was told not to look at the file.
-  const tracked = String.split(yield* git(["ls-files", "-v", "-z", "--", "agents"]), "\0");
+  const tracked = String.split(
+    yield* git(["ls-files", "-v", "-z", "--", "agents", WorkspaceSettings.file]),
+    "\0",
+  );
 
   // The files a version holds as they are: watched and the same, or part of this save.
   const held = new Set([
@@ -343,10 +347,12 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
   const differing = new Set(Array.map(Array.difference(all, kept), fileOf));
   const { agents } = yield* WorkspaceAgents.read(folder);
 
-  // Agent files the reader reads that the version won't hold as they are: git doesn't track or watch the file under
-  // this very name, or it differs from the version and stays out of the save.
+  const settings = (yield* isThere(WorkspaceSettings.file)) ? [WorkspaceSettings.file] : [];
+
+  // Files a turn reads, its agents and the settings, that the version won't hold as they are: git doesn't track or
+  // watch the file under this very name, or it differs from the version and stays out of the save.
   const unheld = Array.filter(
-    Array.map(agents, ({ file }) => file),
+    [...Array.map(agents, ({ file }) => file), ...settings],
     (file) => differing.has(file) || !held.has(file),
   );
 

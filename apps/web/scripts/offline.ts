@@ -2,7 +2,7 @@
  * Starts the built goodbots against the stand-in model, in a scratch folder, so nothing reaches a provider and
  * nothing touches `data/`. Set `GOODBOTS_HTTP_PORT` to move it, and `GOODBOTS_OFFLINE_DIR` to keep its folder.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StandIn } from "@goodbots/models/stand-in";
@@ -29,6 +29,8 @@ if (!existsSync(workspace)) {
   cpSync(join(app, "../../workspace.example/agents"), join(workspace, "agents"), {
     recursive: true,
   });
+  // Offline, every model is the stand-in whatever this says; the name is what a thread shows.
+  writeFileSync(join(workspace, "goodbots.yaml"), "version: 1\nmodel: openai/stand-in\n");
 }
 
 const model = StandIn.serve((line) => process.stdout.write(`stand-in ${line}\n`));
@@ -42,7 +44,6 @@ const server = Bun.spawn(["bun", "./build"], {
     NO_PROXY: "127.0.0.1,localhost",
     no_proxy: "127.0.0.1,localhost",
     GOODBOTS_OFFLINE: `http://127.0.0.1:${model.port}/v1`,
-    GOODBOTS_MODEL: "openai/stand-in",
     GOODBOTS_DATABASE: join(folder, "goodbots.sqlite"),
     GOODBOTS_WORKSPACE: workspace,
     GOODBOTS_CHATGPT_AUTH: join(folder, "chatgpt.json"),

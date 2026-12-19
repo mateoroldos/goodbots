@@ -10,6 +10,7 @@
     "./message": "./src/message.ts",
     "./project": "./src/project.ts",
     "./rule": "./src/rule.ts",
+    "./settings": "./src/settings.ts",
     "./text": "./src/text.ts",
     "./thread": "./src/thread.ts",
     "./turn": "./src/turn.ts"

@@ -42,7 +42,6 @@ const modelsWith = (fetch: typeof globalThis.fetch, settings: Record<string, str
       FileSystem.layerNoop({}),
       ConfigProvider.layer(
         ConfigProvider.fromUnknown({
-          GOODBOTS_MODEL: "anthropic/claude-x",
           ANTHROPIC_API_KEY: "sk-placeholder-not-a-key",
           OPENROUTER_API_KEY: "sk-placeholder-not-a-key",
           ...settings,
@@ -73,14 +72,13 @@ it.effect(
         models.window(["openai/gpt-x"]),
         models.window(["anthropic/unknown"]),
         models.window(["anthropic/claude-x", "openrouter/moonshotai/kimi-k2"]),
-        models.window([]),
       ]);
 
       // A refusal holds: the unknown model isn't asked again after a minute.
       yield* TestClock.adjust("61 seconds");
       yield* models.window(["anthropic/unknown"]);
 
-      assert.deepStrictEqual(windows, [200_000, 32_768, 64_000, 64_000, 32_768, 200_000]);
+      assert.deepStrictEqual(windows, [200_000, 32_768, 64_000, 64_000, 32_768]);
       assert.lengthOf(asked, 3);
     }).pipe(Effect.provide(modelsWith(fetch, { GOODBOTS_CONTEXT_WINDOW: "64000" })));
   },
@@ -126,7 +124,12 @@ it.effect(
 
     return Effect.gen(function* () {
       const models = yield* Models.Service;
-      const names = ["anthropic/claude-x", "openrouter/moonshotai/kimi-k2", "chatgpt/gpt-x"];
+
+      const names = Array.make(
+        "anthropic/claude-x",
+        "openrouter/moonshotai/kimi-k2",
+        "chatgpt/gpt-x",
+      );
 
       const answers = yield* Effect.forEach(models.chain(names), (model) =>
         LanguageModel.generateText({ prompt: "Hi" }).pipe(

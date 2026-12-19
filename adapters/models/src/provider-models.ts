@@ -159,9 +159,7 @@ const windowOf = (name: string) =>
   });
 
 /**
- * The models agents think with: an agent's `model:`, else `GOODBOTS_MODEL` (default `anthropic/claude-opus-5-5`).
- * Either may list several, in a YAML list or comma-separated; each next one answers when the one before fails.
- * Each is written `provider/model`:
+ * The models agents think with, each written `provider/model`:
  *
  * - `anthropic/<model>`: Anthropic's API, with `ANTHROPIC_API_KEY`.
  * - `openrouter/<model>`, such as `openrouter/moonshotai/kimi-k2`: OpenRouter, with `OPENROUTER_API_KEY`.
@@ -177,18 +175,12 @@ const windowOf = (name: string) =>
  * model is that stand-in, an agent's own included, and no provider is asked anything. Any other address stops
  * goodbots; an empty one counts as unset.
  *
- * Without its key the server still starts; turns then fail until the key is set. An unknown provider in
- * `GOODBOTS_MODEL` stops goodbots; in an agent's file, it fails that agent's turns.
+ * Without its key the server still starts; turns then fail until the key is set. An unknown provider fails the
+ * turns that name it.
  */
 export const layer = Layer.effect(
   Models.Service,
   Effect.gen(function* () {
-    const setting = yield* Config.String("GOODBOTS_MODEL").pipe(
-      Config.withDefault("anthropic/claude-opus-5-5"),
-    );
-
-    const defaults = Array.map(String.split(setting, ","), String.trim);
-
     const assumed = yield* Config.Int("GOODBOTS_CONTEXT_WINDOW").pipe(Config.withDefault(128_000));
     const chatGpt = yield* ChatGpt.make;
     const offline = yield* Config.option(Config.String("GOODBOTS_OFFLINE"));
@@ -196,12 +188,6 @@ export const layer = Layer.effect(
     if (Option.isSome(offline) && !local(offline.value)) {
       return yield* Effect.die(
         `GOODBOTS_OFFLINE is "${offline.value}": it must be an address on this machine, such as http://127.0.0.1:4390/v1.`,
-      );
-    }
-
-    if (Array.some(defaults, (name) => Option.isNone(languageModel(name, chatGpt)))) {
-      return yield* Effect.die(
-        `GOODBOTS_MODEL is "${setting}": write each model as provider/model, with provider anthropic, openrouter, openai or chatgpt.`,
       );
     }
 
@@ -222,9 +208,6 @@ export const layer = Layer.effect(
       }),
     );
 
-    const chainOf = (names: ReadonlyArray<string>) =>
-      Array.isReadonlyArrayNonEmpty(names) ? names : defaults;
-
     // A provider's answer holds; a failed ask is tried again a minute later.
     const windows = yield* Cache.makeWith(
       (name: string) => (Option.isSome(offline) ? Effect.succeedNone : windowOf(name)),
@@ -235,11 +218,11 @@ export const layer = Layer.effect(
     );
 
     return Models.Service.of({
-      chain: (names) => Array.map(chainOf(names), (name) => models.get(name)),
+      chain: (names) => Array.map(names, (name) => models.get(name)),
       window: (names) =>
         Effect.map(
           Effect.forEach(
-            chainOf(names),
+            names,
             (name) =>
               Cache.get(windows, name).pipe(
                 Effect.map(Option.getOrElse(() => assumed)),

@@ -13,6 +13,7 @@
     "./projects": "./src/projects/projects.ts",
     "./thread-store": "./src/threads/thread-store.ts",
     "./threads": "./src/threads/threads.ts",
+    "./settings": "./src/settings/settings.ts",
     "./steps": "./src/steps/steps.ts",
     "./versions": "./src/versions/versions.ts",
     "./project-tools": "./src/tools/project-tools.ts",

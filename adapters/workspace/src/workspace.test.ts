@@ -932,6 +932,23 @@ exec ${Bun.which("git")} "$@"
     }),
   );
 
+  it.effect("answers no version while git isn't watching the settings a turn reads", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+
+      const written = yield* fileSystem.readFileString(`${folder}/goodbots.yaml`);
+
+      yield* git(folder, "update-index", "--assume-unchanged", "goodbots.yaml");
+      yield* fileSystem.writeFileString(`${folder}/goodbots.yaml`, "model: openai/gpt-x\n");
+
+      assert.include(written, "\nversion: 1\n");
+      assert.deepStrictEqual(yield* current(folder), Option.none());
+    }),
+  );
+
   it.effect("answers a version when the only file left out is one the agent reader skips", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
