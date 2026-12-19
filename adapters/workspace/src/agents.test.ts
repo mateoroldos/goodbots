@@ -1,3 +1,4 @@
+import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
 import { AgentId } from "@goodbots/domain/agent";
@@ -19,24 +20,21 @@ const files: Record<string, string> = {
     "---\nid: agt_0193b2c4-5d6e-7f80-9a1b-000000000004\nname: Vague\nrules:\n  SendEmail: sometimes\n---\nHi.\n",
 };
 
-const workspace = WorkspaceAgents.layer({ folder: "workspace" }).pipe(
-  Layer.provide([
-    FileSystem.layerNoop({
-      readDirectory: () =>
-        Effect.succeed([
-          "windows.md",
-          "twin.md",
-          "randal.md",
-          "broken.md",
-          "notes.txt",
-          "careful.md",
-          "vague.md",
-        ]),
-      readFileString: (path) => Effect.fromOption(Record.get(files, path)).pipe(Effect.orDie),
-    }),
-    Path.layer,
-  ]),
-);
+/** The files above in a folder of their own. */
+const workspace = Layer.unwrap(
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fileSystem.makeTempDirectoryScoped();
+
+    yield* fileSystem.makeDirectory(path.join(root, "workspace", "agents"), { recursive: true });
+    yield* Effect.forEach(Record.toEntries(files), ([file, content]) =>
+      fileSystem.writeFileString(path.join(root, file), content),
+    );
+
+    return WorkspaceAgents.layer({ folder: path.join(root, "workspace") });
+  }),
+).pipe(Layer.provide(BunServices.layer));
 
 it.effect("reads each agent file, skipping ones that don't parse and later duplicates", () =>
   Effect.gen(function* () {

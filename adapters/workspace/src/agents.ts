@@ -1,6 +1,7 @@
 import { Agents } from "@goodbots/core/agents";
 import { Agent, AgentNotFound } from "@goodbots/domain/agent";
 import { Array, Effect, FileSystem, Layer, Option, Path, Schema, String } from "effect";
+import { constants, open } from "node:fs/promises";
 
 export interface Options {
   /** The workspace folder; agents live in its `agents/` folder. */
@@ -11,6 +12,62 @@ class InvalidAgentFile extends Schema.TaggedError<
   InvalidAgentFile,
   { readonly brand: unique symbol }
 >()("WorkspaceAgents.InvalidAgentFile", { file: Schema.String, cause: Schema.Defect() }) {}
+
+/** The history holds text: a larger file is left out of it, so the agent reader leaves it out too. */
+export const maxBytes = 1024 * 1024;
+
+/** Why the reader leaves a file in `agents/` out. */
+class Skipped extends Schema.TaggedError<Skipped, { readonly brand: unique symbol }>()(
+  "WorkspaceAgents.Skipped",
+  { why: Schema.String, cause: Schema.optionalKey(Schema.Defect()) },
+) {}
+
+const notPlain = "an agent is a plain file of at most 1 MiB, not a link or a folder";
+
+/**
+ * The text of the file at `target`, when a version can hold it as read: a plain file, itself and not a link to one, of
+ * at most 1 MiB. The file is opened once, without following a link or waiting on a pipe, and what was opened is what
+ * is checked and read, so a file swapped or grown meanwhile is never read past the cap.
+ */
+const readPlain = (target: string) =>
+  Effect.acquireUseRelease(
+    Effect.tryPromise({
+      try: () => open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK),
+      catch: (cause) =>
+        new Skipped(
+          cause instanceof Error && "code" in cause && cause.code === "ELOOP"
+            ? { why: notPlain }
+            : { why: "it can't be read", cause },
+        ),
+    }),
+    (handle) =>
+      Effect.tryPromise({
+        try: async () => {
+          const info = await handle.stat();
+          const buffer = Buffer.alloc(Math.min(info.size, maxBytes) + 1);
+          let length = 0;
+
+          while (info.isFile() && length < buffer.length) {
+            const { bytesRead } = await handle.read(buffer, length, buffer.length - length);
+
+            if (bytesRead === 0) {
+              break;
+            }
+
+            length += bytesRead;
+          }
+
+          return info.isFile() && length <= maxBytes && length <= info.size
+            ? Option.some(buffer.toString("utf8", 0, length))
+            : Option.none();
+        },
+        catch: (cause) => new Skipped({ why: "it can't be read", cause }),
+      }),
+    (handle) => Effect.promise(() => handle.close()),
+  ).pipe(
+    Effect.flatMap(Effect.fromOption),
+    Effect.catchTag("NoSuchElementError", () => Effect.fail(new Skipped({ why: notPlain }))),
+  );
 
 const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
@@ -33,10 +90,69 @@ const parse = (file: string, content: string) =>
   }).pipe(Effect.mapError((cause) => new InvalidAgentFile({ file, cause })));
 
 /**
+ * What the reader reads in `workspace`: each `agents/<name>.md` whose name doesn't start with a dot, that is a plain
+ * file a version can hold and that parses, in order of name; and each file it skips, with the reason. History asks
+ * the same question, so a version is judged by the files that were read.
+ */
+export const read = Effect.fnUntraced(function* (workspace: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const folder = path.join(workspace, "agents");
+
+  const names = yield* fileSystem.readDirectory(folder).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed([])),
+    Effect.orDie,
+  );
+
+  // A version holds a linked folder as the link, never as the files it leads to.
+  const isLink = yield* fileSystem.lstat(folder).pipe(
+    Effect.map(({ type }) => type === "SymbolicLink"),
+    Effect.orElseSucceed(() => false),
+  );
+
+  if (isLink) {
+    return {
+      agents: [],
+      skipped: [
+        {
+          file: "agents",
+          why: "it is a link, and must be a folder, so no agents are read",
+          cause: undefined,
+        },
+      ],
+    };
+  }
+
+  // The lock Emacs keeps beside a file you edit starts with `.#`, and comes and goes without a word.
+  const files = Array.sort(
+    Array.filter(names, (name) => name.endsWith(".md") && !name.startsWith(".#")),
+    String.Order,
+  );
+
+  const [agents, skipped] = yield* Effect.partition(files, (name) =>
+    (name.startsWith(".")
+      ? Effect.fail(new Skipped({ why: "its name starts with a dot" }))
+      : Effect.flatMap(readPlain(path.join(folder, name)), (content) =>
+          Effect.mapError(
+            parse(name, content),
+            ({ cause }) => new Skipped({ why: "it doesn't parse", cause }),
+          ),
+        )
+    ).pipe(
+      Effect.map((parsed) => ({ ...parsed, file: `agents/${name}` })),
+      Effect.mapError(({ why, cause }) => ({ file: `agents/${name}`, why, cause })),
+    ),
+  );
+
+  return { agents, skipped };
+});
+
+/**
  * Agents read from the workspace on every call, so an edit applies to the next turn. Without an
  * `agents/` folder there are none. They are also read once at start, so an unreadable folder stops goodbots there
  * instead of failing every page.
- * A file that can't be read or doesn't parse is skipped with a warning; when two files share an id, the first by name wins.
+ * A file a version can't hold, that can't be read or that doesn't parse is skipped with a warning, and so is a whole
+ * `agents/` that is a link; when two files share an id, the first by name wins.
  */
 export const layer = (options: Options) =>
   Layer.effect(
@@ -47,35 +163,18 @@ export const layer = (options: Options) =>
       const folder = path.join(options.folder, "agents");
 
       const readAll = Effect.gen(function* () {
-        const names = yield* fileSystem.readDirectory(folder).pipe(
-          Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed([])),
-          Effect.orDie,
+        const { agents, skipped } = yield* read(options.folder).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
         );
 
-        // A name that starts with a dot is an editor's own file, such as the lock Emacs keeps beside one you edit.
-        const files = Array.sort(
-          Array.filter(names, (name) => name.endsWith(".md") && !name.startsWith(".")),
-          String.Order,
+        yield* Effect.forEach(skipped, ({ file, why, cause }) =>
+          cause === undefined
+            ? Effect.logWarning(`Skipping ${file}: ${why}`)
+            : Effect.logWarning(`Skipping ${file}: ${why}`, cause),
         );
 
-        const parsed = yield* Effect.forEach(files, (file) =>
-          fileSystem.readFileString(path.join(folder, file)).pipe(
-            // A folder, a link to nowhere, or a file your editor replaced since the folder was listed.
-            Effect.tapError((error) =>
-              Effect.logWarning(`Skipping agents/${file}: it can't be read`, error),
-            ),
-            Effect.flatMap((content) =>
-              parse(file, content).pipe(
-                Effect.tapError((error) =>
-                  Effect.logWarning(`Skipping agents/${error.file}: it doesn't parse`, error.cause),
-                ),
-              ),
-            ),
-            Effect.option,
-          ),
-        );
-
-        return Array.dedupeWith(Array.getSomes(parsed), (a, b) => a.agent.id === b.agent.id);
+        return Array.dedupeWith(agents, (a, b) => a.agent.id === b.agent.id);
       });
 
       const atStart = yield* readAll;

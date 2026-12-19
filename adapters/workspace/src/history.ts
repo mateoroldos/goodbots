@@ -18,6 +18,7 @@ import {
   String,
 } from "effect";
 import { Versions } from "@goodbots/core/versions";
+import { WorkspaceAgents } from "./agents.ts";
 import { CommitId } from "@goodbots/domain/thread";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -50,6 +51,16 @@ class GitLocked extends Schema.TaggedError<GitLocked, { readonly brand: unique s
 ) {
   override get message() {
     return `Another program is using git in ${this.folder}. If none is, delete the lock file git names: ${String.trim(this.stderr)}`;
+  }
+}
+
+/** An agent file goodbots reads that no version holds: a version without it wouldn't say what the agent followed. */
+class GitLeftOut extends Schema.TaggedError<GitLeftOut, { readonly brand: unique symbol }>()(
+  "WorkspaceHistory.GitLeftOut",
+  { files: Schema.Array(Schema.String) },
+) {
+  override get message() {
+    return `${Array.join(this.files, ", ")} is an agent goodbots reads, but History can't hold it: git ignores it or was told not to watch it, you stopped tracking it, it isn't text, or its name says it holds a secret.`;
   }
 }
 
@@ -110,6 +121,9 @@ const trusted = [
   /^commit\.(?!template$)[a-z]+$/,
   /^diff\.(ignoresubmodules|renames|algorithm)$/,
   /^(user|init|gc|maintenance|index|feature|color|i18n|advice|safe|status|log|fetch|pull|push|merge|rebase|tag)\.[a-z0-9]+$/,
+  // Git runs an alias only when asked for it by name, and a credential helper or proxy only to reach a remote.
+  // goodbots does neither. Backup will, and must take these out again before it pushes.
+  /^(alias|credential|http)\..*$/s,
 ];
 
 /** What git keeps in its folder while a merge, rebase, cherry-pick or revert waits for you to finish it. */
@@ -127,14 +141,13 @@ const gitFiles = {
   ".gitignore": ".env\n.env.*\n.envrc\n.DS_Store\n.goodbots-*\n",
 };
 
-/** The history holds text: a larger file is left out of it. */
-const maxBytes = 1024 * 1024;
-
 /** goodbots' own settings, which win over the same ones in the repository's config: no hook or file monitor runs. */
 const settings = {
   "safe.directory": "*",
   "core.hooksPath": "/dev/null",
   "core.fsmonitor": "false",
+  // With it, git stops looking at each file it commits, and would miss your next edit.
+  "core.ignoreStat": "false",
   // Flushed to disk before the history moves into place, so a power cut can't empty it. Git before 2.36 ignores it.
   "core.fsync": "all",
   "core.autocrlf": "false",
@@ -282,7 +295,7 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
     const target = path.join(folder, file);
     const { type, size } = yield* fileSystem.stat(target);
 
-    if (type !== "File" || size > maxBytes) {
+    if (type !== "File" || size > WorkspaceAgents.maxBytes) {
       return false;
     }
 
@@ -318,7 +331,27 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
       : Effect.orElseSucceed(isText(fileOf(entry)), () => false),
   );
 
+  // What git tracks in `agents/`, by exact name, each after a letter: `H` unless git was told not to look at the file.
+  const tracked = String.split(yield* git(["ls-files", "-v", "-z", "--", "agents"]), "\0");
+
+  // The files a version holds as they are: watched and the same, or part of this save.
+  const held = new Set([
+    ...Array.map(Array.filter(tracked, String.startsWith("H ")), String.slice(2)),
+    ...Array.map(kept, fileOf),
+  ]);
+
+  const differing = new Set(Array.map(Array.difference(all, kept), fileOf));
+  const { agents } = yield* WorkspaceAgents.read(folder);
+
+  // Agent files the reader reads that the version won't hold as they are: git doesn't track or watch the file under
+  // this very name, or it differs from the version and stays out of the save.
+  const unheld = Array.filter(
+    Array.map(agents, ({ file }) => file),
+    (file) => differing.has(file) || !held.has(file),
+  );
+
   return {
+    unheld,
     kept: Array.map(kept, fileOf),
     added: Array.map(
       Array.filter(kept, (entry) => lettersOf(entry) === "??"),
@@ -425,7 +458,7 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
   // Before `status`, which already runs a filter the config names.
   yield* requireTrusted(folder, git);
 
-  const { kept, added, conflicts } = yield* changed(folder, git);
+  const { kept, added, conflicts, unheld } = yield* changed(folder, git);
 
   if (Array.isReadonlyArrayNonEmpty(kept) || Array.isReadonlyArrayNonEmpty(conflicts)) {
     const places = yield* git([
@@ -472,6 +505,11 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
         () => Effect.void,
       ),
     );
+  }
+
+  // After the commit, so everything else you edited is saved all the same.
+  if (Array.isReadonlyArrayNonEmpty(unheld)) {
+    return yield* new GitLeftOut({ files: unheld });
   }
 
   return yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"])));
