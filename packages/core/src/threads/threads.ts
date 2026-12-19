@@ -10,6 +10,7 @@ import {
 } from "@goodbots/domain/message";
 import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
+import type { Settings as Install } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Requester } from "@goodbots/domain/approval";
@@ -47,6 +48,7 @@ import { SecureRandom } from "effect/crypto/SecureRandom";
 import { Agents } from "../agents/agents.ts";
 import { Approvals } from "../approvals/approvals.ts";
 import { Models } from "../models/models.ts";
+import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
 import { Results } from "./results.ts";
 import { Versions } from "../versions/versions.ts";
@@ -331,6 +333,15 @@ const startedOn = Option.match({
   onSome: (version: CommitId) => ({ startedOn: version }),
 });
 
+/** The models `agent` thinks with: its own, else the install's. */
+const modelsOf = (agent: Agent, install: Install): Array.NonEmptyReadonlyArray<string> => {
+  if (agent.model === undefined) {
+    return install.model;
+  }
+
+  return String.isString(agent.model) ? Array.of(agent.model) : agent.model;
+};
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -339,6 +350,8 @@ export const layer = Layer.effect(
     const agents = yield* Agents.Service;
     const versions = yield* Versions.Service;
     const models = yield* Models.Service;
+    const settings = yield* Settings.Service;
+
     const approvals = yield* Approvals.Service;
     const scope = yield* Scope.Scope;
 
@@ -374,7 +387,8 @@ export const layer = Layer.effect(
       Effect.tap(store.advance(turnId, event), ({ threadId }) => changed(threadId));
 
     /**
-     * The agent as it is now, once edits made outside goodbots are saved, and the version that holds it. An edit that
+     * The agent and the install's settings as they are now, once edits made outside goodbots are saved, and the
+     * version that holds both. A turn reads them here once, so every step runs on the same ones. An edit that
      * lands during the read moves the version, so it reads again; after three reads it names no version rather than
      * one that may not hold what it read.
      */
@@ -382,18 +396,19 @@ export const layer = Layer.effect(
       const read = Effect.gen(function* () {
         const before = yield* versions.current;
         const found = yield* Effect.result(agents.get(agentId));
+        const install = yield* settings.current;
         // With no version to name there is nothing to compare, and a second try would log why twice.
         const after = Option.isSome(before) ? yield* versions.current : before;
 
-        return { found, version: before, isSettled: Equal.equals(before, after) };
+        return { found, install, version: before, isSettled: Equal.equals(before, after) };
       });
 
-      const { found, version, isSettled } = yield* Effect.repeat(read, {
+      const { found, install, version, isSettled } = yield* Effect.repeat(read, {
         until: ({ isSettled }) => isSettled,
         times: 2,
       });
 
-      return { found, version: isSettled ? version : Option.none() };
+      return { found, install, version: isSettled ? version : Option.none() };
     });
 
     const start = Effect.fn("Threads.start")(function* (input: StartThread) {
@@ -482,9 +497,9 @@ export const layer = Layer.effect(
 
     /**
     /** The thread's messages as the agent's models read them, and the smallest window among those models. */
-    const readable = (thread: Thread, agent: Agent) =>
+    const readable = (thread: Thread, agent: Agent, install: Install) =>
       Effect.gen(function* () {
-        const window = yield* models.window(Array.ensure(agent.model ?? []));
+        const window = yield* models.window(modelsOf(agent, install));
 
         return { history: Results.bounded(yield* store.history(thread.id), window), window };
       });
@@ -500,11 +515,12 @@ export const layer = Layer.effect(
       agent: Agent,
       instructions: string,
       turnId: TurnId,
+      install: Install,
       over: boolean,
     ) {
       const planned = Summary.plan({
         instructions,
-        ...(yield* readable(thread, agent)),
+        ...(yield* readable(thread, agent, install)),
         over,
       });
 
@@ -557,6 +573,7 @@ export const layer = Layer.effect(
       agent: Agent,
       instructions: string,
       turnId: TurnId,
+      install: Install,
     ) {
       const write = (delta: string) =>
         SubscriptionRef.update(drafts, (current) =>
@@ -588,13 +605,13 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const last = agent.steps !== undefined && n >= agent.steps;
 
-          yield* compact(thread, agent, instructions, turnId, false);
+          yield* compact(thread, agent, instructions, turnId, install, false);
 
           // Whether the model streamed anything: a refused prompt streams nothing, so asking again repeats nothing.
           const heard = yield* Ref.make(false);
 
           const request = Effect.gen(function* () {
-            const { history } = yield* readable(thread, agent);
+            const { history } = yield* readable(thread, agent, install);
             const prompt = promptOf(instructions, history);
 
             return steps
@@ -638,7 +655,7 @@ export const layer = Layer.effect(
               Effect.gen(function* () {
                 const summarised =
                   !(yield* Ref.get(heard)) &&
-                  (yield* compact(thread, agent, instructions, turnId, true));
+                  (yield* compact(thread, agent, instructions, turnId, install, true));
 
                 return summarised ? yield* ask : yield* error;
               }),
@@ -815,23 +832,29 @@ export const layer = Layer.effect(
           // Before whatever went wrong in the read fails the turn: only a turn that started can fail.
           yield* advance(turnId, Event.cases.Start.make(startedOn(version))).pipe(Effect.orDie);
 
-          const { thread, found } = yield* read;
+          const { thread, found, install } = yield* read;
           const { agent, instructions } = yield* Effect.fromResult(found);
 
-          return yield* reply(thread, agent, instructions, turnId);
+          return yield* reply(thread, agent, instructions, turnId, install);
         });
 
         return yield* lock.withPermit(running);
       }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
 
     /** The turn's next steps, from those stored, with the agent's models in turn. */
-    const reply = (thread: Thread, agent: Agent, instructions: string, turnId: TurnId) =>
+    const reply = (
+      thread: Thread,
+      agent: Agent,
+      instructions: string,
+      turnId: TurnId,
+      install: Install,
+    ) =>
       // The draft goes once the reply is stored, or the turn ends without one.
-      answer(thread, agent, instructions, turnId).pipe(
+      answer(thread, agent, instructions, turnId, install).pipe(
         // The next model answers when one fails; a turn fails only when the last one does.
         Effect.withExecutionPlan(
           ExecutionPlan.make(
-            ...Array.map(models.chain(Array.ensure(agent.model ?? [])), (provide) => ({
+            ...Array.map(models.chain(modelsOf(agent, install)), (provide) => ({
               provide,
               while: providerFailed,
             })),
@@ -850,6 +873,7 @@ export const layer = Layer.effect(
       turnId: TurnId,
       decided: ReadonlyArray<Approval>,
       found: Result.Result<Agents.Definition, AgentNotFound>,
+      install: Install,
     ) =>
       Effect.gen(function* () {
         const lock = yield* RcMap.get(locks, thread.id);
@@ -909,7 +933,7 @@ export const layer = Layer.effect(
               }),
           );
 
-          return yield* reply(thread, agent, instructions, turnId);
+          return yield* reply(thread, agent, instructions, turnId, install);
         });
 
         return yield* lock.withPermit(resuming);
@@ -933,7 +957,7 @@ export const layer = Layer.effect(
         }
 
         // The status moves from waiting once, so of two resumes at once only one goes on.
-        const { found, version } = yield* readAgent(thread.agentId);
+        const { found, install, version } = yield* readAgent(thread.agentId);
 
         const resumedOn = Option.match(version, {
           onNone: () => ({}),
@@ -952,7 +976,7 @@ export const layer = Layer.effect(
             onSome: Fiber.await,
           });
 
-          yield* FiberMap.run(turns, turn.id, resume(thread, turn.id, asked, found));
+          yield* FiberMap.run(turns, turn.id, resume(thread, turn.id, asked, found, install));
         }
       }).pipe(Effect.orDie, (effect) => control.withPermit(effect));
 

@@ -2,6 +2,7 @@ import { Config, Effect, Layer, Path } from "effect";
 import { WorkspaceAgents } from "./agents.ts";
 import { WorkspaceFolder } from "./folder.ts";
 import { WorkspaceHistory } from "./history.ts";
+import { WorkspaceSettings } from "./settings.ts";
 
 export interface Options {
   /** The workspace folder, made when it doesn't exist. */
@@ -16,6 +17,7 @@ export const layer = ({ folder }: Options) =>
       const options = { folder: path.resolve(folder) };
 
       return WorkspaceAgents.layer(options).pipe(
+        Layer.merge(WorkspaceSettings.layer(options)),
         Layer.provideMerge(WorkspaceHistory.layer(options)),
         Layer.provide(WorkspaceFolder.layer(options)),
         // Logged here, since what prints a defect can leave its message out.

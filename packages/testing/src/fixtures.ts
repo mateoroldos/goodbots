@@ -1,5 +1,7 @@
 import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
+import { Settings } from "@goodbots/core/settings";
+import type { Settings as SettingsValue } from "@goodbots/domain/settings";
 import { Versions } from "@goodbots/core/versions";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
@@ -17,10 +19,19 @@ export const randal = Agent.make({
   name: "Randal",
 });
 
-/** A workspace with `agents`, each one told to plan trips, and History off. */
+/** The install's settings: `default` as the model, but for `changed`. */
+export const install = (changed: Partial<SettingsValue>) =>
+  Layer.succeed(Settings.Service)(
+    Settings.Service.of({
+      current: Effect.succeed({ model: ["default"], warnings: [], ...changed }),
+    }),
+  );
+
+/** A workspace with `agents`, each one told to plan trips, History off, and `default` as the settings' model. */
 export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
-  Layer.merge(
+  Layer.mergeAll(
     Layer.succeed(Versions.Service)(Versions.Service.of({ current: Effect.succeedNone })),
+    install({}),
     Layer.succeed(Agents.Service)(
       Agents.Service.of({
         folder: "/workspace/agents",

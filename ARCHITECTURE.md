@@ -54,6 +54,8 @@ A setting has one home, the first row that fits:
 | Is something you'd want in a diff   | The workspace: `goodbots.yaml` or a file's frontmatter |
 | Is something that happened          | The database                                           |
 
+`goodbots.yaml` holds the workspace's settings under a format `version`, the default `model` among them, and no environment variable overrides one. A turn reads it once, with its agent, so the version the turn records holds the settings it ran on. goodbots never refuses to start over it: a setting it can't read takes its default and becomes a warning.
+
 ## Storage
 
 Two stores, each holding what it is good at:

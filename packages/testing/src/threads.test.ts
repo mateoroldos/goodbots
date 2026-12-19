@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import { Settings } from "@goodbots/core/settings";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
 import { Agents } from "@goodbots/core/agents";
@@ -36,7 +37,7 @@ import { AiError, Tool, Toolkit } from "effect/ai";
 import type { Prompt } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { agentsOnly, noon, randal, randalOnly, uuid } from "./fixtures.ts";
+import { agentsOnly, install, noon, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Steps, built on the projects the rest of the test uses. */
@@ -784,13 +785,14 @@ const threadsAmong = (
   replies: Parameters<typeof ScriptedModel.layer>[0],
   steps: StepsLayer = Steps.layer,
   model?: Parameters<typeof ScriptedModel.layer>[1],
+  settings: Layer.Layer<Settings.Service> = install({}),
 ) =>
   Threads.layer.pipe(
     Layer.provideMerge(Layer.mergeAll(steps.pipe(Layer.provide(Projects.layer)), Approvals.layer)),
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
-        agentsOnly(...agents),
+        Layer.merge(agentsOnly(...agents), settings),
         ScriptedModel.layer(replies, model),
         layerWebCrypto,
       ),
@@ -816,6 +818,11 @@ it.effect(
         "openrouter/moonshotai/kimi-k2",
         "nowhere/model",
       ]);
+      // Each prompt is sized for the models its turn asks.
+      assert.deepStrictEqual(
+        Array.dedupe(Array.flatten(yield* (yield* ScriptedModel.Service).sized)),
+        ["default", "openrouter/moonshotai/kimi-k2"],
+      );
       assert.deepStrictEqual(Array.map(turns, outcome), ["done ", "done ", "failed modelUnknown"]);
     }).pipe(
       Effect.provide(
@@ -2386,6 +2393,52 @@ it.effect(
     ),
 );
 
+it.effect("reads the install's settings once for a turn, however many steps it takes", () => {
+  let reads = 0;
+
+  const counted = Layer.succeed(Settings.Service)(
+    Settings.Service.of({
+      current: Effect.sync(() => {
+        reads += 1;
+
+        return { model: ["default"], warnings: [] };
+      }),
+    }),
+  );
+
+  return Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: randal.id, title: "Flights" });
+    const store = yield* ThreadStore.Service;
+    const before = reads;
+
+    const { turnId } = yield* post(thread.id, "Find a flight");
+
+    // Waits on the store, since a page that reads the thread may read the settings too.
+    yield* threads.follow.pipe(
+      Stream.mapEffect(() => store.turns(thread.id)),
+      Stream.filter(Array.some(({ id, status }) => id === turnId && status === "done")),
+      Stream.runHead,
+    );
+
+    assert.strictEqual(reads - before, 1);
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [randal],
+        [
+          Effect.succeed({ tool: "Search", params: {} }),
+          Effect.succeed({ tool: "Search", params: {} }),
+          Effect.succeed("Found one."),
+        ],
+        searching,
+        undefined,
+        counted,
+      ),
+    ),
+  );
+});
+
 it.effect("asks before booking in a turn that waited while another searched the web", () => {
   const queued = Latch.makeUnsafe();
 
@@ -2593,6 +2646,61 @@ const editedWorkspace = (agent: Agent, from: number, lands: (read: number) => bo
       );
     }),
   );
+
+/**
+ * A workspace whose settings are edited as a turn first reads them, which makes its second version. The model is
+ * named for the version that holds it.
+ */
+const settingsEditedOnRead = Layer.unwrap(
+  Effect.gen(function* () {
+    const latest = yield* Ref.make(1);
+    const reads = yield* Ref.make(0);
+
+    return Layer.merge(
+      Layer.succeed(Versions.Service)(
+        Versions.Service.of({
+          current: Effect.map(Ref.get(latest), (n) => Option.some(version(n))),
+        }),
+      ),
+      Layer.succeed(Settings.Service)(
+        Settings.Service.of({
+          current: Effect.gen(function* () {
+            // The first read is the thread's start; the second is the turn's.
+            if ((yield* Ref.updateAndGet(reads, (n) => n + 1)) === 2) {
+              yield* Ref.update(latest, (n) => n + 1);
+            }
+
+            return { model: [`at/version-${yield* Ref.get(latest)}`], warnings: [] };
+          }),
+        }),
+      ),
+    );
+  }),
+);
+
+it.effect(
+  "records a version that holds the settings a turn read, when they were edited as it read them",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: randal.id, title: "Flights" });
+
+      const turn = yield* settled(thread.id, "Are we booked?");
+
+      assert.strictEqual(turn.startedOn, version(2));
+      assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).models, ["at/version-2"]);
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [randal],
+          [Effect.succeed("Yes.")],
+          undefined,
+          undefined,
+          settingsEditedOnRead,
+        ),
+      ),
+    ),
+);
 
 /** The instructions in each prompt the model got. */
 const instructionsSent = Effect.gen(function* () {
