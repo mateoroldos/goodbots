@@ -60,7 +60,7 @@ export const Approval = Schema.Struct({
   projectId: Schema.optionalKey(ProjectId),
   /** Why the requester wants it, in its words. */
   reason: Schema.optionalKey(Text),
-  /** What made the call ask, as it was then: your agent's file may say otherwise since. An outside agent's has none. */
+  /** What made the call ask, as it was then: your agent's file or `goodbots.yaml` may say otherwise since. An outside agent's has none. */
   ruledBy: Schema.optionalKey(RuledBy),
   status: ApprovalStatus,
   createdAt: Schema.DateTimeUtcFromString,

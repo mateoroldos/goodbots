@@ -14,6 +14,7 @@ import type { Settings as Install } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { Requester } from "@goodbots/domain/approval";
+import { written } from "@goodbots/domain/rule";
 import type { Approval } from "@goodbots/domain/approval";
 import { Event, Trigger, Turn, TurnId, unfinishedStatuses } from "@goodbots/domain/turn";
 import type { TurnFailure } from "@goodbots/domain/turn";
@@ -31,6 +32,7 @@ import {
   Layer,
   Match,
   Option,
+  Predicate,
   RcMap,
   Ref,
   Scope,
@@ -264,6 +266,9 @@ const lastStep =
 /** What a call answers when the agent's rules never allow its tool. */
 const refused = "This agent's rules don't allow this tool. It did not run.";
 
+/** What a call answers when `goodbots.yaml`'s rules never allow its tool. */
+const refusedByInstall = "goodbots.yaml's rules don't allow this tool. It did not run.";
+
 /** What a call answers when its tool didn't run: on the last step, or when the tool gives no result here. */
 const unanswered = (last: boolean) =>
   last ? "Tools are disabled on the last step." : "This tool gave no result.";
@@ -341,6 +346,16 @@ const modelsOf = (agent: Agent, install: Install): Array.NonEmptyReadonlyArray<s
 
   return String.isString(agent.model) ? Array.of(agent.model) : agent.model;
 };
+
+/** What a call to `tool` answers, when the rules written for `agent`, its own or the install's, never allow it. */
+const refusal = (agent: Agent, install: Install, tool: string) =>
+  Option.map(
+    Option.filter(
+      written({ rules: agent.rules, install: install.rules }, tool),
+      ({ rule }) => rule === "never",
+    ),
+    ({ by }) => (Predicate.isTagged(by, "InstallFile") ? refusedByInstall : refused),
+  );
 
 export const layer = Layer.effect(
   Service,
@@ -619,7 +634,8 @@ export const layer = Layer.effect(
                 thread,
                 {
                   rules: agent.rules,
-                  readOutside: readOutside(history, turnId),
+                  install: install.rules,
+                  readOutside: install.webMark && readOutside(history, turnId),
                 },
                 last ? Prompt.concat(prompt, Prompt.make(lastStep)) : prompt,
                 last,
@@ -682,8 +698,11 @@ export const layer = Layer.effect(
             ),
           );
 
-          const never = Array.filter(held, ({ name }) => agent.rules?.[name] === "never");
-          const asked = Array.filter(held, ({ name }) => agent.rules?.[name] !== "never");
+          const isRefused = ({ name }: { readonly name: string }) =>
+            Option.isSome(refusal(agent, install, name));
+
+          const never = Array.filter(held, isRefused);
+          const asked = Array.filter(held, (call) => !isRefused(call));
 
           // Every call but an asked one has a result, so the next prompt pairs each with its answer.
           const answered = [
@@ -698,7 +717,7 @@ export const layer = Layer.effect(
                     name,
                     isFailure: true,
                     result: Array.some(never, (call) => call.id === id)
-                      ? refused
+                      ? Option.getOrElse(refusal(agent, install, name), () => refused)
                       : unanswered(last),
                   }),
             ),
@@ -913,10 +932,12 @@ export const layer = Layer.effect(
                 );
 
                 // A call that fails answers the model with why, like a failure inside a step.
+                const refusedAs = refusal(agent, install, call.name);
+
                 const answered = !approved
                   ? { isFailure: true, result: denied }
-                  : agent.rules?.[call.name] === "never"
-                    ? { isFailure: true, result: refused }
+                  : Option.isSome(refusedAs)
+                    ? { isFailure: true, result: refusedAs.value }
                     : yield* steps
                         .call(thread, call)
                         .pipe(
@@ -1152,16 +1173,19 @@ export const layer = Layer.effect(
         const thread = yield* store.get(threadId);
         const messages = yield* store.history(threadId);
         const turns = yield* store.turns(threadId);
+        const { webMark } = yield* settings.current;
 
         return {
           thread,
           messages,
           turns,
-          readOutside: Array.some(
-            turns,
-            ({ id, status }) =>
-              (status === "running" || status === "waiting") && readOutside(messages, id),
-          ),
+          readOutside:
+            webMark &&
+            Array.some(
+              turns,
+              ({ id, status }) =>
+                (status === "running" || status === "waiting") && readOutside(messages, id),
+            ),
           revision: { run: thisRun, count: current.get(threadId) ?? 0 },
         };
       });

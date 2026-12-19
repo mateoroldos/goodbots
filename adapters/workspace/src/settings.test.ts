@@ -25,7 +25,7 @@ const usual = ["anthropic/claude-opus-5-5"];
 it.layer(BunServices.layer)("goodbots.yaml", (it) => {
   it.effect.each([
     { case: "only a comment", text: "# Settings\n", model: usual, warnings: [] },
-    { case: "nothing", text: "", model: usual, warnings: [] },
+    { case: "nothing", text: "", model: usual, warnings: [[undefined, undefined]] },
     {
       case: "one model",
       text: "version: 1\nmodel: openrouter/moonshotai/kimi-k2\n",
@@ -98,6 +98,165 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       const settings = yield* settingsOf(yield* folderWith(text));
 
       assert.deepStrictEqual([...settings.model], model);
+      assert.deepStrictEqual(
+        settings.warnings.map(({ field, line }) => [field, line]),
+        warnings,
+      );
+    }),
+  );
+
+  it.effect.each([
+    {
+      case: "a rule per tool",
+      text: "rules:\n  SendEmail: never\n  Book: allow\n",
+      rules: { SendEmail: "never", Book: "allow" },
+      webMark: true,
+      warnings: [],
+    },
+    {
+      case: "a rule it can't read as one that asks",
+      text: "rules:\n  # Not this one.\n  SendEmail: nver\n  Book: allow\n  Pay:\n",
+      rules: { SendEmail: "ask", Book: "allow", Pay: "ask" },
+      webMark: true,
+      warnings: [
+        ["rules.SendEmail", 3],
+        ["rules.Pay", 5],
+      ],
+    },
+    {
+      case: "rules that aren't lines as unreadable",
+      text: "rules: never\n",
+      rules: "unreadable",
+      webMark: true,
+      warnings: [["rules", 1]],
+    },
+    {
+      case: "rules that point at another block as unreadable",
+      text: "base: &usual\n  SendEmail: never\nrules: *usual\n",
+      rules: "unreadable",
+      webMark: true,
+      warnings: [
+        ["base", 1],
+        ["rules", 3],
+      ],
+    },
+    {
+      case: "a tool with two rules as its strictest",
+      text: "rules:\n  SendEmail: never\n  SendEmail: allow\n  Book: allow\n  Book: ask\n",
+      rules: { SendEmail: "never", Book: "ask" },
+      webMark: true,
+      warnings: [
+        ["rules.SendEmail", 2],
+        ["rules.SendEmail", 3],
+        ["rules.Book", 4],
+        ["rules.Book", 5],
+      ],
+    },
+    {
+      case: "rules as a list as unreadable",
+      text: "rules:\n  - SendEmail: never\n",
+      rules: "unreadable",
+      webMark: true,
+      warnings: [["rules", 1]],
+    },
+    {
+      case: "rules written twice as unreadable",
+      text: "rules:\n  Book: allow\nrules:\n  SendEmail: never\n",
+      rules: "unreadable",
+      webMark: true,
+      warnings: [
+        ["rules", 1],
+        ["rules", 3],
+      ],
+    },
+    {
+      case: "rules with a tool named by a pointer as unreadable",
+      text: "name: &tool SendEmail\nrules:\n  *tool : never\n",
+      rules: "unreadable",
+      webMark: true,
+      warnings: [
+        ["name", 1],
+        ["rules", 2],
+      ],
+    },
+    {
+      case: "rules that merge another block as unreadable",
+      text: "base: &usual\n  SendEmail: never\nrules:\n  <<: *usual\n",
+      rules: "unreadable",
+      webMark: true,
+      warnings: [
+        ["base", 1],
+        ["rules", 3],
+        ["rules.<<", 4],
+      ],
+    },
+    {
+      case: "an empty file's rules as unreadable",
+      text: "",
+      rules: "unreadable",
+      webMark: true,
+      warnings: [[undefined, undefined]],
+    },
+    {
+      case: "the rules of text that isn't YAML as unreadable",
+      text: "rules:\n  SendEmail: never\nnote: [unclosed\n",
+      rules: "unreadable",
+      webMark: true,
+      warnings: [[undefined, 4]],
+    },
+    {
+      case: "the rules of a file too large for History as unreadable",
+      text: `rules:\n  SendEmail: never\n#${String.repeat(1024 * 1024)("a")}\n`,
+      rules: "unreadable",
+      webMark: true,
+      warnings: [[undefined, undefined]],
+    },
+    {
+      case: "a setting named by a pointer as ignored",
+      text: "name: &key webMark\n*key : off\n",
+      rules: {},
+      webMark: true,
+      warnings: [
+        ["name", 1],
+        [undefined, 2],
+      ],
+    },
+    { case: "no rules yet", text: "rules:\n", rules: {}, webMark: true, warnings: [] },
+    {
+      case: "the web mark off, with a warning that stays",
+      text: "webMark: off\n",
+      rules: {},
+      webMark: false,
+      warnings: [["webMark", 1]],
+    },
+    {
+      case: "the web mark off as false",
+      text: "webMark: false\n",
+      rules: {},
+      webMark: false,
+      warnings: [["webMark", 1]],
+    },
+    { case: "the web mark on", text: "webMark: on\n", rules: {}, webMark: true, warnings: [] },
+    {
+      case: "a web mark that says yes as on, since it isn't on or off",
+      text: "webMark: yes\n",
+      rules: {},
+      webMark: true,
+      warnings: [["webMark", 1]],
+    },
+    {
+      case: "a web mark it can't read as on",
+      text: "webMark: maybe\n",
+      rules: {},
+      webMark: true,
+      warnings: [["webMark", 1]],
+    },
+  ])("reads $case", ({ text, rules, webMark, warnings }) =>
+    Effect.gen(function* () {
+      const settings = yield* settingsOf(yield* folderWith(text));
+
+      assert.deepStrictEqual<unknown>(settings.rules, rules);
+      assert.strictEqual(settings.webMark, webMark);
       assert.deepStrictEqual(
         settings.warnings.map(({ field, line }) => [field, line]),
         warnings,

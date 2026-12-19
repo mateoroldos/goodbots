@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { InstallRules } from "./rule.ts";
 import { Text } from "./text.ts";
 
 /** A model's name as `provider/model`. */
@@ -7,7 +8,7 @@ const ModelName = Text.check(Schema.isPattern(/^[^/\s]+\/\S+$/));
 /** The `model` setting as the file writes it: one model, or several, each next one answering when the one before fails. */
 export const Model = Schema.Union([ModelName, Schema.NonEmptyArray(ModelName)]);
 
-/** A line of `goodbots.yaml` goodbots couldn't use, so the setting took its default. */
+/** Something `goodbots.yaml` says that you should know: a line goodbots couldn't use, or a protection turned off. */
 export const Warning = Schema.Struct({
   /** The setting's name; none when the whole file is at fault. */
   field: Schema.UndefinedOr(Schema.String),
@@ -22,6 +23,10 @@ export type Warning = typeof Warning.Type;
 export const Settings = Schema.Struct({
   /** The models an agent thinks with when its file names none, in the order to try them. */
   model: Schema.NonEmptyArray(Text),
+  /** The install's rule per tool, for every agent whose file has no line for that tool. */
+  rules: InstallRules,
+  /** Whether a turn that read the web asks before it changes anything outside, even when a rule allows it. */
+  webMark: Schema.Boolean,
   warnings: Schema.Array(Warning),
 });
 

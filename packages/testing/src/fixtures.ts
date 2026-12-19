@@ -19,11 +19,17 @@ export const randal = Agent.make({
   name: "Randal",
 });
 
-/** The install's settings: `default` as the model, but for `changed`. */
+/** The install's settings: `default` as the model, no rules and the web mark on, but for `changed`. */
 export const install = (changed: Partial<SettingsValue>) =>
   Layer.succeed(Settings.Service)(
     Settings.Service.of({
-      current: Effect.succeed({ model: ["default"], warnings: [], ...changed }),
+      current: Effect.succeed({
+        model: ["default"],
+        rules: {},
+        webMark: true,
+        warnings: [],
+        ...changed,
+      }),
     }),
   );
 
