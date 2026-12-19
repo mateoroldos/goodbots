@@ -6,7 +6,7 @@ import svelte from "eslint-plugin-svelte";
 import { defineConfig } from "eslint/config";
 
 export default defineConfig([
-  { ignores: [".svelte-kit/**", "build/**"] },
+  { ignores: [".svelte-kit/**", "build/**", "scripts/**"] },
   { files: ["src/**/*.{svelte,ts}"], extends: [svelte.configs.recommended] },
   {
     files: ["src/**/*.ts"],

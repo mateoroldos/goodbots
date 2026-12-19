@@ -1,0 +1,70 @@
+/**
+ * Starts the built goodbots against the stand-in model, in a scratch folder, so nothing reaches a provider and
+ * nothing touches `data/`. Set `GOODBOTS_HTTP_PORT` to move it, and `GOODBOTS_OFFLINE_DIR` to keep its folder.
+ */
+import { cpSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { StandIn } from "@goodbots/models/stand-in";
+
+const folder =
+  process.env["GOODBOTS_OFFLINE_DIR"] || mkdtempSync(join(tmpdir(), "goodbots-offline-"));
+
+const workspace = join(folder, "workspace");
+const port = process.env["GOODBOTS_HTTP_PORT"] || "4390";
+
+/** The web app's folder, so the command runs the same from anywhere. */
+const app = join(import.meta.dir, "..");
+
+/** What a provider would take: the server offline has no use for them. */
+const secrets = new Set([
+  "ANTHROPIC_API_KEY",
+  "OPENROUTER_API_KEY",
+  "OPENAI_API_KEY",
+  "OPENAI_BASE_URL",
+]);
+
+if (!existsSync(workspace)) {
+  mkdirSync(workspace, { recursive: true });
+  cpSync(join(app, "../../workspace.example/agents"), join(workspace, "agents"), {
+    recursive: true,
+  });
+}
+
+const model = StandIn.serve((line) => process.stdout.write(`stand-in ${line}\n`));
+
+const server = Bun.spawn(["bun", "./build"], {
+  cwd: app,
+  stdio: ["inherit", "inherit", "inherit"],
+  env: {
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !secrets.has(name))),
+    // A proxy set around it would carry the stand-in's requests off this machine.
+    NO_PROXY: "127.0.0.1,localhost",
+    no_proxy: "127.0.0.1,localhost",
+    GOODBOTS_OFFLINE: `http://127.0.0.1:${model.port}/v1`,
+    GOODBOTS_MODEL: "openai/stand-in",
+    GOODBOTS_DATABASE: join(folder, "goodbots.sqlite"),
+    GOODBOTS_WORKSPACE: workspace,
+    GOODBOTS_CHATGPT_AUTH: join(folder, "chatgpt.json"),
+    GOODBOTS_API_TOKEN: "local-test-token",
+    GOODBOTS_HTTP_HOST: "127.0.0.1",
+    GOODBOTS_HTTP_PORT: port,
+    GOODBOTS_HTTP_ORIGIN: `http://127.0.0.1:${port}`,
+    GOODBOTS_HTTP_SHUTDOWN_TIMEOUT: "3",
+    GOODBOTS_HTTP_CONNECTION_IDLE_TIMEOUT: "255",
+  },
+});
+
+process.stdout.write(
+  `offline: goodbots on http://127.0.0.1:${port}, its files in ${folder}; stop it with kill ${process.pid}\n`,
+);
+
+process.on("SIGINT", () => server.kill("SIGINT"));
+
+process.on("SIGTERM", () => server.kill("SIGTERM"));
+
+await server.exited;
+
+await model.stop(true);
+
+process.exit(server.exitCode ?? 0);

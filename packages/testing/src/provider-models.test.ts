@@ -1,7 +1,19 @@
 import { assert, it } from "@effect/vitest";
 import { Models } from "@goodbots/core/models";
 import { ProviderModels } from "@goodbots/models/provider-models";
-import { ConfigProvider, Effect, FileSystem, Layer } from "effect";
+import { StandIn } from "@goodbots/models/stand-in";
+import {
+  Array,
+  ConfigProvider,
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Result,
+  Schema,
+  Stream,
+} from "effect";
+import { LanguageModel, Tool, Toolkit } from "effect/ai";
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 
@@ -96,3 +108,133 @@ it.effect("assumes 128000 while a provider can't be reached, and asks again a mi
     assert.lengthOf(asked, 2);
   }).pipe(Effect.provide(modelsWith(fetch)));
 });
+
+it.effect(
+  "offline, sends every model to the stand-in, an agent's own included, and asks no provider anything",
+  () => {
+    const { asked, fetch } = providers(() =>
+      Response.json({
+        id: "chatcmpl-stand-in",
+        object: "chat.completion",
+        created: 1,
+        model: "stand-in",
+        choices: [
+          { index: 0, message: { role: "assistant", content: "Hi." }, finish_reason: "stop" },
+        ],
+      }),
+    );
+
+    return Effect.gen(function* () {
+      const models = yield* Models.Service;
+      const names = ["anthropic/claude-x", "openrouter/moonshotai/kimi-k2", "chatgpt/gpt-x"];
+
+      const answers = yield* Effect.forEach(models.chain(names), (model) =>
+        LanguageModel.generateText({ prompt: "Hi" }).pipe(
+          Effect.map(({ text }) => text),
+          Effect.provide(model),
+        ),
+      );
+
+      const window = yield* models.window(names);
+
+      assert.deepStrictEqual(answers, ["Hi.", "Hi.", "Hi."]);
+      assert.strictEqual(window, 128_000);
+      assert.deepStrictEqual(
+        asked,
+        Array.makeBy(3, () => "http://127.0.0.1:4390/v1/chat/completions"),
+      );
+    }).pipe(Effect.provide(modelsWith(fetch, { GOODBOTS_OFFLINE: "http://127.0.0.1:4390/v1" })));
+  },
+);
+
+it.effect("refuses to start offline with a stand-in that isn't on this machine", () =>
+  Effect.gen(function* () {
+    const started = yield* Effect.exit(
+      Layer.build(
+        modelsWith(providers(known).fetch, { GOODBOTS_OFFLINE: "https://api.openai.com/v1" }),
+      ),
+    );
+
+    assert.isTrue(Exit.hasDies(started));
+  }).pipe(Effect.scoped),
+);
+
+/** The real fetch, for this machine only: were the offline setting to stop holding, nothing reaches a provider. */
+const onThisMachine: typeof globalThis.fetch = Object.assign(
+  (...[url, init]: Parameters<typeof globalThis.fetch>) =>
+    new URL(url.toString()).hostname === "127.0.0.1"
+      ? globalThis.fetch(url, init)
+      : Promise.reject(new Error(`Refused to leave this machine: ${url.toString()}`)),
+  { preconnect: globalThis.fetch.preconnect },
+);
+
+const Book = Tool.make("Book", {
+  parameters: Schema.Struct({ name: Schema.String }),
+  success: Schema.String,
+});
+
+it.live(
+  "the stand-in answers the adapter with what you said, with the tool calls you wrote, and with a tool's result",
+  () =>
+    Effect.gen(function* () {
+      const standIn = yield* Effect.acquireRelease(
+        Effect.sync(() => StandIn.serve(() => undefined)),
+        (server) => Effect.promise(() => server.stop(true)),
+      );
+
+      const toolkit = yield* Toolkit.make(Book).pipe(
+        Effect.provide(
+          Toolkit.make(Book).toLayer({ Book: ({ name }) => Effect.succeed(`${name} is booked.`) }),
+        ),
+      );
+
+      const answers = yield* Effect.gen(function* () {
+        const said = yield* LanguageModel.generateText({ prompt: "Hi" });
+
+        const streamed = yield* LanguageModel.streamText({
+          prompt: 'Please\ncall Book {"name":"Sofi"}',
+          toolkit,
+        }).pipe(Stream.runCollect);
+
+        const quoted = yield* LanguageModel.generateText({ prompt: 'call Book {"name":"Sofi"}' });
+
+        return [
+          said.text,
+          Array.filterMap(streamed, (part) =>
+            part.type === "tool-call" || part.type === "tool-result"
+              ? Result.succeed([
+                  part.type,
+                  part.name,
+                  part.type === "tool-call" ? part.params : part.result,
+                ])
+              : Result.failVoid,
+          ),
+          quoted.text,
+        ];
+      }).pipe(
+        Effect.provide(
+          Layer.unwrap(
+            Effect.map(Models.Service, (models) =>
+              Array.headNonEmpty(models.chain(["anthropic/claude-x"])),
+            ),
+          ).pipe(
+            Layer.provideMerge(
+              modelsWith(onThisMachine, {
+                GOODBOTS_OFFLINE: `http://127.0.0.1:${standIn.port}/v1`,
+              }),
+            ),
+          ),
+        ),
+      );
+
+      assert.deepStrictEqual(answers, [
+        "You said: Hi",
+        [
+          ["tool-call", "Book", { name: "Sofi" }],
+          ["tool-result", "Book", "Sofi is booked."],
+        ],
+        // Without tools on offer, a `call` line is only text: a summary's prompt quotes them.
+        'You said: call Book {"name":"Sofi"}',
+      ]);
+    }).pipe(Effect.scoped),
+);

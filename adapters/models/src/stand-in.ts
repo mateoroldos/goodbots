@@ -1,0 +1,119 @@
+/**
+ * A model that runs on this machine and never thinks: it speaks OpenAI's chat completions, so goodbots runs whole
+ * without a provider. It answers a tool's result with the result's start, a message holding lines such as
+ * `call SetProjectStatus {"status":"Booked"}` with those tool calls, and anything else with what you said.
+ */
+import { Array, Predicate, Schema } from "effect";
+
+/** A message's text: providers send it as a string, as parts, or leave it out. */
+const Content = Schema.Union([
+  Schema.String,
+  Schema.Array(Schema.Struct({ text: Schema.optional(Schema.String) })),
+  Schema.Null,
+]);
+
+/** A chat completions request, only as far as the stand-in reads it. */
+const Asked = Schema.Struct({
+  model: Schema.String,
+  stream: Schema.optional(Schema.Boolean),
+  messages: Schema.Array(Schema.Struct({ role: Schema.String, content: Schema.optional(Content) })),
+  tools: Schema.optional(
+    Schema.Array(Schema.Struct({ function: Schema.Struct({ name: Schema.String }) })),
+  ),
+});
+
+const decodeAsked = Schema.decodeUnknownPromise(Asked);
+
+const textOf = (content: typeof Content.Type | undefined) =>
+  Predicate.isString(content)
+    ? content
+    : Array.join(
+        Array.map(content ?? [], ({ text }) => text ?? ""),
+        "",
+      );
+
+/** One tool call for each `call Name {json}` line of `text`. */
+const callsIn = (text: string) =>
+  [...text.matchAll(/^call (\w+) (\{.*\})$/gm)].map(([, name, json], index) => ({
+    index,
+    id: `call_${crypto.randomUUID()}`,
+    type: "function",
+    function: { name, arguments: json },
+  }));
+
+const answerTo = ({ messages, tools }: typeof Asked.Type) => {
+  const last = messages.at(-1);
+  const text = textOf(last?.content);
+
+  if (last?.role === "tool") {
+    return { content: `The tool answered: ${text.slice(0, 200)}`, calls: [] };
+  }
+
+  // Only where tools are offered: a summary's prompt quotes your earlier messages, `call` lines included.
+  const calls = last?.role === "user" && (tools ?? []).length > 0 ? callsIn(text) : [];
+
+  return { content: calls.length > 0 ? "" : `You said: ${text}`, calls };
+};
+
+/** Starts the stand-in on a free port of this machine, and writes one line per request to `log`. */
+export const serve = (log: (line: string) => void) =>
+  Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const asked = await decodeAsked(await request.json());
+      const { content, calls } = answerTo(asked);
+      const finish_reason = calls.length > 0 ? "tool_calls" : "stop";
+
+      const prompt_tokens = Math.ceil(JSON.stringify(asked.messages).length / 4);
+      const completion_tokens = Math.ceil(content.length / 4);
+
+      const usage = {
+        prompt_tokens,
+        completion_tokens,
+        total_tokens: prompt_tokens + completion_tokens,
+      };
+
+      log(
+        JSON.stringify({
+          model: asked.model,
+          tools: (asked.tools ?? []).map((tool) => tool.function.name),
+          last: asked.messages.at(-1)?.role,
+          answered: calls.length > 0 ? calls.map((call) => call.function.name) : "text",
+        }),
+      );
+
+      const message =
+        calls.length > 0
+          ? { role: "assistant", content, tool_calls: calls }
+          : { role: "assistant", content };
+
+      const base = { id: "chatcmpl-stand-in", created: 1, model: asked.model };
+
+      if (asked.stream !== true) {
+        return Response.json({
+          ...base,
+          object: "chat.completion",
+          choices: [{ index: 0, message, finish_reason }],
+          usage,
+        });
+      }
+
+      const chunks = [
+        { choices: [{ index: 0, delta: message, finish_reason: null }] },
+        { choices: [{ index: 0, delta: {}, finish_reason }], usage },
+      ];
+
+      return new Response(
+        `${chunks
+          .map(
+            (chunk) =>
+              `data: ${JSON.stringify({ ...base, object: "chat.completion.chunk", ...chunk })}\n\n`,
+          )
+          .join("")}data: [DONE]\n\n`,
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+
+export * as StandIn from "./stand-in.ts";

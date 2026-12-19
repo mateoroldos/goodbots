@@ -9,6 +9,7 @@ Write code, docs and UI copy in English. Use the vision's names for concepts (Pr
 - `mise run setup`: install bun and dependencies.
 - `bun run check`: format, lint, knip, types, tests. Run it before landing.
 - `bun run dev`: the web app with core in-process, on `data/`. Delete `data/workspace` to start its workspace over; `bun run dev:agent` copies the example agent into it.
+- `bun run dev:offline`: the built web app against a stand-in model on this machine, with its files in a scratch folder.
 - `bun run format`, `bun run lint:fix`: apply fixes.
 
 Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` and confirm APIs in that package's `src`. This project uses Effect 4.2, whose APIs differ from v3.
@@ -31,6 +32,7 @@ Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` a
 - `apps/website` is the static Astro landing page with Svelte islands, styled the same way from `@goodbots/ui`. CI deploys it to Cloudflare from main (`.github/workflows/deploy.yml` runs Alchemy's `alchemy.run.ts`).
 - oxlint also checks Astro frontmatter; ESLint (`apps/website/eslint.config.ts`) checks Svelte and Astro markup there.
 - Workspace packages are bundled into the server build, which must run without the repo beside it: bring a package's files into the code (`import.meta.glob` with `?raw`, as `Drizzle` does with migrations), never read them by path.
+- Prove what a user sees on `bun run dev:offline`, never `bun run dev`: it can't reach a provider. A message line `call <Tool> {json}` makes the stand-in call that tool; stop it with the `kill` it prints.
 - Each behaviour has one owning test. Tests that need core and an adapter live in `packages/testing` and run on SQLite `:memory:`: stores in `database.test.ts`. No in-memory fakes of our own stores; swap Layers, never mock modules. A rule over many inputs is an `it.effect.prop`.
 
 ## Commits

@@ -29,6 +29,14 @@ import { ChatGpt } from "./chatgpt.ts";
 const key = (name: string) =>
   Config.Redacted(name).pipe(Config.option, Config.map(Option.getOrUndefined));
 
+/** Whether `address` is on this machine. */
+const local = (address: string) =>
+  URL.canParse(address) && ["127.0.0.1", "localhost", "[::1]"].includes(new URL(address).hostname);
+
+/** The stand-in at `apiUrl`, asked as `name`: it speaks OpenAI's chat completions, and takes no key. */
+const standIn = (name: string, apiUrl: string) =>
+  OpenAiLanguageModel.layer({ model: name }).pipe(Layer.provide(OpenAiClient.layer({ apiUrl })));
+
 /** The provider's LanguageModel for `provider/model`, or none when goodbots doesn't know the provider. */
 const languageModel = (name: string, chatGpt: Effect.Success<typeof ChatGpt.make>) => {
   const [provider = "", ...rest] = String.split(name, "/");
@@ -163,6 +171,10 @@ const windowOf = (name: string) =>
  * a provider can't be asked, it assumes `GOODBOTS_CONTEXT_WINDOW`, 128000 unless set: set it to what a local model
  * holds, as Ollama cuts a longer prompt without saying so.
  *
+ * With `GOODBOTS_OFFLINE` set to the address of a stand-in on this machine, as `bun run dev:offline` sets it, every
+ * model is that stand-in, an agent's own included, and no provider is asked anything. Any other address stops
+ * goodbots; an empty one counts as unset.
+ *
  * Without its key the server still starts; turns then fail until the key is set. An unknown provider in
  * `GOODBOTS_MODEL` stops goodbots; in an agent's file, it fails that agent's turns.
  */
@@ -177,6 +189,13 @@ export const layer = Layer.effect(
 
     const assumed = yield* Config.Int("GOODBOTS_CONTEXT_WINDOW").pipe(Config.withDefault(128_000));
     const chatGpt = yield* ChatGpt.make;
+    const offline = yield* Config.option(Config.String("GOODBOTS_OFFLINE"));
+
+    if (Option.isSome(offline) && !local(offline.value)) {
+      return yield* Effect.die(
+        `GOODBOTS_OFFLINE is "${offline.value}": it must be an address on this machine, such as http://127.0.0.1:4390/v1.`,
+      );
+    }
 
     if (Array.some(defaults, (name) => Option.isNone(languageModel(name, chatGpt)))) {
       return yield* Effect.die(
@@ -191,7 +210,13 @@ export const layer = Layer.effect(
             LanguageModel.LanguageModel,
             Effect.fail(new ModelNotFound({ model: name })),
           ),
-        onSome: (chosen) => Layer.orDie(chosen),
+        onSome: (chosen) =>
+          Layer.orDie(
+            Option.match(offline, {
+              onNone: () => chosen,
+              onSome: (apiUrl) => standIn(name, apiUrl),
+            }),
+          ),
       }),
     );
 
@@ -199,10 +224,13 @@ export const layer = Layer.effect(
       Array.isReadonlyArrayNonEmpty(names) ? names : defaults;
 
     // A provider's answer holds; a failed ask is tried again a minute later.
-    const windows = yield* Cache.makeWith(windowOf, {
-      capacity: 256,
-      timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.minutes(1)),
-    });
+    const windows = yield* Cache.makeWith(
+      (name: string) => (Option.isSome(offline) ? Effect.succeedNone : windowOf(name)),
+      {
+        capacity: 256,
+        timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.minutes(1)),
+      },
+    );
 
     return Models.Service.of({
       chain: (names) => Array.map(chainOf(names), (name) => models.get(name)),
