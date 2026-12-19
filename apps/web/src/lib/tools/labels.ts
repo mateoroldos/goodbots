@@ -26,5 +26,7 @@ export const whyAsked = (ruledBy: RuledBy) =>
   RuledBy.match(ruledBy, {
     Default: () => "Asks by default, as it acts outside goodbots.",
     AgentFile: ({ key, rule }) => `Asks because the agent's file says ${key}: ${rule}.`,
+    InstallFile: ({ key, rule }) => `Asks because goodbots.yaml says ${key}: ${rule}.`,
+    InstallUnreadable: () => "Asks because goodbots.yaml's rules can't be read.",
     ReadOutside: () => "Asks because the turn holds text from the web, though a rule allows it.",
   });

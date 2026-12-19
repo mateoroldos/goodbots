@@ -172,7 +172,11 @@ export const layer = Layer.effect(
         thread.projectId === undefined
           ? Effect.die("A thread outside a project has no tools to call")
           : Effect.flatMap(
-              inProject(thread.projectId, thread, { rules: undefined, readOutside: false }),
+              inProject(thread.projectId, thread, {
+                rules: undefined,
+                install: {},
+                readOutside: false,
+              }),
               (ready) => callWith(ready)(call),
             ),
     });

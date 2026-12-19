@@ -1,4 +1,4 @@
-import { Option, Record, Schema } from "effect";
+import { Option, Predicate, Record, Schema } from "effect";
 
 /** What an agent may do with a tool: run it on its own, ask you first, or never run it. */
 export const Rule = Schema.Literals(["allow", "ask", "never"]);
@@ -19,9 +19,18 @@ const defaults: Readonly<Record<Reach, Rule>> = {
   writes: "ask",
 };
 
+/**
+ * The install's rules, from `goodbots.yaml`; `unreadable` while goodbots can't tell what they are, because the file
+ * or its `rules:` block can't be read. Then every tool asks, since a `never` may be among the lines it can't see.
+ */
+export const InstallRules = Schema.Union([Rules, Schema.Literal("unreadable")]);
+
+export type InstallRules = typeof InstallRules.Type;
+
 /** What decides an agent's rule for a tool, at one step of a turn. */
 export interface Policy {
   readonly rules: Rules | undefined;
+  readonly install: InstallRules;
   /** Whether the turn has read text from outside goodbots, which can carry someone else's instructions. */
   readonly readOutside: boolean;
 }
@@ -32,6 +41,10 @@ export const RuledBy = Schema.TaggedUnion({
   Default: {},
   /** A line in the agent's file, such as `SendEmail: ask`. */
   AgentFile: { key: Schema.String, rule: Rule },
+  /** A line under `rules:` in `goodbots.yaml`: a `never`, or one for a tool the agent's file has no line for. */
+  InstallFile: { key: Schema.String, rule: Rule },
+  /** `goodbots.yaml`'s rules can't be read, so a tool asks unless the agent's file is stricter. */
+  InstallUnreadable: {},
   /** The turn holds text from outside goodbots, so it asks although a rule allows the tool. */
   ReadOutside: {},
 });
@@ -45,14 +58,46 @@ export interface Ruling {
 }
 
 /**
- * The rule for one tool: the agent's own, else the default for what the tool touches. A turn that read outside asks
- * before it changes anything there, even when a rule allows it.
+ * The line written for `tool`, if any: the agent's own, else the install's. But an install's `never` is a floor, which
+ * no agent's line loosens; and while the install's rules can't be read, an agent's `allow` asks, as a `never` may be
+ * among them.
  */
-export const ruleFor = ({ rules, readOutside }: Policy, tool: string, reach: Reach): Ruling => {
-  const usual = Option.match(Record.get(rules ?? {}, tool), {
-    onNone: (): Ruling => ({ rule: defaults[reach], by: RuledBy.cases.Default.make({}) }),
-    onSome: (rule) => ({ rule, by: RuledBy.cases.AgentFile.make({ key: tool, rule }) }),
-  });
+export const written = (
+  { rules, install }: Pick<Policy, "rules" | "install">,
+  tool: string,
+): Option.Option<Ruling> => {
+  const own = Option.map(Record.get(rules ?? {}, tool), (rule): Ruling => ({
+    rule,
+    by: RuledBy.cases.AgentFile.make({ key: tool, rule }),
+  }));
+
+  const shared =
+    install === "unreadable"
+      ? Option.some<Ruling>({ rule: "ask", by: RuledBy.cases.InstallUnreadable.make({}) })
+      : Option.map(Record.get(install, tool), (rule): Ruling => ({
+          rule,
+          by: RuledBy.cases.InstallFile.make({ key: tool, rule }),
+        }));
+
+  const isFloor = ({ rule, by }: Ruling) =>
+    rule === "never" ||
+    (Predicate.isTagged(by, "InstallUnreadable") &&
+      Option.exists(own, (line) => line.rule === "allow"));
+
+  return Option.orElse(Option.filter(shared, isFloor), () => Option.orElse(own, () => shared));
+};
+
+/**
+ * The rule for one tool: the agent's own line, else the install's, else the default for what the tool touches. A
+ * turn that read outside asks before it changes anything there, even when a rule allows it.
+ */
+export const ruleFor = (policy: Policy, tool: string, reach: Reach): Ruling => {
+  const { readOutside } = policy;
+
+  const usual = Option.getOrElse(written(policy, tool), (): Ruling => ({
+    rule: defaults[reach],
+    by: RuledBy.cases.Default.make({}),
+  }));
 
   return readOutside && reach === "writes" && usual.rule === "allow"
     ? { rule: "ask", by: RuledBy.cases.ReadOutside.make({}) }

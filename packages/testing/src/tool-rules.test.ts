@@ -14,9 +14,12 @@ it.prop(
       .annotate(Tool.Destructive, destructive)
       .annotate(Tool.Idempotent, idempotent);
 
-    assert.deepStrictEqual(ToolRules.ruleOf(tool, { rules: undefined, readOutside: false }), {
-      rule: openWorld && !readonly ? "ask" : "allow",
-      by: RuledBy.cases.Default.make({}),
-    });
+    assert.deepStrictEqual(
+      ToolRules.ruleOf(tool, { rules: undefined, install: {}, readOutside: false }),
+      {
+        rule: openWorld && !readonly ? "ask" : "allow",
+        by: RuledBy.cases.Default.make({}),
+      },
+    );
   },
 );

@@ -1,5 +1,7 @@
 import { Settings } from "@goodbots/core/settings";
 import type { Warning } from "@goodbots/domain/settings";
+import { Rule } from "@goodbots/domain/rule";
+import type { InstallRules } from "@goodbots/domain/rule";
 import { defaultModel, Model } from "@goodbots/domain/settings";
 import {
   Array,
@@ -8,6 +10,7 @@ import {
   Layer,
   Option,
   Path,
+  Record,
   Ref,
   Result,
   Schema,
@@ -36,12 +39,33 @@ const decodeVersion = Schema.decodeUnknownOption(
 /** A value as YAML gives it, whatever it is. */
 const decodeValue = Schema.decodeUnknownSync(Schema.Unknown);
 
-/** No model set. */
-const unset = Option.none<Array.NonEmptyReadonlyArray<string>>();
+const decodeRule = Schema.decodeUnknownOption(Rule);
 
-/** The file as a whole is at fault, so every setting takes its default. */
+/** `on` or `off`, as YAML 1.2 reads them, or a plain true or false. */
+const decodeSwitch = Schema.decodeUnknownOption(Schema.Literals([true, false, "on", "off"]));
+
+const noRules: InstallRules = {};
+const unreadable: InstallRules = "unreadable";
+
+/** What a file that sets nothing gives: every default. */
+const nothing = {
+  model: Option.none<Array.NonEmptyReadonlyArray<string>>(),
+  rules: noRules,
+  webMark: true,
+};
+
+const loosest: Rule = "allow";
+
+/** From the loosest rule to the strictest. */
+const strictness = ["allow", "ask", "never"] as const satisfies ReadonlyArray<Rule>;
+
+/**
+ * The file as a whole is at fault, so every setting takes its default; but its rules are unreadable, not none, since
+ * a `never` may be in the text goodbots can't read.
+ */
 const unusable = (message: string, line?: number) => ({
-  model: unset,
+  ...nothing,
+  rules: unreadable,
   warnings: [{ field: undefined, line, message }] satisfies ReadonlyArray<Warning>,
 });
 
@@ -61,13 +85,28 @@ const parse = (text: string) => {
     );
   }
 
+  // goodbots writes `version:` there, so an empty file is one being written, or one emptied by mistake.
+  if (String.isEmpty(String.trim(text))) {
+    return unusable("it is empty, so every setting takes its default and every tool asks");
+  }
+
   if (document.contents === null) {
-    return { model: unset, warnings: [] };
+    return { ...nothing, warnings: [] };
   }
 
   if (!isMap(document.contents)) {
     return unusable("it must hold settings as `name: value` lines");
   }
+
+  const unnamed = Array.filterMap(document.contents.items, ({ key }) =>
+    isScalar(key)
+      ? Result.failVoid
+      : Result.succeed<Warning>({
+          field: undefined,
+          line: isNode(key) && key.range ? lines.linePos(key.range[0]).line : undefined,
+          message: "a setting whose name isn't plain text is ignored",
+        }),
+  );
 
   const fields = Array.filterMap(document.contents.items, ({ key, value }) =>
     isScalar(key)
@@ -88,6 +127,61 @@ const parse = (text: string) => {
     Option.flatMap(firstOf("version"), ({ value }) => Option.flatMap(value, decodeVersion)),
     (written) => written > version,
   );
+
+  // The first `rules` block as written: a pointer to another block isn't read, so it gets a warning rather than no
+  // rules.
+  const section = Option.getOrUndefined(
+    Array.findFirst(document.contents.items, ({ key }) => isScalar(key) && key.value === "rules"),
+  )?.value;
+
+  const pairs = isMap(section) ? section.items : [];
+
+  const ruleLines = Array.filterMap(pairs, ({ key, value }) =>
+    isScalar(key)
+      ? Result.succeed({
+          tool: `${key.value}`,
+          // A line goodbots can't read asks: leaving it out would drop a `never` without a word.
+          rule: decodeRule(isScalar(value) ? value.value : undefined),
+          line: key.range ? lines.linePos(key.range[0]).line : undefined,
+        })
+      : Result.failVoid,
+  );
+
+  // A block goodbots can't read whole may hold any rule for any tool: one that isn't lines, one written twice, or a
+  // line whose tool it can't name, as a pointer or a merge of another block.
+  const isWhole =
+    (section === undefined || isMap(section) || (isScalar(section) && section.value === null)) &&
+    Array.filter(fields, ({ name }) => name === "rules").length <= 1 &&
+    pairs.length === ruleLines.length &&
+    !Array.some(ruleLines, ({ tool }) => tool === "<<");
+
+  // Of two lines for one tool, the strictest applies.
+  const strictest = (tool: string) =>
+    Array.reduce(
+      Array.filter(ruleLines, (line) => line.tool === tool),
+      loosest,
+      (rule: Rule, line) => {
+        const next = Option.getOrElse(line.rule, (): Rule => "ask");
+
+        return strictness.indexOf(rule) > strictness.indexOf(next) ? rule : next;
+      },
+    );
+
+  const misread = Array.filterMap(ruleLines, ({ tool, rule, line }) => {
+    const isOnly = Array.filter(ruleLines, (other) => other.tool === tool).length === 1;
+
+    if (Option.isSome(rule) && isOnly) {
+      return Result.failVoid;
+    }
+
+    return Result.succeed<Warning>({
+      field: `rules.${tool}`,
+      line,
+      message: Option.isSome(rule)
+        ? "it is written twice, so the strictest line applies"
+        : "it must be allow, ask or never, so the tool asks",
+    });
+  });
 
   const problemWith = (field: (typeof fields)[number]) => {
     const { name, value } = field;
@@ -120,6 +214,24 @@ const parse = (text: string) => {
         : Option.none();
     }
 
+    if (name === "rules") {
+      return isWhole
+        ? Option.none()
+        : Option.some("it must hold one plain `Tool: rule` line per tool, so every tool asks");
+    }
+
+    if (name === "webMark") {
+      return Option.match(decodeSwitch(value.value), {
+        onNone: () => Option.some("it must be on or off, so it stays on"),
+        onSome: (word) =>
+          word === true || word === "on"
+            ? Option.none()
+            : Option.some(
+                "it is off: a turn that read the web changes things outside without asking, where a rule allows it",
+              ),
+      });
+    }
+
     return isLater ? Option.none() : Option.some("goodbots doesn't know this setting");
   };
 
@@ -135,7 +247,14 @@ const parse = (text: string) => {
 
   return {
     model: Option.map(model, (names) => (String.isString(names) ? Array.of(names) : names)),
-    warnings,
+    rules: isWhole
+      ? Record.fromEntries(Array.map(ruleLines, ({ tool }) => [tool, strictest(tool)]))
+      : unreadable,
+    webMark: Option.match(
+      Option.flatMap(firstOf("webMark"), ({ value }) => Option.flatMap(value, decodeSwitch)),
+      { onNone: () => true, onSome: (word) => word === true || word === "on" },
+    ),
+    warnings: [...warnings, ...unnamed, ...misread],
   };
 };
 
@@ -163,7 +282,7 @@ export const layer = (options: Options) =>
       );
 
       const current = Effect.gen(function* () {
-        const { model, warnings } = yield* read;
+        const { model, warnings, ...rest } = yield* read;
 
         const lines = Array.join(
           Array.map(
@@ -178,7 +297,11 @@ export const layer = (options: Options) =>
           yield* Effect.logWarning(lines);
         }
 
-        return { model: Option.getOrElse(model, () => Array.of(defaultModel)), warnings };
+        return {
+          model: Option.getOrElse(model, () => Array.of(defaultModel)),
+          ...rest,
+          warnings,
+        };
       });
 
       // Read once at start, so the log says what is wrong before the first turn.
