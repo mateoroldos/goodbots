@@ -48,9 +48,11 @@ const languageModel = (name: string, chatGpt: Effect.Success<typeof ChatGpt.make
 
   return Match.value(provider).pipe(
     Match.when("anthropic", () =>
-      AnthropicLanguageModel.layer({ model }).pipe(
-        Layer.provide(AnthropicClient.layerConfig({ apiKey: key("ANTHROPIC_API_KEY") })),
-      ),
+      // Anthropic caches a prompt only when asked: this marks the last block, so each step reads the ones before it.
+      AnthropicLanguageModel.layer({
+        model,
+        config: { cache_control: { type: "ephemeral" } },
+      }).pipe(Layer.provide(AnthropicClient.layerConfig({ apiKey: key("ANTHROPIC_API_KEY") }))),
     ),
     Match.when("openrouter", () =>
       OpenRouterLanguageModel.layer({ model }).pipe(

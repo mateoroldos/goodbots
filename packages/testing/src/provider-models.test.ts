@@ -238,3 +238,35 @@ it.live(
       ]);
     }).pipe(Effect.scoped),
 );
+
+it.effect("asks Anthropic to cache the prompt", () => {
+  const sent: Array<unknown> = [];
+
+  const fetch: typeof globalThis.fetch = Object.assign(
+    async (...[, init]: Parameters<typeof globalThis.fetch>) => {
+      sent.push(await new Response(init?.body).json());
+
+      return new Response("Not this time", { status: 400 });
+    },
+    { preconnect: globalThis.fetch.preconnect },
+  );
+
+  return Effect.gen(function* () {
+    // Streamed, as every request core makes is.
+    yield* LanguageModel.streamText({ prompt: "Hi" }).pipe(
+      Stream.runDrain,
+      Effect.provide(
+        Layer.unwrap(
+          Effect.map(Models.Service, (models) =>
+            Array.headNonEmpty(models.chain(["anthropic/claude-x"])),
+          ),
+        ),
+      ),
+      Effect.exit,
+    );
+
+    assert.containSubset(sent, [
+      { model: "claude-x", cache_control: { type: "ephemeral" }, stream: true },
+    ]);
+  }).pipe(Effect.provide(modelsWith(fetch)));
+});
