@@ -575,6 +575,9 @@ it.layer(BunServices.layer)((it) => {
           ["branch.main.remote", "origin"],
           ["branch.main.merge", "refs/heads/main"],
           ["core.ignoreCase", "true"],
+          ["alias.co", "!touch never-run"],
+          ["credential.helper", "store"],
+          ["http.proxy", "http://127.0.0.1:9"],
           ["pull.rebase", "true"],
         ],
         (args) => git(folder, "config", ...args),
@@ -807,5 +810,147 @@ exec ${Bun.which("git")} "$@"
           `rewritten. goodbots keeps the version before it as refs/goodbots/kept/${amended}`,
         );
       }),
+  );
+
+  it.effect("reads only the agent files a version can hold, and says which it skips", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      const agent = (n: number, name: string) =>
+        String.replace("0001", `000${n}`)(String.replaceAll("Mia", name)(mia));
+
+      const other = yield* folderWith({ "tom.md": agent(2, "Tom") });
+      let logged = "";
+
+      const logger = Logger.make(({ message }) => {
+        logged += `${message}\n`;
+      });
+
+      yield* fileSystem.symlink(`${other}/tom.md`, `${folder}/agents/tom.md`);
+      yield* fileSystem.writeFileString(`${folder}/agents/.ana.md`, agent(3, "Ana"));
+      yield* fileSystem.writeFileString(
+        `${folder}/agents/big.md`,
+        `${agent(4, "Big")}${String.repeat(1024 * 1024)("a")}`,
+      );
+      // A pipe never ends, so reading it would hang the start.
+      yield* Effect.promise(() => Bun.$`mkfifo ${folder}/agents/pipe.md`.quiet());
+
+      const agents = yield* start(folder).pipe(Effect.provide(Logger.layer([logger])));
+
+      assert.deepStrictEqual(agents, ["Mia"]);
+
+      for (const file of ["tom.md", ".ana.md", "big.md", "pipe.md"]) {
+        assert.include(logged, `Skipping agents/${file}`);
+      }
+    }),
+  );
+
+  it.effect("reads no agents from a folder that is a link, which no version can hold", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({});
+      const other = yield* folderWith({ "mia.md": mia });
+
+      yield* start(folder);
+      yield* fileSystem.symlink(other, `${folder}/agents`);
+
+      assert.deepStrictEqual(yield* start(folder), []);
+      assert.isTrue(Option.isSome(yield* current(folder)));
+    }),
+  );
+
+  it.effect.each([
+    {
+      case: "is ignored",
+      file: "agents/tom.md",
+      given: (folder: string) =>
+        git(folder, "config", "core.excludesFile", `${folder}/agents/ignore`),
+    },
+    { case: "isn't text", file: "agents/mia.md", given: () => Effect.void },
+    {
+      case: "git was told not to watch",
+      file: "agents/mia.md",
+      given: (folder: string) => git(folder, "update-index", "--assume-unchanged", "agents/mia.md"),
+    },
+    {
+      case: "has a name git takes for another's",
+      file: "agents/MIA.md",
+      given: (folder: string) => git(folder, "config", "core.ignoreCase", "true"),
+    },
+    { case: "is named like a secret", file: "agents/id_rsa_notes.md", given: () => Effect.void },
+    {
+      case: "you stopped tracking",
+      file: "agents/mia.md",
+      given: (folder: string) => git(folder, "rm", "--quiet", "--cached", "agents/mia.md"),
+    },
+  ])("answers no version while an agent file it reads $case", ({ file, given }) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+      let logged = "";
+
+      const logger = Logger.make(({ message }) => {
+        logged += `${message}\n`;
+      });
+
+      yield* start(folder);
+      yield* fileSystem.writeFileString(`${folder}/agents/ignore`, "tom.md\n");
+      yield* fileSystem.writeFileString(`${folder}/${file}`, `${mia}\u0000`);
+      yield* fileSystem.makeDirectory(`${folder}/memory`);
+      yield* fileSystem.writeFileString(`${folder}/memory/trip.md`, "Sofi flies on Monday.\n");
+      yield* given(folder);
+
+      const version = yield* current(folder).pipe(Effect.provide(Logger.layer([logger])));
+
+      assert.deepStrictEqual(version, Option.none());
+      assert.include(logged, file);
+      // Everything else you edited is saved all the same.
+      assert.deepStrictEqual(yield* git(folder, "show", "HEAD:memory/trip.md"), [
+        "Sofi flies on Monday.",
+      ]);
+    }),
+  );
+
+  it.effect("saves each edit in a repository set to stop looking at the files it commits", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+      yield* git(folder, "config", "core.ignoreStat", "true");
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}One.\n`);
+      yield* current(folder);
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Two.\n`);
+
+      const version = Option.getOrThrow(yield* current(folder));
+
+      assert.strictEqual(
+        Array.last(yield* git(folder, "show", `${version}:agents/mia.md`)).pipe(Option.getOrThrow),
+        "Two.",
+      );
+    }),
+  );
+
+  it.effect("answers a version when the only file left out is one the agent reader skips", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+      yield* fileSystem.writeFileString(
+        `${folder}/agents/big.md`,
+        String.repeat(1024 * 1024 + 1)("a"),
+      );
+      yield* fileSystem.writeFileString(`${folder}/agents/notes.txt`, "\u0000");
+      yield* fileSystem.writeFileString(`${folder}/agents/.tom.md`, mia);
+      yield* fileSystem.writeFileString(`${folder}/agents/README.md`, "# My agents\n");
+      yield* fileSystem.writeFileString(
+        `${folder}/.gitignore`,
+        "agents/notes.txt\nagents/.tom.md\nagents/README.md\n",
+      );
+
+      assert.isTrue(Option.isSome(yield* current(folder)));
+    }),
   );
 });
