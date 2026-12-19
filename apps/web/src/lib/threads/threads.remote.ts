@@ -4,7 +4,7 @@ import { ActivityLog } from "@goodbots/core/activity-log";
 import { Agents } from "@goodbots/core/agents";
 import { Threads } from "@goodbots/core/threads";
 import type { Message } from "@goodbots/domain/message";
-import { Author, MessageId, textOf } from "@goodbots/domain/message";
+import { Author, contextOf, MessageId, textOf } from "@goodbots/domain/message";
 import type { Turn } from "@goodbots/domain/turn";
 import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
@@ -44,7 +44,15 @@ export interface ToolLine {
  */
 export interface Line {
   readonly id: string;
-  readonly kind: "yours" | "summary" | "working" | "waiting" | "agent" | "problem" | "stopped";
+  readonly kind:
+    | "sees"
+    | "yours"
+    | "summary"
+    | "working"
+    | "waiting"
+    | "agent"
+    | "problem"
+    | "stopped";
   readonly text: string;
   readonly tools: ReadonlyArray<ToolLine>;
 }
@@ -172,7 +180,8 @@ const withSummaries = (lines: ReadonlyArray<Line>, messages: ReadonlyArray<Messa
       );
 
       const at = Option.getOrElse(
-        Array.findFirstIndex(placed, ({ id }) => id === target),
+        // Before what the agent saw with that message, which is the row above it.
+        Array.findFirstIndex(placed, ({ id }) => id === `${target}/sees` || id === target),
         () => placed.length,
       );
 
@@ -195,15 +204,19 @@ const linesOf = ({ messages, turns }: Threads.Conversation) => {
     const own = byTurn[turn.id] ?? [];
 
     return [
-      ...Array.filterMap(own, (message) =>
+      ...Array.flatMap(own, (message): ReadonlyArray<Line> =>
         Author.guards.You(message.author)
-          ? Result.succeed({
-              id: message.id,
-              kind: "yours" as const,
-              text: textOf(message),
-              tools: [],
-            })
-          : Result.failVoid,
+          ? [
+              // What the agent was told about the project with this message, word for word.
+              ...Array.map(Option.toArray(contextOf(message)), (text) => ({
+                id: `${message.id}/sees`,
+                kind: "sees" as const,
+                text,
+                tools: [],
+              })),
+              { id: message.id, kind: "yours", text: textOf(message), tools: [] },
+            ]
+          : [],
       ),
       ...Option.match(replyOf(turn, own), {
         onSome: (reply) => [{ id: turn.id, ...reply }],

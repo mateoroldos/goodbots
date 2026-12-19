@@ -1,6 +1,13 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { Agent, AgentId, AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
-import { Author, Message, MessageId, readOutside, textOf } from "@goodbots/domain/message";
+import {
+  Author,
+  contextOf,
+  Message,
+  MessageId,
+  readOutside,
+  textOf,
+} from "@goodbots/domain/message";
 import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -43,7 +50,9 @@ import { Models } from "../models/models.ts";
 import { Steps } from "../steps/steps.ts";
 import { Results } from "./results.ts";
 import { Versions } from "../versions/versions.ts";
+import { ProjectContext } from "./project-context.ts";
 import { Summary } from "./summary.ts";
+import { ProjectStore } from "../projects/project-store.ts";
 import { ThreadStore } from "./thread-store.ts";
 
 export class TurnFailed extends Schema.TaggedError<TurnFailed, { readonly brand: unique symbol }>()(
@@ -168,7 +177,15 @@ const denied =
 /** A message as the model reads it. Each step of the agent's goes back as the model wrote it, its tool results after it. */
 const messagesOf = (entry: Message): ReadonlyArray<Prompt.MessageEncoded> =>
   Author.match(entry.author, {
-    You: (): ReadonlyArray<Prompt.MessageEncoded> => [{ role: "user", content: textOf(entry) }],
+    You: (): ReadonlyArray<Prompt.MessageEncoded> => [
+      {
+        role: "user",
+        content: Option.match(contextOf(entry), {
+          onNone: () => textOf(entry),
+          onSome: (context) => `${ProjectContext.block(context)}\n\n${textOf(entry)}`,
+        }),
+      },
+    ],
     Agent: (): ReadonlyArray<Prompt.MessageEncoded> => {
       const answered = Array.filter(entry.parts, (part) => part.type === "tool-result");
 
@@ -204,17 +221,31 @@ const messagesOf = (entry: Message): ReadonlyArray<Prompt.MessageEncoded> =>
 
 /**
  * The prompt for a turn's next step: the agent's instructions, then the thread. With a summary, the latest one
- * stands in for every message before the one it keeps from.
+ * stands in for every message before the one it keeps from, and carries the latest context they came with.
  */
 const promptOf = (instructions: string, history: ReadonlyArray<Message>) => {
   const { previous, rest } = Summary.unsummarised(history);
+  const kept = Array.head(rest);
+
+  const context = ProjectContext.latest(
+    Array.takeWhile(history, ({ id }) => Option.isNone(kept) || id !== kept.value.id),
+  );
 
   return Prompt.make([
     { role: "system", content: instructions },
     ...Option.match(previous, {
       onNone: (): ReadonlyArray<Prompt.MessageEncoded> => [],
       onSome: (text): ReadonlyArray<Prompt.MessageEncoded> => [
-        { role: "user", content: `${Summary.lead}\n\n${text}` },
+        {
+          role: "user",
+          content: Array.join(
+            [
+              `${Summary.lead}\n\n${text}`,
+              ...Array.map(Option.toArray(context), ProjectContext.block),
+            ],
+            "\n\n",
+          ),
+        },
       ],
     }),
     ...Array.flatMap(rest, messagesOf),
@@ -304,6 +335,7 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* ThreadStore.Service;
+    const projects = yield* ProjectStore.Service;
     const agents = yield* Agents.Service;
     const versions = yield* Versions.Service;
     const models = yield* Models.Service;
@@ -936,12 +968,30 @@ export const layer = Layer.effect(
       const turnId = TurnId.fromUuid(yield* random.uuidV7());
       const now = yield* DateTime.now;
 
+      // A project thread's agent reads where the project stands with your first message, then once it changed.
+      const context = yield* Option.match(Option.fromNullishOr(thread.projectId), {
+        onNone: () => Effect.succeed(Option.none<string>()),
+        onSome: (projectId) =>
+          Effect.gen(function* () {
+            const told = ProjectContext.latest(yield* store.history(threadId));
+            const current = ProjectContext.of(yield* projects.get(projectId).pipe(Effect.orDie));
+
+            return Option.contains(told, current) ? Option.none<string>() : Option.some(current);
+          }),
+      });
+
       const yours = Message.make({
         id: messageId,
         threadId,
         turnId,
         author: Author.cases.You.make({}),
-        parts: [{ type: "text", text }],
+        parts: [
+          ...Array.map(Option.toArray(context), (told) => ({
+            type: "context" as const,
+            text: told,
+          })),
+          { type: "text", text },
+        ],
         createdAt: now,
       });
 

@@ -131,6 +131,12 @@
                     what you send meanwhile goes with it.
                   </MarkerContent>
                 </Marker>
+              {:else if line.kind === "sees"}
+                <Marker>
+                  <MarkerContent class="whitespace-pre-line">
+                    {thread.agent} sees: {line.text}
+                  </MarkerContent>
+                </Marker>
               {:else if line.kind === "summary"}
                 <Marker>
                   <details class="min-w-0">

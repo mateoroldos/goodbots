@@ -28,13 +28,7 @@ export const layer = Layer.effect(
       );
     });
 
-    const setStatus = Effect.fn("ProjectStore.setStatus")(function* (
-      projectId: ProjectId,
-      status: string,
-      by: Attribution,
-    ) {
-      const at = yield* DateTime.now;
-
+    const get = Effect.fn("ProjectStore.get")(function* (projectId: ProjectId) {
       const [row] = yield* database
         .select()
         .from(table)
@@ -45,7 +39,16 @@ export const layer = Layer.effect(
         return yield* new ProjectNotFound({ projectId });
       }
 
-      const changed = Project.make({ ...(yield* fromRow(row).pipe(Effect.orDie)), status });
+      return yield* fromRow(row).pipe(Effect.orDie);
+    });
+
+    const setStatus = Effect.fn("ProjectStore.setStatus")(function* (
+      projectId: ProjectId,
+      status: string,
+      by: Attribution,
+    ) {
+      const at = yield* DateTime.now;
+      const changed = Project.make({ ...(yield* get(projectId)), status });
 
       yield* write(
         projectStatusSet(changed, at, by),
@@ -61,7 +64,7 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(row));
     }).pipe(Effect.orDie, Effect.withSpan("ProjectStore.list"));
 
-    return ProjectStore.Service.of({ add, setStatus, list });
+    return ProjectStore.Service.of({ add, get, setStatus, list });
   }),
 );
 
