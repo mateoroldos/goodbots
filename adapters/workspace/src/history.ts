@@ -29,7 +29,7 @@ class GitFailed extends Schema.TaggedError<GitFailed, { readonly brand: unique s
   {
     folder: Schema.String,
     command: Schema.String,
-    exitCode: Schema.Finite,
+    stdout: Schema.String,
     stderr: Schema.String,
   },
 ) {
@@ -38,7 +38,10 @@ class GitFailed extends Schema.TaggedError<GitFailed, { readonly brand: unique s
   }
 }
 
-/** Another program holds one of git's locks. goodbots waits for it and never removes it. */
+/**
+ * Another program holds one of git's locks, or moved the branch as goodbots committed. goodbots waits and tries
+ * again, and never removes a lock.
+ */
 class GitLocked extends Schema.TaggedError<GitLocked, { readonly brand: unique symbol }>()(
   "WorkspaceHistory.GitLocked",
   { folder: Schema.String, stderr: Schema.String },
@@ -58,6 +61,20 @@ class GitUnfinished extends Schema.TaggedError<GitUnfinished, { readonly brand: 
   }
 }
 
+/**
+ * The repository's own config holds a key goodbots doesn't accept, which may name a command git would run. Git trusts
+ * a repository's config when you own its folder; goodbots turns that check off (`safe.directory`) to run on a volume,
+ * so it checks itself.
+ */
+class GitUntrusted extends Schema.TaggedError<GitUntrusted, { readonly brand: unique symbol }>()(
+  "WorkspaceHistory.GitUntrusted",
+  { folder: Schema.String, found: Schema.Array(Schema.String) },
+) {
+  override get message() {
+    return `goodbots saves no versions of ${this.folder} while its .git/config sets ${Array.join(this.found, ", ")}: git may run a command it names. Remove it from .git/config.`;
+  }
+}
+
 /** No git, or one too old to run what goodbots asks of it. */
 class GitUnavailable extends Schema.TaggedError<
   GitUnavailable,
@@ -67,8 +84,31 @@ class GitUnavailable extends Schema.TaggedError<
 /** The first git whose `init` names the branch. */
 const oldestGit = { major: 2, minor: 28 };
 
-/** Never in the history, whatever the workspace's own `.gitignore` says: secrets, and what a first start cut short left. */
-const excluded = /(^|\/)\.env(rc|\.[^/]*)?(\/|$)|^\.goodbots-/;
+/** What a workspace is made of. goodbots commits nothing else, so an editor's files or a stray download never become a version. */
+const included = /^(goodbots\.yaml|\.gitignore|\.gitattributes|(agents|skills|memory)\/.+)$/;
+
+/**
+ * Never in the history, even inside the folders above: files whose name says they hold a secret. A version is for
+ * good, so a secret in one can't be taken out.
+ */
+const excluded =
+  /(^|\/)(\.env(rc|\.[^/]*)?|\.ssh|\.aws|\.gnupg)(\/|$)|(^|\/)(\.npmrc|\.netrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519)[^/]*|credentials[^/]*\.json|\.git-credentials|\.pgpass|\.htpasswd|[^/]*\.(env|pem|key|p12|pfx|kdbx|jks|keystore))$/i;
+
+/**
+ * The config goodbots accepts in a workspace's repository: what `git init`, `git clone` and everyday use write, none of
+ * which makes git run a command, load more config or fetch in the commands goodbots runs. Anything else is refused,
+ * so a key a later git learns to run, as 2.54 did with `hook.<name>.command`, is refused before goodbots knows it.
+ */
+const trusted = [
+  /^core\.(?!(sshcommand|gitproxy|alternaterefscommand|editor|pager|askpass)$)[a-z0-9]+$/,
+  /^extensions\.(objectformat|refstorage|worktreeconfig)$/,
+  /^remote\..*\.(url|pushurl|fetch|push)$/s,
+  /^branch\..*\.(remote|merge|rebase|description)$/s,
+  /^submodule\..*\.(url|active)$/s,
+  /^commit\.(?!template$)[a-z]+$/,
+  /^diff\.(ignoresubmodules|renames|algorithm)$/,
+  /^(user|init|gc|maintenance|index|feature|color|i18n|advice|safe|status|log|fetch|pull|push|merge|rebase|tag)\.[a-z0-9]+$/,
+];
 
 /** What git keeps in its folder while a merge, rebase, cherry-pick or revert waits for you to finish it. */
 const unfinished = [
@@ -99,6 +139,8 @@ const settings = {
   "commit.gpgSign": "false",
   "gc.auto": "0",
   "maintenance.auto": "false",
+  // A repository inside the workspace has a config of its own, which goodbots doesn't check: git never reads it.
+  "diff.ignoreSubmodules": "all",
 };
 
 const decodeCommitId = Schema.decodeUnknownEffect(CommitId);
@@ -119,10 +161,14 @@ const makeGit = Effect.fnUntraced(function* (folder: string, gitDir: string) {
   const env = {
     PATH: searchPath,
     GIT_DIR: gitDir,
+    // Whatever `core.worktree` says in the repository's config.
+    GIT_WORK_TREE: folder,
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_LITERAL_PATHSPECS: "1",
     GIT_OPTIONAL_LOCKS: "0",
+    // Git 2.45 and later: never fetch an object the repository says a remote holds.
+    GIT_NO_LAZY_FETCH: "1",
     GIT_AUTHOR_NAME: "goodbots",
     GIT_AUTHOR_EMAIL: "goodbots@goodbots.invalid",
     GIT_COMMITTER_NAME: "goodbots",
@@ -157,11 +203,11 @@ const makeGit = Effect.fnUntraced(function* (folder: string, gitDir: string) {
       return stdout;
     }
 
-    if (String.includes("File exists")(stderr)) {
+    if (/File exists|cannot lock ref/.test(stderr)) {
       return yield* new GitLocked({ folder, stderr });
     }
 
-    return yield* new GitFailed({ folder, command: Array.join(args, " "), exitCode, stderr });
+    return yield* new GitFailed({ folder, command: Array.join(args, " "), stdout, stderr });
   }, Effect.scoped);
 
   // Two seconds of waiting, longer than any command another program runs on its own.
@@ -192,6 +238,23 @@ const requireGit = Effect.fnUntraced(function* (git: Git) {
     (Number(major) === oldestGit.major && Number(minor) < oldestGit.minor)
   ) {
     return yield* new GitUnavailable({ found: String.trim(printed) });
+  }
+});
+
+/** Fails when the repository's config holds a key goodbots doesn't accept. Reading the config runs nothing. */
+const requireTrusted = Effect.fnUntraced(function* (folder: string, git: Git) {
+  // Every config git reads: the repository's, its worktree's and goodbots' own settings. Yours and the system's are off.
+  const names = yield* git(["config", "--includes", "--name-only", "--list", "-z"]);
+
+  const found = Array.dedupe(
+    Array.filter(
+      String.split(names, "\0"),
+      (name) => name !== "" && !Array.some(trusted, (accepted) => accepted.test(name)),
+    ),
+  );
+
+  if (Array.isReadonlyArrayNonEmpty(found)) {
+    return yield* new GitUntrusted({ folder, found });
   }
 });
 
@@ -242,8 +305,7 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
   const entries = Array.filter(
     all,
     (entry) =>
-      // A file staged, then deleted, was never in a version.
-      lettersOf(entry) !== "AD" &&
+      included.test(fileOf(entry)) &&
       !excluded.test(fileOf(entry)) &&
       !(lettersOf(entry) === "??" && untracked.includes(fileOf(entry))),
   );
@@ -342,6 +404,7 @@ const open = Effect.fn("WorkspaceHistory.open")(function* (folder: string) {
   const versions = yield* git(["rev-list", "--all", "--max-count=1"]);
 
   if (String.isEmpty(versions)) {
+    yield* requireTrusted(folder, git);
     yield* git(["symbolic-ref", "HEAD", "refs/heads/main"]);
     yield* saveFirst(folder, git);
   }
@@ -356,6 +419,10 @@ const open = Effect.fn("WorkspaceHistory.open")(function* (folder: string) {
 const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder: string, git: Git) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+
+  // Before `status`, which already runs a filter the config names.
+  yield* requireTrusted(folder, git);
+
   const { kept, added, conflicts } = yield* changed(folder, git);
 
   if (Array.isReadonlyArrayNonEmpty(kept) || Array.isReadonlyArrayNonEmpty(conflicts)) {
@@ -394,9 +461,12 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
       ],
       Array.join(kept, "\0"),
     ).pipe(
-      // Git exits with 1 when the files turn out the same as the version: only their line endings differed.
+      // The files turn out the same as the version: only their line endings differed, or you staged a file and
+      // deleted it. Git says so in English, with no language set for it.
       Effect.catchIf(
-        (error) => Predicate.isTagged(error, "WorkspaceHistory.GitFailed") && error.exitCode === 1,
+        (error) =>
+          Predicate.isTagged(error, "WorkspaceHistory.GitFailed") &&
+          /^(nothing|no changes)( added)? to commit/m.test(error.stdout),
         () => Effect.void,
       ),
     );

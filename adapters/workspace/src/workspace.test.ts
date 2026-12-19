@@ -377,10 +377,19 @@ it.layer(BunServices.layer)((it) => {
       );
       assert.deepStrictEqual(yield* git(folder, "status", "--porcelain"), []);
 
+      // A file of your own that you track and edited: git then words "nothing to save" another way.
+      yield* fileSystem.writeFileString(`${folder}/notes.md`, "Mine.\n");
+      yield* git(folder, "add", "--force", "notes.md");
+      yield* git(folder, "-c", "user.name=You", "-c", "user.email=you@x", "commit", "-qm", "Mine");
+      yield* fileSystem.writeFileString(`${folder}/notes.md`, "Still mine.\n");
+
+      const mine = yield* current(folder);
+
       // Only its line endings change, which the history doesn't hold: there is nothing to save, and no failure.
       yield* fileSystem.writeFileString(`${folder}/agents/ana.md`, mia.replaceAll("\n", "\r\n"));
 
-      assert.deepStrictEqual(yield* current(folder), version);
+      assert.deepStrictEqual(yield* current(folder), mine);
+      assert.isTrue(Option.isSome(mine));
     }),
   );
 
@@ -414,6 +423,271 @@ it.layer(BunServices.layer)((it) => {
 
       assert.deepStrictEqual(yield* current(folder), Option.none());
       assert.deepStrictEqual(yield* git(folder, "rev-list", "--all", "--count"), before);
+    }),
+  );
+
+  it.effect(
+    "saves only the workspace's own files, and none whose name says it holds a secret",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const folder = yield* folderWith({ "agents/mia.md": mia });
+
+        yield* start(folder);
+
+        yield* Effect.forEach(
+          [
+            "agents/mia.md",
+            "skills/trips/SKILL.md",
+            "notes/todo.md",
+            ".obsidian/workspace.json",
+            "id_ed25519",
+            "credentials.json",
+            ".npmrc",
+            "agents/secrets.env",
+            "agents/tls/server.pem",
+            "agents/credentials.prod.json",
+            "skills/deploy/.aws/config",
+            "memory/id_rsa",
+            "memory/.netrc",
+            "agents/KEY.PEM",
+            "agents/.git-credentials",
+            "memory/vault.kdbx",
+          ],
+          (file) =>
+            Effect.andThen(
+              fileSystem.makeDirectory(path.dirname(`${folder}/${file}`), { recursive: true }),
+              fileSystem.writeFileString(`${folder}/${file}`, "Not a real key.\n"),
+            ),
+        );
+        yield* current(folder);
+
+        assert.deepStrictEqual(yield* git(folder, "show", "--format=", "--name-status"), [
+          "M\tagents/mia.md",
+          "A\tskills/trips/SKILL.md",
+        ]);
+      }),
+  );
+
+  it.effect.each([
+    { case: "a filter", config: (ran: string) => [["filter.x.clean", `touch ${ran}`]] },
+    { case: "a file it includes", config: () => [["include.path", "../agents/extra.cfg"]] },
+    {
+      case: "a filter in its worktree config",
+      config: (ran: string) => [
+        ["extensions.worktreeConfig", "true"],
+        ["--worktree", "filter.x.clean", `touch ${ran}`],
+      ],
+    },
+    {
+      case: "a remote's program",
+      config: (ran: string) => [["remote.origin.uploadpack", `touch ${ran}`]],
+    },
+    {
+      case: "a hook",
+      config: (ran: string) => [
+        ["hook.x.command", `touch ${ran}`],
+        ["hook.x.event", "reference-transaction"],
+      ],
+    },
+    { case: "a key goodbots doesn't know", config: () => [["later.program", "true"]] },
+    { case: "a program for ssh", config: (ran: string) => [["core.sshCommand", `touch ${ran}`]] },
+  ])("runs no command the repository's config names through $case, and saves nothing", (given) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+      const ran = `${folder}/filter-ran`;
+
+      yield* start(folder);
+      // Harmless today; an agent that can write files could add a filter to it tomorrow.
+      yield* fileSystem.writeFileString(`${folder}/agents/extra.cfg`, "[user]\n\tname = You\n");
+      yield* Effect.forEach(given.config(ran), (args) => git(folder, "config", ...args));
+      yield* fileSystem.writeFileString(`${folder}/.gitattributes`, "* filter=x\n");
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+
+      // Once at a start, which reads the history, and once at a turn.
+      yield* start(folder);
+
+      assert.deepStrictEqual(yield* current(folder), Option.none());
+      assert.isFalse(yield* fileSystem.exists(ran));
+      assert.deepStrictEqual(yield* versions(folder), firstVersion);
+    }),
+  );
+
+  it.effect("stops before the first version of a repository whose config names a filter", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      const folder = yield* folderWith({
+        "goodbots.yaml": "",
+        ".gitattributes": "* filter=x\n",
+        "agents/mia.md": mia,
+      });
+
+      yield* git(folder, "init", "--quiet");
+      yield* git(folder, "config", "filter.x.clean", `touch ${folder}/filter-ran`);
+
+      assert.include(yield* refusal(folder), "sets filter.x.clean");
+      assert.isFalse(yield* fileSystem.exists(`${folder}/filter-ran`));
+    }),
+  );
+
+  it.effect("saves versions of a repository with the config a clone of your own has", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+
+      yield* Effect.forEach(
+        [
+          ["user.name", "You"],
+          ["user.email", "you@example.com"],
+          ["remote.origin.url", "git@example.com:you/workspace.git"],
+          ["remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"],
+          ["branch.main.remote", "origin"],
+          ["branch.main.merge", "refs/heads/main"],
+          ["core.ignoreCase", "true"],
+          ["pull.rebase", "true"],
+        ],
+        (args) => git(folder, "config", ...args),
+      );
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+
+      assert.isTrue(Option.isSome(yield* current(folder)));
+      assert.strictEqual((yield* versions(folder)).length, 1 + firstVersion.length);
+    }),
+  );
+
+  it.effect(
+    "runs no filter that a repository inside the workspace names, which it never reads",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia });
+        const inner = `${folder}/skills/trips`;
+        const ran = `${folder}/filter-ran`;
+        const yours = ["-c", "user.name=You", "-c", "user.email=you@example.com"];
+
+        yield* start(folder);
+        yield* fileSystem.makeDirectory(inner, { recursive: true });
+        yield* fileSystem.writeFileString(`${inner}/SKILL.md`, "Plan trips.\n");
+        yield* fileSystem.writeFileString(`${inner}/.gitattributes`, "* filter=x\n");
+        yield* git(inner, "init", "--quiet");
+        yield* git(inner, "add", ".");
+        yield* git(inner, ...yours, "commit", "--quiet", "--message=A skill");
+        // You commit it as a submodule, then its config gains a filter.
+        yield* git(folder, "add", "skills/trips");
+        yield* git(folder, ...yours, "commit", "--quiet", "--message=Mine");
+        yield* git(inner, "config", "filter.x.clean", `touch ${ran}`);
+        yield* fileSystem.writeFileString(`${inner}/SKILL.md`, "Plan trains\n");
+        yield* current(folder);
+
+        assert.isFalse(yield* fileSystem.exists(ran));
+      }),
+  );
+
+  it.effect("saves the workspace folder's files, wherever the repository's config points", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+      yield* git(folder, "config", "core.worktree", yield* folderWith({}));
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+
+      const version = Option.getOrThrow(yield* current(folder));
+
+      assert.include(yield* git(folder, "show", `${version}:agents/mia.md`), "Be brief.");
+    }),
+  );
+
+  it.effect("answers no version when git can't commit an edit, never one without it", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+      // A name that isn't UTF-8, which goodbots can't hand back to git.
+      yield* Effect.promise(() =>
+        Bun.$`printf hi > ${folder}/agents/$(printf 'caf\351.txt')`.quiet(),
+      );
+      yield* git(folder, "add", ".");
+      yield* git(
+        folder,
+        "-c",
+        "user.name=You",
+        "-c",
+        "user.email=you@example.com",
+        "commit",
+        "-qm",
+        "mine",
+      );
+      yield* Effect.promise(() => Bun.$`rm ${folder}/agents/$(printf 'caf\351.txt')`.quiet());
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+
+      assert.deepStrictEqual(yield* current(folder), Option.none());
+    }),
+  );
+
+  it.effect("tries again when another program moved the branch as it committed", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      // A git whose first commit fails the way git does when another commit landed first.
+      const programs = yield* folderWith({
+        git: `#!/bin/sh
+case " $* " in *" commit "*)
+  if [ ! -e "$0.failed" ]; then
+    : > "$0.failed"
+    echo "fatal: cannot lock ref 'HEAD': is at 2be9377 but expected 3a58e8c" >&2
+    exit 128
+  fi
+esac
+exec ${Bun.which("git")} "$@"
+`,
+      });
+
+      yield* fileSystem.chmod(`${programs}/git`, 0o755);
+      yield* start(folder);
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+
+      const version = yield* TestClock.withLive(current(folder)).pipe(
+        Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ PATH: programs }))),
+      );
+
+      assert.isTrue(yield* fileSystem.exists(`${programs}/git.failed`));
+      assert.deepStrictEqual(yield* git(folder, "rev-parse", "HEAD"), [Option.getOrThrow(version)]);
+      assert.strictEqual((yield* versions(folder)).length, 1 + firstVersion.length);
+    }),
+  );
+
+  it.effect("saves nothing for a file you staged and then deleted, and reads without writing", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+      yield* fileSystem.writeFileString(`${folder}/agents/tom.md`, mia);
+      yield* git(folder, "add", "agents/tom.md");
+      yield* fileSystem.remove(`${folder}/agents/tom.md`);
+
+      assert.deepStrictEqual(
+        Option.toArray(yield* current(folder)),
+        yield* git(folder, "rev-parse", "HEAD"),
+      );
+      assert.deepStrictEqual(yield* versions(folder), firstVersion);
+
+      // A file whose time changed makes git want to refresh its index, which a read must not do.
+      yield* fileSystem.utimes(`${folder}/agents/mia.md`, 1, 1);
+
+      const index = yield* fileSystem.readFile(`${folder}/.git/index`);
+
+      yield* current(folder);
+
+      assert.deepStrictEqual(yield* fileSystem.readFile(`${folder}/.git/index`), index);
     }),
   );
 });

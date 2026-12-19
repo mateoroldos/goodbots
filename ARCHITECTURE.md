@@ -84,9 +84,9 @@ A version is a commit in the workspace. The interface says version, History and 
 One adapter runs the git CLI, which the image ships. On a laptop without git 2.28 or later, goodbots runs with History off: edits save without a version, and History says what it needs.
 
 - goodbots' own git calls take turns. It waits for a lock another program holds, then names it; it never removes one.
-- Git runs with goodbots' own config, never yours: `safe.directory` set, hooks off, the author and committer set on each commit.
+- Git runs with goodbots' own config, never yours: `safe.directory` set, hooks off, the author and committer set on each commit. The workspace's own `.git/config` still applies, so goodbots saves no versions while it holds a key outside the ones goodbots accepts: a filter, a hook or a driver there runs a command.
 - Agents never write `.git/`: a setting there can run code.
-- The workspace holds text files only, under a size cap, so its history stays small.
+- goodbots commits only what a workspace is made of: `goodbots.yaml`, `.gitignore`, `.gitattributes`, and text files under a size cap in `agents/`, `skills/` and `memory/`. A file whose name says it holds a secret (`.env`, `*.pem`, `id_rsa`, `credentials*.json`) is never committed, since a version can't be taken back.
 - A daily job runs `git commit-graph write --reachable --changed-paths`, which keeps a file's History fast, then `git gc --auto`.
 
 ## Approvals
