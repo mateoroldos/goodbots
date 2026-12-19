@@ -25,6 +25,7 @@
     "@goodbots/mcp": "workspace:*",
     "@goodbots/models": "workspace:*",
     "@goodbots/ui": "workspace:*",
+    "@goodbots/web-http": "workspace:*",
     "@goodbots/workspace": "workspace:*",
     "effect": "catalog:",
     "uuid": "14.0.3"

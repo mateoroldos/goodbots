@@ -1,13 +1,16 @@
 import type { Policy, RuledBy } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
-import { Array, Context, Effect, Layer, Schema, Stream } from "effect";
+import { Array, Context, DateTime, Effect, Layer, Option, Schema, Stream } from "effect";
 import type { AiError, Prompt, Response, Tool } from "effect/ai";
 import { LanguageModel, Toolkit } from "effect/ai";
+import type { SecureRandom } from "effect/crypto/SecureRandom";
 import type { Projects } from "../projects/projects.ts";
 import type { ThreadStore } from "../threads/thread-store.ts";
 import { ProjectTools } from "../tools/project-tools.ts";
 import { ResultTools } from "../tools/result-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
+import { WebTools } from "../tools/web-tools.ts";
+import { Web } from "../web/web.ts";
 
 /** A piece of a step's answer as the model streams it, tool results included. */
 export type Part = Response.StreamPart<Record<string, Tool.Any>> & ReadMark & Ruled;
@@ -138,7 +141,7 @@ const reading = (policy: Policy, toolkits: ReadonlyArray<Toolkit.Any>): Policy =
     ? policy
     : { ...policy, rules: { ...policy.rules, [ResultTools.ReadResult.name]: "never" } };
 
-type Services = Projects.Service | ThreadStore.Service;
+type Services = Projects.Service | ThreadStore.Service | SecureRandom;
 
 /** Any of goodbots' tools: its schemas and its handler need nothing more than the kit's handlers give. */
 type Own = Tool.Tool<
@@ -163,25 +166,39 @@ const kit = <T extends Record<string, Own>>(
   handlers: Layer.Layer<Tool.HandlersFor<T>, never, Services>,
 ): Kit => ({ toolkit, handlers });
 
-/** The thread's tools besides the reader. */
-const others = ({ projectId, agentId }: Thread, policy: Policy): ReadonlyArray<Kit> =>
-  projectId === undefined
+/** The thread's tools besides the reader: its project's when it is in one, and the web's that are set up. */
+const others = (
+  { projectId, agentId }: Thread,
+  policy: Policy,
+  { searcher }: Web.Interface,
+  year: number,
+): ReadonlyArray<Kit> => [
+  ...(projectId === undefined
     ? []
-    : [kit(ProjectTools.toolkit(policy), ProjectTools.handlers(projectId, agentId))];
+    : [kit(ProjectTools.toolkit(policy), ProjectTools.handlers(projectId, agentId))]),
+  ...Array.map(Option.toArray(searcher), (service) =>
+    kit(WebTools.toolkit(policy, year), WebTools.handlers(service, year)),
+  ),
+];
 
 /**
- * Every thread's tools come from one list: goodbots' project tools when the thread is in a project, and with any
- * tool at all, the one that reads long results again, from the first step, as a tool added later would cost the
- * provider's cache. A thread whose list is empty sends no tools, so a model that takes no tools still holds it.
+ * Every thread's tools come from one list: goodbots' project tools when the thread is in a project, the web tools
+ * that are set up, and with any tool at all, the one that reads long results again, from the first step, as a tool
+ * added later would cost the provider's cache. A thread whose list is empty sends no tools, so a model that takes no
+ * tools still holds it.
  */
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const services = yield* Effect.context<Services>();
+    const web = yield* Web.Service;
+
+    /** The year the web tools tell the model it is. */
+    const thisYear = Effect.map(DateTime.now, DateTime.getPartUtc("year"));
 
     /** The thread's tools as its agent may use them under `policy`, and that policy with the reader's rule. */
-    const toolsOf = (thread: Thread, policy: Policy) => {
-      const list = others(thread, policy);
+    const toolsOf = (thread: Thread, policy: Policy, year: number) => {
+      const list = others(thread, policy, web, year);
 
       const allowed = reading(
         policy,
@@ -202,18 +219,20 @@ export const layer = Layer.effect(
     };
 
     return Service.of({
-      stream: (thread, policy, prompt, last) => {
-        const { ready, allowed } = toolsOf(thread, policy);
+      stream: (thread, policy, prompt, last) =>
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const { ready, allowed } = toolsOf(thread, policy, yield* thisYear);
 
-        return Stream.unwrap(
-          Effect.map(ready, (tools) => streamWith(tools, allowed)(prompt, last)),
-        );
-      },
-      call: (thread, call) =>
-        Effect.flatMap(
-          toolsOf(thread, { rules: undefined, install: {}, readOutside: false }).ready,
-          (tools) => callWith(tools)(call),
+            return streamWith(yield* ready, allowed)(prompt, last);
+          }),
         ),
+      call: (thread, call) =>
+        Effect.gen(function* () {
+          const unruled = { rules: undefined, install: {}, readOutside: false };
+
+          return yield* callWith(yield* toolsOf(thread, unruled, yield* thisYear).ready)(call);
+        }),
     });
   }),
 );

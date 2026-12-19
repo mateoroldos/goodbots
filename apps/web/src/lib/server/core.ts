@@ -9,6 +9,7 @@ import { GitWorkspace } from "@goodbots/workspace/workspace";
 import { Config, Effect, Layer } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { ProviderModels } from "@goodbots/models/provider-models";
+import { HttpWeb } from "@goodbots/web-http/http-web";
 
 const Database = SqliteDatabase.layerConfig({
   filename: Config.String("GOODBOTS_DATABASE").pipe(Config.withDefault("data/goodbots.sqlite")),
@@ -28,7 +29,7 @@ export const layer = Threads.layer.pipe(
   Layer.provideMerge(Projects.layer),
   Layer.provideMerge(Workspace),
   Layer.provideMerge(Activity),
-  Layer.provide([Database, ProviderModels.layer, layerWebCrypto]),
+  Layer.provide([Database, ProviderModels.layer, HttpWeb.layer, layerWebCrypto]),
   Layer.provide(BunServices.layer),
 );
 

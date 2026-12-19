@@ -60,6 +60,17 @@
         "@types/bun": "1.4.5",
       },
     },
+    "adapters/web-http": {
+      "name": "@goodbots/web-http",
+      "version": "0.0.0",
+      "dependencies": {
+        "@goodbots/core": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.5",
+      },
+    },
     "adapters/workspace": {
       "name": "@goodbots/workspace",
       "version": "0.0.0",
@@ -87,6 +98,7 @@
         "@goodbots/mcp": "workspace:*",
         "@goodbots/models": "workspace:*",
         "@goodbots/ui": "workspace:*",
+        "@goodbots/web-http": "workspace:*",
         "@goodbots/workspace": "workspace:*",
         "effect": "catalog:",
         "uuid": "14.0.3",
@@ -139,6 +151,9 @@
         "@goodbots/domain": "workspace:*",
         "effect": "catalog:",
       },
+      "devDependencies": {
+        "@types/bun": "1.4.5",
+      },
     },
     "packages/domain": {
       "name": "@goodbots/domain",
@@ -148,6 +163,7 @@
       },
       "devDependencies": {
         "@effect/vitest": "catalog:",
+        "@types/bun": "1.4.5",
         "vitest": "catalog:",
       },
     },
@@ -433,6 +449,8 @@
     "@goodbots/ui": ["@goodbots/ui@workspace:packages/ui"],
 
     "@goodbots/web": ["@goodbots/web@workspace:apps/web"],
+
+    "@goodbots/web-http": ["@goodbots/web-http@workspace:adapters/web-http"],
 
     "@goodbots/website": ["@goodbots/website@workspace:apps/website"],
 
