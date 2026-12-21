@@ -91,6 +91,7 @@ export const restoreVersion = command(
       await Promise.all([
         agentVersions({ agentId, after: undefined }).refresh(),
         listAgents().refresh(),
+        agentTools(agentId).refresh(),
       ]);
 
       return made;
