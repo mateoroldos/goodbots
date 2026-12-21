@@ -106,19 +106,44 @@ export const layer = Layer.effect(
     ) {
       const stored = yield* get(threadId);
 
-      // The title it has already is no change, and nothing to record.
-      if (stored.title === title) {
-        return stored;
-      }
+      const named = Thread.make({ ...stored, title, named: "you" });
 
-      const named = Thread.make({ ...stored, title });
+      // The title it has already is no change to record, but it is yours from now on.
+      const kept = database
+        .update(thread)
+        .set({ title, named: "you" })
+        .where(eq(thread.id, threadId))
+        .pipe(Effect.orDie);
 
-      yield* write(
-        threadNamed(named, title, at, by),
-        database.update(thread).set({ title }).where(eq(thread.id, threadId)).pipe(Effect.orDie),
-      );
+      yield* stored.title === title ? kept : write(threadNamed(named, title, at, by), kept);
 
       return named;
+    });
+
+    const name = Effect.fn("ThreadStore.name")(function* (
+      threadId: ThreadId,
+      title: string,
+      at: DateTime.Utc,
+      by: Attribution,
+    ) {
+      const stored = yield* get(threadId);
+      const named = Thread.make({ ...stored, title, named: "model" });
+
+      // Checked in the write itself, so a rename that lands meanwhile stays.
+      const written = yield* write(
+        threadNamed(named, title, at, by),
+        database
+          .update(thread)
+          .set({ title, named: "model" })
+          .where(and(eq(thread.id, threadId), eq(thread.named, "message")))
+          .returning({ id: thread.id })
+          .pipe(
+            Effect.orDie,
+            Effect.filterOrFail(Array.isReadonlyArrayNonEmpty, () => "named"),
+          ),
+      ).pipe(Effect.option);
+
+      return Option.as(written, named);
     });
 
     const list = Effect.gen(function* () {
@@ -348,6 +373,7 @@ export const layer = Layer.effect(
       add,
       get,
       rename,
+      name,
       list,
       append,
       join,

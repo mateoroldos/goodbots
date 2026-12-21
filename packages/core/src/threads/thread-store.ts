@@ -3,7 +3,7 @@ import type { Message, MessageId, MessageIdTaken, ToolResultPart } from "@goodbo
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Thread, ThreadId, ThreadNotFound } from "@goodbots/domain/thread";
 import type { Event, Turn, TurnConflict, TurnId, TurnNotFound } from "@goodbots/domain/turn";
-import type { DateTime, Effect } from "effect";
+import type { DateTime, Effect, Option } from "effect";
 import { Context } from "effect";
 
 /** Where threads, their messages and their turns are kept. Inserts never overwrite; a duplicate id is a defect. */
@@ -12,8 +12,8 @@ export interface Interface {
   readonly add: (thread: Thread, by: Attribution) => Effect.Effect<void, ProjectNotFound>;
   readonly get: (threadId: ThreadId) => Effect.Effect<Thread, ThreadNotFound>;
   /**
-   * Gives the thread the title `title`, and records who named it in the activity log, in the same write. The title
-   * it has already writes nothing.
+   * Gives the thread the title `title` as yours, and records who named it in the activity log, in the same write.
+   * The title it has already records nothing.
    */
   readonly rename: (
     threadId: ThreadId,
@@ -21,6 +21,16 @@ export interface Interface {
     at: DateTime.Utc,
     by: Attribution,
   ) => Effect.Effect<Thread, ThreadNotFound>;
+  /**
+   * Gives the thread the title `title` a model wrote, with its activity, while its title is still the one cut from
+   * its first message. None, and nothing written, once a model or you named it.
+   */
+  readonly name: (
+    threadId: ThreadId,
+    title: string,
+    at: DateTime.Utc,
+    by: Attribution,
+  ) => Effect.Effect<Option.Option<Thread>, ThreadNotFound>;
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   readonly append: (message: Message) => Effect.Effect<void, ThreadNotFound>;

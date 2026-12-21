@@ -50,6 +50,8 @@ const older = Thread.make({
   agentId: randal.id,
   projectId: project.id,
   title: "Flights for Sofi",
+  // Its first message, cut.
+  named: "message",
   createdAt: noon,
 });
 
@@ -57,6 +59,7 @@ const newer = Thread.make({
   id: ThreadId.fromUuid(uuid(2)),
   agentId: randal.id,
   title: "Gift for Juli",
+  named: "you",
   createdAt: noon,
 });
 
@@ -92,6 +95,12 @@ const youDid = (n: number, action: Action) => ({
 const byYou = (n: number) => ({
   activityId: ActivityId.fromUuid(uuid(n)),
   actor: Actor.cases.You.make({}),
+});
+
+/** Randal did it, as the nth activity. */
+const byRandal = (n: number) => ({
+  activityId: ActivityId.fromUuid(uuid(n)),
+  actor: Actor.cases.Agent.make({ agentId: randal.id }),
 });
 
 const projectCreated = Activity.make({
@@ -449,8 +458,8 @@ it.effect(
       assert.deepStrictEqual(
         [renamed, yield* threads.get(older.id), yield* threads.get(newer.id), missing._tag],
         [
-          Thread.make({ ...older, title: "Flights for Sofi and Juli" }),
-          Thread.make({ ...older, title: "Flights for Sofi and Juli" }),
+          Thread.make({ ...older, title: "Flights for Sofi and Juli", named: "you" }),
+          Thread.make({ ...older, title: "Flights for Sofi and Juli", named: "you" }),
           newer,
           "ThreadNotFound",
         ],
@@ -471,6 +480,78 @@ it.effect(
         ),
       );
     }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "gives a thread a model's title only while its first message titles it: not after a model or you named it",
+  () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const threads = yield* ThreadStore.Service;
+      const log = yield* ActivityLog.Service;
+      const later = DateTime.add(noon, { minutes: 5 });
+
+      yield* projects.add(project, byYou(1));
+      yield* threads.add(older, byYou(2));
+      yield* threads.add(newer, byYou(3));
+
+      const first = yield* threads.name(older.id, "Sofi's flights", later, byRandal(4));
+      const second = yield* threads.name(older.id, "Flights again", later, byRandal(5));
+      const yours = yield* threads.name(newer.id, "A gift", later, byRandal(6));
+
+      yield* threads.rename(older.id, "Rio", later, byYou(7));
+
+      const afterYou = yield* threads.name(older.id, "Not this", later, byRandal(8));
+
+      assert.deepStrictEqual(
+        [first, second, yours, afterYou],
+        [
+          Option.some(Thread.make({ ...older, title: "Sofi's flights", named: "model" })),
+          Option.none(),
+          Option.none(),
+          Option.none(),
+        ],
+      );
+      assert.deepStrictEqual(
+        [yield* threads.get(older.id), yield* threads.get(newer.id)],
+        [Thread.make({ ...older, title: "Rio", named: "you" }), newer],
+      );
+      // One entry for the model's title and one for yours: a title refused records nothing.
+      assert.deepStrictEqual(
+        Array.map(yield* log.latest(2), ({ id, actor }) => [id, actor._tag]),
+        [
+          [ActivityId.fromUuid(uuid(7)), "You"],
+          [ActivityId.fromUuid(uuid(4)), "Agent"],
+        ],
+      );
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect("makes a title yours when you save it as it is, and records nothing", () =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectStore.Service;
+    const threads = yield* ThreadStore.Service;
+    const log = yield* ActivityLog.Service;
+
+    yield* projects.add(project, byYou(1));
+    yield* threads.add(older, byYou(2));
+
+    const kept = yield* threads.rename(older.id, older.title, noon, byYou(3));
+    const after = yield* threads.name(older.id, "Sofi's flights", noon, byRandal(4));
+
+    assert.deepStrictEqual(
+      [kept, yield* threads.get(older.id), after],
+      [
+        Thread.make({ ...older, named: "you" }),
+        Thread.make({ ...older, named: "you" }),
+        Option.none(),
+      ],
+    );
+    assert.deepStrictEqual(
+      Array.map(yield* log.latest(1), ({ id }) => id),
+      [ActivityId.fromUuid(uuid(2))],
+    );
+  }).pipe(Effect.provide(database)),
 );
 
 it.effect("refuses to read or write a missing thread", () =>

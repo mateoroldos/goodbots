@@ -132,7 +132,9 @@
                         class="grid size-4 shrink-0 place-items-center rounded-[4px] bg-foreground/75 text-[9px] font-semibold text-background"
                         >{initialOf(thread.agentId)}</span
                       >
-                      <span>{thread.title}</span>
+                      <span class={[thread.isUnnamed && "text-muted-foreground"]}
+                        >{thread.title}</span
+                      >
                     </a>
                   {/snippet}
                 </SidebarMenuButton>

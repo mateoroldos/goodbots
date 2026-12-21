@@ -19,7 +19,14 @@ export const listThreads = query(() =>
   CoreRuntime.run(
     Threads.Service.use((threads) => threads.list).pipe(
       Effect.map(
-        Array.map(({ id, title, agentId, projectId }) => ({ id, title, agentId, projectId })),
+        Array.map(({ id, title, named, agentId, projectId }) => ({
+          id,
+          title,
+          // Its first message, cut: not a name anyone gave it yet.
+          isUnnamed: named === "message",
+          agentId,
+          projectId,
+        })),
       ),
     ),
   ),
@@ -248,6 +255,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
 
       return {
         title: current.thread.title,
+        isUnnamed: current.thread.named === "message",
         agent: agent.name,
         agentId: current.thread.agentId,
         agentIsGone: agent.isGone,
