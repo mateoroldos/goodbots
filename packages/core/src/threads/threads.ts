@@ -2,11 +2,10 @@ import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Author, Message, MessageId, MessageIdTaken, readOutside } from "@goodbots/domain/message";
 import type { FirstMessage, Usage } from "@goodbots/domain/message";
-import { Text } from "@goodbots/domain/text";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Settings as Install } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
-import { Thread, ThreadId } from "@goodbots/domain/thread";
+import { Thread, ThreadId, titleFrom } from "@goodbots/domain/thread";
 import { Requester } from "@goodbots/domain/approval";
 import { written } from "@goodbots/domain/rule";
 import type { Approval } from "@goodbots/domain/approval";
@@ -92,16 +91,13 @@ export interface Followed {
   readonly drafts: ReadonlyMap<ThreadId, Draft>;
 }
 
-/** The most characters of a first message that title its thread. */
-const titleLength = 80;
-
 /** Conversations between you and an agent. Each thread runs one turn at a time, whoever sends. */
 export interface Interface {
   /** Stores a thread with no message in it, under the title you give. */
   readonly start: (input: StartThread) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound>;
   /**
    * Starts a thread with your first message, as `post` takes one: a thread is stored once it has something in it.
-   * Its title is the message's first characters. Sent again, the message starts no second thread: it answers with
+   * Its title is `titleFrom` the message. Sent again, the message starts no second thread: it answers with
    * the one it started, and is refused if it names another agent or project than that thread's.
    */
   readonly startWith: (
@@ -970,15 +966,6 @@ export const layer = Layer.effect(
       text,
       ...input
     }: FirstMessage) {
-      // Whole characters, not halves of one.
-      const title = Text.make(
-        Array.fromIterable(new Intl.Segmenter().segment(text))
-          .slice(0, titleLength)
-          .map(({ segment }) => segment)
-          .join("")
-          .trim(),
-      );
-
       // The thread takes its first message's id, so the message sent again finds the thread it started.
       const threadId = ThreadId.fromUuid(messageId.slice(messageId.indexOf("_") + 1));
 
@@ -987,7 +974,11 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const thread = yield* store
             .get(threadId)
-            .pipe(Effect.catchTag("ThreadNotFound", () => started({ ...input, title }, threadId)));
+            .pipe(
+              Effect.catchTag("ThreadNotFound", () =>
+                started({ ...input, title: titleFrom(text) }, threadId),
+              ),
+            );
 
           // Sent again with another agent or project, it is another message: its id is this thread's.
           if (thread.agentId !== input.agentId || thread.projectId !== input.projectId) {

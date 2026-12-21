@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Array, Schema } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
 import { ProjectId } from "./project.ts";
@@ -28,6 +28,38 @@ export const Thread = Schema.Struct({
 });
 
 export type Thread = typeof Thread.Type;
+
+/** The most characters of a first message that title its thread. */
+const titleLength = 48;
+
+/**
+ * The title of a thread that starts with `text`: its first line, and when that is long, its first words, ending in
+ * "…". A word longer than half the title is cut where the title ends. Trimmed and not empty when `text` is.
+ */
+export const titleFrom = (text: string): string => {
+  const line = text
+    .trimStart()
+    .split(/[\r\n\v\f\u2028\u2029]/, 1)
+    .join("")
+    .trimEnd();
+
+  const letters = Array.fromIterable(new Intl.Segmenter().segment(line));
+
+  if (letters.length <= titleLength) {
+    return line;
+  }
+
+  const head = letters
+    .slice(0, titleLength)
+    .map(({ segment }) => segment)
+    .join("");
+
+  // The word the cut falls in goes, unless the cut falls at its end.
+  const whole = /\s/.test(letters[titleLength]?.segment ?? "") ? head : head.replace(/\s+\S*$/, "");
+  const kept = whole.length * 2 < head.length ? head : whole;
+
+  return `${kept.trimEnd()}…`;
+};
 
 /** What you choose when you start a thread. */
 export const StartThread = Schema.Struct({
