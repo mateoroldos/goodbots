@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button } from "@goodbots/ui/ui/button";
-  import { agentVersions } from "#lib/agents/agents.remote.ts";
+  import { isHttpError } from "@sveltejs/kit";
+  import { agentVersions, restoreVersion } from "#lib/agents/agents.remote.ts";
   import VersionDiff from "#lib/agents/VersionDiff.svelte";
 
   let { agentId }: { agentId: string } = $props();
@@ -19,6 +20,36 @@
   const hasMore = $derived(pages.at(-1)?.hasMore ?? false);
 
   const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+  /** The version being restored, and what the last restore has to say, by version. */
+  let restoring = $state<string>();
+  let said = $state<{ versionId: string; text: string; failed: boolean }>();
+
+  async function restore(versionId: string) {
+    restoring = versionId;
+    said = undefined;
+
+    try {
+      const made = await restoreVersion({ agentId, versionId });
+
+      // The pages after the first start after a version the first no longer ends with.
+      afters = [undefined];
+
+      if (!made) {
+        said = { versionId, text: "The file already reads as this version.", failed: false };
+      }
+    } catch (error) {
+      said = {
+        versionId,
+        failed: true,
+        text: isHttpError(error)
+          ? error.body.message
+          : "Couldn't reach goodbots. Restore again once you're back online.",
+      };
+    } finally {
+      restoring = undefined;
+    }
+  }
 </script>
 
 <section aria-labelledby="history" class="grid gap-3">
@@ -49,6 +80,23 @@
             </summary>
             {#if opened.includes(version.id)}
               <VersionDiff {agentId} versionId={version.id} />
+              <div class="mt-2 flex flex-wrap items-center gap-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={restoring !== undefined}
+                  onclick={() => restore(version.id)}
+                  >{restoring === version.id ? "Restoring…" : "Restore this version"}</Button
+                >
+                {#if said?.versionId === version.id}
+                  <p
+                    role={said.failed ? "alert" : "status"}
+                    class={["text-sm", said.failed ? "text-destructive" : "text-muted-foreground"]}
+                  >
+                    {said.text}
+                  </p>
+                {/if}
+              </div>
             {/if}
           </details>
         </li>

@@ -1,9 +1,10 @@
-import { query } from "$app/server";
+import { error } from "@sveltejs/kit";
+import { command, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Versions } from "@goodbots/core/versions";
 import { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
-import { Array, DateTime, Effect, Schema } from "effect";
+import { Array, DateTime, Effect, Match, Schema } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 
 /** The agents you can start a thread with. */
@@ -52,4 +53,30 @@ export const versionDiff = query(
       ),
       () => undefined,
     ),
+);
+
+/**
+ * Writes an agent's file as one of its versions left it, as a new version by you, and answers whether it made one:
+ * a file that already reads that way gets none. The history then starts with that version, and the agent is there
+ * again if its file was gone.
+ */
+export const restoreVersion = command(
+  Schema.toStandardSchemaV1(Schema.Struct({ agentId: AgentId, versionId: CommitId })),
+  ({ agentId, versionId }) =>
+    CoreRuntime.run(
+      Versions.Service.use((versions) => versions.restore(agentId, versionId)),
+      (failure) =>
+        Match.valueTags(failure, {
+          VersionNotFound: () => error(404, "This version isn't in the history."),
+          RestoreRefused: ({ reason }) => error(409, reason),
+        }),
+    ).then(async (made) => {
+      // The key the page asks its first page of versions with.
+      await Promise.all([
+        agentVersions({ agentId, after: undefined }).refresh(),
+        listAgents().refresh(),
+      ]);
+
+      return made;
+    }),
 );
