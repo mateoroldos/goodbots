@@ -164,9 +164,16 @@ export const page = (
       return yield* failed(
         asked,
         "empty",
-        reading === "html"
-          ? "The page has no text without JavaScript. Try a search result that quotes it."
-          : "The page is empty.",
+        Match.value(reading).pipe(
+          Match.when("text", () => "The page is empty."),
+          Match.when("html", () =>
+            /<frameset\b/i.test(raw)
+              ? "The page is a set of frames, which WebFetch can't read. Try the address of one of its frames."
+              : // A page built by JavaScript, a login wall and a bot check all look like this.
+                "The page gave no text to read: it may need JavaScript or a login. Try a search result that quotes it.",
+          ),
+          Match.exhaustive,
+        ),
       );
     }
 

@@ -5,8 +5,11 @@ import { RpcServer } from "effect/rpc";
 import { parseHTML } from "linkedom";
 import { Conversion, TooDeep } from "./conversion.ts";
 
-/** The deepest nesting converted: past it the converter's time grows with the square of the depth. */
-const deepest = 3000;
+/**
+ * The deepest nesting converted: the converter's time grows with the square of the depth, about a second at 500. The
+ * deepest of the real pages measured was 40.
+ */
+const deepest = 500;
 
 /** The fetch the converter is given: one that never leaves the machine. */
 const noFetch: typeof fetch = Object.assign(
@@ -46,15 +49,40 @@ interface Parsed {
   readonly convert: () => ReturnType<typeof Defuddle>;
 }
 
+/**
+ * `html` inside the `<html>`, `<head>` and `<body>` a page may leave out: what its head held, and its title, in the
+ * head, and the rest in the body, without the tags of the three it did write.
+ */
+const whole = (html: string) => {
+  const head = /<head\b[^>]*>([\s\S]*?)<\/head\s*>/i.exec(html);
+  const headless = head === null ? html : html.replace(head[0], "");
+  const title = /<title\b[^>]*>[\s\S]*?<\/title\s*>/i.exec(headless)?.[0] ?? "";
+
+  const rest = headless
+    .replace(title, "")
+    .replaceAll(/<!doctype\b[^>]*>|<\/?(?:html|body)\b[^>]*>/gi, "");
+
+  return `<!DOCTYPE html><html><head>${head?.[1] ?? ""}${title}</head><body>${rest}</body></html>`;
+};
+
 const parsed = (html: string, url: string): Parsed => {
-  /* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-member-access -- linkedom's types don't resolve for the linter; it gives a DOM Document. */
-  const document = parseHTML(html).document;
+  /* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call -- linkedom's types don't resolve for the linter; it gives a DOM Document. */
+  const asWritten = parseHTML(html).document;
+
+  // HTML lets a page leave out <html> and <body>. The parser doesn't add them: it takes the first element for the
+  // root and finds no body, so a page with nothing in its body is read again with the three in place.
+  const complete =
+    asWritten.documentElement?.tagName === "HTML" &&
+    ((asWritten.body?.children.length ?? 0) > 0 ||
+      (asWritten.body?.textContent ?? "").trim() !== "");
+
+  const document = complete ? asWritten : parseHTML(whole(html)).document;
 
   return {
     root: document.documentElement,
     convert: () => Defuddle(document, url, { markdown: true, useAsync: false, fetch: noFetch }),
   };
-  /* oxlint-enable typescript/no-unsafe-assignment, typescript/no-unsafe-member-access  */
+  /* oxlint-enable typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call */
 };
 
 /**
