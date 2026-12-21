@@ -42,8 +42,7 @@ export const searcher = (client: HttpClient.HttpClient, address: URL): Web.Searc
       request: HttpClientRequest.get(
         new URL("search", `${address.origin}${address.pathname.replace(/\/$/, "")}/`),
       ).pipe(HttpClientRequest.setUrlParams({ q: query, format: "json" })),
-      answer: Answer,
-      hits: ({ results }) =>
+      read: Searching.json(Answer, ({ results }) =>
         Searching.hits(
           Array.map(results, ({ title, url, content, publishedDate }) => ({
             title,
@@ -52,6 +51,7 @@ export const searcher = (client: HttpClient.HttpClient, address: URL): Web.Searc
             published: publishedDate,
           })),
         ),
+      ),
       failure: failureOf,
     }),
 });
