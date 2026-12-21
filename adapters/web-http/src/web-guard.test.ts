@@ -394,3 +394,71 @@ it.effect("gives a page 30 seconds, redirects and body included", () =>
     );
   }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
 );
+
+it.live(
+  "refuses an address the install lists before connecting to it, even with the private network open",
+  () =>
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      const { port } = yield* site(false);
+      const before = loops.length;
+
+      const refusing = Guarded.make({
+        client,
+        resolve: resolver(),
+        privateOk: true,
+        refused: Addresses.listed("203.0.113.7, 127.0.0.1").networks,
+      });
+
+      const outcomes = yield* Effect.forEach(
+        [`http://site.test:${port}/loop`, `http://127.0.0.1:${port}/loop`],
+        (address) => told(refusing(address)),
+      );
+
+      assert.deepStrictEqual(outcomes, [
+        blocked("127.0.0.1, an address this install refuses", false),
+        blocked("127.0.0.1, an address this install refuses", false),
+      ]);
+      assert.strictEqual(loops.length, before);
+    }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
+);
+
+it("reads a list of addresses and networks, and sets aside what is neither, or too wide to be meant", () => {
+  assert.deepStrictEqual(
+    Addresses.listed(
+      " 203.0.113.7,203.0.113.9/24 ,, 2001:DB8::1,fd00::/8,::ffff:198.51.100.7,::ffff:198.51.100.0/120,host.example,10.0.0.0/33,8.8.8/24,010.8.8.8/32,0.0.0.0/0,::/0,[2001:db8::1],203.0.113.7:80,1.2.3.4/8/8",
+    ),
+    {
+      networks: [
+        "203.0.113.7/32",
+        "203.0.113.9/24",
+        "2001:db8::1/128",
+        "fd00::/8",
+        "198.51.100.7/32",
+        "198.51.100.0/24",
+      ],
+      skipped: [
+        "host.example",
+        "10.0.0.0/33",
+        "8.8.8/24",
+        "010.8.8.8/32",
+        "0.0.0.0/0",
+        "::/0",
+        "[2001:db8::1]",
+        "203.0.113.7:80",
+        "1.2.3.4/8/8",
+      ],
+    },
+  );
+
+  // A listed IPv4 address is refused however it is written, in the list or in the request.
+  assert.deepStrictEqual(
+    ["198.51.100.7", "::ffff:198.51.100.9", "198.51.101.1"].map((address) =>
+      Option.getOrElse(
+        Addresses.refusal(address, true, [], Addresses.listed("::ffff:198.51.100.0/120").networks),
+        () => "passes",
+      ),
+    ),
+    ["an address this install refuses", "an address this install refuses", "passes"],
+  );
+});

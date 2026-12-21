@@ -180,7 +180,7 @@ Older clients keep working until the next major release, with a warning in their
 );
 
 it.effect(
-  "reads no page offline, opens your own network only on GOODBOTS_WEB_PRIVATE=allow, and stops goodbots on another value",
+  "reads no page offline, opens your own network only on GOODBOTS_WEB_PRIVATE=allow, stops goodbots on another value, and refuses what GOODBOTS_WEB_REFUSE lists but for an entry it can't read",
   () =>
     Effect.gen(function* () {
       const told = yield* Effect.forEach(
@@ -188,6 +188,7 @@ it.effect(
           { GOODBOTS_OFFLINE: "http://127.0.0.1:4390/v1", GOODBOTS_WEB_PRIVATE: "allow" },
           {},
           { GOODBOTS_WEB_PRIVATE: "yes" },
+          { GOODBOTS_WEB_PRIVATE: "allow", GOODBOTS_WEB_REFUSE: "nonsense, 127.0.0.0/8" },
         ],
         (settings) =>
           Web.Service.pipe(
@@ -209,6 +210,7 @@ it.effect(
         "unreachable: goodbots is running offline, so it reads no page.",
         "blocked: This address is on a private network or the machine itself (127.0.0.1, loopback), which goodbots doesn't read.",
         "stopped true",
+        "blocked: This address is on a private network or the machine itself (127.0.0.1, an address this install refuses), which goodbots doesn't read.",
       ]);
     }),
 );

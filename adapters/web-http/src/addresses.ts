@@ -48,6 +48,47 @@ export const own = (): ReadonlyArray<string> =>
   );
 
 /**
+ * `entry` as a network: an address written in full, alone or with a prefix length, such as `203.0.113.0/24`. Nothing
+ * when it is anything else, or wider than /8, which a slip of the hand makes of every address. An IPv4 address
+ * written as IPv6 (`::ffff:203.0.113.7`) is the IPv4 network, as `refusal` judges the address.
+ */
+const network = (entry: string) => {
+  const [written = "", length, ...more] = entry.split("/");
+
+  if (
+    !isAddress(written) ||
+    more.length > 0 ||
+    (length !== undefined && !/^\d{1,3}$/.test(length))
+  ) {
+    return Option.none();
+  }
+
+  const address = ipaddr.process(written);
+  const whole = address.kind() === "ipv4" ? 32 : 128;
+  // The prefix of an IPv4 address written as IPv6 counts the 96 bits before it.
+  const mapped = written.includes(":") && address.kind() === "ipv4" ? 96 : 0;
+  const bits = length === undefined ? whole : Number(length) - mapped;
+
+  return bits >= 8 && bits <= whole ? Option.some(`${address.toString()}/${bits}`) : Option.none();
+};
+
+/**
+ * The networks `text` lists, such as `203.0.113.7, 2001:db8::/32`: a lone address is the network of that one address.
+ * `skipped` holds the entries that aren't a network goodbots can use.
+ */
+export const listed = (text: string) => {
+  const entries = Array.filter(
+    Array.map(text.split(","), (entry) => entry.trim()),
+    (entry) => entry !== "",
+  );
+
+  return {
+    networks: Array.getSomes(Array.map(entries, network)),
+    skipped: Array.filter(entries, (entry) => Option.isNone(network(entry))),
+  };
+};
+
+/**
  * `addresses` in the order to try them: as resolved, but IPv4 first on a machine none of whose `networks` is a public
  * IPv6 one. A lookup answers IPv6 first, and a machine with no IPv6 route, as a container usually is, reaches none of
  * those.
@@ -77,12 +118,14 @@ export const ordered = (
 /**
  * Why goodbots won't connect to `address`, or nothing when it may: the kind of address it is, for the sentence the
  * model reads. Only public addresses pass, and none on one of `networks`, the machine's own; with `privateOk`
- * (`GOODBOTS_WEB_PRIVATE=allow`) your own network passes too. Anything that isn't an address is refused.
+ * (`GOODBOTS_WEB_PRIVATE=allow`) your own network passes too. Nothing on one of `refused`, the networks this install
+ * lists (`GOODBOTS_WEB_REFUSE`), passes either way. Anything that isn't an address is refused.
  */
 export const refusal = (
   address: string,
   privateOk: boolean,
   networks: ReadonlyArray<string>,
+  refused: ReadonlyArray<string> = [],
 ): Option.Option<string> => {
   // An address with a zone, such as `fe80::1%eth0`, can't be written into the request.
   if (!isAddress(address) || address.includes("%")) {
@@ -94,6 +137,10 @@ export const refusal = (
 
   if (Array.some(metadata, (range) => within(parsed, range))) {
     return Option.some("cloud metadata");
+  }
+
+  if (Array.some(refused, (network) => within(parsed, ipaddr.parseCIDR(network)))) {
+    return Option.some("an address this install refuses");
   }
 
   const range = parsed.range();
