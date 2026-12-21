@@ -1,98 +1,103 @@
 ---
-import ArrowsDownUpIcon from "phosphor-svelte/lib/ArrowsDownUpIcon";
-import RobotIcon from "phosphor-svelte/lib/RobotIcon";
+import AirplaneTiltIcon from "phosphor-svelte/lib/AirplaneTiltIcon";
+import DeviceMobileIcon from "phosphor-svelte/lib/DeviceMobileIcon";
 import HouseIcon from "phosphor-svelte/lib/HouseIcon";
-import TrayIcon from "phosphor-svelte/lib/TrayIcon";
-import ChatIcon from "phosphor-svelte/lib/ChatIcon";
+import PlusIcon from "phosphor-svelte/lib/PlusIcon";
+import PulseIcon from "phosphor-svelte/lib/PulseIcon";
 import ReceiptIcon from "phosphor-svelte/lib/ReceiptIcon";
+import RobotIcon from "phosphor-svelte/lib/RobotIcon";
+import TrayIcon from "phosphor-svelte/lib/TrayIcon";
 import { getImage } from "astro:assets";
+import alanSource from "../assets/alan.png";
+import milaSource from "../assets/mila.png";
 import randalSource from "../assets/randal.png";
 
-// The app's home screen, rebuilt in HTML from the design that src/assets/home.jpg shows.
-// It follows the theme, stays sharp at any width, and its Rio status matches VISION.md (Juli booked, Sofi hasn't yet).
-const randal = await getImage({ src: randalSource, width: 48, height: 48 });
-
-type Who = "randal" | "claude" | "accountant" | "tomi";
+// The app's home screen, in design: what needs you in the centre, what is running on the right.
+// One filled control, on the most urgent item; blue only for what waits on you, green only for work running.
+// Its Rio status matches VISION.md (Juli booked, Sofi hasn't yet).
+const avatars = {
+  randal: (await getImage({ src: randalSource, width: 48, height: 48 })).src,
+  alan: (await getImage({ src: alanSource, width: 48, height: 48 })).src,
+  mila: (await getImage({ src: milaSource, width: 48, height: 48 })).src,
+};
 
 const waiting = [
-  { icon: ChatIcon, title: "Send Tomi the flight summary", note: "", project: "Trip to Rio", age: "20 min", action: "Review", primary: true },
-  { icon: ReceiptIcon, title: "Issue 5 November invoices", note: "one OK for all 5", project: "Invoicing", age: "3 h", action: "Review", primary: false },
-  { icon: ArrowsDownUpIcon, title: "Randal proposes a change to his instructions", note: "", project: "Agent", age: "1 h", action: "View diff", primary: false },
+  { title: "Send Tomi the flight summary", note: "", from: "Trip to Rio", age: "20m", action: "Review" },
+  { title: "Issue 5 November invoices", note: "one OK for all 5", from: "Invoicing", age: "3h", action: "Review" },
+  { title: "Alan proposes a change to his instructions", note: "", from: "Alan", age: "1h", action: "View diff" },
 ];
 
-const working = [
-  { title: "Claude Code is writing tests for court booking", who: "claude", age: "12 min" },
-  { title: "Accountant is reconciling November payments", who: "accountant", age: "2 min" },
-] satisfies Array<{ title: string; who: Who; age: string }>;
-
 const projects = [
-  { name: "Trip to Rio", dot: "bg-brand", status: "Juli has booked. Sofi’s flight is missing. Dates and hotel are done.", tasks: "3 / 4" },
-  { name: "Academy app", dot: "bg-success", status: "Court booking is ready. Tests are missing, and Nico has to try it.", tasks: "5 / 7" },
+  { icon: AirplaneTiltIcon, name: "Trip to Rio", waits: true, status: "Juli has booked, Sofi hasn’t yet. Dates and hotel are done.", done: 3, total: 4 },
+  { icon: ReceiptIcon, name: "Invoicing", waits: true, status: "November is ready to send. Two clients still owe October.", done: 5, total: 6 },
+  { icon: DeviceMobileIcon, name: "Academy app", waits: false, status: "Court booking works. Tests are missing, and Nico has to try it.", done: 5, total: 7 },
 ];
 
 const threads = [
-  { name: "Flights for Sofi", who: "randal" },
-  { name: "Booking tests", who: "randal" },
-  { name: "December invoices", who: "accountant" },
-] satisfies Array<{ name: string; who: Who }>;
+  { name: "Flights for Sofi", who: "randal", age: "12m" },
+  { name: "Booking tests", who: "mila", age: "3h" },
+  { name: "December invoices", who: "alan", age: "1d" },
+] as const;
 
-const activity = [
-  { who: "randal", text: "Randal updated the Rio spreadsheet.", time: "11:43" },
-  { who: "tomi", text: "Tomi replied on WhatsApp.", time: "11:42" },
-  { who: "claude", text: "Claude Code started the tests.", time: "11:38" },
-  { who: "accountant", text: "Accountant logged 3 payments.", time: "09:00" },
-  { who: "randal", text: "Randal reminded Tomi about Sofi’s flight. Without asking, by rule.", time: "Yesterday" },
-] satisfies Array<{ who: Who; text: string; time: string }>;
+const working = [
+  { who: "mila", thread: "Booking tests", doing: "Writing tests for court booking", age: "12m" },
+  { who: "alan", thread: "December invoices", doing: "Reconciling November payments", age: "2m" },
+] as const;
 
-const tiles = {
-  claude: { letter: "C", tone: "bg-muted-foreground text-background" },
-  accountant: { letter: "A", tone: "bg-foreground text-background" },
-  tomi: { letter: "T", tone: "rounded-full bg-muted text-foreground" },
-};
+const upNext = [
+  { who: "randal", text: "Remind Tomi about Sofi’s flight", when: "9:00" },
+  { who: "alan", text: "Send December invoices", when: "Fri" },
+] as const;
 
-const label = "text-[13px] font-semibold";
-const row = "flex min-h-11 items-center gap-3 border-t py-1.5";
-const pill = "hidden shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs text-muted-foreground md:flex";
-const fakeButton = "shrink-0 rounded-lg border px-2.5 py-1.5 text-[13px] font-medium";
+const nav = "flex h-7.5 items-center gap-2.5 rounded-md px-2.5 text-muted-foreground";
+const count = "ml-auto text-xs text-muted-foreground tabular-nums";
+const label = "font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase";
+const time = "text-xs text-muted-foreground tabular-nums";
+const avatar = "shrink-0 rounded-[5px] [image-rendering:pixelated]";
 ---
 
 <!-- One picture for assistive technology: nothing inside can be focused or clicked. -->
 <div
   role="img"
-  aria-label="The goodbots home screen, in design. Three things are waiting on you: a message to Tomi, five invoices and a change Randal proposes to his instructions. Two agents are working. The trip to Rio's status reads: Juli has booked, Sofi's flight is missing, dates and hotel are done."
-  class="screen grid overflow-hidden rounded-[14px] border bg-background text-left text-sm sm:h-140 sm:grid-cols-[184px_1fr] lg:grid-cols-[184px_1fr_232px]"
+  aria-label="The goodbots home screen, in design. Three things need you: a message to Tomi, five invoices and a change Alan proposes to his instructions. Mila and Alan are working. The trip to Rio's status reads: Juli has booked, Sofi hasn't yet, dates and hotel are done."
+  class="screen grid overflow-hidden rounded-[14px] border bg-background text-left text-[13px] leading-[1.45] sm:h-150 sm:grid-cols-[208px_1fr] lg:grid-cols-[208px_1fr_244px]"
 >
-  <div class="hidden flex-col gap-5 border-r bg-muted/60 p-3.5 sm:flex">
-    <p class="px-1.5 pt-1 font-serif text-[19px] font-medium tracking-[-0.01em]">goodbots</p>
-    <ul class="flex flex-col gap-0.5 text-[13px] font-medium">
-      <li class="flex items-center gap-2 rounded-md bg-muted px-2 py-1.5"><HouseIcon class="size-3.5" />Home</li>
-      <li class="flex items-center gap-2 px-2 py-1.5 text-muted-foreground">
-        <TrayIcon class="size-3.5" />Waiting on you<span class="ml-auto font-semibold text-brand">3</span>
-      </li>
-      <li class="flex items-center gap-2 px-2 py-1.5 text-muted-foreground">
-        <RobotIcon class="size-3.5" />Agents<span class="ml-auto font-semibold text-brand">1</span>
-      </li>
+  <div class="hidden flex-col gap-6.5 border-r bg-muted/60 px-2.5 py-4 sm:flex">
+    <div class="flex flex-col gap-3">
+      <p class="px-2.5 font-serif text-[21px] tracking-[-0.01em]">goodbots</p>
+      <p class="flex h-7 items-center gap-1.5 rounded-md border bg-background px-2.5 text-xs font-medium">
+        <PlusIcon class="size-3 text-muted-foreground" />New thread<kbd class="ml-auto font-mono text-[10px] text-muted-foreground">⌘N</kbd>
+      </p>
+    </div>
+    <ul class="flex flex-col gap-px">
+      <li class:list={[nav, "bg-muted font-medium text-foreground"]}><HouseIcon class="size-3.75" />Home</li>
+      <li class={nav}><TrayIcon class="size-3.75" />Needs you<span class:list={[count, "text-brand"]}>3</span></li>
+      <li class={nav}><RobotIcon class="size-3.75" />Agents<span class={count}>3</span></li>
+      <li class={nav}><PulseIcon class="size-3.75" />Activity</li>
     </ul>
     <div>
-      <p class="px-2 text-xs text-muted-foreground">Projects</p>
-      <ul class="mt-1.5 flex flex-col text-[13px] font-medium text-muted-foreground">
-        <li class="flex items-center gap-2 px-2 py-1.5"><span class="size-1.5 rounded-full bg-brand"></span>Trip to Rio</li>
-        <li class="flex items-center gap-2 px-2 py-1.5"><span class="size-1.5 rounded-full bg-success"></span>Academy app</li>
-        <li class="flex items-center gap-2 px-2 py-1.5"><span class="size-1.5 rounded-full bg-brand"></span>Invoicing</li>
+      <p class:list={[label, "mb-1.5 px-2.5"]}>Projects</p>
+      <ul class="flex flex-col gap-px">
+        {
+          projects.map((project) => (
+            <li class={nav}>
+              <project.icon class="size-3.75" />
+              {project.name}
+              {project.waits && <span class:list={[count, "text-brand"]}>1</span>}
+            </li>
+          ))
+        }
       </ul>
     </div>
     <div>
-      <p class="px-2 text-xs text-muted-foreground">Active threads</p>
-      <ul class="mt-1.5 flex flex-col text-[13px] font-medium text-muted-foreground">
+      <p class:list={[label, "mb-1.5 px-2.5"]}>Threads</p>
+      <ul class="flex flex-col gap-px">
         {
           threads.map((thread) => (
-            <li class="flex items-center gap-2 px-2 py-1.5">
-              {thread.who === "randal" ? (
-                <img src={randal.src} alt="" width="16" height="16" class="size-4 rounded-sm [image-rendering:pixelated]" />
-              ) : (
-                <span class:list={["grid size-4 place-items-center rounded-sm text-[9px] font-semibold", tiles[thread.who].tone]}>{tiles[thread.who].letter}</span>
-              )}
+            <li class={nav}>
+              <img src={avatars[thread.who]} alt="" width="16" height="16" class:list={[avatar, "size-4"]} />
               {thread.name}
+              <span class={count}>{thread.age}</span>
             </li>
           ))
         }
@@ -100,77 +105,103 @@ const fakeButton = "shrink-0 rounded-lg border px-2.5 py-1.5 text-[13px] font-me
     </div>
   </div>
 
-  <div class="min-w-0 px-5 pt-6 pb-2 sm:px-8 sm:pt-7">
-    <p class="font-serif text-[1.625rem] leading-[1.1] tracking-[-0.015em] text-balance">Good morning. Three things are waiting on you.</p>
-    <p class="mt-2 text-[13px] text-muted-foreground">Everything else moves on its own. 2 agents are working now.</p>
+  <div class="flex min-w-0 flex-col gap-7.5 px-5 py-7 sm:px-10 sm:py-9">
+    <div>
+      <p class="font-serif text-[1.75rem] leading-[1.15] tracking-[-0.015em] text-balance">Good morning. 3 things need you.</p>
+      <p class="mt-1.5 text-muted-foreground">Everything else moves on its own.</p>
+    </div>
 
-    <p class:list={[label, "mt-5 pb-2"]}>Waiting on you <span class="ml-1 font-normal text-muted-foreground">3</span></p>
-    <ul>
-      {
-        waiting.map((item) => (
-          <li class={row}>
-            <item.icon class="size-4 shrink-0 text-brand" />
-            <p class="min-w-0 flex-1 text-[13px] font-medium sm:truncate">
-              {item.title}
-              {item.note && <span class="font-normal text-muted-foreground"> {item.note}</span>}
-            </p>
-            <span class={pill}>
-              {item.project !== "Agent" && <span class="size-1.5 rounded-full bg-brand" />}
-              {item.project}
-            </span>
-            <span class="hidden w-12 shrink-0 text-right text-xs text-muted-foreground sm:block">{item.age}</span>
-            <span class:list={[fakeButton, item.primary ? "border-transparent bg-brand text-brand-foreground" : ""]}>{item.action}</span>
-          </li>
-        ))
-      }
-    </ul>
+    <div>
+      <p class:list={[label, "mb-2"]}>Needs you</p>
+      <ul>
+        {
+          waiting.map((item, index) => (
+            <li
+              class:list={[
+                "flex items-center gap-3",
+                index === 0 ? "-mx-3 h-11 rounded-lg bg-brand/6 px-3" : "h-10 border-b last:border-b-0",
+              ]}
+            >
+              <span class="size-1.5 shrink-0 rounded-full bg-brand" />
+              <span class:list={["min-w-0 flex-1 sm:truncate", index === 0 && "font-medium"]}>
+                {item.title}
+                {item.note && <span class="text-muted-foreground"> {item.note}</span>}
+              </span>
+              <span class="hidden text-xs text-muted-foreground md:block">{item.from}</span>
+              <span class:list={[time, "hidden w-7 text-right sm:block"]}>{item.age}</span>
+              {index === 0 ? (
+                <span class="flex h-6.5 shrink-0 items-center gap-1.5 rounded-md bg-foreground pr-2 pl-2.5 text-xs font-medium text-background">
+                  {item.action}
+                  <kbd class="font-mono text-[10px] opacity-60">⏎</kbd>
+                </span>
+              ) : (
+                <span class="shrink-0 px-2.5 text-xs text-muted-foreground">{item.action}</span>
+              )}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
 
-    <p class:list={[label, "hidden border-t pt-5 pb-2 sm:block"]}>Working now <span class="ml-1 font-normal text-muted-foreground">2</span></p>
-    <ul class="hidden sm:block">
-      {
-        working.map((item) => (
-          <li class={row}>
-            <span class="grid size-4 shrink-0 place-items-center rounded-full bg-success/20"><span class="size-1.5 rounded-full bg-success" /></span>
-            <p class="min-w-0 flex-1 text-[13px] sm:truncate">{item.title}</p>
-            <span class="hidden w-12 shrink-0 text-right text-xs text-muted-foreground sm:block">{item.age}</span>
-            <span class={fakeButton}>View</span>
-          </li>
-        ))
-      }
-    </ul>
-
-    <p class:list={[label, "border-t pt-5 pb-2"]}>Projects <span class="ml-1 font-normal text-muted-foreground">3</span></p>
-    <ul>
-      {
-        projects.map((project, index) => (
-          <li class:list={[index > 0 && "max-sm:hidden", "grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1 border-t py-3 md:grid-cols-[128px_1fr_auto]"]}>
-            <p class="flex items-center gap-2 text-[13px] font-medium"><span class:list={["size-1.5 rounded-full", project.dot]} />{project.name}</p>
-            <p class="col-span-2 row-start-2 font-serif text-[17px] leading-snug md:col-span-1 md:row-start-auto">{project.status}</p>
-            <p class="text-xs text-muted-foreground">{project.tasks}</p>
-          </li>
-        ))
-      }
-    </ul>
+    <div>
+      <p class:list={[label, "mb-2.5"]}>Projects</p>
+      <ul class="grid gap-3 md:grid-cols-3">
+        {
+          projects.map((project, index) => (
+            <li class:list={[index > 0 && "max-md:hidden", "flex flex-col gap-2.5 rounded-[10px] border px-4 py-3.5"]}>
+              <p class="flex items-center gap-2 whitespace-nowrap">
+                <span class="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><project.icon class="size-3.5" /></span>
+                <span class="min-w-0 truncate font-medium">{project.name}</span>
+                {project.waits && <span class="size-1.5 shrink-0 rounded-full bg-brand" />}
+              </p>
+              <p class="min-h-16 font-serif text-base leading-[1.35] text-pretty">{project.status}</p>
+              <p class="flex items-center gap-2.5">
+                <span class="h-0.75 flex-1 rounded-full bg-muted">
+                  <span class="block h-full rounded-full bg-foreground" style={`width: ${(project.done / project.total) * 100}%`} />
+                </span>
+                <span class={time}>{project.done}/{project.total}</span>
+              </p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
   </div>
 
-  <div class="hidden border-l px-5 pt-8 lg:block">
-    <p class="text-xs text-muted-foreground">Today’s activity</p>
-    <ul class="mt-4 flex flex-col gap-4">
-      {
-        activity.map((entry) => (
-          <li class="grid grid-cols-[18px_1fr] gap-2.5 text-[13px] leading-snug">
-            {entry.who === "randal" ? (
-              <img src={randal.src} alt="" width="18" height="18" class="size-4.5 rounded-sm [image-rendering:pixelated]" />
-            ) : (
-              <span class:list={["grid size-4.5 place-items-center rounded-sm text-[10px] font-semibold", tiles[entry.who].tone]}>{tiles[entry.who].letter}</span>
-            )}
-            <p>
-              {entry.text}
-              <span class="block text-xs text-muted-foreground">{entry.time}</span>
-            </p>
-          </li>
-        ))
-      }
-    </ul>
+  <div class="hidden flex-col gap-7 border-l px-5.5 py-9 lg:flex">
+    <div>
+      <p class:list={[label, "mb-3"]}>Working now</p>
+      <ul class="flex flex-col gap-4">
+        {
+          working.map((item) => (
+            <li class="flex gap-2.5">
+              <span class="relative h-5.5 shrink-0">
+                <img src={avatars[item.who]} alt="" width="22" height="22" class:list={[avatar, "size-5.5"]} />
+                <span class="absolute -right-0.5 -bottom-0.5 size-1.75 rounded-full bg-success ring-2 ring-background" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block font-medium">{item.thread}</span>
+                <span class="text-muted-foreground">{item.doing}</span>
+              </span>
+              <span class={time}>{item.age}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+    <div>
+      <p class:list={[label, "mb-3"]}>Up next</p>
+      <ul class="flex flex-col gap-3 text-muted-foreground">
+        {
+          upNext.map((item) => (
+            <li class="flex items-center gap-2.5">
+              <img src={avatars[item.who]} alt="" width="18" height="18" class:list={[avatar, "size-4.5"]} />
+              <span class="flex-1">{item.text}</span>
+              <span class={time}>{item.when}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
   </div>
 </div>
