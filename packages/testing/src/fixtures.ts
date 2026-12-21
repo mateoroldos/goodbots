@@ -37,7 +37,7 @@ export const install = (changed: Partial<SettingsValue>) =>
 /** A workspace with `agents`, each one told to plan trips, History off, and `default` as the settings' model. */
 export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
   Layer.mergeAll(
-    Layer.succeed(Versions.Service)(Versions.Service.of({ current: Effect.succeedNone })),
+    Layer.succeed(Versions.Service)(Versions.Service.of(Versions.none)),
     install({}),
     Layer.succeed(Agents.Service)(
       Agents.Service.of({

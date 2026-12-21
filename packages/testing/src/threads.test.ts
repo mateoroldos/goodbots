@@ -2827,6 +2827,7 @@ const editedWorkspace = (agent: Agent, from: number, lands: (read: number) => bo
       return Layer.merge(
         Layer.succeed(Versions.Service)(
           Versions.Service.of({
+            ...Versions.none,
             current: Effect.map(Ref.get(latest), (n) => Option.some(version(n))),
           }),
         ),
@@ -2862,6 +2863,7 @@ const settingsEditedOnRead = Layer.unwrap(
     return Layer.merge(
       Layer.succeed(Versions.Service)(
         Versions.Service.of({
+          ...Versions.none,
           current: Effect.map(Ref.get(latest), (n) => Option.some(version(n))),
         }),
       ),
@@ -3033,7 +3035,7 @@ const randalThen = (later: ReturnType<Agents.Interface["get"]>) =>
       const reads = yield* Ref.make(0);
 
       return Layer.merge(
-        Layer.succeed(Versions.Service)(Versions.Service.of({ current: Effect.succeedNone })),
+        Layer.succeed(Versions.Service)(Versions.Service.of(Versions.none)),
         Layer.succeed(Agents.Service)(
           Agents.Service.of({
             folder: "/workspace/agents",
