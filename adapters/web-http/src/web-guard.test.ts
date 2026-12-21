@@ -161,6 +161,9 @@ const to = (location: string) => new Response(null, { status: 302, headers: { lo
 
 const bomb = Bun.gzipSync(new Uint8Array(64 * 1024 * 1024));
 
+/** Lets the site answer `/late`. */
+const late = Promise.withResolvers<void>();
+
 /** Each request a site got for its endless redirect. */
 const loops: Array<string> = [];
 
@@ -195,6 +198,10 @@ const site = (tls: boolean) =>
 
           if (pathname === "/brotli") {
             return new Response("x", { headers: { "content-encoding": "br" } });
+          }
+
+          if (pathname === "/late") {
+            return late.promise.then(() => new Response("late"));
           }
 
           if (pathname === "/slow") {
@@ -241,6 +248,11 @@ const resolver = () => {
       // Nothing listens at the first two addresses, one of them given twice.
       if (host === "dual.test") {
         return Effect.succeed(["127.0.0.9", "127.0.0.9", "127.0.0.8", "127.0.0.1"]);
+      }
+
+      // Nothing listens at the second address.
+      if (host === "late.test") {
+        return Effect.succeed(["127.0.0.1", "127.0.0.9"]);
       }
 
       if (host === "rebind.test") {
@@ -432,6 +444,23 @@ it.effect(
 
       assert.strictEqual(yield* Fiber.join(waiting), "ok /page text/plain; charset=utf-8 false");
     }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
+);
+
+it.effect("reads a site slow to answer, though its next address is dead", () =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    const { port } = yield* site(false);
+    const open = Guarded.make({ client, resolve: resolver(), privateOk: true });
+    const waiting = yield* Effect.forkChild(told(open(`http://late.test:${port}/late`)));
+
+    // Time for the real connections, which the test's clock doesn't move.
+    yield* Effect.promise(() => Bun.sleep(200));
+    yield* TestClock.adjust("5 seconds");
+    yield* Effect.promise(() => Bun.sleep(200));
+    late.resolve();
+
+    assert.strictEqual(yield* Fiber.join(waiting), "ok /late text/plain;charset=utf-8 false");
+  }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
 );
 
 /** Follows a redirect that stays on the test's site. */
