@@ -7,6 +7,12 @@ import { Addresses } from "./addresses.ts";
 /** The most redirects followed for one page. */
 const hops = 5;
 
+/** The most addresses of one name tried. */
+const attempts = 3;
+
+/** How long an address has to answer while another is left to try. */
+const perAddress = "5 seconds";
+
 /** The most bytes of a page read, after unpacking. */
 export const bodyBytes = 5 * 1024 * 1024;
 
@@ -139,57 +145,74 @@ export const make =
           ),
         );
 
-        const [address] = addresses;
-
-        if (address === undefined) {
-          return yield* failed("unreachable", "The site couldn't be reached (no such host).");
-        }
-
         if (Array.isArrayNonEmpty(refusals)) {
           return yield* blocked(refusals[0]);
         }
 
-        // The request names the address that was checked, so no second lookup can answer differently.
-        const pinned = new URL(url.href);
-        pinned.hostname = address.includes(":") ? `[${address}]` : address;
+        const unreached = failed(
+          "unreachable",
+          "The site couldn't be reached (the connection failed).",
+        );
 
-        if (pinned.hostname === url.hostname && !literal) {
-          return yield* Effect.die(
-            `The request to ${host} couldn't be pinned to its checked address.`,
-          );
+        /** The request to one checked address. It names the address, so no second lookup can answer differently. */
+        const dial = (address: string) => {
+          const pinned = new URL(url.href);
+          pinned.hostname = address.includes(":") ? `[${address}]` : address;
+
+          if (pinned.hostname === url.hostname && !literal) {
+            return Effect.die(`The request to ${host} couldn't be pinned to its checked address.`);
+          }
+
+          return options.client
+            .execute(
+              // As text, so the query reaches the site as it was written.
+              HttpClientRequest.get(pinned.href).pipe(
+                HttpClientRequest.setHeaders({
+                  host: url.host,
+                  "user-agent": userAgent,
+                  // A site that can serve markdown saves the conversion.
+                  accept:
+                    "text/markdown, text/html;q=0.9, text/plain;q=0.8, application/json;q=0.8, */*;q=0.1",
+                  // Both unpack as a stream; Bun's own unpacking hands a compressed bomb over whole.
+                  "accept-encoding": "gzip, deflate",
+                }),
+              ),
+            )
+            .pipe(
+              // SAFETY: Bun's fetch reads `decompress` and `tls`, which the standard RequestInit doesn't name; Effect
+              // hands the object to fetch as it is.
+              Effect.provideService(FetchHttpClient.RequestInit, {
+                redirect: "manual",
+                decompress: false,
+                // The certificate is checked against the name, though the request names the address.
+                tls: { serverName: literal ? undefined : host, ca: options.ca },
+              } as RequestInit),
+              // A site gets no trace of goodbots' own spans, and no span records the address.
+              Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+              Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
+              Effect.mapError(() => unreached),
+            );
+        };
+
+        // Every address was checked, so each is tried in turn. All but the last get a few seconds to answer, so one
+        // that swallows the connection doesn't spend the page's whole time.
+        // A site slow to answer is asked again at each address, so only the first few are tried.
+        const order = Array.take(Array.dedupe(Addresses.ordered(addresses, networks)), attempts);
+        const last = order.at(-1);
+
+        if (last === undefined) {
+          return yield* failed("unreachable", "The site couldn't be reached (no such host).");
         }
 
-        const response = yield* options.client
-          .execute(
-            // As text, so the query reaches the site as it was written.
-            HttpClientRequest.get(pinned.href).pipe(
-              HttpClientRequest.setHeaders({
-                host: url.host,
-                "user-agent": userAgent,
-                // A site that can serve markdown saves the conversion.
-                accept:
-                  "text/markdown, text/html;q=0.9, text/plain;q=0.8, application/json;q=0.8, */*;q=0.1",
-                // Both unpack as a stream; Bun's own unpacking hands a compressed bomb over whole.
-                "accept-encoding": "gzip, deflate",
-              }),
-            ),
-          )
-          .pipe(
-            // SAFETY: Bun's fetch reads `decompress` and `tls`, which the standard RequestInit doesn't name; Effect
-            // hands the object to fetch as it is.
-            Effect.provideService(FetchHttpClient.RequestInit, {
-              redirect: "manual",
-              decompress: false,
-              // The certificate is checked against the name, though the request names the address.
-              tls: { serverName: literal ? undefined : host, ca: options.ca },
-            } as RequestInit),
-            // A site gets no trace of goodbots' own spans, and no span records the address.
-            Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-            Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-            Effect.mapError(() =>
-              failed("unreachable", "The site couldn't be reached (the connection failed)."),
-            ),
-          );
+        const response = yield* Array.reduceRight(order.slice(0, -1), dial(last), (rest, address) =>
+          Effect.catch(
+            Effect.timeoutOrElse(dial(address), {
+              duration: perAddress,
+              orElse: () => Effect.fail(unreached),
+            }),
+            () => rest,
+          ),
+        );
 
         const web = yield* Effect.orDie(Effect.fromOption(HttpClientResponse.toWeb(response)));
         const location = response.headers["location"];
