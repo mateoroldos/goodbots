@@ -1357,6 +1357,31 @@ exec ${Bun.which("git")} "$@"
     }),
   );
 
+  it.effect("restores an agent while another agent's file is one History can't hold", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+      yield* fileSystem.writeFileString(`${folder}/.gitignore`, "agents/leo.md\n");
+      yield* fileSystem.writeFileString(`${folder}/agents/leo.md`, mia);
+
+      const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
+
+      const made = yield* Versions.Service.use((versions) =>
+        versions.restore(miaId, CommitId.make(first), byYou),
+      ).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+      assert.isTrue(Option.isSome(made));
+      assert.strictEqual(yield* fileSystem.readFileString(`${folder}/agents/mia.md`), mia);
+      assert.deepStrictEqual(yield* git(folder, "log", "--format=%s", "--max-count=2"), [
+        `Restored version ${first.slice(0, 7)}`,
+        "Edited outside goodbots",
+      ]);
+    }),
+  );
+
   it.effect(
     "fails a restore as a fault, with no reason to show, when git can't read its own files",
     () =>

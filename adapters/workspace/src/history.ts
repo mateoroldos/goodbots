@@ -590,7 +590,15 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
   const path = yield* Path.Path;
   const file = WorkspaceLog.fileOf(agentId);
 
-  yield* saveOutside(folder, git);
+  // A file History can't hold stops the restore only when it is the one to restore: the others it leaves alone.
+  yield* saveOutside(folder, git).pipe(
+    Effect.catchTags({
+      "WorkspaceHistory.GitLeftOut": (error) =>
+        error.files.includes(file) ? Effect.fail(error) : Effect.void,
+      "WorkspaceHistory.GitCaseOnly": (error) =>
+        error.file === file ? Effect.fail(error) : Effect.void,
+    }),
+  );
 
   const found = yield* unsettled(folder, git);
 
