@@ -18,6 +18,7 @@
     "./history": "./src/versions/history.ts",
     "./versions": "./src/versions/versions.ts",
     "./held": "./src/web/held.ts",
+    "./search": "./src/web/search.ts",
     "./web": "./src/web/web.ts",
     "./project-tools": "./src/tools/project-tools.ts",
     "./result-tools": "./src/tools/result-tools.ts",

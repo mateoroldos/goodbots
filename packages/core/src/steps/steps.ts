@@ -10,7 +10,7 @@ import { ProjectTools } from "../tools/project-tools.ts";
 import { ResultTools } from "../tools/result-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
 import { WebTools } from "../tools/web-tools.ts";
-import { Web } from "../web/web.ts";
+import { Search } from "../web/search.ts";
 
 /** A piece of a step's answer as the model streams it, tool results included. */
 export type Part = Response.StreamPart<Record<string, Tool.Any>> & ReadMark & Ruled;
@@ -186,7 +186,7 @@ const kit = <T extends Record<string, Own>>(
 const others = (
   inProject: boolean,
   policy: Policy,
-  { searcher }: Web.Interface,
+  searcher: Option.Option<Search.Interface>,
   year: number,
 ): ReadonlyArray<Kit> => [
   ...(inProject
@@ -216,14 +216,14 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const services = yield* Effect.context<Services>();
-    const web = yield* Web.Service;
+    const searcher = yield* Search.Service;
 
     /** The year the web tools tell the model it is. */
     const thisYear = Effect.map(DateTime.now, DateTime.getPartUtc("year"));
 
     /** The kits of a thread, in a project or not, under `policy`, and that policy with the reader's rule. */
     const kitsOf = (inProject: boolean, policy: Policy, year: number) => {
-      const list = others(inProject, policy, web, year);
+      const list = others(inProject, policy, searcher, year);
 
       const allowed = reading(
         policy,

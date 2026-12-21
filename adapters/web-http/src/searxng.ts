@@ -1,4 +1,4 @@
-import type { Web } from "@goodbots/core/web";
+import type { Search } from "@goodbots/core/search";
 import { Array, Schema } from "effect";
 import type { HttpClient } from "effect/http";
 import { HttpClientRequest } from "effect/http";
@@ -31,7 +31,7 @@ const failureOf = (status: number) => {
  * The SearXNG at `address`, yours: each result's title, address, day and up to 500 characters of its extract. SearXNG
  * takes no number of results, so goodbots keeps the first `limit`.
  */
-export const searcher = (client: HttpClient.HttpClient, address: URL): Web.Searcher => ({
+const searcher = (client: HttpClient.HttpClient, address: URL): Search.Interface => ({
   name: "SearXNG",
   search: (query, limit) =>
     Searching.ask({
@@ -55,5 +55,8 @@ export const searcher = (client: HttpClient.HttpClient, address: URL): Web.Searc
       failure: failureOf,
     }),
 });
+
+/** Search with the SearXNG at `address`. */
+export const layer = (address: URL) => Searching.layer((client) => searcher(client, address));
 
 export * as SearXng from "./searxng.ts";

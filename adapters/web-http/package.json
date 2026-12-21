@@ -7,6 +7,7 @@
     "./addresses": "./src/addresses.ts",
     "./conversion-worker": "./src/conversion-worker.ts",
     "./guarded": "./src/guarded.ts",
+    "./http-search": "./src/http-search.ts",
     "./http-web": "./src/http-web.ts"
   },
   "scripts": {

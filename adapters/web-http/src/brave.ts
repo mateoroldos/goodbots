@@ -1,4 +1,4 @@
-import type { Web } from "@goodbots/core/web";
+import type { Search } from "@goodbots/core/search";
 import type { Redacted } from "effect";
 import { Array, Redacted as Secret, Schema } from "effect";
 import type { HttpClient } from "effect/http";
@@ -34,11 +34,11 @@ const failureOf = (status: number, body: string) => {
 };
 
 /** Brave's search at `address`, with `key`: each result's title, address, day and up to 500 characters of its extract. */
-export const searcher = (
+const searcher = (
   client: HttpClient.HttpClient,
   key: Redacted.Redacted,
   address: string,
-): Web.Searcher => ({
+): Search.Interface => ({
   name: "Brave",
   search: (query, limit) =>
     Searching.ask({
@@ -63,5 +63,9 @@ export const searcher = (
       failure: failureOf,
     }),
 });
+
+/** Search with Brave, with `key`. Brave is asked at `address`. */
+export const layer = (key: Redacted.Redacted, address = "https://api.search.brave.com") =>
+  Searching.layer((client) => searcher(client, key, address));
 
 export * as Brave from "./brave.ts";
