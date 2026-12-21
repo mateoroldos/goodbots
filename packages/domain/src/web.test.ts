@@ -71,7 +71,9 @@ it.prop(
 
     const variant = WebUrl.make(
       `${scheme ? "http" : "https"}://${upper ? name.toUpperCase() : name}${dot ? "." : ""}${port === undefined ? "" : `:${port}`}${
-        escape ? path.replace("~", "%7E").replace("a", "%61") : path
+        escape
+          ? path.replace("~", "%7E").replace("a", "%61").replace("(", "%28").replace(")", "%29")
+          : path
       }${slash && path !== "" ? "/" : ""}${query}${fragment ? "#part" : ""}`,
     );
 

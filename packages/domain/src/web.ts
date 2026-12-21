@@ -42,8 +42,9 @@ export type WebKey = typeof WebKey.Type;
 /**
  * The key of `url`. Addresses that differ only in ways that carry nothing share one: the scheme, the fragment, the
  * host's case and trailing dot, a default port, dot segments, one trailing slash, and an escape of a character that
- * needs none (`%7E` for `~`). The query stays as written, in its order: a parameter dropped here would be a place to
- * send text unseen. `www.example.org` and `example.org` are different hosts.
+ * needs none (`%7E` for `~`, `%28` for a parenthesis in the path). The query stays as written, in its order: a
+ * parameter dropped here would be a place to send text unseen. `www.example.org` and `example.org` are different
+ * hosts.
  */
 export const keyOf = (url: WebUrl): WebKey => {
   const { hostname, port, pathname, search } = new URL(url);
@@ -52,7 +53,7 @@ export const keyOf = (url: WebUrl): WebKey => {
     .replaceAll(/%[0-9a-f]{2}/gi, (escape) => {
       const character = String.fromCodePoint(Number.parseInt(escape.slice(1), 16));
 
-      return /[\w.~-]/.test(character) ? character : escape;
+      return /[\w.~()-]/.test(character) ? character : escape;
     })
     .replace(/(?<=.)\/$/, "");
 
