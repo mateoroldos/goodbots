@@ -1,13 +1,24 @@
 import { Web } from "@goodbots/core/web";
 import type { Redacted } from "effect";
 import { FetchFailed } from "@goodbots/domain/web";
+import type { Duration } from "effect";
 import { Config, Effect, Layer, Option } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { Brave } from "./brave.ts";
+import { Converter } from "./converter.ts";
 import { Exa } from "./exa.ts";
 import { Guarded } from "./guarded.ts";
 import { Read } from "./read.ts";
 import { SearXng } from "./searxng.ts";
+
+/**
+ * The file of the worker that converts pages: its source beside this file, or `conversion-worker.js` beside the built
+ * code, where the server's build puts it (`apps/web/vite.config.ts`).
+ */
+const workerFile = new URL(
+  import.meta.url.endsWith(".ts") ? "./conversion-worker.ts" : "./conversion-worker.js",
+  import.meta.url,
+);
 
 /**
  * The web over HTTP, searched with the first service given: Exa with `exaKey`, else Brave with `braveKey`, else the
@@ -24,6 +35,8 @@ export const layerWith = ({
   offline = false,
   networks,
   ca,
+  spawn = () => new Worker(workerFile),
+  convertLimit,
 }: {
   readonly exaKey?: Option.Option<Redacted.Redacted>;
   readonly exaUrl?: string;
@@ -37,11 +50,21 @@ export const layerWith = ({
   readonly ca?: string;
   /** Nothing leaves the machine: every page is unreachable. */
   readonly offline?: boolean;
+  /** Starts the worker that converts pages. */
+  readonly spawn?: () => Worker;
+  /** How long one page may take to convert: 5 seconds unless given. */
+  readonly convertLimit?: Duration.Input | undefined;
 }) =>
   Layer.effect(
     Web.Service,
-    Effect.map(HttpClient.HttpClient, (client) => {
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
       const guarded = Guarded.make({ client, resolve, privateOk, networks, ca });
+
+      // Offline reads no page, so it starts no worker.
+      const convert: Converter.Convert = offline
+        ? () => Effect.fail("broken")
+        : yield* Converter.make(spawn, convertLimit);
 
       return Web.Service.of({
         fetch: (url) =>
@@ -53,7 +76,7 @@ export const layerWith = ({
                   detail: "goodbots is running offline, so it reads no page.",
                 }),
               )
-            : Effect.flatMap(guarded(url), (fetched) => Read.page(fetched, url)),
+            : Effect.flatMap(guarded(url), (fetched) => Read.page(fetched, url, convert)),
         searcher: Option.map(exaKey, (key) => Exa.searcher(client, key, exaUrl)).pipe(
           Option.orElse(() => Option.map(braveKey, (key) => Brave.searcher(client, key, braveUrl))),
           Option.orElse(() => Option.map(searxng, (address) => SearXng.searcher(client, address))),
