@@ -1,0 +1,84 @@
+---
+import { getImage } from "astro:assets";
+import randalSource from "../assets/randal.png";
+
+// One project as the app would show it: its status, what the agent remembers for it, its tasks, people and threads.
+// The trip to Rio matches VISION.md and the home screen (Juli booked, Sofi hasn't yet).
+const randal = await getImage({ src: randalSource, width: 48, height: 48 });
+
+const memories = ["Sofi flies from Córdoba, not Buenos Aires", "Budget is about USD 900 each", "Tomi answers faster on WhatsApp"];
+
+const tasks = [
+  { title: "Pick the dates", done: true },
+  { title: "Book the hotel", done: true },
+  { title: "Juli’s flight", done: true },
+  { title: "Sofi’s flight", done: false },
+];
+
+const people = ["Tomi", "Juli", "Sofi"];
+
+const label = "text-[13px] font-medium text-muted-foreground";
+const block = "border-t px-5 py-4";
+---
+
+<!-- One picture for assistive technology: nothing inside can be focused or clicked. -->
+<div role="img" aria-label="A project, Trip to Rio: its status, what the agent remembers for it, its tasks and its people" class="surface screen">
+  <div class="flex items-center gap-2.5 px-5 pt-4.5 pb-1">
+    <span class="size-2 rounded-full bg-brand" aria-hidden="true"></span>
+    <p class="font-medium">Trip to Rio</p>
+    <span class="flex-1"></span>
+    <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <img src={randal.src} alt="" width="16" height="16" class="size-4 rounded" />Randal
+    </span>
+  </div>
+
+  <div class="px-5 pt-1 pb-4.5">
+    <p class="font-serif text-[21px] leading-snug text-pretty">Juli has booked, Sofi hasn’t yet. Dates and hotel are done.</p>
+    <p class="mt-1.5 text-xs text-muted-foreground">Status, rewritten by Randal at 11:43 after Tomi’s message</p>
+  </div>
+
+  <div class={block}>
+    <p class={label}>Remembers, only in this project</p>
+    <ul class="mt-2 flex flex-col gap-1.5 text-sm">
+      {
+        memories.map((memory) => (
+          <li class="flex items-center gap-2.5">
+            <span class="size-1 shrink-0 rounded-full bg-foreground/40" aria-hidden="true" />
+            {memory}
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+
+  <div class:list={[block, "grid gap-5 sm:grid-cols-[1.3fr_1fr]"]}>
+    <div>
+      <p class={label}>Tasks <span class="font-normal">3 / 4</span></p>
+      <ul class="mt-2 flex flex-col gap-1.5 text-sm">
+        {
+          tasks.map((task) => (
+            <li class:list={["flex items-center gap-2.5", task.done && "text-muted-foreground line-through decoration-foreground/30"]}>
+              <span
+                class:list={["flex size-3.5 shrink-0 items-center justify-center rounded-full border", task.done && "border-success bg-success"]}
+                aria-hidden="true"
+              />
+              {task.title}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+    <div class="flex flex-col gap-4">
+      <div>
+        <p class={label}>People</p>
+        <ul class="mt-2 flex flex-wrap gap-1.5 text-sm">
+          {people.map((person) => <li class="rounded-full border px-2.5 py-0.5">{person}</li>)}
+        </ul>
+      </div>
+      <div>
+        <p class={label}>Threads</p>
+        <p class="mt-2 text-sm">Flights for Sofi, Hotel options</p>
+      </div>
+    </div>
+  </div>
+</div>
