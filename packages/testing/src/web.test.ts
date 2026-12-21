@@ -74,6 +74,7 @@ const threadsWith = (
                   return query === "nothing" ? [] : hits;
                 }),
             }),
+            fetch: () => Effect.die("This test reads no page"),
           }),
         ),
         layerWebCrypto,
