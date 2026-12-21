@@ -14,6 +14,7 @@ export const thread = sqliteTable(
     agentId: text("agent_id").notNull(),
     projectId: text("project_id").references(() => project.id),
     title: text("title").notNull(),
+    named: text("named").notNull(),
     createdAt: text("created_at").notNull(),
     startedOn: text("started_on"),
   },

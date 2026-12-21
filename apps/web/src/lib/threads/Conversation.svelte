@@ -105,7 +105,10 @@
         <button
           type="button"
           title="Rename"
-          class="rounded-sm text-left underline-offset-4 hover:underline"
+          class={[
+            "rounded-sm text-left underline-offset-4 hover:underline",
+            thread.isUnnamed && "text-muted-foreground",
+          ]}
           onclick={() => {
             // The title as it is now: one that changes while you type leaves your words alone.
             renameThread.fields.title.set(thread.title);

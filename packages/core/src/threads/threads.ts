@@ -290,7 +290,11 @@ export const layer = Layer.effect(
     });
 
     /** Stores the thread `input` describes under `id`. */
-    const started = Effect.fnUntraced(function* (input: StartThread, id: ThreadId) {
+    const started = Effect.fnUntraced(function* (
+      input: StartThread,
+      id: ThreadId,
+      named: Thread["named"],
+    ) {
       const { found, version } = yield* readAgent(input.agentId);
 
       yield* Effect.fromResult(found);
@@ -299,6 +303,7 @@ export const layer = Layer.effect(
         ...input,
         ...startedOn(version),
         id,
+        named,
         createdAt: yield* DateTime.now,
       });
 
@@ -311,7 +316,7 @@ export const layer = Layer.effect(
     });
 
     const start = Effect.fn("Threads.start")(function* (input: StartThread) {
-      return yield* started(input, ThreadId.fromUuid(yield* random.uuidV7()));
+      return yield* started(input, ThreadId.fromUuid(yield* random.uuidV7()), "you");
     });
 
     /** Drops the thread's draft. */
@@ -978,7 +983,7 @@ export const layer = Layer.effect(
             .get(threadId)
             .pipe(
               Effect.catchTag("ThreadNotFound", () =>
-                started({ ...input, title: titleFrom(text) }, threadId),
+                started({ ...input, title: titleFrom(text) }, threadId, "message"),
               ),
             );
 

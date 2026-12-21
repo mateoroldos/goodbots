@@ -526,6 +526,11 @@ it.effect(
 
       assert.deepStrictEqual([refused._tag, yield* threads.list], ["AgentNotFound", []]);
 
+      // A thread started with a title has the one you gave it.
+      const byTitle = yield* threads.start({ agentId: randal.id, title: "Hotels" });
+
+      assert.strictEqual(byTitle.named, "you");
+
       const thread = yield* threads.startWith({ agentId: randal.id, messageId, text: first });
       const [turn] = yield* (yield* ThreadStore.Service).turns(thread.id);
 
@@ -533,7 +538,8 @@ it.effect(
 
       yield* ended(thread.id, turn.id);
 
-      assert.strictEqual(thread.title, "Is Sofi booked?");
+      // Its first message names it until a model or you do.
+      assert.deepStrictEqual([thread.title, thread.named], ["Is Sofi booked?", "message"]);
       // Sent again, as after an answer that got lost, it starts no second thread.
       const again = yield* threads.startWith({ agentId: randal.id, messageId, text: first });
 
@@ -546,7 +552,7 @@ it.effect(
 
       assert.deepStrictEqual(
         [again.id, Array.map(yield* threads.list, ({ id }) => id)],
-        [thread.id, [thread.id]],
+        [thread.id, [byTitle.id, thread.id]],
       );
       assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
         ["You", first],
@@ -610,6 +616,7 @@ it.effect(
         id: ThreadId.fromUuid(uuid(1)),
         agentId: randal.id,
         title: "Flights",
+        named: "you",
         createdAt: noon,
       });
 

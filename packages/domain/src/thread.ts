@@ -16,12 +16,21 @@ export const CommitId = Schema.String.pipe(
 
 export type CommitId = typeof CommitId.Type;
 
+/**
+ * Who gave a thread its title: its first `message`, cut; a `model`, from that message; or `you`. Each writes over
+ * the ones before it only, so nothing writes over a title you gave.
+ */
+export const Named = Schema.Literals(["message", "model", "you"]);
+
+export type Named = typeof Named.Type;
+
 /** A conversation between you and one agent, usually inside a project. */
 export const Thread = Schema.Struct({
   id: ThreadId,
   agentId: AgentId,
   projectId: Schema.optionalKey(ProjectId),
   title: Text,
+  named: Named,
   createdAt: Schema.DateTimeUtcFromString,
   /** The workspace commit the thread started on: the instructions its agent followed. Absent when the workspace had no version to name. */
   startedOn: Schema.optionalKey(CommitId),
