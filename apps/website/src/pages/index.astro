@@ -11,6 +11,7 @@ import Layout from "../layouts/Layout.astro";
 import Approval from "../components/Approval.svelte";
 import BrandMark from "../components/BrandMark.astro";
 import HomeScreen from "../components/HomeScreen.astro";
+import ProjectCard from "../components/ProjectCard.astro";
 import Proposal from "../components/Proposal.svelte";
 
 // Every address the page links out to. There is no guide or package yet, so nothing points at one.
@@ -51,17 +52,6 @@ const jsonLd = {
 
 const randal = await getImage({ src: randalSource, width: 48, height: 48 });
 
-const steps = [
-  {
-    title: "Say what you want done",
-    body: "“Help Tomi plan the trip to Rio.” The agent sets up the project and its tasks. You set its rules.",
-  },
-  {
-    title: "The agent works",
-    body: "It reads, searches and updates spreadsheets. Every step lands in the project’s activity, with the rule that allowed it.",
-  },
-];
-
 const rules = [
   { action: "Update the flights sheet", decision: "On its own", dot: "bg-success" },
   { action: "Message Tomi", decision: "Asks you", dot: "bg-brand" },
@@ -76,33 +66,67 @@ const connections = [
   { name: "Coding agents, over ACP", example: "Claude Code", mark: "claude" },
 ] as const;
 
-// Each fact names its source, checked in December 2026; the sentence says no more than the source does.
+// Each failure in plain words, saying no more than its source, as checked in December 2026.
 const failures = [
   {
-    text: "Memory is the top reason people stop using their agent. It reads the wrong project’s notes, or makes yesterday’s mistake again.",
-    source: "A roundup of Reddit threads",
+    text: "Agents pull notes from the wrong project and repeat yesterday’s mistakes. Memory is the top reason people stop using them.",
+    source: "Kilo’s roundup of Reddit threads",
     href: "https://kilo.ai/articles/openclaw-vs-hermes-what-reddit-says",
   },
   {
-    text: "In tests of a major lab’s always-on agent, about one long chain of tasks in five drifted past the permissions it was given.",
-    source: "The report in Tech Times",
+    text: "In tests of a major lab’s always-on agent, about one long chain of tasks in five went past the permissions it was given.",
+    source: "Tech Times",
     href: "https://techtimes.com/articles/329462/20261026/openai-dots-always-chatgpt-agents-keep-working-fail-1-5-long-tasks.htm",
   },
   {
-    text: "An agent merged seven skills into one, deleted the originals, and said the new one held everything they did.",
+    text: "An agent merged seven skills into one, deleted the originals, and said the new one held everything they did. It didn’t.",
     source: "The post on dev.to",
     href: "https://dev.to/wonderlab/my-ai-agent-deleted-my-skills-and-thought-it-did-a-good-job-2g55",
   },
 ];
 
-// ARCHITECTURE.md's facts, as the technical reader asks them.
+// What a project gives you, next to one.
+const projectGives = [
+  { title: "Memory stays in its project.", text: "What the agent learns for the trip never shows up in your invoices. Forget, and it’s deleted." },
+  { title: "Its status, in one sentence.", text: "The agent rewrites it as the work moves, so you see where everything stands at a glance." },
+  { title: "Every thread starts informed.", text: "Threads share the project’s memory, tasks and people, so you never explain it twice." },
+];
+
+// What the agent file's parts do, next to the file.
+const callouts = [
+  { term: "model", text: "The model it thinks with, from any provider. A key, never a rule." },
+  { term: "rules", text: "Per tool: allow runs on its own, ask waits for you, never doesn’t run. A tool without a rule that changes something outside asks." },
+  { term: "instructions", text: "Plain text you write. It changes only through a proposal you accept, and every change is a version you can restore." },
+];
+
+// ARCHITECTURE.md's facts, as the technical reader asks them; the first two say what you own.
 const facts = [
-  { term: "runs on", detail: "Your machine or your server, as one process" },
+  { term: "your data", detail: "One folder on your machine or server. Copy it to move everything." },
+  { term: "your agents", detail: "Plain files in git. Read them, edit them, take them anywhere." },
+  { term: "your keys", detail: "In your environment or its secrets folder, never committed" },
   { term: "storage", detail: "Git for what you’d diff, SQLite for what happened" },
-  { term: "models", detail: "Any provider: a key, never a rule" },
-  { term: "agents", detail: "Markdown files you write, with rules in front matter" },
   { term: "built with", detail: "TypeScript and Effect" },
-  { term: "license", detail: "FSL-1.1-ALv2: each release becomes Apache 2.0 after two years" },
+  { term: "license", detail: "FSL-1.1-ALv2, Apache 2.0 after two years" },
+];
+
+const products = ["goodbots", "OpenClaw", "Hermes Agent", "OpenAI Dots", "Claude Duet", "Grok Bot"];
+
+const comparison = [
+  { row: "Runs on", cells: ["Your machine or server", "Your machine", "Your machine, a server or a sandbox", "OpenAI’s cloud", "Anthropic’s cloud", "xAI’s cloud"] },
+  { row: "Model", cells: ["Any provider", "Any, including local", "Any, including local", "OpenAI’s", "Claude", null] },
+  { row: "Asks you first", cells: ["Any change or message outside, unless a rule allows it", "Shell commands, once you turn it on", "Shell commands that look dangerous", "Per kind of action: auto, approve or block", "Emails and purchases, not scheduled tasks", "When it decides it needs you"] },
+  { row: "Learns by", cells: ["Proposing a diff you accept", "Writing its own memory", "Writing its own skills and memory", "Your feedback", "Your Claude memory and skills", "Saving routines you show it"] },
+  { row: "Undo", cells: ["Restore any version", "Not built in", "The last turn", "Reset everything", null, null] },
+  { row: "Source", cells: ["FSL, Apache 2.0 after two years", "MIT", "MIT", "Closed", "Closed", "Closed"] },
+  { row: "Price", cells: ["Free; you pay your model provider", "Free", "Free", "ChatGPT Pro and up", "Claude’s paid plans", "SuperGrok plans"] },
+] satisfies Array<{ row: string; cells: Array<string | null> }>;
+
+const comparisonSources = [
+  { name: "OpenClaw", href: "https://docs.openclaw.ai/tools/exec-approvals" },
+  { name: "Hermes Agent", href: "https://github.com/NousResearch/hermes-agent" },
+  { name: "OpenAI Dots", href: "https://techtimes.com/articles/329462/20261026/openai-dots-always-chatgpt-agents-keep-working-fail-1-5-long-tasks.htm" },
+  { name: "Claude Duet", href: "https://claude.com/blog/claude-duet" },
+  { name: "Grok Bot", href: "https://grok.com/news/introducing-grok-bot" },
 ];
 
 const questions = [
@@ -162,6 +186,7 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
       <a href="#how-it-works" class={navLink}>How it works</a>
       <a href="#control" class={navLink}>Control</a>
       <a href="#under-the-hood" class={navLink}>Under the hood</a>
+      <a href="#compare" class={navLink}>Compare</a>
       <a href="#questions" class={navLink}>FAQ</a>
     </nav>
     <span class="flex-1"></span>
@@ -206,9 +231,9 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
         <ul>
           {
             failures.map((failure) => (
-              <li class="border-t py-5.5 last:border-b">
-                <p class="text-pretty">{failure.text}</p>
-                <a href={failure.href} class="text-link tap mt-1.5 inline-block text-sm text-muted-foreground">{failure.source}</a>
+              <li class="border-t py-6 last:border-b">
+                <p class="font-serif text-xl leading-snug text-pretty">{failure.text}</p>
+                <a href={failure.href} class="text-link tap mt-2.5 inline-block text-sm text-muted-foreground">{failure.source}</a>
               </li>
             ))
           }
@@ -222,41 +247,23 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
           <p class={eyebrow}>What it knows</p>
           <h2 id="how-it-works-title" class={h2}>Built around projects, not chats.</h2>
           <p class={lead}>
-            A trip, this month’s invoicing, an app. Each project keeps its own status, tasks, people and activity, so nothing from one leaks into another. You see where everything stands in one sentence.
+            A trip, this month’s invoicing, an app. Give the agent a project and it keeps track of it for you.
           </p>
+          <ul class="mt-4">
+            {
+              projectGives.map((item) => (
+                <li class="border-t py-4 last:border-b">
+                  <p class="font-medium">{item.title}</p>
+                  <p class="mt-1 text-pretty text-muted-foreground">{item.text}</p>
+                </li>
+              ))
+            }
+          </ul>
         </div>
-        <ol>
-          {
-            steps.map((step, index) => (
-              <li class="grid grid-cols-[40px_1fr] gap-4 border-t py-5.5">
-                <span class="pt-1 font-mono text-[13px] text-muted-foreground" aria-hidden="true">{index + 1}</span>
-                <div>
-                  <p class="font-medium">{step.title}</p>
-                  <p class="mt-1 text-pretty text-muted-foreground">{step.body}</p>
-                </div>
-              </li>
-            ))
-          }
-          <li class="grid grid-cols-[40px_1fr] gap-4 border-t py-5.5">
-            <span class="pt-1 font-mono text-[13px] text-muted-foreground" aria-hidden="true">3</span>
-            <div>
-              <p class="font-medium">It waits for you on what matters</p>
-              <p class="mt-1 text-pretty text-muted-foreground">
-                A message to a friend, a batch of invoices, anything that goes out without a rule. You review it, edit it if you want, and it goes out once.
-              </p>
-              <p class="mt-2 text-sm"><a href="#control" class="text-link tap">See an approval</a></p>
-            </div>
-          </li>
-          <li class="grid grid-cols-[40px_1fr] gap-4 border-y py-5.5">
-            <span class="pt-1 font-mono text-[13px] text-muted-foreground" aria-hidden="true">4</span>
-            <div>
-              <p class="font-medium">The project moves forward</p>
-              <p class="mt-1 text-muted-foreground">
-                The status rewrites itself: <span class="font-serif text-lg text-foreground">“Juli has booked, Sofi hasn’t yet. Dates and hotel are done.”</span>
-              </p>
-            </div>
-          </li>
-        </ol>
+        <figure class="min-w-0">
+          <ProjectCard />
+          <figcaption class={caption}>A project, in design.</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -345,85 +352,116 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
     </section>
 
     <section id="under-the-hood" class="dark bg-[oklch(0.2_0.006_224)] py-20 text-foreground md:py-28" aria-labelledby="under-the-hood-title">
-      <div class:list={[wrap, "flex flex-col gap-12"]}>
+      <div class:list={[wrap, "flex flex-col gap-14"]}>
         <div class="flex max-w-170 flex-col gap-4">
-          <p class="font-mono text-[13px] text-muted-foreground">under the hood</p>
-          <h2 id="under-the-hood-title" class={h2}>Every action passes a rule you wrote.</h2>
-          <p class="text-pretty text-muted-foreground">
-            The model proposes; your rules decide what runs on its own, what asks you, and what never runs. Content from a web page can’t loosen a rule or approve anything.
-          </p>
+          <p class={eyebrow}>Under the hood</p>
+          <h2 id="under-the-hood-title" class={h2}>An agent is one file you can read.</h2>
+          <p class={lead}>You own your agents and your data. Every action passes a rule you wrote, and content from a web page can’t loosen a rule or approve anything.</p>
         </div>
 
-        <div class="grid gap-5 md:grid-cols-2">
+        <div class="grid items-start gap-10 md:grid-cols-[1.1fr_1fr] lg:gap-16">
           <figure class="min-w-0 overflow-hidden rounded-xl border bg-background">
-            <figcaption class="border-b px-5 py-2.5 font-mono text-xs text-muted-foreground">workspace/agents/randal.md</figcaption>
-            <pre tabindex="0" aria-label="An agent file" class="overflow-x-auto px-5 py-4.5 font-mono text-[13px] leading-[1.85]"><span class="text-muted-foreground">---</span>
-<span class="text-brand">name:</span> Randal
-<span class="text-brand">model:</span> anthropic/claude-sonnet-5-5
-<span class="text-brand">rules:</span>
+            <figcaption class="flex items-center gap-2.5 border-b px-5 py-2.5">
+              <img src={randal.src} alt="" width="24" height="24" class="size-6 rounded-md" />
+              <span class="text-sm font-medium">Randal</span>
+              <span class="font-mono text-xs text-muted-foreground">agents/randal.md</span>
+            </figcaption>
+            <pre tabindex="0" aria-label="An agent file" class="overflow-x-auto px-5 py-5 font-mono text-[13.5px] leading-[1.9]"><span class="text-muted-foreground">---</span>
+name: Randal
+<span class="font-medium text-foreground">model</span>: anthropic/claude-sonnet-5-5
+<span class="font-medium text-foreground">rules</span>:
   UpdateSheet: <span class="diff-added-text">allow</span>
-  SendMessage: <span class="text-brand">ask</span>
+  SendMessage: ask
   Pay: <span class="diff-removed-text">never</span>
 <span class="text-muted-foreground">---</span>
 
-You are Randal, a personal agent. You help plan
-trips, keep projects moving and draft messages.</pre>
+You are Randal, a personal agent.
+You help plan trips, keep projects
+moving and draft messages.</pre>
           </figure>
-          <figure class="min-w-0 overflow-hidden rounded-xl border bg-background">
-            <figcaption class="border-b px-5 py-2.5 font-mono text-xs text-muted-foreground">Trip to Rio · activity</figcaption>
-            <pre tabindex="0" aria-label="A project's activity" class="overflow-x-auto px-5 py-4.5 font-mono text-[13px] leading-[1.85]"><span class="text-muted-foreground">11:42</span>  Tomi    replied on WhatsApp
-<span class="text-muted-foreground">11:43</span>  Randal  updated the flights sheet   <span class="diff-added-text">allow</span>
-<span class="text-muted-foreground">11:43</span>  Randal  rewrote the project status   <span class="diff-added-text">allow</span>
-<span class="text-muted-foreground">11:43</span>  Randal  drafted a reply to Tomi      <span class="text-brand">ask</span>
-<span class="text-muted-foreground">11:52</span>  You     approved the reply, once
-<span class="text-muted-foreground">11:52</span>  Randal  sent it on WhatsApp          <span class="diff-added-text">approved</span>
-
-<span class="text-muted-foreground">who, what, and the rule that allowed it</span></pre>
-          </figure>
+          <dl class="flex flex-col gap-6 md:pt-17">
+            {
+              callouts.map((callout) => (
+                <div>
+                  <dt class="font-mono text-[13px] text-foreground">{callout.term}</dt>
+                  <dd class="mt-1 text-[15px] text-pretty text-foreground/80">{callout.text}</dd>
+                </div>
+              ))
+            }
+          </dl>
         </div>
 
-        <div class="grid gap-12 md:grid-cols-[1fr_1fr]">
-          <div class="flex min-w-0 flex-col gap-4">
-            <h3 class="text-lg font-medium">Everything is one folder.</h3>
-            <p class="text-pretty text-muted-foreground">Copy it to a new machine and you have the same agents, projects and history. Every change to an agent is a version you can restore.</p>
-            <pre tabindex="0" aria-label="The data folder" class="overflow-x-auto rounded-xl border bg-background px-5 py-4.5 font-mono text-[13px] leading-[1.85]">data/
-├── workspace/        <span class="text-muted-foreground">a git repository</span>
-│   ├── goodbots.yaml <span class="text-muted-foreground">settings and install rules</span>
-│   ├── agents/*.md   <span class="text-muted-foreground">instructions you write</span>
-│   ├── skills/
-│   └── memory/
-├── goodbots.sqlite   <span class="text-muted-foreground">projects, threads, activity</span>
-├── secrets/          <span class="text-muted-foreground">keys, never committed</span>
-└── backups/          <span class="text-muted-foreground">one before each upgrade</span></pre>
+        <div class="flex flex-col gap-8">
+          <dl class="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
+            {
+              facts.map((fact) => (
+                <div class="border-t py-4">
+                  <dt class="font-mono text-[13px] text-muted-foreground">{fact.term}</dt>
+                  <dd class="mt-1 text-[15px] text-pretty">{fact.detail}</dd>
+                </div>
+              ))
+            }
+          </dl>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <Button href={links.github} size="lg"><BrandMark name="github" />Read the code</Button>
+            <Button href={links.architecture} size="lg" variant="outline">Read the architecture</Button>
+            <span class="basis-full text-[13px] text-muted-foreground sm:ml-2 sm:basis-auto">Examples, in design. Formats may change before the first release.</span>
           </div>
-          <div class="flex min-w-0 flex-col gap-6">
-            <dl>
+        </div>
+      </div>
+    </section>
+
+    <section id="compare" class="py-20 md:py-28" aria-labelledby="compare-title">
+      <div class:list={[wrap, "flex flex-col gap-10"]}>
+        <div class="flex max-w-170 flex-col gap-4">
+          <h2 id="compare-title" class={h2}>How it compares.</h2>
+          <p class="text-pretty text-muted-foreground">
+            Choose goodbots if seeing and deciding what your agent does matters most. OpenClaw has the largest community and twenty-odd chat channels. Hermes ships forty-odd skills and runs almost anywhere. The hosted agents need no server at all.
+          </p>
+        </div>
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="compare-title">
+          <table class="w-full min-w-[880px] border-collapse text-left text-sm">
+            <thead>
+              <tr class="text-[13px] text-muted-foreground">
+                <td class="sticky left-0 z-10 bg-background"></td>
+                <th scope="colgroup" colspan="3" class="pb-1 font-normal">Self-hosted</th>
+                <th scope="colgroup" colspan="3" class="border-l pb-1 pl-4 font-normal">Hosted</th>
+              </tr>
+              <tr class="border-b">
+                <td class="sticky left-0 z-10 w-[12%] bg-background"></td>
+                {products.map((product, index) => <th scope="col" class:list={["w-[14.6%] py-3 pr-4 align-bottom font-medium", index === 0 ? "rounded-t-lg bg-muted px-3" : "pl-4", index === 3 && "border-l"]}>{product}</th>)}
+              </tr>
+            </thead>
+            <tbody>
               {
-                facts.map((fact) => (
-                  <div class="grid grid-cols-[96px_1fr] gap-4 border-t py-3 last:border-b">
-                    <dt class="pt-0.5 font-mono text-[13px] text-muted-foreground">{fact.term}</dt>
-                    <dd class="text-[15px] text-pretty">{fact.detail}</dd>
-                  </div>
+                comparison.map((line) => (
+                  <tr class="border-b">
+                    <th scope="row" class="sticky left-0 z-10 bg-background py-3.5 pr-4 align-top font-normal text-muted-foreground">{line.row}</th>
+                    {line.cells.map((cell, index) => (
+                      <td class:list={["py-3.5 pr-4 align-top text-pretty", index === 0 ? "bg-muted px-3 font-medium" : "pl-4 text-muted-foreground", index === 3 && "border-l"]}>
+                        {cell ?? <span aria-label="Not stated in their docs">—</span>}
+                      </td>
+                    ))}
+                  </tr>
                 ))
               }
-            </dl>
-            <div class="flex flex-wrap gap-2.5">
-              <Button href={links.github} size="lg"><BrandMark name="github" />Read the code</Button>
-              <Button href={links.architecture} size="lg" variant="outline">Read the architecture</Button>
-            </div>
-          </div>
+            </tbody>
+          </table>
         </div>
-        <p class="text-[13px] text-muted-foreground">Examples, in design. Formats may change before the first release.</p>
+        <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">
+          goodbots is in early development; its column is the design. The others are from their own docs and launch posts, checked 21 December 2026:{" "}
+          {comparisonSources.map((source, index) => <>{index > 0 && ", "}<a href={source.href} class="text-link">{source.name}</a></>)}. A dash means their docs don’t say. Something out of date? <a href={`${github}issues`} class="text-link">Open an issue</a>.
+        </p>
       </div>
     </section>
 
     <section id="questions" class="py-20 md:py-28" aria-labelledby="questions-title">
-      <div class:list={[wrap, split, "items-start"]}>
+      <div class:list={[wrap, "flex flex-col gap-10"]}>
         <h2 id="questions-title" class={h2}>Questions people ask first.</h2>
-        <dl>
+        <dl class="grid gap-x-12 md:grid-cols-2">
           {
             questions.map((item) => (
-              <div class="border-t py-5.5 last:border-b">
+              <div class="border-t py-5.5">
                 <dt class="font-medium">{item.question}</dt>
                 <dd class="mt-1 text-pretty text-muted-foreground">{item.answer}</dd>
               </div>
