@@ -49,6 +49,13 @@ const answerTo = ({ messages, tools }: typeof Asked.Type) => {
     return { content: `The tool answered: ${text.slice(0, 200)}`, calls: [] };
   }
 
+  // Asked to name a thread, as `Title.prompt` asks: the message's first words.
+  if (text.startsWith("The message:")) {
+    const words = text.slice("The message:".length).trim().split(/\s+/).slice(0, 3);
+
+    return { content: `About ${words.join(" ")}`, calls: [] };
+  }
+
   // Only where tools are offered: a summary's prompt quotes your earlier messages, `call` lines included.
   const calls = last?.role === "user" && (tools ?? []).length > 0 ? callsIn(text) : [];
 

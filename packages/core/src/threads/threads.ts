@@ -50,6 +50,7 @@ import { ProjectContext } from "./project-context.ts";
 import { StepParts } from "./step-parts.ts";
 import { StepPrompt } from "./step-prompt.ts";
 import { Summary } from "./summary.ts";
+import { Title } from "./title.ts";
 import { ProjectStore } from "../projects/project-store.ts";
 import { ThreadStore } from "./thread-store.ts";
 
@@ -246,6 +247,9 @@ export const layer = Layer.effect(
     /** Turns that are queued or running. Closing the layer's scope interrupts them. */
     const turns = yield* FiberMap.make<TurnId, "done" | "waiting", TurnError>();
 
+    /** Each new thread a model is naming. */
+    const titles = yield* FiberMap.make<ThreadId>();
+
     /** Each thread's draft, while its turn writes a reply. */
     const drafts = yield* SubscriptionRef.make<ReadonlyMap<ThreadId, Draft>>(new Map());
 
@@ -295,9 +299,8 @@ export const layer = Layer.effect(
       id: ThreadId,
       named: Thread["named"],
     ) {
-      const { found, version } = yield* readAgent(input.agentId);
-
-      yield* Effect.fromResult(found);
+      const { found, install, version } = yield* readAgent(input.agentId);
+      const { agent } = yield* Effect.fromResult(found);
 
       const thread = Thread.make({
         ...input,
@@ -312,11 +315,60 @@ export const layer = Layer.effect(
         actor: Actor.cases.You.make({}),
       });
 
-      return thread;
+      return { thread, agent, install };
+    });
+
+    /**
+     * Names the thread from its first message `text` with a model: the `titleModel` of the `install` it started
+     * under, else its `agent`'s own models. What the model writes that is no title, or no answer in half a minute, leaves the title it has, as
+     * does a title a rename gave meanwhile.
+     */
+    const titled = Effect.fn("Threads.titled")(function* (
+      thread: Thread,
+      text: string,
+      agent: Agent,
+      install: Install,
+    ) {
+      if (install.titleModel === "off") {
+        return;
+      }
+
+      const names = install.titleModel ?? modelsOf(agent, install);
+
+      const title = yield* LanguageModel.streamText({ prompt: Title.prompt(text) }).pipe(
+        Stream.runCollect,
+        Effect.withExecutionPlan(
+          ExecutionPlan.make(...Array.map(models.chain(names), (provide) => ({ provide }))),
+        ),
+        Effect.timeoutOption("30 seconds"),
+        Effect.map(Option.flatMap((parts) => Title.cleaned(Summary.writtenOf(parts).text))),
+        Effect.catch(() => Effect.succeedNone),
+      );
+
+      if (Option.isNone(title)) {
+        yield* Effect.logWarning(
+          "Couldn't name the thread with a model; it keeps its first message as its title.",
+        ).pipe(Effect.annotateLogs({ threadId: thread.id }));
+
+        return;
+      }
+
+      const named = yield* store
+        .name(thread.id, title.value, yield* DateTime.now, {
+          activityId: ActivityId.fromUuid(yield* random.uuidV7()),
+          actor: Actor.cases.Agent.make({ agentId: thread.agentId }),
+        })
+        .pipe(Effect.catchTag("ThreadNotFound", Effect.die));
+
+      if (Option.isSome(named)) {
+        yield* changed(thread.id);
+      }
     });
 
     const start = Effect.fn("Threads.start")(function* (input: StartThread) {
-      return yield* started(input, ThreadId.fromUuid(yield* random.uuidV7()), "you");
+      const { thread } = yield* started(input, ThreadId.fromUuid(yield* random.uuidV7()), "you");
+
+      return thread;
     });
 
     /** Drops the thread's draft. */
@@ -979,13 +1031,14 @@ export const layer = Layer.effect(
       // Uninterruptible, so a request that ends early leaves no thread without its message.
       return yield* Effect.uninterruptible(
         Effect.gen(function* () {
-          const thread = yield* store
-            .get(threadId)
-            .pipe(
-              Effect.catchTag("ThreadNotFound", () =>
-                started({ ...input, title: titleFrom(text) }, threadId, "message"),
-              ),
-            );
+          const stored = yield* Effect.option(store.get(threadId));
+
+          // A thread just started is named beside its first turn, by the agent and settings it started with.
+          const fresh = Option.isSome(stored)
+            ? undefined
+            : yield* started({ ...input, title: titleFrom(text) }, threadId, "message");
+
+          const thread = fresh?.thread ?? Option.getOrThrow(stored);
 
           // Sent again with another agent or project, it is another message: its id is this thread's.
           if (thread.agentId !== input.agentId || thread.projectId !== input.projectId) {
@@ -996,6 +1049,17 @@ export const layer = Layer.effect(
           yield* post(threadId, messageId, text).pipe(
             Effect.catchTag("ThreadNotFound", Effect.die),
           );
+
+          // In its own fiber, so the reply never waits for a name.
+          if (fresh !== undefined) {
+            yield* FiberMap.run(
+              titles,
+              threadId,
+              titled(thread, text, fresh.agent, fresh.install).pipe(
+                Effect.catchCause(Effect.logError),
+              ),
+            );
+          }
 
           return thread;
         }),
