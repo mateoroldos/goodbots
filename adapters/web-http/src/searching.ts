@@ -51,19 +51,32 @@ const hit = (found: {
 export const hits = (found: ReadonlyArray<Parameters<typeof hit>[0]>) =>
   Array.filterMap(found, (one) => Result.fromOption(hit(one), () => undefined));
 
+/** Reads a service's answer as JSON that fits `answer`, and takes its `hits`. One it can't read is `unavailable`. */
+export const json =
+  <S extends SchemaType.Top>(answer: S, hits: (answer: S["Type"]) => ReadonlyArray<SearchHit>) =>
+  (response: HttpClientResponse.HttpClientResponse) =>
+    HttpClientResponse.schemaBodyJson(answer)(response).pipe(
+      Effect.map(hits),
+      Effect.tapError((error) =>
+        Effect.logWarning("A search service's answer couldn't be read", error.message),
+      ),
+      Effect.mapError(() => unavailable),
+    );
+
 /**
- * Asks the service `name` with `request` and reads its answer. Anything the service or the network does wrong is a
+ * Asks the service `name` with `request` and reads its answer with `read`. Anything the service or the network does wrong is a
  * `SearchFailed`, never a defect: `failure` says which, from the status and the body of a refusal. Logs the service,
  * the hit count or the reason, and the time; never the key or the query.
  */
-export const ask = <S extends SchemaType.Top>(options: {
+export const ask = <R>(options: {
   readonly name: string;
   readonly client: HttpClient.HttpClient;
   readonly request: HttpClientRequest.HttpClientRequest;
   /** The most hits to give back, whatever the service sends. */
   readonly limit: number;
-  readonly answer: S;
-  readonly hits: (answer: S["Type"]) => ReadonlyArray<SearchHit>;
+  readonly read: (
+    response: HttpClientResponse.HttpClientResponse,
+  ) => Effect.Effect<ReadonlyArray<SearchHit>, SearchFailed, R>;
   readonly failure: (status: number, body: string) => SearchFailed;
 }) =>
   Effect.gen(function* () {
@@ -87,13 +100,7 @@ export const ask = <S extends SchemaType.Top>(options: {
         return yield* options.failure(response.status, body);
       }
 
-      return yield* HttpClientResponse.schemaBodyJson(options.answer)(response).pipe(
-        Effect.map((answer) => Array.take(options.hits(answer), options.limit)),
-        Effect.tapError((error) =>
-          Effect.logWarning(`${options.name}'s answer couldn't be read`, error.message),
-        ),
-        Effect.mapError(() => unavailable),
-      );
+      return Array.take(yield* options.read(response), options.limit);
     }).pipe(
       Effect.timeoutOrElse({ duration: "15 seconds", orElse: () => Effect.fail(unavailable) }),
     );

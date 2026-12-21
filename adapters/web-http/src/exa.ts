@@ -52,8 +52,7 @@ export const searcher = (
           contents: { highlights: { maxCharacters: Searching.snippetChars } },
         }),
       ),
-      answer: Answer,
-      hits: ({ results }) =>
+      read: Searching.json(Answer, ({ results }) =>
         Searching.hits(
           Array.map(results, ({ title, url, publishedDate, highlights }) => ({
             title,
@@ -62,6 +61,7 @@ export const searcher = (
             published: publishedDate,
           })),
         ),
+      ),
       failure: failureOf,
     }),
 });

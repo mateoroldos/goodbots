@@ -50,8 +50,7 @@ export const searcher = (
         // Without `text_decorations` off, Brave marks the matching words with <strong>.
         HttpClientRequest.setUrlParams({ q: query, count: `${limit}`, text_decorations: "false" }),
       ),
-      answer: Answer,
-      hits: ({ web }) =>
+      read: Searching.json(Answer, ({ web }) =>
         Searching.hits(
           Array.map(web?.results ?? [], ({ title, url, description, page_age }) => ({
             title,
@@ -60,6 +59,7 @@ export const searcher = (
             published: page_age,
           })),
         ),
+      ),
       failure: failureOf,
     }),
 });
