@@ -41,7 +41,10 @@ const framed = (body: string) =>
 it("holds the addresses you wrote and the ones the outside wrote, and none the model wrote", () => {
   const held = Held.of([
     message(1, you, [
-      { type: "text", text: "Read HTTP://You.example/page/ and then https://you.example/page." },
+      {
+        type: "text",
+        text: "Read HTTP://You.example/page/, then https://you.example/page, then https://YOU.example/page/.",
+      },
       { type: "context", text: "Status: see https://context.example/x" },
     ]),
     message(2, agent, [
@@ -79,10 +82,10 @@ it("holds the addresses you wrote and the ones the outside wrote, and none the m
     "you.example/page",
   ]);
 
-  // Held in the spelling first written, which is the one to fetch.
+  // Held in the spelling first written with https, which is the one to fetch.
   assert.strictEqual(
-    held.get(keyOf(WebUrl.make("https://you.example/page"))),
-    "HTTP://You.example/page/",
+    held.get(keyOf(WebUrl.make("http://you.example/page"))),
+    "https://you.example/page",
   );
 });
 
