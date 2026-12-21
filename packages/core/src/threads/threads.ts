@@ -1,7 +1,7 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Author, Message, MessageId, readOutside } from "@goodbots/domain/message";
-import type { MessageIdTaken } from "@goodbots/domain/message";
+import type { MessageIdTaken, Usage } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Settings as Install } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -31,7 +31,6 @@ import {
   Semaphore,
   Stream,
   String,
-  Struct,
   SubscriptionRef,
 } from "effect";
 import type { Types } from "effect";
@@ -47,6 +46,7 @@ import { Versions } from "../versions/versions.ts";
 import { EmptyReply, Failures, TurnFailed } from "./failures.ts";
 import type { TurnError } from "./failures.ts";
 import { ProjectContext } from "./project-context.ts";
+import { StepParts } from "./step-parts.ts";
 import { StepPrompt } from "./step-prompt.ts";
 import { Summary } from "./summary.ts";
 import { ProjectStore } from "../projects/project-store.ts";
@@ -138,45 +138,6 @@ const refused = "This agent's rules don't allow this tool. It did not run.";
 /** What a call answers when `goodbots.yaml`'s rules never allow its tool. */
 const refusedByInstall = "goodbots.yaml's rules don't allow this tool. It did not run.";
 
-/** What a call answers when its tool didn't run: on the last step, or when the tool gives no result here. */
-const unanswered = (last: boolean) =>
-  last ? "Tools are disabled on the last step." : "This tool gave no result.";
-
-/** The calls a step's model made for goodbots to run, as they're stored. */
-const callsOf = (parts: ReadonlyArray<Steps.Part>) =>
-  Array.filterMap(parts, (part) =>
-    part.type === "tool-call" && !part.providerExecuted
-      ? Result.succeed({
-          type: "tool-call" as const,
-          id: part.id,
-          name: part.name,
-          params: part.params,
-        })
-      : Result.failVoid,
-  );
-
-/** The results of the calls goodbots ran in a step, as they're stored. */
-const resultsOf = (parts: ReadonlyArray<Steps.Part>) =>
-  Array.filterMap(parts, (part) =>
-    part.type === "tool-result" && !part.providerExecuted && !part.preliminary
-      ? Result.succeed({
-          type: "tool-result" as const,
-          id: part.id,
-          name: part.name,
-          isFailure: part.isFailure,
-          result: part.encodedResult,
-          ...Struct.pick(part, ["readOutside"]),
-        })
-      : Result.failVoid,
-  );
-
-/** The parts that say what a step called, what ran, and what waited on you. */
-const callParts: ReadonlySet<string> = new Set([
-  "tool-call",
-  "tool-result",
-  "tool-approval-request",
-]);
-
 /** The field that records `version`, left out when there is none. */
 const startedOn = Option.match({
   onNone: () => ({}),
@@ -201,6 +162,53 @@ const refusal = (agent: Agent, install: Install, tool: string) =>
     ),
     ({ by }) => (Predicate.isTagged(by, "InstallFile") ? refusedByInstall : refused),
   );
+
+/** What `readAgent` read: the agent, if its file is there, the install's settings, and the version that holds both. */
+interface AgentRead {
+  readonly found: Result.Result<Agents.Definition, AgentNotFound>;
+  readonly install: Install;
+  readonly version: Option.Option<CommitId>;
+}
+
+/**
+ * What a turn runs on: its thread, and the agent and the install's settings as read once when it starts or
+ * resumes. Every step takes the same one.
+ */
+interface Snapshot {
+  readonly thread: Thread;
+  readonly turnId: TurnId;
+  readonly agent: Agent;
+  readonly instructions: string;
+  readonly install: Install;
+}
+
+/** What the turn runs on, which fails when the agent's file is gone. */
+const snapshotOf = (
+  thread: Thread,
+  turnId: TurnId,
+  { found, install }: AgentRead,
+): Effect.Effect<Snapshot, AgentNotFound> =>
+  Effect.map(Effect.fromResult(found), ({ agent, instructions }) => ({
+    thread,
+    turnId,
+    agent,
+    instructions,
+    install,
+  }));
+
+/** The agent's steps in a turn, oldest first, summaries left out. */
+const stepsIn = (history: ReadonlyArray<Message>, turnId: TurnId) =>
+  Array.filter(
+    history,
+    (message) =>
+      message.turnId === turnId &&
+      Author.guards.Agent(message.author) &&
+      !Summary.summarises(message),
+  );
+
+/** The agent, as who asks for a turn's approvals. */
+const requesterOf = (thread: Thread, turnId: TurnId) =>
+  Requester.cases.Agent.make({ agentId: thread.agentId, threadId: thread.id, turnId });
 
 export const layer = Layer.effect(
   Service,
@@ -301,11 +309,29 @@ export const layer = Layer.effect(
         return rest;
       });
 
-    /**
-     * Stores what a step cut short already called, so the next model, or the next turn, doesn't run it again: each
-     * call with its result, or, without one, that it may have run; on the last step, where tools don't run, that it
-     * didn't. Calls that waited on you never ran, so they go.
-     */
+    /** A step of the agent's in a turn, as the message that stores it, written now. */
+    const agentStep = Effect.fnUntraced(function* (
+      thread: Thread,
+      turnId: TurnId,
+      parts: Message["parts"],
+      usage: Option.Option<Usage>,
+    ) {
+      const step = Message.make({
+        id: MessageId.fromUuid(yield* random.uuidV7()),
+        threadId: thread.id,
+        turnId,
+        author: Author.cases.Agent.make({ agentId: thread.agentId }),
+        parts,
+        createdAt: yield* DateTime.now,
+      });
+
+      return Option.match(usage, {
+        onNone: () => step,
+        onSome: (counted) => Message.make({ ...step, usage: counted }),
+      });
+    });
+
+    /** Stores what a step cut short already called, as `StepParts.cutShort` keeps it. */
     const keepRan = (
       thread: Thread,
       turnId: TurnId,
@@ -313,51 +339,19 @@ export const layer = Layer.effect(
       seen: ReadonlyArray<Steps.Part>,
     ) =>
       Effect.gen(function* () {
-        const held = new Set(
-          Array.filterMap(seen, (part) =>
-            part.type === "tool-approval-request"
-              ? Result.succeed(part.toolCallId)
-              : Result.failVoid,
-          ),
-        );
+        const parts = StepParts.cutShort(seen, last);
 
-        const calls = Array.filter(callsOf(seen), ({ id }) => !held.has(id));
-        const results = resultsOf(seen);
-
-        if (!Array.isReadonlyArrayNonEmpty(calls)) {
+        if (!Array.isReadonlyArrayNonEmpty(parts)) {
           return;
         }
 
-        const answered = Array.map(calls, ({ id, name }) =>
-          Option.getOrElse(
-            Array.findFirst(results, (result) => result.id === id),
-            () => ({
-              type: "tool-result" as const,
-              id,
-              name,
-              isFailure: true,
-              result: last ? unanswered(true) : StepPrompt.stopped,
-            }),
-          ),
-        );
-
-        yield* store.append(
-          Message.make({
-            id: MessageId.fromUuid(yield* random.uuidV7()),
-            threadId: thread.id,
-            turnId,
-            author: Author.cases.Agent.make({ agentId: thread.agentId }),
-            parts: [...calls, ...answered],
-            createdAt: yield* DateTime.now,
-          }),
-        );
+        yield* store.append(yield* agentStep(thread, turnId, parts, Option.none()));
 
         yield* changed(thread.id);
       }).pipe(Effect.orDie);
 
-    /**
     /** The thread's messages as the agent's models read them, and the smallest window among those models. */
-    const readable = (thread: Thread, agent: Agent, install: Install) =>
+    const readable = ({ thread, agent, install }: Snapshot) =>
       Effect.gen(function* () {
         const window = yield* models.window(modelsOf(agent, install));
 
@@ -370,19 +364,10 @@ export const layer = Layer.effect(
      * is the summary and the newer messages. The model the turn is on writes the summary, without tools. Answers whether
      * it did: when it can't, the step goes on with the whole thread.
      */
-    const compact = Effect.fn("Threads.compact")(function* (
-      thread: Thread,
-      agent: Agent,
-      instructions: string,
-      turnId: TurnId,
-      install: Install,
-      over: boolean,
-    ) {
-      const planned = Summary.plan({
-        instructions,
-        ...(yield* readable(thread, agent, install)),
-        over,
-      });
+    const compact = Effect.fn("Threads.compact")(function* (snapshot: Snapshot, over: boolean) {
+      const { thread, instructions, turnId } = snapshot;
+
+      const planned = Summary.plan({ instructions, ...(yield* readable(snapshot)), over });
 
       if (Option.isNone(planned)) {
         return false;
@@ -403,20 +388,13 @@ export const layer = Layer.effect(
         return false;
       }
 
-      const summary = Message.make({
-        id: MessageId.fromUuid(yield* random.uuidV7()),
-        threadId: thread.id,
-        turnId,
-        author: Author.cases.Agent.make({ agentId: thread.agentId }),
-        parts: [{ type: "summary", text, keptFrom: planned.value.keptFrom }],
-        createdAt: yield* DateTime.now,
-      });
-
       yield* store.append(
-        Option.match(usage, {
-          onNone: () => summary,
-          onSome: (counted) => Message.make({ ...summary, usage: counted }),
-        }),
+        yield* agentStep(
+          thread,
+          turnId,
+          [{ type: "summary", text, keptFrom: planned.value.keptFrom }],
+          usage,
+        ),
       );
 
       yield* changed(thread.id);
@@ -424,230 +402,159 @@ export const layer = Layer.effect(
       return true;
     });
 
+    /** Adds `delta` to the draft of the turn's reply. */
+    const write = ({ thread, turnId }: Snapshot, delta: string) =>
+      SubscriptionRef.update(drafts, (current) =>
+        new Map(current).set(thread.id, {
+          turnId,
+          text: (current.get(thread.id)?.text ?? "") + delta,
+        }),
+      );
+
     /**
-     * A turn's steps: each asks the model once, runs the tools it calls, and stores what it wrote as one message.
-     * The turn goes on while the model calls tools, up to the agent's step limit. Answers the last step's message.
+     * Runs the turn's steps from the `n`th: each asks the model once, runs the tools it calls, and stores what it
+     * wrote as one message. Done when a step calls no tool, or at the agent's step limit; waiting when a call needs
+     * your approval.
      */
-    const answer = Effect.fn("Threads.answer")(function* (
-      thread: Thread,
-      agent: Agent,
-      instructions: string,
-      turnId: TurnId,
-      install: Install,
-    ) {
-      const write = (delta: string) =>
-        SubscriptionRef.update(drafts, (current) =>
-          new Map(current).set(thread.id, {
-            turnId,
-            text: (current.get(thread.id)?.text ?? "") + delta,
-          }),
+    const step: (
+      snapshot: Snapshot,
+      n: number,
+    ) => Effect.Effect<
+      "done" | "waiting",
+      ThreadNotFound | TurnFailed | EmptyReply,
+      LanguageModel.LanguageModel
+    > = Effect.fnUntraced(function* (snapshot: Snapshot, n: number) {
+      const { thread, agent, instructions, turnId, install } = snapshot;
+      const last = agent.steps !== undefined && n >= agent.steps;
+
+      yield* compact(snapshot, false);
+
+      // Whether the model streamed anything: a refused prompt streams nothing, so asking again repeats nothing.
+      const heard = yield* Ref.make(false);
+
+      const request = Effect.gen(function* () {
+        const { history } = yield* readable(snapshot);
+
+        return steps
+          .stream(
+            thread,
+            {
+              rules: agent.rules,
+              install: install.rules,
+              readOutside: install.webMark && readOutside(history, turnId),
+            },
+            StepPrompt.of(instructions, history, last),
+            last,
+          )
+          .pipe(
+            Stream.mapError(
+              (error) => new TurnFailed({ threadId: thread.id, reason: error.reason }),
+            ),
+          );
+      });
+
+      const ask = Effect.gen(function* () {
+        // The step's calls and results as they arrive: tools run while the model still streams, so a step that
+        // fails or stops partway may have run some, which the next model must see.
+        const ran = yield* Ref.make<ReadonlyArray<Steps.Part>>([]);
+
+        return yield* Stream.unwrap(request).pipe(
+          Stream.tap(() => Ref.set(heard, true)),
+          Stream.tap((part) =>
+            part.type === "text-delta" ? write(snapshot, part.delta) : Effect.void,
+          ),
+          Stream.tap((part) =>
+            StepParts.tellsCalls(part) ? Ref.update(ran, Array.append(part)) : Effect.void,
+          ),
+          Stream.runCollect,
+          Effect.onError(() =>
+            Effect.flatMap(Ref.get(ran), (seen) => keepRan(thread, turnId, last, seen)),
+          ),
         );
+      });
+
+      // A model that refuses the prompt as too long is asked once more, the thread summarised.
+      const parts = yield* ask.pipe(
+        Effect.catchIf(Failures.overflowed, (error) =>
+          Effect.gen(function* () {
+            const summarised = !(yield* Ref.get(heard)) && (yield* compact(snapshot, true));
+
+            return summarised ? yield* ask : yield* error;
+          }),
+        ),
+      );
+
+      const { text, calls, answered, asked, usage } = StepParts.settle(parts, {
+        last,
+        refusal: (tool) => refusal(agent, install, tool),
+      });
+
+      if (text === "" && !Array.isReadonlyArrayNonEmpty(calls)) {
+        return yield* new EmptyReply({ threadId: thread.id });
+      }
+
+      yield* store.append(
+        yield* agentStep(
+          thread,
+          turnId,
+          [...(text === "" ? [] : [{ type: "text" as const, text }]), ...calls, ...answered],
+          usage,
+        ),
+      );
+
+      yield* Effect.forEach(asked, ({ id, name, params, ruledBy }) => {
+        const request: Types.Mutable<Approvals.Request> = {
+          requester: requesterOf(thread, turnId),
+          call: { name, params, callId: id },
+        };
+
+        if (thread.projectId !== undefined) {
+          request.projectId = thread.projectId;
+        }
+
+        // What the model wrote before its calls says why it makes them.
+        if (text !== "") {
+          request.reason = text;
+        }
+
+        if (ruledBy !== undefined) {
+          request.ruledBy = ruledBy;
+        }
+
+        return approvals.request(request).pipe(Effect.orDie);
+      });
+
+      yield* changed(thread.id);
+
+      if (Array.isReadonlyArrayNonEmpty(asked)) {
+        return "waiting";
+      }
+
+      if (last || !Array.isReadonlyArrayNonEmpty(calls)) {
+        return "done";
+      }
+
+      // The next step's text starts a new paragraph of the draft, after a step that wrote some.
+      if (text !== "") {
+        yield* write(snapshot, "\n\n");
+      }
+
+      return yield* step(snapshot, n + 1);
+    });
+
+    /**
+     * A turn's steps, from the one after those stored: the turn goes on while the model calls tools, up to the
+     * agent's step limit.
+     */
+    const answer = Effect.fn("Threads.answer")(function* (snapshot: Snapshot) {
+      const { thread, turnId } = snapshot;
 
       // A model that answers after another failed starts the draft over, and goes on from the steps stored.
       yield* forget(thread.id);
 
-      const earlier = Array.filter(
-        yield* store.history(thread.id),
-        (message) =>
-          message.turnId === turnId &&
-          Author.guards.Agent(message.author) &&
-          !Summary.summarises(message),
-      ).length;
+      const earlier = stepsIn(yield* store.history(thread.id), turnId).length;
 
-      /** Runs steps from the `n`th: done when one calls no tool, waiting when a call needs your approval. */
-      const step = (
-        n: number,
-      ): Effect.Effect<
-        "done" | "waiting",
-        ThreadNotFound | TurnFailed | EmptyReply,
-        LanguageModel.LanguageModel
-      > =>
-        Effect.gen(function* () {
-          const last = agent.steps !== undefined && n >= agent.steps;
-
-          yield* compact(thread, agent, instructions, turnId, install, false);
-
-          // Whether the model streamed anything: a refused prompt streams nothing, so asking again repeats nothing.
-          const heard = yield* Ref.make(false);
-
-          const request = Effect.gen(function* () {
-            const { history } = yield* readable(thread, agent, install);
-
-            return steps
-              .stream(
-                thread,
-                {
-                  rules: agent.rules,
-                  install: install.rules,
-                  readOutside: install.webMark && readOutside(history, turnId),
-                },
-                StepPrompt.of(instructions, history, last),
-                last,
-              )
-              .pipe(
-                Stream.mapError(
-                  (error) => new TurnFailed({ threadId: thread.id, reason: error.reason }),
-                ),
-              );
-          });
-
-          const ask = Effect.gen(function* () {
-            // The step's calls and results as they arrive: tools run while the model still streams, so a step that
-            // fails or stops partway may have run some, which the next model must see.
-            const ran = yield* Ref.make<ReadonlyArray<Steps.Part>>([]);
-
-            return yield* Stream.unwrap(request).pipe(
-              Stream.tap(() => Ref.set(heard, true)),
-              Stream.tap((part) => (part.type === "text-delta" ? write(part.delta) : Effect.void)),
-              Stream.tap((part) =>
-                callParts.has(part.type) ? Ref.update(ran, Array.append(part)) : Effect.void,
-              ),
-              Stream.runCollect,
-              Effect.onError(() =>
-                Effect.flatMap(Ref.get(ran), (seen) => keepRan(thread, turnId, last, seen)),
-              ),
-            );
-          });
-
-          // A model that refuses the prompt as too long is asked once more, the thread summarised.
-          const parts = yield* ask.pipe(
-            Effect.catchIf(Failures.overflowed, (error) =>
-              Effect.gen(function* () {
-                const summarised =
-                  !(yield* Ref.get(heard)) &&
-                  (yield* compact(thread, agent, instructions, turnId, install, true));
-
-                return summarised ? yield* ask : yield* error;
-              }),
-            ),
-          );
-
-          const text = String.trim(
-            Array.join(
-              Array.filterMap(parts, (part) =>
-                part.type === "text-delta" ? Result.succeed(part.delta) : Result.failVoid,
-              ),
-              "",
-            ),
-          );
-
-          const calls = callsOf(parts);
-          const results = resultsOf(parts);
-
-          // Calls the agent's rules held back: refused at once when they never allow the tool, else asked of you.
-          const held = Array.filter(calls, ({ id }) =>
-            Array.some(
-              parts,
-              (part) => part.type === "tool-approval-request" && part.toolCallId === id,
-            ),
-          );
-
-          const isRefused = ({ name }: { readonly name: string }) =>
-            Option.isSome(refusal(agent, install, name));
-
-          const never = Array.filter(held, isRefused);
-          const asked = Array.filter(held, (call) => !isRefused(call));
-
-          // Every call but an asked one has a result, so the next prompt pairs each with its answer.
-          const answered = [
-            ...results,
-            ...Array.filterMap(calls, ({ id, name }) =>
-              Array.some(results, (result) => result.id === id) ||
-              Array.some(asked, (call) => call.id === id)
-                ? Result.failVoid
-                : Result.succeed({
-                    type: "tool-result" as const,
-                    id,
-                    name,
-                    isFailure: true,
-                    result: Array.some(never, (call) => call.id === id)
-                      ? Option.getOrElse(refusal(agent, install, name), () => refused)
-                      : unanswered(last),
-                  }),
-            ),
-          ];
-
-          if (text === "" && !Array.isReadonlyArrayNonEmpty(calls)) {
-            return yield* new EmptyReply({ threadId: thread.id });
-          }
-
-          const usage = Array.findFirst(parts, (part) => part.type === "finish").pipe(
-            Option.map(({ usage }) => ({
-              inputTokens: usage.inputTokens.total ?? 0,
-              outputTokens: usage.outputTokens.total ?? 0,
-            })),
-          );
-
-          const written = Message.make({
-            id: MessageId.fromUuid(yield* random.uuidV7()),
-            threadId: thread.id,
-            turnId,
-            author: Author.cases.Agent.make({ agentId: thread.agentId }),
-            parts: [
-              ...(text === "" ? [] : [{ type: "text" as const, text }]),
-              ...calls,
-              ...answered,
-            ],
-            createdAt: yield* DateTime.now,
-          });
-
-          const stored = Option.match(usage, {
-            onNone: () => written,
-            onSome: (counted) => Message.make({ ...written, usage: counted }),
-          });
-
-          yield* store.append(stored);
-
-          yield* Effect.forEach(asked, ({ id, name, params }) => {
-            const request: Types.Mutable<Approvals.Request> = {
-              requester: Requester.cases.Agent.make({
-                agentId: thread.agentId,
-                threadId: thread.id,
-                turnId,
-              }),
-              call: { name, params, callId: id },
-            };
-
-            if (thread.projectId !== undefined) {
-              request.projectId = thread.projectId;
-            }
-
-            // What the model wrote before its calls says why it makes them.
-            if (text !== "") {
-              request.reason = text;
-            }
-
-            const call = Array.findFirst(
-              parts,
-              (part) => part.type === "tool-call" && part.id === id,
-            );
-
-            if (Option.isSome(call) && call.value.ruledBy !== undefined) {
-              request.ruledBy = call.value.ruledBy;
-            }
-
-            return approvals.request(request).pipe(Effect.orDie);
-          });
-
-          yield* changed(thread.id);
-
-          if (Array.isReadonlyArrayNonEmpty(asked)) {
-            return "waiting";
-          }
-
-          if (last || !Array.isReadonlyArrayNonEmpty(calls)) {
-            return "done";
-          }
-
-          // The next step's text starts a new paragraph of the draft, after a step that wrote some.
-          if (text !== "") {
-            yield* write("\n\n");
-          }
-
-          return yield* step(n + 1);
-        });
-
-      return yield* step(earlier + 1);
+      return yield* step(snapshot, earlier + 1);
     });
 
     /** Every turn ends: done, failed with a short reason, or interrupted. */
@@ -695,35 +602,28 @@ export const layer = Layer.effect(
           // Before whatever went wrong in the read fails the turn: only a turn that started can fail.
           yield* advance(turnId, Event.cases.Start.make(startedOn(version))).pipe(Effect.orDie);
 
-          const { thread, found, install } = yield* read;
-          const { agent, instructions } = yield* Effect.fromResult(found);
+          const { thread, ...agentRead } = yield* read;
 
-          return yield* reply(thread, agent, instructions, turnId, install);
+          return yield* reply(yield* snapshotOf(thread, turnId, agentRead));
         });
 
         return yield* lock.withPermit(running);
       }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
 
     /** The turn's next steps, from those stored, with the agent's models in turn. */
-    const reply = (
-      thread: Thread,
-      agent: Agent,
-      instructions: string,
-      turnId: TurnId,
-      install: Install,
-    ) =>
+    const reply = (snapshot: Snapshot) =>
       // The draft goes once the reply is stored, or the turn ends without one.
-      answer(thread, agent, instructions, turnId, install).pipe(
+      answer(snapshot).pipe(
         // The next model answers when one fails; a turn fails only when the last one does.
         Effect.withExecutionPlan(
           ExecutionPlan.make(
-            ...Array.map(models.chain(modelsOf(agent, install)), (provide) => ({
+            ...Array.map(models.chain(modelsOf(snapshot.agent, snapshot.install)), (provide) => ({
               provide,
               while: Failures.providerFailed,
             })),
           ),
         ),
-        Effect.ensuring(forget(thread.id)),
+        Effect.ensuring(forget(snapshot.thread.id)),
       );
 
     /**
@@ -735,23 +635,17 @@ export const layer = Layer.effect(
       thread: Thread,
       turnId: TurnId,
       decided: ReadonlyArray<Approval>,
-      found: Result.Result<Agents.Definition, AgentNotFound>,
-      install: Install,
+      agentRead: AgentRead,
     ) =>
       Effect.gen(function* () {
         const lock = yield* RcMap.get(locks, thread.id);
 
         const resuming = Effect.gen(function* () {
-          const { agent, instructions } = yield* Effect.fromResult(found);
+          const snapshot = yield* snapshotOf(thread, turnId, agentRead);
+          const { agent, install } = snapshot;
 
           const last = yield* Effect.fromOption(
-            Array.findLast(
-              yield* store.history(thread.id),
-              (message) =>
-                message.turnId === turnId &&
-                Author.guards.Agent(message.author) &&
-                !Summary.summarises(message),
-            ),
+            Array.last(stepsIn(yield* store.history(thread.id), turnId)),
           ).pipe(Effect.orDie);
 
           const asked = Array.filter(
@@ -798,7 +692,7 @@ export const layer = Layer.effect(
               }),
           );
 
-          return yield* reply(thread, agent, instructions, turnId, install);
+          return yield* reply(snapshot);
         });
 
         return yield* lock.withPermit(resuming);
@@ -809,22 +703,16 @@ export const layer = Layer.effect(
       Effect.gen(function* () {
         const thread = yield* store.get(turn.threadId);
 
-        const asked = yield* approvals.requestedBy(
-          Requester.cases.Agent.make({
-            agentId: thread.agentId,
-            threadId: thread.id,
-            turnId: turn.id,
-          }),
-        );
+        const asked = yield* approvals.requestedBy(requesterOf(thread, turn.id));
 
         if (Array.some(asked, ({ status }) => status === "pending")) {
           return;
         }
 
         // The status moves from waiting once, so of two resumes at once only one goes on.
-        const { found, install, version } = yield* readAgent(thread.agentId);
+        const agentRead = yield* readAgent(thread.agentId);
 
-        const resumedOn = Option.match(version, {
+        const resumedOn = Option.match(agentRead.version, {
           onNone: () => ({}),
           onSome: (commit) => ({ resumedOn: commit }),
         });
@@ -841,7 +729,7 @@ export const layer = Layer.effect(
             onSome: Fiber.await,
           });
 
-          yield* FiberMap.run(turns, turn.id, resume(thread, turn.id, asked, found, install));
+          yield* FiberMap.run(turns, turn.id, resume(thread, turn.id, asked, agentRead));
         }
       }).pipe(Effect.orDie, (effect) => control.withPermit(effect));
 
@@ -940,9 +828,7 @@ export const layer = Layer.effect(
     /** You stopped the turn, so what it still asks of you is denied, in your name. */
     const denyAsked = (thread: Thread, turnId: TurnId) =>
       Effect.gen(function* () {
-        const asked = yield* approvals.requestedBy(
-          Requester.cases.Agent.make({ agentId: thread.agentId, threadId: thread.id, turnId }),
-        );
+        const asked = yield* approvals.requestedBy(requesterOf(thread, turnId));
 
         yield* Effect.forEach(
           Array.filter(asked, ({ status }) => status === "pending"),
