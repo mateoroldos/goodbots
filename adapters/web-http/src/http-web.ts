@@ -2,35 +2,72 @@ import { Web } from "@goodbots/core/web";
 import type { Redacted } from "effect";
 import { Config, Effect, Layer, Option } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
+import { Brave } from "./brave.ts";
 import { Exa } from "./exa.ts";
+import { SearXng } from "./searxng.ts";
 
-/** The web over HTTP, with Exa's search when `exaKey` is given, asked at `exaUrl`. */
+/**
+ * The web over HTTP, searched with the first service given: Exa with `exaKey`, else Brave with `braveKey`, else the
+ * SearXNG at `searxng`. Exa and Brave are asked at `exaUrl` and `braveUrl`.
+ */
 export const layerWith = ({
-  exaKey,
+  exaKey = Option.none(),
   exaUrl = "https://api.exa.ai",
+  braveKey = Option.none(),
+  braveUrl = "https://api.search.brave.com",
+  searxng = Option.none(),
 }: {
-  readonly exaKey: Option.Option<Redacted.Redacted>;
+  readonly exaKey?: Option.Option<Redacted.Redacted>;
   readonly exaUrl?: string;
+  readonly braveKey?: Option.Option<Redacted.Redacted>;
+  readonly braveUrl?: string;
+  readonly searxng?: Option.Option<URL>;
 }) =>
   Layer.effect(
     Web.Service,
     Effect.map(HttpClient.HttpClient, (client) =>
-      Web.Service.of({ searcher: Option.map(exaKey, (key) => Exa.searcher(client, key, exaUrl)) }),
+      Web.Service.of({
+        searcher: Option.map(exaKey, (key) => Exa.searcher(client, key, exaUrl)).pipe(
+          Option.orElse(() => Option.map(braveKey, (key) => Brave.searcher(client, key, braveUrl))),
+          Option.orElse(() => Option.map(searxng, (address) => SearXng.searcher(client, address))),
+        ),
+      }),
     ),
   );
 
 /**
- * The web as goodbots reads it. With `EXA_API_KEY` set, agents can search with Exa; without it, WebSearch isn't
- * offered. With `GOODBOTS_OFFLINE` set, as `bun run dev:offline` sets it, there is no search whatever the key: nothing
- * leaves the machine.
+ * The web as goodbots reads it. Agents search with the first of these that is set, and without one WebSearch isn't
+ * offered:
+ *
+ * - `EXA_API_KEY`: Exa.
+ * - `BRAVE_API_KEY`: Brave.
+ * - `SEARXNG_URL`: your own SearXNG, such as `http://localhost:8888`, with `json` among `search.formats` in its
+ *   `settings.yml`. A value that isn't an address stops goodbots.
+ *
+ * To search with Brave while Exa's key is set, unset Exa's. With `GOODBOTS_OFFLINE` set, as `bun run dev:offline` sets
+ * it, there is no search whatever is set: nothing leaves the machine.
  */
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
-    const key = yield* Config.option(Config.Redacted("EXA_API_KEY"));
+    // An empty setting reads as unset.
     const offline = yield* Config.option(Config.String("GOODBOTS_OFFLINE"));
 
-    // An empty setting reads as unset, for the key too.
-    return layerWith({ exaKey: Option.filter(key, () => Option.isNone(offline)) });
+    if (Option.isSome(offline)) {
+      return layerWith({});
+    }
+
+    const exaKey = yield* Config.option(Config.Redacted("EXA_API_KEY"));
+    const braveKey = yield* Config.option(Config.Redacted("BRAVE_API_KEY"));
+    const searxng = yield* Config.option(Config.URL("SEARXNG_URL")).pipe(Effect.orDie);
+
+    // `localhost:8888` parses as an address whose scheme is `localhost:`.
+    if (Option.isSome(searxng) && !/^https?:$/.test(searxng.value.protocol)) {
+      return yield* Effect.die(
+        "SEARXNG_URL must be an http or https address, such as http://localhost:8888.",
+      );
+    }
+
+    return layerWith({ exaKey, braveKey, searxng });
   }),
 ).pipe(Layer.provide(FetchHttpClient.layer));
 

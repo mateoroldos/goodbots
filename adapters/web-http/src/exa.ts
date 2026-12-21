@@ -43,6 +43,7 @@ export const searcher = (
     Searching.ask({
       name: "Exa",
       client,
+      limit,
       request: HttpClientRequest.post(`${address}/search`).pipe(
         HttpClientRequest.setHeader("x-api-key", Secret.value(key)),
         HttpClientRequest.bodyJsonUnsafe({
