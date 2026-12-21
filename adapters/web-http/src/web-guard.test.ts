@@ -375,6 +375,31 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
 );
 
+it.effect("gives an address 5 seconds to accept the connection, not the page's 30", () =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+
+    const open = Guarded.make({
+      client,
+      resolve: resolver(),
+      privateOk: true,
+      connect: () => Effect.never,
+    });
+
+    const waiting = yield* Effect.forkChild(told(open("http://site.test:9/page")));
+
+    yield* TestClock.adjust("4 seconds");
+    const before = waiting.pollUnsafe();
+    yield* TestClock.adjust("1 second");
+
+    assert.strictEqual(before, undefined);
+    assert.strictEqual(
+      yield* Fiber.join(waiting),
+      "unreachable: The site couldn't be reached (the connection failed).",
+    );
+  }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
+);
+
 it.effect("gives a page 30 seconds, redirects and body included", () =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;

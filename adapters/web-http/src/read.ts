@@ -135,6 +135,9 @@ export const page = (
               Match.when("slow", () =>
                 failed(asked, "timeout", "The page took too long to turn into text."),
               ),
+              Match.when("heavy", () =>
+                failed(asked, "type", "The page takes too much memory for WebFetch to read."),
+              ),
               Match.when("deep", () =>
                 failed(asked, "type", "The page is nested too deep for WebFetch to read."),
               ),

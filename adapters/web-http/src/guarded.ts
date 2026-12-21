@@ -1,4 +1,5 @@
 import dns from "node:dns";
+import net from "node:net";
 import { FetchFailed } from "@goodbots/domain/web";
 import { Array, Effect, Option, Result } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -10,8 +11,8 @@ const hops = 5;
 /** The most addresses of one name tried. */
 const attempts = 3;
 
-/** How long an address has to answer while another is left to try. */
-const perAddress = "5 seconds";
+/** How long an address has to accept the connection. */
+const toConnect = "5 seconds";
 
 /** The most bytes of a page read, after unpacking. */
 export const bodyBytes = 5 * 1024 * 1024;
@@ -30,6 +31,26 @@ export const systemResolve: Resolve = (host) =>
     Effect.tryPromise(() => dns.promises.lookup(host, { all: true, verbatim: true })),
     (found) => Array.map(found, ({ address }) => address),
   );
+
+/** Opens a connection to a checked address, and lets it go. */
+export type Connect = (address: string, port: number) => Effect.Effect<void, unknown>;
+
+/** A TCP connection from this machine. */
+export const systemConnect: Connect = (address, port) =>
+  Effect.callback<void, unknown>((resume) => {
+    const socket = net.connect({ host: address, port });
+
+    socket.once("connect", () => {
+      socket.destroy();
+      resume(Effect.void);
+    });
+
+    socket.once("error", (error) => {
+      resume(Effect.fail(error));
+    });
+
+    return Effect.sync(() => socket.destroy());
+  });
 
 /** A page as it came, before anything reads it as text. */
 export interface Fetched {
@@ -89,6 +110,7 @@ export const make =
   (options: {
     readonly client: HttpClient.HttpClient;
     readonly resolve: Resolve;
+    readonly connect?: Connect | undefined;
     readonly privateOk: boolean;
     readonly networks?: ReadonlyArray<string> | undefined;
     readonly refused?: ReadonlyArray<string> | undefined;
@@ -165,7 +187,16 @@ export const make =
             return Effect.die(`The request to ${host} couldn't be pinned to its checked address.`);
           }
 
-          return options.client
+          const port = url.port === "" ? (url.protocol === "https:" ? 443 : 80) : Number(url.port);
+
+          // Bun's fetch has no limit on connecting alone, so the address is tried first: one that never accepts
+          // costs a few seconds, not the page's whole time, and a site slow to answer is still waited for.
+          const reached = (options.connect ?? systemConnect)(address, port).pipe(
+            Effect.timeoutOrElse({ duration: toConnect, orElse: () => Effect.fail(unreached) }),
+            Effect.mapError(() => unreached),
+          );
+
+          const asked = options.client
             .execute(
               // As text, so the query reaches the site as it was written.
               HttpClientRequest.get(pinned.href).pipe(
@@ -194,11 +225,11 @@ export const make =
               Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
               Effect.mapError(() => unreached),
             );
+
+          return Effect.andThen(reached, asked);
         };
 
-        // Every address was checked, so each is tried in turn. All but the last get a few seconds to answer, so one
-        // that swallows the connection doesn't spend the page's whole time.
-        // A site slow to answer is asked again at each address, so only the first few are tried.
+        // Every address was checked, so each is tried in turn, and only the first few.
         const order = Array.take(Array.dedupe(Addresses.ordered(addresses, networks)), attempts);
         const last = order.at(-1);
 
@@ -207,13 +238,7 @@ export const make =
         }
 
         const response = yield* Array.reduceRight(order.slice(0, -1), dial(last), (rest, address) =>
-          Effect.catch(
-            Effect.timeoutOrElse(dial(address), {
-              duration: perAddress,
-              orElse: () => Effect.fail(unreached),
-            }),
-            () => rest,
-          ),
+          Effect.catch(dial(address), () => rest),
         );
 
         const web = yield* Effect.orDie(Effect.fromOption(HttpClientResponse.toWeb(response)));
