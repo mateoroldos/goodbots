@@ -113,6 +113,11 @@ class GitUnavailable extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("WorkspaceHistory.GitUnavailable", { found: Schema.String }) {}
 
+/** Whether a failure is one you can end, by doing what its message says. Any other is a fault in the storage. */
+const isYours = Schema.is(
+  Schema.Union([GitLocked, GitLeftOut, GitCaseOnly, GitUnfinished, GitUntrusted]),
+);
+
 /** The first git whose `init` names the branch. */
 const oldestGit = { major: 2, minor: 28 };
 
@@ -595,10 +600,16 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
 
   // The versions History lists for the file, and one that still holds it: a version that removed the file holds
   // nothing to write.
-  yield* git(["log", "--first-parent", "--format=tformat:%H", "HEAD", "--", file]).pipe(
-    Effect.filterOrFail(String.includes(versionId), () => undefined),
-    Effect.andThen(git(["cat-file", "-e", `${versionId}:${file}`])),
-    Effect.mapError(() => new VersionNotFound({ versionId })),
+  const listed = yield* git(["log", "--first-parent", "--format=tformat:%H", "HEAD", "--", file]);
+
+  if (!String.includes(versionId)(listed)) {
+    return yield* new VersionNotFound({ versionId });
+  }
+
+  yield* git(["cat-file", "-e", `${versionId}:${file}`]).pipe(
+    Effect.catchTag("WorkspaceHistory.GitFailed", () =>
+      Effect.fail(new VersionNotFound({ versionId })),
+    ),
   );
 
   // A file the version at hand doesn't hold as it reads now, because History can't hold it, would be lost.
@@ -692,11 +703,15 @@ export const layer = ({ folder }: Options) =>
         restore: (agentId, versionId, by) =>
           restore(folder, git, agentId, versionId, by).pipe(
             Effect.provideContext(context),
-            Effect.mapError((error) =>
-              Schema.is(VersionNotFound)(error)
-                ? error
-                : new RestoreRefused({ reason: error.message }),
-            ),
+            Effect.catch((error): Effect.Effect<never, VersionNotFound | RestoreRefused> => {
+              if (Schema.is(VersionNotFound)(error)) {
+                return Effect.fail(error);
+              }
+
+              return isYours(error)
+                ? Effect.fail(new RestoreRefused({ reason: error.message }))
+                : Effect.die(error);
+            }),
             Effect.uninterruptible,
             (effect) => lock.withPermit(effect),
           ),

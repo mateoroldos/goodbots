@@ -18,6 +18,7 @@ import {
   Path,
   Predicate,
   Record,
+  Result,
   String,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -1354,6 +1355,36 @@ exec ${Bun.which("git")} "$@"
         `${mia}Be kind.\n${edit}`,
       );
     }),
+  );
+
+  it.effect(
+    "fails a restore as a fault, with no reason to show, when git can't read its own files",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia });
+
+        yield* start(folder);
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be kind.\n`);
+        yield* fileSystem.writeFileString(`${folder}/.git/index`, "not an index");
+
+        const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
+
+        const failed = yield* Versions.Service.use((versions) =>
+          Effect.exit(versions.restore(miaId, CommitId.make(first), byYou)),
+        ).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+        assert.isTrue(
+          Predicate.isTagged(
+            Result.getOrUndefined(Exit.findDefect(failed)),
+            "WorkspaceHistory.GitFailed",
+          ),
+        );
+        assert.strictEqual(
+          yield* fileSystem.readFileString(`${folder}/agents/mia.md`),
+          `${mia}Be kind.\n`,
+        );
+      }),
   );
 
   it.effect.each([
