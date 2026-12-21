@@ -5,12 +5,13 @@ import type { MemoryId } from "@goodbots/domain/memory";
 import { Memory, MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
 import { MemoryVersion } from "@goodbots/domain/memory-version";
 import type { ProjectId } from "@goodbots/domain/project";
-import { asc, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { ToolCall } from "@goodbots/domain/approval";
+import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { DateTime, Effect, Layer, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
-import { memory, memoryVersion } from "./schema.ts";
+import { approval, memory, memoryVersion } from "./schema.ts";
 
 const toRow = Schema.encodeEffect(Memory);
 
@@ -26,6 +27,16 @@ const VersionRow = Schema.Struct({
 const versionToRow = Schema.encodeEffect(VersionRow);
 
 const versionFromRow = Schema.decodeUnknownEffect(VersionRow);
+
+const callToText = Schema.encodeEffect(Schema.fromJsonString(ToolCall));
+
+const callFromText = Schema.decodeUnknownEffect(Schema.fromJsonString(ToolCall));
+
+/** A call's params, when they are named values, as a tool's are. */
+const namedParams = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown));
+
+/** What stands in an approval's call for the text of a memory since forgotten. */
+const forgottenText = "(forgotten)";
 
 export const layer = Layer.effect(
   MemoryStore.Service,
@@ -66,6 +77,49 @@ export const layer = Layer.effect(
 
       return yield* fromRow(withoutNulls(row)).pipe(Effect.orDie);
     });
+
+    /**
+     * Blanks, in every approval that asked for a Remember call with a text `memoryId` held, that text and the reason
+     * the agent gave, which may repeat it. An approval that was denied, or whose text another memory held already,
+     * is blanked too.
+     */
+    const blankAsked = Effect.fnUntraced(function* (memoryId: MemoryId) {
+      const held = yield* database
+        .selectDistinct({ text: memoryVersion.text })
+        .from(memoryVersion)
+        .where(eq(memoryVersion.memoryId, memoryId));
+
+      yield* Effect.forEach(held, ({ text }) =>
+        Effect.gen(function* () {
+          const asked = yield* database
+            .select({ id: approval.id, call: approval.call })
+            .from(approval)
+            .where(
+              and(
+                eq(sql`json_extract(${approval.call}, '$.name')`, "Remember"),
+                eq(sql`json_extract(${approval.call}, '$.params.text')`, text),
+              ),
+            );
+
+          yield* Effect.forEach(asked, ({ id, call }) =>
+            Effect.gen(function* () {
+              const stored = yield* callFromText(call);
+              const params = yield* Effect.fromOption(namedParams(stored.params));
+
+              const blanked = yield* callToText({
+                ...stored,
+                params: { ...params, text: forgottenText },
+              });
+
+              yield* database
+                .update(approval)
+                .set({ call: blanked, reason: null })
+                .where(eq(approval.id, id));
+            }),
+          );
+        }),
+      );
+    }, Effect.orDie);
 
     const remember = Effect.fn("MemoryStore.remember")(function* (
       value: Memory,
@@ -127,6 +181,8 @@ export const layer = Layer.effect(
       const deleted = write(
         memoryForgotten(forgotten, at, by),
         Effect.gen(function* () {
+          yield* blankAsked(memoryId);
+
           yield* database
             .delete(memoryVersion)
             .where(eq(memoryVersion.memoryId, memoryId))
