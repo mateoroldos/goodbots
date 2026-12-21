@@ -43,6 +43,17 @@ export interface Interface {
   ) => Stream.Stream<Part, AiError.AiError, LanguageModel.LanguageModel>;
   /** Runs one call a step's model made, once, with the thread's tools: one you approved after the step ended. */
   readonly call: (thread: Thread, call: Call) => Effect.Effect<Answer, AiError.AiError>;
+  /** The tools a thread offers an agent under `policy`, picked as a step picks them. */
+  readonly offered: (policy: Policy) => Effect.Effect<ReadonlyArray<Offered>>;
+}
+
+/** A tool an agent can use, for telling you. */
+export interface Offered {
+  readonly name: string;
+  /** The service that runs it, when it is one you set up: "Exa". */
+  readonly service: string | undefined;
+  /** Whether only a thread in a project offers it. */
+  readonly inProjectsOnly: boolean;
 }
 
 /** A tool call as a step's message stores it. */
@@ -157,27 +168,38 @@ type Own = Tool.Tool<
 /** A toolkit and what runs its tools. Build one with `kit`, which checks that the handlers are the toolkit's. */
 interface Kit {
   readonly toolkit: Toolkit.Any;
-  readonly handlers: Layer.Layer<never, never, Services>;
+  readonly handlers: (thread: Thread) => Layer.Layer<never, never, Services>;
+  readonly service: string | undefined;
 }
 
 /** Pairs them while their types still say the handlers are this toolkit's: a list of kits forgets which is whose. */
 const kit = <T extends Record<string, Own>>(
   toolkit: Toolkit.Toolkit<T>,
-  handlers: Layer.Layer<Tool.HandlersFor<T>, never, Services>,
-): Kit => ({ toolkit, handlers });
+  handlers: (thread: Thread) => Layer.Layer<Tool.HandlersFor<T>, never, Services>,
+  service?: string,
+): Kit => ({ toolkit, handlers, service });
 
-/** The thread's tools besides the reader: its project's when it is in one, and the web's that are set up. */
+/** A thread's tools besides the reader: its project's when it is in one, and the web's that are set up. */
 const others = (
-  { projectId, agentId }: Thread,
+  inProject: boolean,
   policy: Policy,
   { searcher }: Web.Interface,
   year: number,
 ): ReadonlyArray<Kit> => [
-  ...(projectId === undefined
-    ? []
-    : [kit(ProjectTools.toolkit(policy), ProjectTools.handlers(projectId, agentId))]),
+  ...(inProject
+    ? [
+        kit(ProjectTools.toolkit(policy), ({ projectId, agentId }) =>
+          // Only a thread in a project gets this kit.
+          Layer.unwrap(
+            Effect.map(Effect.orDie(Effect.fromNullishOr(projectId)), (id) =>
+              ProjectTools.handlers(id, agentId),
+            ),
+          ),
+        ),
+      ]
+    : []),
   ...Array.map(Option.toArray(searcher), (service) =>
-    kit(WebTools.toolkit(policy, year), WebTools.handlers(service, year)),
+    kit(WebTools.toolkit(policy, year), () => WebTools.handlers(service, year), service.name),
   ),
 ];
 
@@ -196,9 +218,9 @@ export const layer = Layer.effect(
     /** The year the web tools tell the model it is. */
     const thisYear = Effect.map(DateTime.now, DateTime.getPartUtc("year"));
 
-    /** The thread's tools as its agent may use them under `policy`, and that policy with the reader's rule. */
-    const toolsOf = (thread: Thread, policy: Policy, year: number) => {
-      const list = others(thread, policy, web, year);
+    /** The kits of a thread, in a project or not, under `policy`, and that policy with the reader's rule. */
+    const kitsOf = (inProject: boolean, policy: Policy, year: number) => {
+      const list = others(inProject, policy, web, year);
 
       const allowed = reading(
         policy,
@@ -206,19 +228,46 @@ export const layer = Layer.effect(
       );
 
       const all = Array.isReadonlyArrayNonEmpty(list)
-        ? [kit(ResultTools.toolkit(allowed), ResultTools.handlers(thread.id)), ...list]
+        ? [kit(ResultTools.toolkit(allowed), ({ id }) => ResultTools.handlers(id)), ...list]
         : list;
+
+      return { all, allowed };
+    };
+
+    /** The thread's tools as its agent may use them under `policy`, and that policy with the reader's rule. */
+    const toolsOf = (thread: Thread, policy: Policy, year: number) => {
+      const { all, allowed } = kitsOf(thread.projectId !== undefined, policy, year);
 
       // SAFETY: `kit` took each toolkit with its own handlers, so the merged toolkit finds every one it asks for.
       const ready = Toolkit.merge(...Array.map(all, ({ toolkit }) => toolkit)).pipe(
-        Effect.provide(Layer.mergeAll(Layer.empty, ...Array.map(all, ({ handlers }) => handlers))),
+        Effect.provide(
+          Layer.mergeAll(Layer.empty, ...Array.map(all, ({ handlers }) => handlers(thread))),
+        ),
         Effect.provide(services),
       ) as Effect.Effect<Toolkit.WithHandler<Record<string, Own>>>;
 
       return { ready, allowed };
     };
 
+    /** What those kits offer. */
+    const namesOf = (inProject: boolean, policy: Policy, year: number) => {
+      const { all, allowed } = kitsOf(inProject, policy, year);
+
+      return Array.flatMap(all, ({ toolkit, service }) =>
+        Array.map(ToolRules.offered(toolkit.tools, allowed), (name) => ({ name, service })),
+      );
+    };
+
     return Service.of({
+      offered: (policy) =>
+        Effect.map(thisYear, (year) => {
+          const anywhere = new Set(Array.map(namesOf(false, policy, year), ({ name }) => name));
+
+          return Array.map(namesOf(true, policy, year), (tool) => ({
+            ...tool,
+            inProjectsOnly: !anywhere.has(tool.name),
+          }));
+        }),
       stream: (thread, policy, prompt, last) =>
         Stream.unwrap(
           Effect.gen(function* () {

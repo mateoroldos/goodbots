@@ -71,6 +71,30 @@ export const layerWith = ({
         ? () => Effect.fail("broken")
         : yield* Converter.make(spawn, { limit: convertLimit, megabytes: convertMegabytes });
 
+      const searcher = Option.map(exaKey, (key) => Exa.searcher(client, key, exaUrl)).pipe(
+        Option.orElse(() => Option.map(braveKey, (key) => Brave.searcher(client, key, braveUrl))),
+        Option.orElse(() => Option.map(searxng, (address) => SearXng.searcher(client, address))),
+      );
+
+      // Said at the start: an agent without search says only that it has none.
+      yield* Effect.logInfo(
+        `Web search: ${Option.match(searcher, {
+          onNone: () =>
+            offline
+              ? "off (goodbots is running offline)"
+              : "off (set EXA_API_KEY, BRAVE_API_KEY or SEARXNG_URL)",
+          onSome: ({ name }) =>
+            Option.match(
+              Option.filter(searxng, () => name === "SearXNG"),
+              {
+                onNone: () => name,
+                // Without what the address may carry besides: a user name, a password.
+                onSome: ({ origin }) => `${name} at ${origin}`,
+              },
+            ),
+        })}`,
+      );
+
       return Web.Service.of({
         fetch: (url) =>
           offline
@@ -82,10 +106,7 @@ export const layerWith = ({
                 }),
               )
             : Effect.flatMap(guarded(url), (fetched) => Read.page(fetched, url, convert)),
-        searcher: Option.map(exaKey, (key) => Exa.searcher(client, key, exaUrl)).pipe(
-          Option.orElse(() => Option.map(braveKey, (key) => Brave.searcher(client, key, braveUrl))),
-          Option.orElse(() => Option.map(searxng, (address) => SearXng.searcher(client, address))),
-        ),
+        searcher,
       });
     }),
   );

@@ -111,6 +111,8 @@ export interface Interface {
   readonly stop: (threadId: ThreadId) => Effect.Effect<void, ThreadNotFound>;
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
+  /** The tools a thread offers this agent now, before it has read anything outside goodbots. */
+  readonly tools: (agentId: AgentId) => Effect.Effect<ReadonlyArray<Steps.Offered>, AgentNotFound>;
   /** Oldest first. */
   readonly history: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Message>, ThreadNotFound>;
   /** The thread as stored now. */
@@ -925,6 +927,16 @@ export const layer = Layer.effect(
       post,
       stop,
       list: store.list,
+      tools: Effect.fn("Threads.tools")(function* (agentId: AgentId) {
+        const { agent } = yield* agents.get(agentId);
+        const install = yield* settings.current;
+
+        return yield* steps.offered({
+          rules: agent.rules,
+          install: install.rules,
+          readOutside: false,
+        });
+      }),
       history: store.history,
       conversation: read,
       follow: Stream.zipLatestWith(

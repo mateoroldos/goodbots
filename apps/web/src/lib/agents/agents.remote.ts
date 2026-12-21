@@ -2,6 +2,7 @@ import { error } from "@sveltejs/kit";
 import { command, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { History } from "@goodbots/core/history";
+import { Threads } from "@goodbots/core/threads";
 import { Versions } from "@goodbots/core/versions";
 import { Actor } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
@@ -15,6 +16,17 @@ export const listAgents = query(() =>
     Agents.Service.use((agents) => agents.list).pipe(
       Effect.map(Array.map(({ id, name }) => ({ id, name }))),
     ),
+  ),
+);
+
+/**
+ * The tools a thread offers an agent, as its rules and what the install has set up leave them: each with the
+ * service that runs it, and whether only a thread in a project has it. Nothing when no agent has this id.
+ */
+export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
+  CoreRuntime.run(
+    Threads.Service.use((threads) => threads.tools(agentId)),
+    () => undefined,
   ),
 );
 
