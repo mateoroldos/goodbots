@@ -179,7 +179,7 @@ export const layer = Layer.effect(
           ),
         ),
       call: (thread, call, held) =>
-        Effect.flatMap(tools.forCall(thread, held), (toolkit) => callWith(toolkit)(call)),
+        Effect.flatMap(tools.forCall(thread, call, held), (toolkit) => callWith(toolkit)(call)),
     });
   }),
 );
