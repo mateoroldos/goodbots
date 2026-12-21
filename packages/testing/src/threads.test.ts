@@ -3071,3 +3071,126 @@ it.effect.each([
     ),
   ),
 );
+
+it.effect(
+  "fails the turn when the model calls a tool that isn't there, without asking the agent's next model",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: juli.id, title: "Flights" });
+
+      const turn = yield* settled(thread.id, "Book Sofi");
+
+      assert.strictEqual(outcome(turn), "failed refused");
+      assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).models, [
+        "openrouter/moonshotai/kimi-k2",
+      ]);
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [juli],
+          [
+            failingWith(new AiError.ToolNotFoundError({ toolName: "Book", availableTools: [] })),
+            Effect.succeed("Sofi is booked."),
+          ],
+        ),
+      ),
+    ),
+);
+
+it.effect("stores nothing of a call its rules held back when its step fails partway", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
+
+    const turn = yield* settled(thread.id, "Book Sofi");
+
+    assert.strictEqual(outcome(turn), "failed limited");
+    assert.deepStrictEqual(
+      Array.map(yield* threads.history(thread.id), ({ parts }) => parts),
+      [[{ type: "text", text: "Book Sofi" }]],
+    );
+    assert.isEmpty(yield* (yield* Approvals.Service).pending);
+  }).pipe(
+    Effect.provide(
+      Threads.layer.pipe(
+        Layer.provideMerge(
+          carefulWith([
+            Effect.succeed({
+              tool: "Book",
+              params: { name: "Sofi" },
+              cut: new AiError.RateLimitError({}),
+            }),
+          ]),
+        ),
+      ),
+    ),
+  ),
+);
+
+/** Booker, whose first step is its last. */
+const hasty = Agent.make({ ...booker, id: AgentId.make("hasty"), steps: 1 });
+
+it.effect("says the tool didn't run for a call that a failed last step made", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: hasty.id, title: "Flights" });
+
+    yield* settled(thread.id, "Book Sofi");
+
+    assert.deepStrictEqual(toolResults(yield* threads.history(thread.id)), [
+      [true, "Tools are disabled on the last step."],
+    ]);
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [hasty],
+        [
+          Effect.succeed({
+            tool: "Book",
+            params: { name: "Sofi" },
+            cut: new AiError.RateLimitError({}),
+          }),
+          rateLimited,
+        ],
+        booking,
+      ),
+    ),
+  ),
+);
+
+/** Booker, with two steps a turn. */
+const brisk = Agent.make({ ...booker, id: AgentId.make("brisk"), steps: 2 });
+
+// The second turn's model says the prompt is too long, so the turn summarises; that model then fails, and the next
+// one books. A summary counted as a step would make that the last step, where tools don't run.
+it.effect("counts no summary among a turn's steps", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: brisk.id, title: "Flights" });
+
+    yield* settled(thread.id, "Is Sofi booked?");
+
+    const turn = yield* settled(thread.id, "Book Juli");
+
+    assert.strictEqual(outcome(turn), "done ");
+    assert.deepStrictEqual(toolResults(yield* threads.history(thread.id)), [
+      [false, "Juli is booked."],
+    ]);
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [brisk],
+        [
+          Effect.succeed("Yes."),
+          tooLong,
+          Effect.succeed("Sofi is booked."),
+          rateLimited,
+          Effect.succeed({ tool: "Book", params: { name: "Juli" } }),
+          Effect.succeed("All set."),
+        ],
+        booking,
+      ),
+    ),
+  ),
+);
