@@ -1,6 +1,7 @@
 import type { AgentId } from "@goodbots/domain/agent";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { VersionDiff, VersionPage } from "@goodbots/domain/version";
+import type { RestoreRefused } from "@goodbots/domain/version";
 import { VersionNotFound } from "@goodbots/domain/version";
 import type { Option } from "effect";
 import { Context, Effect } from "effect";
@@ -19,6 +20,15 @@ export interface Interface {
     agentId: AgentId,
     versionId: CommitId,
   ) => Effect.Effect<VersionDiff, VersionNotFound>;
+  /**
+   * Writes the agent's file as one of its versions left it, as a new version by you that names the one it restores.
+   * Edits made outside goodbots are saved as a version first, so restoring loses none. Answers whether it made a
+   * version: a file that already reads that way gets none.
+   */
+  readonly restore: (
+    agentId: AgentId,
+    versionId: CommitId,
+  ) => Effect.Effect<boolean, VersionNotFound | RestoreRefused>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Versions") {}
@@ -28,6 +38,7 @@ export const none: Interface = {
   current: Effect.succeedNone,
   of: () => Effect.succeed({ versions: [], hasMore: false }),
   diff: (_, versionId) => Effect.fail(new VersionNotFound({ versionId })),
+  restore: (_, versionId) => Effect.fail(new VersionNotFound({ versionId })),
 };
 
 export * as Versions from "./versions.ts";

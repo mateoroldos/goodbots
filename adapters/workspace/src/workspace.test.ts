@@ -15,6 +15,7 @@ import {
   Logger,
   Option,
   Path,
+  Predicate,
   Record,
   String,
 } from "effect";
@@ -1230,6 +1231,119 @@ exec ${Bun.which("git")} "$@"
       assert.strictEqual(shown.diff._tag, "VersionNotFound");
       assert.include(`${logged.flat().at(-1)}`, "diff.mine.textconv");
       assert.isFalse(yield* fileSystem.exists(`${folder}/ran`));
+    }),
+  );
+
+  it.effect(
+    "restores an agent's file to an earlier version as a new version by you, which names the one it restores",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia, "agents/leo.md": mia });
+
+        yield* start(folder);
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+        yield* git(folder, ...you, "commit", "--quiet", "--all", "--message=Ask for less");
+        yield* fileSystem.writeFileString(`${folder}/agents/leo.md`, `${mia}Be bold.\n`);
+        yield* git(folder, ...you, "commit", "--quiet", "--all", "--message=Embolden Leo");
+
+        const [leos = ""] = yield* git(folder, "rev-parse", "HEAD");
+
+        // A version on another branch, which History doesn't list.
+        yield* git(folder, "checkout", "--quiet", "-b", "aside");
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be loud.\n`);
+        yield* git(folder, ...you, "commit", "--quiet", "--all", "--message=Aside");
+
+        const [aside = ""] = yield* git(folder, "rev-parse", "HEAD");
+
+        yield* git(folder, "checkout", "--quiet", "-");
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be kind.\n`);
+
+        const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
+
+        const { again, made, missing } = yield* Effect.gen(function* () {
+          const versions = yield* Versions.Service;
+
+          // The file reads that way after the first, so the second adds no version.
+          const made = [
+            yield* versions.restore(miaId, CommitId.make(first)),
+            yield* versions.restore(miaId, CommitId.make(first)),
+          ];
+
+          const missing = yield* Effect.forEach([leos, aside, "1".repeat(40)], (id) =>
+            Effect.flip(versions.restore(miaId, CommitId.make(id))),
+          );
+
+          return { again: yield* versions.of(miaId), made, missing };
+        }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+        assert.deepStrictEqual(made, [true, false]);
+        assert.strictEqual(yield* fileSystem.readFileString(`${folder}/agents/mia.md`), mia);
+        assert.strictEqual(
+          yield* fileSystem.readFileString(`${folder}/agents/leo.md`),
+          `${mia}Be bold.\n`,
+        );
+        assert.deepStrictEqual(
+          Array.map(again.versions, ({ author, message }) => `${author}: ${message}`),
+          [
+            `You: Restored version ${first.slice(0, 7)}`,
+            "Outside goodbots: Edited outside goodbots",
+            "You: Ask for less",
+            "goodbots: Set up goodbots",
+          ],
+        );
+        assert.deepStrictEqual(
+          yield* git(folder, "log", "--max-count=1", "--format=%(trailers:key=Restores,valueonly)"),
+          [first, ""],
+        );
+        assert.deepStrictEqual(
+          Array.map(missing, ({ _tag }) => _tag),
+          ["VersionNotFound", "VersionNotFound", "VersionNotFound"],
+        );
+      }),
+  );
+
+  it.effect.each([
+    {
+      case: "its config names a program",
+      given: (folder: string) => git(folder, "config", "diff.mine.textconv", "cat"),
+      edit: "Be brief.\n",
+      why: "diff.mine.textconv",
+    },
+    {
+      case: "no branch is checked out",
+      given: (folder: string) => git(folder, "checkout", "--quiet", "--detach"),
+      edit: "",
+      why: "no branch checked out",
+    },
+    {
+      case: "the file grew past what a version holds",
+      given: () => Effect.void,
+      edit: "Be brief.\n".repeat(110_000),
+      why: "History can't hold it",
+    },
+  ])("refuses to restore while $case, and leaves the file as it is", ({ given, edit, why }) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be kind.\n`);
+      yield* git(folder, ...you, "commit", "--quiet", "--all", "--message=Ask for kindness");
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be kind.\n${edit}`);
+      yield* given(folder);
+
+      const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
+
+      const refused = yield* Versions.Service.use((versions) =>
+        Effect.flip(versions.restore(miaId, CommitId.make(first))),
+      ).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+      assert.include(Predicate.isTagged(refused, "RestoreRefused") ? refused.reason : "", why);
+      assert.strictEqual(
+        yield* fileSystem.readFileString(`${folder}/agents/mia.md`),
+        `${mia}Be kind.\n${edit}`,
+      );
     }),
   );
 });
