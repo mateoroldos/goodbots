@@ -249,6 +249,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
       return {
         title: current.thread.title,
         agent: agent.name,
+        agentId: current.thread.agentId,
         agentIsGone: agent.isGone,
         lines: linesOf(current),
         readOutside: current.readOutside,

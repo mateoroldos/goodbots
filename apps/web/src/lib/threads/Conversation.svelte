@@ -67,7 +67,12 @@
 <div class="flex h-full flex-col">
   <header class="flex items-baseline gap-2 border-b px-8 py-4">
     <h1 class="text-lg font-semibold tracking-tight">{thread.title}</h1>
-    <span class="text-sm text-muted-foreground">with {thread.agent}</span>
+    <span class="text-sm text-muted-foreground"
+      >with <a
+        href={resolve("/agents/[agentId]", { agentId: thread.agentId })}
+        class="underline underline-offset-4">{thread.agent}</a
+      ></span
+    >
     {#if thread.agentIsGone}
       <span class="text-sm text-muted-foreground">(renamed or removed)</span>
     {/if}
