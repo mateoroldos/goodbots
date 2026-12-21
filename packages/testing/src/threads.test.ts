@@ -10,7 +10,7 @@ import { ToolRules } from "@goodbots/core/tool-rules";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Projects } from "@goodbots/core/projects";
-import type { Web } from "@goodbots/core/web";
+import { Web } from "@goodbots/core/web";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Requester } from "@goodbots/domain/approval";
@@ -792,6 +792,7 @@ const threadsAmong = (
   steps: StepsLayer = Steps.layer,
   model?: Parameters<typeof ScriptedModel.layer>[1],
   settings: Layer.Layer<Settings.Service> = install({}),
+  web: Layer.Layer<Web.Service> = noSearch,
 ) =>
   Threads.layer.pipe(
     Layer.provideMerge(Layer.mergeAll(steps.pipe(Layer.provide(Projects.layer)), Approvals.layer)),
@@ -800,11 +801,63 @@ const threadsAmong = (
         SqliteDatabase.layer({ filename: ":memory:" }),
         Layer.merge(agentsOnly(...agents), settings),
         ScriptedModel.layer(replies, model),
-        noSearch,
+        web,
         layerWebCrypto,
       ),
     ),
   );
+
+/** A web with Exa set up. */
+const withExa = Layer.succeed(
+  Web.Service,
+  Web.Service.of({
+    searcher: Option.some({ name: "Exa", search: () => Effect.succeed([]) }),
+    fetch: () => Effect.die("This test reads no page"),
+  }),
+);
+
+it.effect(
+  "lists the tools a thread offers an agent: with the search service that is set up, marked when only a project's thread has them, and without those a rule never allows",
+  () =>
+    Effect.gen(function* () {
+      const quiet = Agent.make({ ...tomi, rules: { WebSearch: "never" } });
+
+      const listed = yield* Effect.forEach(
+        [
+          { agent: randal, web: withExa, rules: {} },
+          { agent: randal, web: noSearch, rules: {} },
+          { agent: quiet, web: withExa, rules: {} },
+          { agent: randal, web: noSearch, rules: { SetProjectStatus: "never" as const } },
+        ],
+        ({ agent, web, rules }) =>
+          Threads.Service.use((threads) => threads.tools(agent.id)).pipe(
+            Effect.map(
+              Array.map(
+                ({ name, service, inProjectsOnly }) =>
+                  `${name} ${service ?? "-"} ${inProjectsOnly ? "projects" : "anywhere"}`,
+              ),
+            ),
+            Effect.provide(
+              threadsAmong([agent], [], Steps.layer, undefined, install({ rules }), web),
+            ),
+          ),
+      );
+
+      assert.deepStrictEqual(listed, [
+        ["ReadResult - anywhere", "SetProjectStatus - projects", "WebSearch Exa anywhere"],
+        ["ReadResult - projects", "SetProjectStatus - projects"],
+        ["ReadResult - projects", "SetProjectStatus - projects"],
+        [],
+      ]);
+
+      const missing = yield* Threads.Service.use((threads) => threads.tools(lost.id)).pipe(
+        Effect.flip,
+        Effect.provide(threadsAmong([randal], [])),
+      );
+
+      assert.strictEqual(missing._tag, "AgentNotFound");
+    }),
+);
 
 it.effect(
   "thinks with the model its agent names, else the default, and fails the turn for a model goodbots doesn't know",
@@ -928,6 +981,7 @@ const booking = Layer.effect(
     Steps.Service.of({
       stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
       call: (_, call) => Steps.callWith(ready)(call),
+      offered: () => Effect.succeed([]),
     }),
   ),
 ).pipe(
@@ -945,6 +999,7 @@ const bookingWith = (more: string) =>
       Steps.Service.of({
         stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
         call: (_, call) => Steps.callWith(ready)(call),
+        offered: () => Effect.succeed([]),
       }),
     ),
   ).pipe(
@@ -1075,6 +1130,7 @@ it.effect(
               Steps.Service.of({
                 stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
                 call: (_, call) => Steps.callWith(ready)(call),
+                offered: () => Effect.succeed([]),
               }),
             ),
           ).pipe(
@@ -1318,6 +1374,7 @@ it.effect("keeps a call a stopped step left running, answered that it may have r
       Steps.Service.of({
         stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
         call: (_, call) => Steps.callWith(ready)(call),
+        offered: () => Effect.succeed([]),
       }),
     ),
   ).pipe(
@@ -1869,6 +1926,7 @@ const travelWith = (booked: Ref.Ref<ReadonlyArray<string>>) =>
   Layer.succeed(
     Steps.Service,
     Steps.Service.of({
+      offered: () => Effect.succeed([]),
       stream: (_, policy, prompt, last) =>
         Stream.unwrap(
           Effect.map(
@@ -2296,6 +2354,7 @@ const Search = Tool.make("Search", {
 const searching = Layer.succeed(
   Steps.Service,
   Steps.Service.of({
+    offered: () => Effect.succeed([]),
     stream: (_, policy, prompt, last) =>
       Stream.unwrap(
         Effect.map(
