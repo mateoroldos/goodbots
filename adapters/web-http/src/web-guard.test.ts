@@ -127,6 +127,28 @@ it("lets public addresses through, but not on the machine's own network; your ow
   );
 });
 
+it("tries IPv4 first on a machine with no public IPv6 network, and keeps the resolver's order on one that has it", () => {
+  const resolved = [
+    "2606:2800:21f:cb07::1",
+    "93.184.215.14",
+    "2606:2800:21f:cb07::2",
+    "93.184.215.15",
+  ];
+
+  assert.deepStrictEqual(
+    [
+      ["not a network"],
+      ["127.0.0.1/8", "::1/128", "172.17.0.2/16", "fe80::42:acff:fe11:2/64", "fd00:1::2/64"],
+      ["172.17.0.2/16", "2a02:8109:aa00:1::5/64"],
+    ].map((networks) => Addresses.ordered(resolved, networks)),
+    [
+      ["93.184.215.14", "93.184.215.15", "2606:2800:21f:cb07::1", "2606:2800:21f:cb07::2"],
+      ["93.184.215.14", "93.184.215.15", "2606:2800:21f:cb07::1", "2606:2800:21f:cb07::2"],
+      resolved,
+    ],
+  );
+});
+
 it("reads the machine's networks from its interfaces: the loopback one is always there", () => {
   assert.isTrue(Array.some(Addresses.own(), (network) => /^127\.0\.0\.1\/8$/.test(network)));
 });
@@ -211,6 +233,11 @@ const resolver = () => {
         return Effect.succeed(["127.0.0.1"]);
       }
 
+      // Nothing listens at the first two addresses, one of them given twice.
+      if (host === "dual.test") {
+        return Effect.succeed(["127.0.0.9", "127.0.0.9", "127.0.0.8", "127.0.0.1"]);
+      }
+
       if (host === "rebind.test") {
         rebinds += 1;
 
@@ -273,6 +300,7 @@ it.live(
           open(at("/brotli")),
           open(at("/page", "nowhere.test")),
           open(at("/page", "mixed.test")),
+          open(at("/page", "dual.test")),
           strict(at("/page")),
           strict(`http://127.0.0.1:${port}/page`),
           strict("http://localhost/"),
@@ -301,6 +329,7 @@ it.live(
         "type: The site packed the page in a way goodbots can't read (br).",
         "unreachable: The site couldn't be reached (no such host).",
         blocked("169.254.169.254, cloud metadata", false),
+        "ok /page text/plain; charset=utf-8 false",
         blocked("127.0.0.1, loopback", false),
         blocked("127.0.0.1, loopback", false),
         blocked("localhost, a name on a local network", false),

@@ -48,6 +48,33 @@ export const own = (): ReadonlyArray<string> =>
   );
 
 /**
+ * `addresses` in the order to try them: as resolved, but IPv4 first on a machine none of whose `networks` is a public
+ * IPv6 one. A lookup answers IPv6 first, and a machine with no IPv6 route, as a container usually is, reaches none of
+ * those.
+ */
+export const ordered = (
+  addresses: ReadonlyArray<string>,
+  networks: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const routed = Array.some(networks, (network) => {
+    if (!ipaddr.isValidCIDR(network)) {
+      return false;
+    }
+
+    const [address] = ipaddr.parseCIDR(network);
+
+    return address.kind() === "ipv6" && address.range() === "unicast";
+  });
+
+  return routed
+    ? addresses
+    : [
+        ...Array.filter(addresses, (address) => !address.includes(":")),
+        ...Array.filter(addresses, (address) => address.includes(":")),
+      ];
+};
+
+/**
  * Why goodbots won't connect to `address`, or nothing when it may: the kind of address it is, for the sentence the
  * model reads. Only public addresses pass, and none on one of `networks`, the machine's own; with `privateOk`
  * (`GOODBOTS_WEB_PRIVATE=allow`) your own network passes too. Anything that isn't an address is refused.
