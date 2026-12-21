@@ -52,3 +52,24 @@ export class SearchFailed extends Schema.TaggedError<
   /** One sentence: what happened, and what to do. */
   detail: Schema.String,
 }) {}
+
+/** Why a page couldn't be read: everything the outside can cause is a reason here, never a defect. */
+export class FetchFailed extends Schema.TaggedError<
+  FetchFailed,
+  { readonly brand: unique symbol }
+>()("FetchFailed", {
+  /** The address asked for, not the one a redirect led to. */
+  url: Schema.String,
+  reason: Schema.Literals([
+    "blocked",
+    "secret",
+    "redirects",
+    "timeout",
+    "unreachable",
+    "status",
+    "type",
+    "empty",
+  ]),
+  /** One sentence for the model: what happened and what to do. */
+  detail: Schema.String,
+}) {}
