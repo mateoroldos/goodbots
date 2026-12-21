@@ -1,13 +1,6 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { Agent, AgentId, AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
-import {
-  Author,
-  contextOf,
-  Message,
-  MessageId,
-  readOutside,
-  textOf,
-} from "@goodbots/domain/message";
+import { Author, Message, MessageId, readOutside } from "@goodbots/domain/message";
 import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Settings as Install } from "@goodbots/domain/settings";
@@ -45,7 +38,7 @@ import {
   SubscriptionRef,
 } from "effect";
 import type { Types } from "effect";
-import { AiError, LanguageModel, Prompt } from "effect/ai";
+import { AiError, LanguageModel } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { Agents } from "../agents/agents.ts";
 import { Approvals } from "../approvals/approvals.ts";
@@ -55,6 +48,7 @@ import { Steps } from "../steps/steps.ts";
 import { Results } from "./results.ts";
 import { Versions } from "../versions/versions.ts";
 import { ProjectContext } from "./project-context.ts";
+import { StepPrompt } from "./step-prompt.ts";
 import { Summary } from "./summary.ts";
 import { ProjectStore } from "../projects/project-store.ts";
 import { ThreadStore } from "./thread-store.ts";
@@ -170,98 +164,9 @@ const failureOf = (cause: Cause.Cause<TurnError>) =>
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Threads") {}
 
-/** What a call answers when its turn stopped before it had a result: waiting on you, or running when goodbots stopped. */
-const stopped =
-  "The turn stopped before this call had a result: it may not have run, or it may have. Check before you repeat it.";
-
 /** What a call answers when you denied it. */
 const denied =
   "Denied by the user. It did not run. Don't retry it or reach the same result another way; ask the user.";
-
-/** A message as the model reads it. Each step of the agent's goes back as the model wrote it, its tool results after it. */
-const messagesOf = (entry: Message): ReadonlyArray<Prompt.MessageEncoded> =>
-  Author.match(entry.author, {
-    You: (): ReadonlyArray<Prompt.MessageEncoded> => [
-      {
-        role: "user",
-        content: Option.match(contextOf(entry), {
-          onNone: () => textOf(entry),
-          onSome: (context) => `${ProjectContext.block(context)}\n\n${textOf(entry)}`,
-        }),
-      },
-    ],
-    Agent: (): ReadonlyArray<Prompt.MessageEncoded> => {
-      const answered = Array.filter(entry.parts, (part) => part.type === "tool-result");
-
-      // A call left without a result, in a turn that stopped, may or may not have run; providers want each call answered.
-      const results = [
-        ...answered,
-        ...Array.filterMap(entry.parts, (part) =>
-          part.type === "tool-call" && !Array.some(answered, ({ id }) => id === part.id)
-            ? Result.succeed({
-                type: "tool-result" as const,
-                id: part.id,
-                name: part.name,
-                isFailure: true,
-                result: stopped,
-              })
-            : Result.failVoid,
-        ),
-      ];
-
-      const step = {
-        role: "assistant" as const,
-        content: Array.filter(
-          entry.parts,
-          (part) => part.type === "text" || part.type === "tool-call",
-        ),
-      };
-
-      return Array.isReadonlyArrayNonEmpty(results)
-        ? [step, { role: "tool" as const, content: results }]
-        : [step];
-    },
-  });
-
-/**
- * The prompt for a turn's next step: the agent's instructions, then the thread. With a summary, the latest one
- * stands in for every message before the one it keeps from, and carries the latest context they came with.
- */
-const promptOf = (instructions: string, history: ReadonlyArray<Message>) => {
-  const { previous, rest } = Summary.unsummarised(history);
-  const kept = Array.head(rest);
-
-  const context = ProjectContext.latest(
-    Array.takeWhile(history, ({ id }) => Option.isNone(kept) || id !== kept.value.id),
-  );
-
-  return Prompt.make([
-    { role: "system", content: instructions },
-    ...Option.match(previous, {
-      onNone: (): ReadonlyArray<Prompt.MessageEncoded> => [],
-      onSome: (text): ReadonlyArray<Prompt.MessageEncoded> => [
-        {
-          role: "user",
-          content: Array.join(
-            [
-              `${Summary.lead}\n\n${text}`,
-              ...Array.map(Option.toArray(context), ProjectContext.block),
-            ],
-            "\n\n",
-          ),
-        },
-      ],
-    }),
-    ...Array.flatMap(rest, messagesOf),
-  ]);
-};
-
-/**
- * Asked of the model on a turn's last step. Its tools stay offered, as a changed tool set costs the provider's cache;
- * a tool it calls anyway doesn't run: it answers that tools are off, and the turn ends there.
- */
-const lastStep =
-  "This is the last step this turn allows. Answer now without calling tools: say what you did, and what is left to do.";
 
 /** What a call answers when the agent's rules never allow its tool. */
 const refused = "This agent's rules don't allow this tool. It did not run.";
@@ -491,7 +396,7 @@ export const layer = Layer.effect(
               id,
               name,
               isFailure: true,
-              result: last ? unanswered(true) : stopped,
+              result: last ? unanswered(true) : StepPrompt.stopped,
             }),
           ),
         );
@@ -627,7 +532,6 @@ export const layer = Layer.effect(
 
           const request = Effect.gen(function* () {
             const { history } = yield* readable(thread, agent, install);
-            const prompt = promptOf(instructions, history);
 
             return steps
               .stream(
@@ -637,7 +541,7 @@ export const layer = Layer.effect(
                   install: install.rules,
                   readOutside: install.webMark && readOutside(history, turnId),
                 },
-                last ? Prompt.concat(prompt, Prompt.make(lastStep)) : prompt,
+                StepPrompt.of(instructions, history, last),
                 last,
               )
               .pipe(
