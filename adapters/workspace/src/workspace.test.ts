@@ -1332,28 +1332,82 @@ exec ${Bun.which("git")} "$@"
       edit: "Be brief.\n".repeat(110_000),
       why: "History can't hold it",
     },
-  ])("refuses to restore while $case, and leaves the file as it is", ({ given, edit, why }) =>
+  ])(
+    "refuses to restore while $case, and leaves the file as it is and nothing staged",
+    ({ given, edit, why }) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia });
+
+        yield* start(folder);
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be kind.\n`);
+        yield* git(folder, ...you, "commit", "--quiet", "--all", "--message=Ask for kindness");
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be kind.\n${edit}`);
+        yield* given(folder);
+
+        const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
+
+        const refused = yield* Versions.Service.use((versions) =>
+          Effect.flip(versions.restore(miaId, CommitId.make(first), byYou)),
+        ).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+        assert.include(Predicate.isTagged(refused, "RestoreRefused") ? refused.reason : "", why);
+        assert.strictEqual(
+          yield* fileSystem.readFileString(`${folder}/agents/mia.md`),
+          `${mia}Be kind.\n${edit}`,
+        );
+        assert.deepStrictEqual(yield* git(folder, "diff", "--cached", "--name-only"), []);
+      }),
+  );
+
+  it.effect("saves as a version an edit you made while a restore ran, and then restores", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const folder = yield* folderWith({ "agents/mia.md": mia });
 
+      // A git that edits Mia's file once, as the restore asks it for the old file.
+      const programs = yield* folderWith({
+        git: `#!/bin/sh
+case " $* " in *" checkout "*)
+  if [ ! -e "$0.edited" ]; then
+    : > "$0.edited"
+    echo "Be late." >> ${folder}/agents/mia.md
+  fi
+esac
+exec ${Bun.which("git")} "$@"
+`,
+      });
+
+      yield* fileSystem.chmod(`${programs}/git`, 0o755);
       yield* start(folder);
-      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be kind.\n`);
-      yield* git(folder, ...you, "commit", "--quiet", "--all", "--message=Ask for kindness");
-      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be kind.\n${edit}`);
-      yield* given(folder);
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
 
       const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
 
-      const refused = yield* Versions.Service.use((versions) =>
-        Effect.flip(versions.restore(miaId, CommitId.make(first), byYou)),
-      ).pipe(Effect.provide(GitWorkspace.layer({ folder })));
-
-      assert.include(Predicate.isTagged(refused, "RestoreRefused") ? refused.reason : "", why);
-      assert.strictEqual(
-        yield* fileSystem.readFileString(`${folder}/agents/mia.md`),
-        `${mia}Be kind.\n${edit}`,
+      yield* Versions.Service.use((versions) =>
+        versions.restore(miaId, CommitId.make(first), byYou),
+      ).pipe(
+        Effect.provide(GitWorkspace.layer({ folder })),
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({ PATH: `${programs}:${process.env["PATH"]}` }),
+          ),
+        ),
       );
+
+      assert.isTrue(yield* fileSystem.exists(`${programs}/git.edited`));
+      assert.strictEqual(yield* fileSystem.readFileString(`${folder}/agents/mia.md`), mia);
+      assert.deepStrictEqual(yield* git(folder, "log", "--format=%s", "--max-count=3"), [
+        `Restored version ${first.slice(0, 7)}`,
+        "Edited outside goodbots",
+        "Edited outside goodbots",
+      ]);
+      assert.deepStrictEqual(yield* git(folder, "show", "HEAD~1:agents/mia.md"), [
+        ...String.split(String.trim(mia), "\n"),
+        "Be brief.",
+        "Be late.",
+      ]);
+      assert.deepStrictEqual(yield* git(folder, "status", "--porcelain"), []);
     }),
   );
 
