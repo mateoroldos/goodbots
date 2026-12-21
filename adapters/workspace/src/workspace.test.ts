@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
 import { Versions } from "@goodbots/core/versions";
+import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import type { Version } from "@goodbots/domain/version";
@@ -85,6 +86,12 @@ const firstVersion = ["goodbots: Set up goodbots"];
 
 /** You, committing with git yourself. */
 const you = ["-c", "user.name=You", "-c", "user.email=you@example.com"];
+
+/** You, restoring a version, as the activity that records it. */
+const byYou = {
+  activityId: ActivityId.make("act_0193b2c4-5d6e-7f80-9a1b-000000000001"),
+  actor: Actor.cases.You.make({}),
+};
 
 /** A version as a line: who, when, and why. */
 const told = ({ author, at: date, message }: Version) =>
@@ -1235,7 +1242,7 @@ exec ${Bun.which("git")} "$@"
   );
 
   it.effect(
-    "restores an agent's file to an earlier version as a new version by you, which names the one it restores",
+    "restores an agent's file to an earlier version as a new version by you, which names the one it restores and its activity",
     () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
@@ -1266,18 +1273,20 @@ exec ${Bun.which("git")} "$@"
 
           // The file reads that way after the first, so the second adds no version.
           const made = [
-            yield* versions.restore(miaId, CommitId.make(first)),
-            yield* versions.restore(miaId, CommitId.make(first)),
+            yield* versions.restore(miaId, CommitId.make(first), byYou),
+            yield* versions.restore(miaId, CommitId.make(first), byYou),
           ];
 
           const missing = yield* Effect.forEach([leos, aside, "1".repeat(40)], (id) =>
-            Effect.flip(versions.restore(miaId, CommitId.make(id))),
+            Effect.flip(versions.restore(miaId, CommitId.make(id), byYou)),
           );
 
           return { again: yield* versions.of(miaId), made, missing };
         }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
 
-        assert.deepStrictEqual(made, [true, false]);
+        const [head = ""] = yield* git(folder, "rev-parse", "HEAD");
+
+        assert.deepStrictEqual(made, [Option.some(head), Option.none()]);
         assert.strictEqual(yield* fileSystem.readFileString(`${folder}/agents/mia.md`), mia);
         assert.strictEqual(
           yield* fileSystem.readFileString(`${folder}/agents/leo.md`),
@@ -1293,8 +1302,8 @@ exec ${Bun.which("git")} "$@"
           ],
         );
         assert.deepStrictEqual(
-          yield* git(folder, "log", "--max-count=1", "--format=%(trailers:key=Restores,valueonly)"),
-          [first, ""],
+          yield* git(folder, "log", "--max-count=1", "--format=%(trailers:only,unfold)"),
+          [`Restores: ${first}`, `Activity: ${byYou.activityId}`, ""],
         );
         assert.deepStrictEqual(
           Array.map(missing, ({ _tag }) => _tag),
@@ -1336,7 +1345,7 @@ exec ${Bun.which("git")} "$@"
       const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
 
       const refused = yield* Versions.Service.use((versions) =>
-        Effect.flip(versions.restore(miaId, CommitId.make(first))),
+        Effect.flip(versions.restore(miaId, CommitId.make(first), byYou)),
       ).pipe(Effect.provide(GitWorkspace.layer({ folder })));
 
       assert.include(Predicate.isTagged(refused, "RestoreRefused") ? refused.reason : "", why);

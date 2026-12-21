@@ -8,7 +8,7 @@ import type { Project } from "./project.ts";
 import { ProjectId } from "./project.ts";
 import { Text } from "./text.ts";
 import type { Thread } from "./thread.ts";
-import { ThreadId } from "./thread.ts";
+import { CommitId, ThreadId } from "./thread.ts";
 
 export const ActivityId = PrefixedId("act", "ActivityId");
 
@@ -33,6 +33,8 @@ export const Action = Schema.TaggedUnion({
   ApprovalRequested: { approvalId: ApprovalId },
   ApprovalDecided: { approvalId: ApprovalId, decision: Decision },
   ThreadStarted: { threadId: ThreadId },
+  /** An agent's file written as the version `restored` left it, which made the version `version`. */
+  AgentRestored: { agentId: AgentId, restored: CommitId, version: CommitId },
 });
 
 export type Action = typeof Action.Type;
@@ -115,4 +117,17 @@ export const threadStarted = (thread: Thread, by: Attribution) =>
     action: Action.cases.ThreadStarted.make({ threadId: thread.id }),
     ...Struct.pick(thread, ["projectId"]),
     createdAt: thread.createdAt,
+  });
+
+/** The entry for an agent's file restored to the version `restored`, which made `version`, written at `at`. */
+export const agentRestored = (
+  restore: { readonly agentId: AgentId; readonly restored: CommitId; readonly version: CommitId },
+  at: DateTime.Utc,
+  by: Attribution,
+) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.AgentRestored.make(restore),
+    createdAt: at,
   });

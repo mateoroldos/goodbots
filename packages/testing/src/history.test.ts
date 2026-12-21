@@ -1,0 +1,77 @@
+import { assert, it } from "@effect/vitest";
+import { ActivityLog } from "@goodbots/core/activity-log";
+import { History } from "@goodbots/core/history";
+import { Versions } from "@goodbots/core/versions";
+import { SqliteDatabase } from "@goodbots/database-sqlite/database";
+import type { Attribution } from "@goodbots/domain/activity";
+import { Action, Actor } from "@goodbots/domain/activity";
+import { CommitId } from "@goodbots/domain/thread";
+import { Array, Effect, Layer, Option, Ref } from "effect";
+import { layerWebCrypto } from "effect/crypto/SecureRandom";
+import { randal } from "./fixtures.ts";
+
+const older = CommitId.make("1".repeat(40));
+const same = CommitId.make("2".repeat(40));
+const made = CommitId.make("3".repeat(40));
+
+/** History on a workspace that makes the version `made` for any restore but one to `same`, and notes who asked. */
+const historyNoting = (asked: Ref.Ref<ReadonlyArray<Attribution>>) =>
+  History.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        SqliteDatabase.layer({ filename: ":memory:" }),
+        layerWebCrypto,
+        Layer.succeed(
+          Versions.Service,
+          Versions.Service.of({
+            ...Versions.none,
+            restore: (_, versionId, by) =>
+              Effect.as(
+                Ref.update(asked, Array.append(by)),
+                versionId === same ? Option.none() : Option.some(made),
+              ),
+          }),
+        ),
+      ),
+    ),
+  );
+
+it.effect(
+  "records a restore as your activity, with the version it made and the id that version names, and nothing when no version was made",
+  () => {
+    const asked = Ref.makeUnsafe<ReadonlyArray<Attribution>>([]);
+
+    return Effect.gen(function* () {
+      const history = yield* History.Service;
+      const log = yield* ActivityLog.Service;
+      const you = Actor.cases.You.make({});
+
+      const restored = [
+        yield* history.restore(randal.id, older, you),
+        yield* history.restore(randal.id, same, you),
+      ];
+
+      const named = Array.map(yield* Ref.get(asked), ({ activityId }) => activityId);
+
+      assert.deepStrictEqual(restored, [true, false]);
+      assert.deepStrictEqual(
+        Array.map(yield* log.latest(10), ({ actor, action }) => ({ actor, action })),
+        [
+          {
+            actor: you,
+            action: Action.cases.AgentRestored.make({
+              agentId: randal.id,
+              restored: older,
+              version: made,
+            }),
+          },
+        ],
+      );
+      // The id the version was given to name is the id of the activity that records it.
+      assert.deepStrictEqual(
+        Array.map(yield* log.latest(10), ({ id }) => id),
+        Array.take(named, 1),
+      );
+    }).pipe(Effect.provide(historyNoting(asked)));
+  },
+);

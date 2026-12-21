@@ -1,3 +1,4 @@
+import type { Attribution } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { VersionDiff, VersionPage } from "@goodbots/domain/version";
@@ -21,14 +22,15 @@ export interface Interface {
     versionId: CommitId,
   ) => Effect.Effect<VersionDiff, VersionNotFound>;
   /**
-   * Writes the agent's file as one of its versions left it, as a new version by you that names the one it restores.
-   * Edits made outside goodbots are saved as a version first, so restoring loses none. Answers whether it made a
-   * version: a file that already reads that way gets none.
+   * Writes the agent's file as one of its versions left it, as a new version by `by`'s actor that names the one it
+   * restores and `by`'s activity. Edits made outside goodbots are saved as a version first, so restoring loses none.
+   * Answers the version it made: a file that already reads that way gets none.
    */
   readonly restore: (
     agentId: AgentId,
     versionId: CommitId,
-  ) => Effect.Effect<boolean, VersionNotFound | RestoreRefused>;
+    by: Attribution,
+  ) => Effect.Effect<Option.Option<CommitId>, VersionNotFound | RestoreRefused>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Versions") {}

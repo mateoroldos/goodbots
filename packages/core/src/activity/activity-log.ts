@@ -11,6 +11,11 @@ export interface Interface {
    * so a reader of anything activity records reads it again when it moves.
    */
   readonly follow: Stream.Stream<number>;
+  /**
+   * Writes the entry of a change the database doesn't hold, once the change is made: a workspace change makes its
+   * version first, then records it here with the version's id.
+   */
+  readonly record: (entry: Activity) => Effect.Effect<void>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/ActivityLog") {}
