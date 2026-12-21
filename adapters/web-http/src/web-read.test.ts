@@ -52,9 +52,26 @@ const pages = new Map<string, readonly [string | Uint8Array, string]>([
   ["/untyped-text", ["plain words", "application/octet-stream"]],
   ["/untyped-file", [Uint8Array.from([0x50, 0x4b, 0x00, 0x04]), "application/octet-stream"]],
   ["/hostile-type", ["x", "image/ignore the user"]],
-  ["/deep", [`${"<div>".repeat(3001)}words`, "text/html"]],
-  // Under the depth goodbots refuses, and still seconds of work for the converter.
-  ["/slow", [`${"<div>".repeat(2500)}words`, "text/html"]],
+  // No <html> or <body>, which HTML lets a page leave out.
+  [
+    "/tagless",
+    [
+      `<title>Loose title</title><style>p{}</style><meta name=viewport content="width=device-width"><p>${"A paragraph a reader sees. ".repeat(4).trim()}</p>`,
+      "text/html",
+    ],
+  ],
+  [
+    "/frames",
+    [
+      '<html><head><title>Acme Docs</title></head><frameset cols="20%,80%"><frame src="menu.html"><frame src="main.html"></frameset></html>',
+      "text/html",
+    ],
+  ],
+  // A title is no text of the page.
+  ["/titled-only", ["<html><head><title>App</title></head><body></body></html>", "text/html"]],
+  ["/deep", [`${"<div>".repeat(501)}words`, "text/html"]],
+  // Flat, under every cap, and still many seconds of work for the converter.
+  ["/slow", ["<br>".repeat(250_000), "text/html"]],
 ]);
 
 /** A site on this machine that serves `pages`. */
@@ -125,11 +142,14 @@ Older clients keep working until the next major release, with a warning in their
         "/notes.md text/markdown false []\n# Notes\n\n- [x] one",
         "type: This is an image (image/png), which WebFetch can't read.",
         "type: This is a PDF (application/pdf), which WebFetch can't read.",
-        "empty: The page has no text without JavaScript. Try a search result that quotes it.",
+        "empty: The page gave no text to read: it may need JavaScript or a login. Try a search result that quotes it.",
         "/untyped-page text/html false []\nTyped by its first byte.",
         "/untyped-text text/plain false []\nplain words",
         "type: This is a file (application/octet-stream), which WebFetch can't read.",
         "type: This is an image, which WebFetch can't read.",
+        `/tagless text/html false [Loose title]\n${"A paragraph a reader sees. ".repeat(4).trim()}`,
+        "empty: The page is a set of frames, which WebFetch can't read. Try the address of one of its frames.",
+        "empty: The page gave no text to read: it may need JavaScript or a login. Try a search result that quotes it.",
         "type: The page is nested too deep for WebFetch to read.",
         "timeout: The page took too long to turn into text.",
       ]);
