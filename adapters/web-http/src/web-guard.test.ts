@@ -233,6 +233,11 @@ const resolver = () => {
         return Effect.succeed(["127.0.0.1"]);
       }
 
+      // The first address accepts the connection and never answers.
+      if (host === "mute.test") {
+        return Effect.succeed(["127.0.0.7", "127.0.0.1"]);
+      }
+
       // Nothing listens at the first two addresses, one of them given twice.
       if (host === "dual.test") {
         return Effect.succeed(["127.0.0.9", "127.0.0.9", "127.0.0.8", "127.0.0.1"]);
@@ -398,6 +403,35 @@ it.effect("gives an address 5 seconds to accept the connection, not the page's 3
       "unreachable: The site couldn't be reached (the connection failed).",
     );
   }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
+);
+
+it.effect(
+  "moves on from an address that accepts the connection and doesn't answer in 5 seconds",
+  () =>
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      const { port } = yield* site(false);
+
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.listen({
+            hostname: "127.0.0.7",
+            port: Number(port),
+            socket: { data: () => undefined },
+          }),
+        ),
+        (mute) => Effect.sync(() => mute.stop(true)),
+      );
+
+      const open = Guarded.make({ client, resolve: resolver(), privateOk: true });
+      const waiting = yield* Effect.forkChild(told(open(`http://mute.test:${port}/page`)));
+
+      // Time for the real connection, which the test's clock doesn't move.
+      yield* Effect.promise(() => Bun.sleep(200));
+      yield* TestClock.adjust("5 seconds");
+
+      assert.strictEqual(yield* Fiber.join(waiting), "ok /page text/plain; charset=utf-8 false");
+    }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
 );
 
 it.effect("gives a page 30 seconds, redirects and body included", () =>
