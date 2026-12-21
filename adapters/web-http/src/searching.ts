@@ -1,8 +1,8 @@
 import { SearchFailed, SearchHit } from "@goodbots/domain/web";
 import type { Schema as SchemaType } from "effect";
 import { Array, Effect, Option, Result, Schema } from "effect";
-import type { HttpClient, HttpClientRequest } from "effect/http";
-import { HttpClientResponse } from "effect/http";
+import type { HttpClientRequest } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 
 /** The most characters of a page a result quotes. */
 export const snippetChars = 500;
@@ -60,6 +60,8 @@ export const ask = <S extends SchemaType.Top>(options: {
   readonly name: string;
   readonly client: HttpClient.HttpClient;
   readonly request: HttpClientRequest.HttpClientRequest;
+  /** The most hits to give back, whatever the service sends. */
+  readonly limit: number;
   readonly answer: S;
   readonly hits: (answer: S["Type"]) => ReadonlyArray<SearchHit>;
   readonly failure: (status: number, body: string) => SearchFailed;
@@ -68,6 +70,11 @@ export const ask = <S extends SchemaType.Top>(options: {
     const reading = Effect.gen(function* () {
       // A lost connection, a slow answer and one goodbots can't read all mean the same to the model.
       const response = yield* options.client.execute(options.request).pipe(
+        // A redirect would carry the key to wherever it points.
+        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+        // No span records the request: its address or body holds the query.
+        Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
+        Effect.provideService(HttpClient.TracerPropagationEnabled, false),
         Effect.tapError((error) =>
           Effect.logWarning(`${options.name} couldn't be reached`, error.message),
         ),
@@ -81,7 +88,7 @@ export const ask = <S extends SchemaType.Top>(options: {
       }
 
       return yield* HttpClientResponse.schemaBodyJson(options.answer)(response).pipe(
-        Effect.map(options.hits),
+        Effect.map((answer) => Array.take(options.hits(answer), options.limit)),
         Effect.tapError((error) =>
           Effect.logWarning(`${options.name}'s answer couldn't be read`, error.message),
         ),
