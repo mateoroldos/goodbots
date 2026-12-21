@@ -511,12 +511,12 @@ it.effect.prop(
 );
 
 it.effect(
-  "starts a thread with your first message: titled by its first 80 characters, answered in its turn, once however often it is sent, and stores nothing for an unknown agent",
+  "starts a thread with your first message: titled by it, answered in its turn, once however often it is sent, and stores nothing for an unknown agent",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
       const random = yield* SecureRandom;
-      const first = `Is Sofi booked? ${"💺".repeat(70)}`;
+      const first = "Is Sofi booked?\nShe flies to Rio in March.";
 
       const messageId = MessageId.fromUuid(yield* random.uuidV7());
 
@@ -533,7 +533,7 @@ it.effect(
 
       yield* ended(thread.id, turn.id);
 
-      assert.strictEqual(thread.title, `Is Sofi booked? ${"💺".repeat(64)}`);
+      assert.strictEqual(thread.title, "Is Sofi booked?");
       // Sent again, as after an answer that got lost, it starts no second thread.
       const again = yield* threads.startWith({ agentId: randal.id, messageId, text: first });
 
