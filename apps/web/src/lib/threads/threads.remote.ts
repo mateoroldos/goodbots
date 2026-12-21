@@ -327,6 +327,24 @@ export const sendMessage = form(
     ).then(() => conversation(threadId).refresh()),
 );
 
+/** Gives the thread the title you wrote. */
+export const renameThread = form(
+  Schema.toStandardSchemaV1(Schema.Struct({ threadId: ThreadId, title: Schema.String })),
+  ({ threadId, title }, issue) => {
+    // As typed, spaces around it and all: a title has none.
+    const trimmed = title.trim();
+
+    if (trimmed === "") {
+      invalid(issue.title("Write a title."));
+    }
+
+    return CoreRuntime.run(
+      Threads.Service.use((threads) => threads.rename(threadId, trimmed)),
+      () => error(404, "This thread doesn't exist."),
+    ).then(() => Promise.all([conversation(threadId).refresh(), listThreads().refresh()]));
+  },
+);
+
 /** Stops what the thread's agent is doing: the turn running and the ones queued behind it. */
 export const stopThread = command(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
   CoreRuntime.run(

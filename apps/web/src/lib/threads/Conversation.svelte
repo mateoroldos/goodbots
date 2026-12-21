@@ -4,6 +4,7 @@
   import { Badge } from "@goodbots/ui/ui/badge";
   import { Bubble, BubbleContent } from "@goodbots/ui/ui/bubble";
   import { Button } from "@goodbots/ui/ui/button";
+  import { Input } from "@goodbots/ui/ui/input";
   import { Marker, MarkerContent } from "@goodbots/ui/ui/marker";
   import { Message, MessageContent } from "@goodbots/ui/ui/message";
   import {
@@ -19,6 +20,7 @@
   import {
     conversation,
     followInstall,
+    renameThread,
     sendMessage,
     stopThread,
   } from "#lib/threads/threads.remote.ts";
@@ -29,6 +31,8 @@
   let messageId = $state(nextMessageId());
 
   let unsent = $state<string>();
+
+  let renaming = $state(false);
 
   const thread = $derived(await conversation(threadId));
 
@@ -66,7 +70,50 @@
 
 <div class="flex h-full flex-col">
   <header class="flex items-baseline gap-2 border-b px-8 py-4">
-    <h1 class="text-lg font-semibold tracking-tight">{thread.title}</h1>
+    {#if renaming}
+      <form
+        {...renameThread.enhance(async (form) => {
+          if (await form.submit()) {
+            renaming = false;
+          }
+        })}
+        class="flex items-center gap-2"
+      >
+        <input {...renameThread.fields.threadId.as("hidden", threadId)} />
+        <!-- svelte-ignore a11y_autofocus -->
+        <Input
+          {...renameThread.fields.title.as("text")}
+          aria-label="Title"
+          required
+          autofocus
+          onkeydown={(event) => {
+            if (event.key === "Escape" && !event.isComposing) {
+              renaming = false;
+            }
+          }}
+        />
+        <Button type="submit" size="sm" disabled={renameThread.pending > 0}>Save</Button>
+        <Button type="button" size="sm" variant="ghost" onclick={() => (renaming = false)}
+          >Cancel</Button
+        >
+        {#each renameThread.fields.title.issues() ?? [] as issue (issue.message)}
+          <p class="text-sm text-destructive">{issue.message}</p>
+        {/each}
+      </form>
+    {:else}
+      <h1 class="text-lg font-semibold tracking-tight">
+        <button
+          type="button"
+          title="Rename"
+          class="rounded-sm text-left underline-offset-4 hover:underline"
+          onclick={() => {
+            // The title as it is now: one that changes while you type leaves your words alone.
+            renameThread.fields.title.set(thread.title);
+            renaming = true;
+          }}>{thread.title}</button
+        >
+      </h1>
+    {/if}
     <span class="text-sm text-muted-foreground"
       >with <a
         href={resolve("/agents/[agentId]", { agentId: thread.agentId })}

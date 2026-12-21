@@ -3,7 +3,7 @@ import type { Message, MessageId, MessageIdTaken, ToolResultPart } from "@goodbo
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Thread, ThreadId, ThreadNotFound } from "@goodbots/domain/thread";
 import type { Event, Turn, TurnConflict, TurnId, TurnNotFound } from "@goodbots/domain/turn";
-import type { Effect } from "effect";
+import type { DateTime, Effect } from "effect";
 import { Context } from "effect";
 
 /** Where threads, their messages and their turns are kept. Inserts never overwrite; a duplicate id is a defect. */
@@ -11,6 +11,16 @@ export interface Interface {
   /** Records who started it in the activity log, in the same write. */
   readonly add: (thread: Thread, by: Attribution) => Effect.Effect<void, ProjectNotFound>;
   readonly get: (threadId: ThreadId) => Effect.Effect<Thread, ThreadNotFound>;
+  /**
+   * Gives the thread the title `title`, and records who named it in the activity log, in the same write. The title
+   * it has already writes nothing.
+   */
+  readonly rename: (
+    threadId: ThreadId,
+    title: string,
+    at: DateTime.Utc,
+    by: Attribution,
+  ) => Effect.Effect<Thread, ThreadNotFound>;
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   readonly append: (message: Message) => Effect.Effect<void, ThreadNotFound>;
