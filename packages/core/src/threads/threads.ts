@@ -1,7 +1,8 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
-import { Author, Message, MessageId, readOutside } from "@goodbots/domain/message";
-import type { MessageIdTaken, Usage } from "@goodbots/domain/message";
+import { Author, Message, MessageId, MessageIdTaken, readOutside } from "@goodbots/domain/message";
+import type { FirstMessage, Usage } from "@goodbots/domain/message";
+import { Text } from "@goodbots/domain/text";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Settings as Install } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -91,9 +92,21 @@ export interface Followed {
   readonly drafts: ReadonlyMap<ThreadId, Draft>;
 }
 
+/** The most characters of a first message that title its thread. */
+const titleLength = 80;
+
 /** Conversations between you and an agent. Each thread runs one turn at a time, whoever sends. */
 export interface Interface {
+  /** Stores a thread with no message in it, under the title you give. */
   readonly start: (input: StartThread) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound>;
+  /**
+   * Starts a thread with your first message, as `post` takes one: a thread is stored once it has something in it.
+   * Its title is the message's first characters. Sent again, the message starts no second thread: it answers with
+   * the one it started, and is refused if it names another agent or project than that thread's.
+   */
+  readonly startWith: (
+    input: FirstMessage,
+  ) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound | MessageIdTaken>;
   /**
    * Stores your message and queues the turn it starts, then returns your message: `follow` shows the turn run.
    * You name the message, so posting it again stores and runs it once.
@@ -278,7 +291,8 @@ export const layer = Layer.effect(
       return { found, install, version: isSettled ? version : Option.none() };
     });
 
-    const start = Effect.fn("Threads.start")(function* (input: StartThread) {
+    /** Stores the thread `input` describes under `id`. */
+    const started = Effect.fnUntraced(function* (input: StartThread, id: ThreadId) {
       const { found, version } = yield* readAgent(input.agentId);
 
       yield* Effect.fromResult(found);
@@ -286,7 +300,7 @@ export const layer = Layer.effect(
       const thread = Thread.make({
         ...input,
         ...startedOn(version),
-        id: ThreadId.fromUuid(yield* random.uuidV7()),
+        id,
         createdAt: yield* DateTime.now,
       });
 
@@ -296,6 +310,10 @@ export const layer = Layer.effect(
       });
 
       return thread;
+    });
+
+    const start = Effect.fn("Threads.start")(function* (input: StartThread) {
+      return yield* started(input, ThreadId.fromUuid(yield* random.uuidV7()));
     });
 
     /** Drops the thread's draft. */
@@ -947,8 +965,48 @@ export const layer = Layer.effect(
         };
       });
 
+    const startWith = Effect.fn("Threads.startWith")(function* ({
+      messageId,
+      text,
+      ...input
+    }: FirstMessage) {
+      // Whole characters, not halves of one.
+      const title = Text.make(
+        Array.fromIterable(new Intl.Segmenter().segment(text))
+          .slice(0, titleLength)
+          .map(({ segment }) => segment)
+          .join("")
+          .trim(),
+      );
+
+      // The thread takes its first message's id, so the message sent again finds the thread it started.
+      const threadId = ThreadId.fromUuid(messageId.slice(messageId.indexOf("_") + 1));
+
+      // Uninterruptible, so a request that ends early leaves no thread without its message.
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const thread = yield* store
+            .get(threadId)
+            .pipe(Effect.catchTag("ThreadNotFound", () => started({ ...input, title }, threadId)));
+
+          // Sent again with another agent or project, it is another message: its id is this thread's.
+          if (thread.agentId !== input.agentId || thread.projectId !== input.projectId) {
+            return yield* new MessageIdTaken({ messageId });
+          }
+
+          // The thread is stored by now.
+          yield* post(threadId, messageId, text).pipe(
+            Effect.catchTag("ThreadNotFound", Effect.die),
+          );
+
+          return thread;
+        }),
+      );
+    });
+
     return Service.of({
       start,
+      startWith,
       post,
       stop,
       list: store.list,

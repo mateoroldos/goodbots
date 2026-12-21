@@ -4,11 +4,11 @@ import { ActivityLog } from "@goodbots/core/activity-log";
 import { Agents } from "@goodbots/core/agents";
 import { Threads } from "@goodbots/core/threads";
 import type { Message } from "@goodbots/domain/message";
-import { Author, contextOf, MessageId, textOf } from "@goodbots/domain/message";
+import { Author, contextOf, FirstMessage, MessageId, textOf } from "@goodbots/domain/message";
 import type { Turn } from "@goodbots/domain/turn";
 import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
-import { StartThread, ThreadId } from "@goodbots/domain/thread";
+import { ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
 import { Array, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
@@ -291,15 +291,16 @@ export const followInstall = query.live(() =>
   ),
 );
 
-/** Starts a thread and opens it. */
-export const startThread = form(Schema.toStandardSchemaV1(StartThread), (input, issue) =>
+/** Starts a thread with your first message and opens it. */
+export const startThread = form(Schema.toStandardSchemaV1(FirstMessage), (input, issue) =>
   CoreRuntime.run(
-    Threads.Service.use((threads) => threads.start(input)),
+    Threads.Service.use((threads) => threads.startWith(input)),
     (failure) =>
       Match.valueTags(failure, {
         AgentNotFound: () =>
           invalid(issue.agentId("That agent's file is gone from the workspace.")),
         ProjectNotFound: () => error(404, "That project doesn't exist."),
+        MessageIdTaken: () => error(422, "This message's id belongs to another message."),
       }),
   ).then((thread) =>
     listThreads()

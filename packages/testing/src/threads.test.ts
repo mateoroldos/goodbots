@@ -510,6 +510,51 @@ it.effect.prop(
     }),
 );
 
+it.effect(
+  "starts a thread with your first message: titled by its first 80 characters, answered in its turn, once however often it is sent, and stores nothing for an unknown agent",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const random = yield* SecureRandom;
+      const first = `Is Sofi booked? ${"💺".repeat(70)}`;
+
+      const messageId = MessageId.fromUuid(yield* random.uuidV7());
+
+      const refused = yield* Effect.flip(
+        threads.startWith({ agentId: stranger, messageId, text: first }),
+      );
+
+      assert.deepStrictEqual([refused._tag, yield* threads.list], ["AgentNotFound", []]);
+
+      const thread = yield* threads.startWith({ agentId: randal.id, messageId, text: first });
+      const [turn] = yield* (yield* ThreadStore.Service).turns(thread.id);
+
+      assert.isDefined(turn);
+
+      yield* ended(thread.id, turn.id);
+
+      assert.strictEqual(thread.title, `Is Sofi booked? ${"💺".repeat(64)}`);
+      // Sent again, as after an answer that got lost, it starts no second thread.
+      const again = yield* threads.startWith({ agentId: randal.id, messageId, text: first });
+
+      // Sent again for another agent, it is not that message.
+      const other = yield* Effect.flip(
+        threads.startWith({ agentId: stranger, messageId, text: first }),
+      );
+
+      assert.strictEqual(other._tag, "MessageIdTaken");
+
+      assert.deepStrictEqual(
+        [again.id, Array.map(yield* threads.list, ({ id }) => id)],
+        [thread.id, [thread.id]],
+      );
+      assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+        ["You", first],
+        ["Agent", "Yes."],
+      ]);
+    }).pipe(Effect.provide(threadsWith([Effect.succeed("Yes.")]))),
+);
+
 it.effect("refuses to start a thread with an unknown agent or in a missing project", () =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;

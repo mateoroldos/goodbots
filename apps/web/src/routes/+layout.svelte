@@ -115,7 +115,8 @@
         <SidebarGroupLabel>Threads</SidebarGroupLabel>
         <SidebarGroupAction title="New thread">
           {#snippet child({ props })}
-            <a href={resolve("/")} {...props}><PlusIcon /><span class="sr-only">New thread</span></a
+            <a href={resolve("/threads/new")} {...props}
+              ><PlusIcon /><span class="sr-only">New thread</span></a
             >
           {/snippet}
         </SidebarGroupAction>
