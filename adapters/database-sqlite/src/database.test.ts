@@ -20,6 +20,7 @@ import { join } from "node:path";
 import {
   Array,
   Cause,
+  DateTime,
   Effect,
   Exit,
   Layer,
@@ -421,6 +422,55 @@ it.effect("refuses a thread in a missing project and writes nothing", () =>
     assert.deepStrictEqual(yield* threads.list, []);
     assert.deepStrictEqual(yield* log.latest(10), []);
   }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "renames one thread and records who named it, in its project, once per change; refuses a missing thread",
+  () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const threads = yield* ThreadStore.Service;
+      const log = yield* ActivityLog.Service;
+      const later = DateTime.add(noon, { minutes: 5 });
+
+      yield* projects.add(project, byYou(1));
+      yield* threads.add(older, byYou(2));
+      yield* threads.add(newer, byYou(3));
+
+      const renamed = yield* threads.rename(older.id, "Flights for Sofi and Juli", later, byYou(4));
+
+      // The same title again is no change.
+      yield* threads.rename(older.id, "Flights for Sofi and Juli", later, byYou(5));
+
+      const missing = yield* Effect.flip(
+        threads.rename(ThreadId.fromUuid(uuid(9)), "Gift", later, byYou(6)),
+      );
+
+      assert.deepStrictEqual(
+        [renamed, yield* threads.get(older.id), yield* threads.get(newer.id), missing._tag],
+        [
+          Thread.make({ ...older, title: "Flights for Sofi and Juli" }),
+          Thread.make({ ...older, title: "Flights for Sofi and Juli" }),
+          newer,
+          "ThreadNotFound",
+        ],
+      );
+      assert.deepStrictEqual(
+        Array.head(yield* log.latest(1)),
+        Option.some(
+          Activity.make({
+            id: ActivityId.fromUuid(uuid(4)),
+            actor: Actor.cases.You.make({}),
+            action: Action.cases.ThreadNamed.make({
+              threadId: older.id,
+              title: "Flights for Sofi and Juli",
+            }),
+            projectId: project.id,
+            createdAt: later,
+          }),
+        ),
+      );
+    }).pipe(Effect.provide(database)),
 );
 
 it.effect("refuses to read or write a missing thread", () =>

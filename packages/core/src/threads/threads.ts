@@ -119,6 +119,8 @@ export interface Interface {
    * it still asks you is denied in your name.
    */
   readonly stop: (threadId: ThreadId) => Effect.Effect<void, ThreadNotFound>;
+  /** Gives the thread the title you wrote. */
+  readonly rename: (threadId: ThreadId, title: string) => Effect.Effect<Thread, ThreadNotFound>;
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   /** The tools a thread offers this agent now, before it has read anything outside goodbots. */
@@ -1000,6 +1002,16 @@ export const layer = Layer.effect(
       startWith,
       post,
       stop,
+      rename: Effect.fn("Threads.rename")(function* (threadId: ThreadId, title: string) {
+        const renamed = yield* store.rename(threadId, title, yield* DateTime.now, {
+          activityId: ActivityId.fromUuid(yield* random.uuidV7()),
+          actor: Actor.cases.You.make({}),
+        });
+
+        yield* changed(threadId);
+
+        return renamed;
+      }),
       list: store.list,
       tools: Effect.fn("Threads.tools")(function* (agentId: AgentId) {
         const { agent } = yield* agents.get(agentId);

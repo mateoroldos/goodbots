@@ -93,6 +93,8 @@ export const recentActivity = query(() =>
               })),
             ThreadStarted: ({ threadId }) =>
               Effect.succeed({ text: `${who} started ${titleOf(threads, threadId)}.` }),
+            ThreadNamed: ({ title }) =>
+              Effect.succeed({ text: `${who} named a thread "${title}".` }),
             AgentRestored: ({ agentId, restored }) =>
               Effect.map(nameOf(agentId), (name) => ({
                 text: `${who} restored ${name} to version ${restored.slice(0, 7)}.`,

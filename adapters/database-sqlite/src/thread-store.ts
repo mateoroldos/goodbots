@@ -1,6 +1,6 @@
 import { ThreadStore } from "@goodbots/core/thread-store";
 import type { Attribution } from "@goodbots/domain/activity";
-import { threadStarted } from "@goodbots/domain/activity";
+import { threadNamed, threadStarted } from "@goodbots/domain/activity";
 import { Author, Message, MessageIdTaken, Part, textOf, Usage } from "@goodbots/domain/message";
 import type { MessageId, ToolResultPart } from "@goodbots/domain/message";
 import type { ThreadId } from "@goodbots/domain/thread";
@@ -96,6 +96,29 @@ export const layer = Layer.effect(
       }
 
       return yield* threadFromRow(withoutNulls(row)).pipe(Effect.orDie);
+    });
+
+    const rename = Effect.fn("ThreadStore.rename")(function* (
+      threadId: ThreadId,
+      title: string,
+      at: DateTime.Utc,
+      by: Attribution,
+    ) {
+      const stored = yield* get(threadId);
+
+      // The title it has already is no change, and nothing to record.
+      if (stored.title === title) {
+        return stored;
+      }
+
+      const named = Thread.make({ ...stored, title });
+
+      yield* write(
+        threadNamed(named, title, at, by),
+        database.update(thread).set({ title }).where(eq(thread.id, threadId)).pipe(Effect.orDie),
+      );
+
+      return named;
     });
 
     const list = Effect.gen(function* () {
@@ -324,6 +347,7 @@ export const layer = Layer.effect(
     return ThreadStore.Service.of({
       add,
       get,
+      rename,
       list,
       append,
       join,

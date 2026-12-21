@@ -35,6 +35,8 @@ export const Action = Schema.TaggedUnion({
   ApprovalRequested: { approvalId: ApprovalId },
   ApprovalDecided: { approvalId: ApprovalId, decision: Decision },
   ThreadStarted: { threadId: ThreadId },
+  /** A thread given the title `title`. */
+  ThreadNamed: { threadId: ThreadId, title: Text },
   /** An agent's file written as the version `restored` left it, which made the version `version`. */
   AgentRestored: { agentId: AgentId, restored: CommitId, version: CommitId },
   /** Names the memory and never what it says, as the two below: forgetting one leaves its words nowhere. */
@@ -125,6 +127,16 @@ export const threadStarted = (thread: Thread, by: Attribution) =>
     action: Action.cases.ThreadStarted.make({ threadId: thread.id }),
     ...Struct.pick(thread, ["projectId"]),
     createdAt: thread.createdAt,
+  });
+
+/** The entry for a thread named `title` at `at`, in the thread's project when it has one. */
+export const threadNamed = (thread: Thread, title: string, at: DateTime.Utc, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.ThreadNamed.make({ threadId: thread.id, title }),
+    ...Struct.pick(thread, ["projectId"]),
+    createdAt: at,
   });
 
 /** The entry for an agent's file restored to the version `restored`, which made `version`, written at `at`. */
