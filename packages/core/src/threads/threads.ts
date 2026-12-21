@@ -1,5 +1,5 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
-import type { Agent, AgentId, AgentNotFound, ModelNotFound } from "@goodbots/domain/agent";
+import type { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Author, Message, MessageId, readOutside } from "@goodbots/domain/message";
 import type { MessageIdTaken } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
@@ -10,7 +10,6 @@ import { Requester } from "@goodbots/domain/approval";
 import { written } from "@goodbots/domain/rule";
 import type { Approval } from "@goodbots/domain/approval";
 import { Event, Trigger, Turn, TurnId, unfinishedStatuses } from "@goodbots/domain/turn";
-import type { TurnFailure } from "@goodbots/domain/turn";
 import {
   Array,
   Cause,
@@ -23,14 +22,12 @@ import {
   Fiber,
   FiberMap,
   Layer,
-  Match,
   Option,
   Predicate,
   RcMap,
   Ref,
   Scope,
   Result,
-  Schema,
   Semaphore,
   Stream,
   String,
@@ -38,7 +35,7 @@ import {
   SubscriptionRef,
 } from "effect";
 import type { Types } from "effect";
-import { AiError, LanguageModel } from "effect/ai";
+import { LanguageModel } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { Agents } from "../agents/agents.ts";
 import { Approvals } from "../approvals/approvals.ts";
@@ -47,22 +44,13 @@ import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
 import { Results } from "./results.ts";
 import { Versions } from "../versions/versions.ts";
+import { EmptyReply, Failures, TurnFailed } from "./failures.ts";
+import type { TurnError } from "./failures.ts";
 import { ProjectContext } from "./project-context.ts";
 import { StepPrompt } from "./step-prompt.ts";
 import { Summary } from "./summary.ts";
 import { ProjectStore } from "../projects/project-store.ts";
 import { ThreadStore } from "./thread-store.ts";
-
-export class TurnFailed extends Schema.TaggedError<TurnFailed, { readonly brand: unique symbol }>()(
-  "Threads.TurnFailed",
-  { threadId: ThreadId, reason: AiError.AiErrorReason },
-) {}
-
-/** The agent answered with no text, which a message can't hold. */
-export class EmptyReply extends Schema.TaggedError<EmptyReply, { readonly brand: unique symbol }>()(
-  "Threads.EmptyReply",
-  { threadId: ThreadId },
-) {}
 
 /**
  * Where a thread stands: each change to its messages or turns counts `count` one up from when goodbots started,
@@ -136,31 +124,7 @@ export interface Interface {
   readonly follow: Stream.Stream<Followed>;
 }
 
-/** What can fail a turn. */
-type TurnError = ThreadNotFound | AgentNotFound | ModelNotFound | TurnFailed | EmptyReply;
-
-/** Why the model's provider failed a turn, by the kind of error it gave. */
-const providerFailure = (reason: AiError.AiErrorReason): TurnFailure =>
-  Match.value(reason._tag).pipe(
-    Match.when("AuthenticationError", () => "signedOut" as const),
-    Match.whenOr("RateLimitError", "QuotaExhaustedError", () => "limited" as const),
-    Match.whenOr("InternalProviderError", "NetworkError", () => "unreachable" as const),
-    Match.orElse(() => "refused" as const),
-  );
-
-/** How a failed turn ends: why, with the provider's words when it gave some. A thread gone mid-turn is a bug. */
-const failureOf = (cause: Cause.Cause<TurnError>) =>
-  Option.match(Cause.findErrorOption(cause), {
-    onNone: () => Event.cases.Fail.make({ reason: "bug" }),
-    onSome: Match.valueTags({
-      "Threads.TurnFailed": ({ reason }) =>
-        Event.cases.Fail.make({ reason: providerFailure(reason), detail: reason.message }),
-      "Threads.EmptyReply": () => Event.cases.Fail.make({ reason: "emptyReply" }),
-      AgentNotFound: () => Event.cases.Fail.make({ reason: "agentMissing" }),
-      ModelNotFound: () => Event.cases.Fail.make({ reason: "modelUnknown" }),
-      ThreadNotFound: () => Event.cases.Fail.make({ reason: "bug" }),
-    }),
-  });
+export { EmptyReply, TurnFailed } from "./failures.ts";
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Threads") {}
 
@@ -177,16 +141,6 @@ const refusedByInstall = "goodbots.yaml's rules don't allow this tool. It did no
 /** What a call answers when its tool didn't run: on the last step, or when the tool gives no result here. */
 const unanswered = (last: boolean) =>
   last ? "Tools are disabled on the last step." : "This tool gave no result.";
-
-/** A tool's own failure, which the next model would meet again. */
-const toolReasons: ReadonlySet<string> = new Set([
-  "ToolNotFoundError",
-  "ToolParameterValidationError",
-  "InvalidToolResultError",
-  "ToolResultEncodingError",
-  "ToolConfigurationError",
-  "ToolkitRequiredError",
-]);
 
 /** The calls a step's model made for goodbots to run, as they're stored. */
 const callsOf = (parts: ReadonlyArray<Steps.Part>) =>
@@ -222,20 +176,6 @@ const callParts: ReadonlySet<string> = new Set([
   "tool-result",
   "tool-approval-request",
 ]);
-
-/** How providers say a prompt holds more than the model does. */
-const tooLong =
-  /prompt is too long|context limit|context_length_exceeded|maximum context length|context window|too many tokens|exceeds the maximum number of tokens/i;
-
-/** Whether a step failed because its prompt holds more than the model does. */
-const overflowed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
-  Schema.is(TurnFailed)(error) &&
-  Schema.is(AiError.InvalidRequestError)(error.reason) &&
-  tooLong.test(error.reason.description ?? "");
-
-/** Whether the next model should answer: its provider failed, not a tool, which would fail the next model too. */
-const providerFailed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
-  Schema.is(TurnFailed)(error) && !toolReasons.has(error.reason._tag);
 
 /** The field that records `version`, left out when there is none. */
 const startedOn = Option.match({
@@ -571,7 +511,7 @@ export const layer = Layer.effect(
 
           // A model that refuses the prompt as too long is asked once more, the thread summarised.
           const parts = yield* ask.pipe(
-            Effect.catchIf(overflowed, (error) =>
+            Effect.catchIf(Failures.overflowed, (error) =>
               Effect.gen(function* () {
                 const summarised =
                   !(yield* Ref.get(heard)) &&
@@ -718,7 +658,7 @@ export const layer = Layer.effect(
           onSuccess: (ended) =>
             ended === "waiting" ? Event.cases.Wait.make({}) : Event.cases.Finish.make({}),
           onFailure: (cause) =>
-            Cause.hasInterruptsOnly(cause) ? Event.cases.Interrupt.make({}) : failureOf(cause),
+            Cause.hasInterruptsOnly(cause) ? Event.cases.Interrupt.make({}) : Failures.of(cause),
         }),
       ).pipe(
         // You may have decided its calls before it waited, so a waiting turn checks at once, after this fiber ends.
@@ -779,7 +719,7 @@ export const layer = Layer.effect(
           ExecutionPlan.make(
             ...Array.map(models.chain(modelsOf(agent, install)), (provide) => ({
               provide,
-              while: providerFailed,
+              while: Failures.providerFailed,
             })),
           ),
         ),
