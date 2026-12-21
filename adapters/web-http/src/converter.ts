@@ -39,7 +39,7 @@ const grown = (megabytes: number) =>
 /**
  * Converts pages in a worker `spawn` starts, one at a time. A page that takes longer than `limit` or more than
  * `megabytes` of memory, or whose caller stops waiting, ends that worker, not just the wait for it, and the next
- * page gets a fresh one.
+ * page gets a fresh one. So does a page whose worker dies under it, or died before it.
  */
 export const make = (
   spawn: () => Worker,
@@ -49,8 +49,42 @@ export const make = (
   }: { readonly limit?: Duration.Input | undefined; readonly megabytes?: number | undefined } = {},
 ): Effect.Effect<Convert, never, Scope.Scope> =>
   Effect.gen(function* () {
+    // The worker in use, and who waits to hear that it ended.
+    let latest: Worker | undefined;
+    const waiting = new Set<() => void>();
+    // Whether it ended with no page in it, so the next page starts another.
+    let dead = false;
+
+    /** Ends once the worker in use ends on its own: a crash, or the system ending it. */
+    const ended = Effect.callback<void>((resume) => {
+      const tell = () => resume(Effect.void);
+      waiting.add(tell);
+
+      return Effect.sync(() => waiting.delete(tell));
+    });
+
+    const watched = () => {
+      const started = spawn();
+
+      const gone = () => {
+        // One goodbots replaced ends too, after the next has started.
+        if (started === latest) {
+          dead = waiting.size === 0;
+          waiting.forEach((tell) => tell());
+          waiting.clear();
+        }
+      };
+
+      latest = started;
+      dead = false;
+      started.addEventListener("close", gone);
+      started.addEventListener("error", gone);
+
+      return started;
+    };
+
     const worker = Layer.build(
-      RpcClient.layerProtocolWorker({ size: 1 }).pipe(Layer.provide(BunWorker.layer(spawn))),
+      RpcClient.layerProtocolWorker({ size: 1 }).pipe(Layer.provide(BunWorker.layer(watched))),
     ).pipe(
       Effect.flatMap((context) => Effect.provideContext(RpcClient.make(Conversion.group), context)),
       // A worker stuck in a page never answers a request to close, so it is ended at once.
@@ -62,7 +96,8 @@ export const make = (
     const one = yield* Semaphore.make(1);
 
     return (html, url) =>
-      ScopedRef.get(current).pipe(
+      Effect.suspend(() => (dead ? ScopedRef.set(current, worker) : Effect.void)).pipe(
+        Effect.andThen(ScopedRef.get(current)),
         Effect.flatMap((client) => client.Convert({ html, url })),
         // Stopped by the limit or by a caller that no longer waits, the worker is still in its page, so it goes.
         Effect.onInterrupt(() => ScopedRef.set(current, worker)),
@@ -72,6 +107,15 @@ export const make = (
             Effect.logWarning(
               "A page took too much memory to convert, so its worker was replaced",
             ).pipe(Effect.andThen(Effect.fail("heavy" as const))),
+          ),
+        ),
+        // A worker that died answers nothing, so its end is heard, not waited out.
+        Effect.raceFirst(
+          Effect.andThen(
+            ended,
+            Effect.logWarning("The worker that converts pages ended, so it was replaced").pipe(
+              Effect.andThen(Effect.fail("broken" as const)),
+            ),
           ),
         ),
         Effect.timeoutOrElse({

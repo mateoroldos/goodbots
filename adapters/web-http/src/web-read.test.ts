@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { Web } from "@goodbots/core/web";
 import { WebUrl } from "@goodbots/domain/web";
+import { Converter } from "./converter.ts";
 import { HttpWeb } from "./http-web.ts";
 import { ConfigProvider, Duration, Effect, Exit, Fiber, Layer, Result } from "effect";
 import { FetchHttpClient } from "effect/http";
@@ -211,6 +212,57 @@ Older clients keep working until the next major release, with a warning in their
       ),
     ),
   20_000,
+);
+
+it.live(
+  "says the worker broke as soon as it dies under a page, and converts the next page in a fresh one, as after one that died idle",
+  () =>
+    Effect.gen(function* () {
+      const workers: Array<Worker> = [];
+
+      const convert = yield* Converter.make(
+        () => {
+          const worker = new Worker(new URL("./conversion-worker.ts", import.meta.url));
+          workers.push(worker);
+
+          return worker;
+        },
+        // Far longer than the test waits: the worker's end is heard, not this limit.
+        { limit: "15 seconds", megabytes: 8192 },
+      );
+
+      const slow = yield* Effect.forkChild(
+        Effect.flip(convert("<br>".repeat(250_000), "https://a.example/")),
+      );
+
+      yield* Effect.sleep("500 millis");
+      workers[0]?.terminate();
+
+      assert.strictEqual(yield* Fiber.join(slow), "broken");
+
+      const { content } = yield* convert(
+        "<article><p>two words</p></article>",
+        "https://a.example/",
+      );
+
+      assert.deepStrictEqual([content, workers.length], ["two words", 2]);
+
+      // One that dies with no page in it is replaced before the next page.
+      const idle = workers[1];
+
+      yield* Effect.promise(
+        () =>
+          new Promise((resolve) => {
+            idle?.addEventListener("close", resolve);
+            idle?.terminate();
+          }),
+      );
+
+      const after = yield* convert("<article><p>more words</p></article>", "https://a.example/");
+
+      assert.deepStrictEqual([after.content, workers.length], ["more words", 3]);
+    }).pipe(Effect.scoped),
+  10_000,
 );
 
 it.effect(
