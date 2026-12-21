@@ -34,7 +34,7 @@ Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` a
 - oxlint also checks Astro frontmatter; ESLint (`apps/website/eslint.config.ts`) checks Svelte and Astro markup there.
 - Workspace packages are bundled into the server build, which must run without the repo beside it: bring a package's files into the code (`import.meta.glob` with `?raw`, as `Drizzle` does with migrations), never read them by path.
 - Prove what a user sees on `bun run dev:offline`, never `bun run dev`: it can't reach a provider. A message line `call <Tool> {json}` makes the stand-in call that tool; stop it with the `kill` it prints.
-- Each behaviour has one owning test. Tests that need core and an adapter live in `packages/testing` and run on SQLite `:memory:`: stores in `database.test.ts`. No in-memory fakes of our own stores; swap Layers, never mock modules. A rule over many inputs is an `it.effect.prop`.
+- Each behaviour has one owning test. A test lives beside the code whose behaviour it owns. It goes to `packages/testing` only when that package can't import what the test needs: a core service needs a real store, or two adapters meet. Tests that need a store run on SQLite `:memory:`. No in-memory fakes of our own stores; swap Layers, never mock modules. A rule over many inputs is an `it.effect.prop`.
 
 ## Commits
 

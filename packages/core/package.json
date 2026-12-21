@@ -22,13 +22,16 @@
     "./tool-rules": "./src/tools/tool-rules.ts"
   },
   "scripts": {
-    "check-types": "tsrs --noEmit"
+    "check-types": "tsrs --noEmit",
+    "test": "bun --bun vitest run"
   },
   "dependencies": {
     "@goodbots/domain": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5"
+    "@effect/vitest": "catalog:",
+    "@types/bun": "1.4.5",
+    "vitest": "catalog:"
   }
 }

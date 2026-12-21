@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { Models } from "@goodbots/core/models";
-import { ProviderModels } from "@goodbots/models/provider-models";
-import { StandIn } from "@goodbots/models/stand-in";
+import { ProviderModels } from "./provider-models.ts";
+import { StandIn } from "./stand-in.ts";
 import {
   Array,
   ConfigProvider,

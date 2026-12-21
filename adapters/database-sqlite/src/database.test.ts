@@ -3,7 +3,7 @@ import { ActivityLog } from "@goodbots/core/activity-log";
 import { ApprovalStore } from "@goodbots/core/approval-store";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { ThreadStore } from "@goodbots/core/thread-store";
-import { SqliteDatabase } from "@goodbots/database-sqlite/database";
+import { SqliteDatabase } from "./database.ts";
 import { Action, Activity, ActivityId, Actor } from "@goodbots/domain/activity";
 import { Approval, ApprovalId, CallIdTaken, Requester } from "@goodbots/domain/approval";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
@@ -27,7 +27,7 @@ import {
   Schema,
   Stream,
 } from "effect";
-import { noon, randal, uuid } from "./fixtures.ts";
+import { noon, randal, uuid } from "./test-fixtures.ts";
 
 const database = SqliteDatabase.layer({ filename: ":memory:" });
 

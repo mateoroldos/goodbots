@@ -5,20 +5,13 @@ import type { Settings as SettingsValue } from "@goodbots/domain/settings";
 import { Versions } from "@goodbots/core/versions";
 import { Web } from "@goodbots/core/web";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
-import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
-import { Array, DateTime, Effect, Layer, Option, String } from "effect";
+import { noon, randal, uuid } from "@goodbots/database-sqlite/test-fixtures";
+import type { Agent } from "@goodbots/domain/agent";
+import { AgentNotFound } from "@goodbots/domain/agent";
+import { Array, Effect, Layer, Option } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
-/** A fixed time, so fixtures compare equal. */
-export const noon = DateTime.makeUnsafe("2026-12-11T12:00:00Z");
-
-/** The nth UUIDv7 of a test: ids sort in the order of `n`. */
-export const uuid = (n: number) => `0193b2c4-5d6e-7f80-9a1b-${String.padStart(12, "0")(`${n}`)}`;
-
-export const randal = Agent.make({
-  id: AgentId.make("randal"),
-  name: "Randal",
-});
+export { noon, randal, uuid };
 
 /** The install's settings: `default` as the model, no rules and the web mark on, but for `changed`. */
 export const install = (changed: Partial<SettingsValue>) =>

@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import { Addresses } from "@goodbots/web-http/addresses";
-import { Guarded } from "@goodbots/web-http/guarded";
+import { Addresses } from "./addresses.ts";
+import { Guarded } from "./guarded.ts";
 import { Array, Effect, Fiber, Option, Result, Schema } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
