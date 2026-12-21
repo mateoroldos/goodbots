@@ -23,7 +23,6 @@ import {
   FiberMap,
   Layer,
   Option,
-  Predicate,
   RcMap,
   Ref,
   Scope,
@@ -41,6 +40,7 @@ import { Approvals } from "../approvals/approvals.ts";
 import { Models } from "../models/models.ts";
 import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
+import { ToolRules } from "../tools/tool-rules.ts";
 import { Held } from "../web/held.ts";
 import { Results } from "./results.ts";
 import { Versions } from "../versions/versions.ts";
@@ -135,12 +135,6 @@ export class Service extends Context.Service<Service, Interface>()("@goodbots/co
 const denied =
   "Denied by the user. It did not run. Don't retry it or reach the same result another way; ask the user.";
 
-/** What a call answers when the agent's rules never allow its tool. */
-const refused = "This agent's rules don't allow this tool. It did not run.";
-
-/** What a call answers when `goodbots.yaml`'s rules never allow its tool. */
-const refusedByInstall = "goodbots.yaml's rules don't allow this tool. It did not run.";
-
 /** The field that records `version`, left out when there is none. */
 const startedOn = Option.match({
   onNone: () => ({}),
@@ -155,16 +149,6 @@ const modelsOf = (agent: Agent, install: Install): Array.NonEmptyReadonlyArray<s
 
   return String.isString(agent.model) ? Array.of(agent.model) : agent.model;
 };
-
-/** What a call to `tool` answers, when the rules written for `agent`, its own or the install's, never allow it. */
-const refusal = (agent: Agent, install: Install, tool: string) =>
-  Option.map(
-    Option.filter(
-      written({ rules: agent.rules, install: install.rules }, tool),
-      ({ rule }) => rule === "never",
-    ),
-    ({ by }) => (Predicate.isTagged(by, "InstallFile") ? refusedByInstall : refused),
-  );
 
 /** What `readAgent` read: the agent, if its file is there, the install's settings, and the version that holds both. */
 interface AgentRead {
@@ -524,10 +508,7 @@ export const layer = Layer.effect(
         ),
       );
 
-      const { text, calls, answered, asked, usage } = StepParts.settle(parts, {
-        last,
-        refusal: (tool) => refusal(agent, install, tool),
-      });
+      const { text, calls, answered, asked, usage } = StepParts.settle(parts, { last });
 
       if (text === "" && !Array.isReadonlyArrayNonEmpty(calls)) {
         return yield* new EmptyReply({ threadId: thread.id });
@@ -542,7 +523,7 @@ export const layer = Layer.effect(
         ),
       );
 
-      yield* Effect.forEach(asked, ({ id, name, params, ruledBy }) => {
+      yield* Effect.forEach(asked, ({ id, name, params, ruling }) => {
         const request: Types.Mutable<Approvals.Request> = {
           requester: requesterOf(thread, turnId),
           call: { name, params, callId: id },
@@ -557,8 +538,8 @@ export const layer = Layer.effect(
           request.reason = text;
         }
 
-        if (ruledBy !== undefined) {
-          request.ruledBy = ruledBy;
+        if (ruling !== undefined) {
+          request.ruledBy = ruling.by;
         }
 
         return approvals.request(request).pipe(Effect.orDie);
@@ -711,13 +692,17 @@ export const layer = Layer.effect(
                   ({ call: { callId }, status }) => callId === call.id && status === "approved",
                 );
 
-                // A call that fails answers the model with why, like a failure inside a step.
-                const refusedAs = refusal(agent, install, call.name);
+                // The rules as they are written by the time you approved: a step asked only what they allowed then.
+                const never = Option.filter(
+                  written({ rules: agent.rules, install: install.rules }, call.name),
+                  ({ rule }) => rule === "never",
+                );
 
+                // A call that fails answers the model with why, like a failure inside a step.
                 const answered = !approved
                   ? { isFailure: true, result: denied }
-                  : Option.isSome(refusedAs)
-                    ? { isFailure: true, result: refusedAs.value }
+                  : Option.isSome(never)
+                    ? { isFailure: true, result: ToolRules.refusal(never.value) }
                     : yield* steps
                         .call(thread, call, yield* heldIn(thread, stored))
                         .pipe(

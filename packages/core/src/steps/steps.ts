@@ -1,4 +1,4 @@
-import type { Policy, RuledBy, Ruling } from "@goodbots/domain/rule";
+import type { Policy, Ruling } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
 import { Array, Context, DateTime, Effect, Layer, Option, Record, Schema, Stream } from "effect";
 import type { AiError, Prompt, Response, Tool } from "effect/ai";
@@ -22,9 +22,9 @@ interface ReadMark {
   readonly readOutside?: true;
 }
 
-/** Set on a call to one of the step's tools: what decided whether it runs, asks or is refused. */
+/** Set on a call to one of the step's tools: whether it runs, asks or is refused, and what decided that. */
 interface Ruled {
-  readonly ruledBy?: RuledBy;
+  readonly ruling?: Ruling;
 }
 
 /**
@@ -98,8 +98,8 @@ const markOf = (
   return tool !== undefined && ToolRules.readsOutside(tool) ? { readOutside: true } : {};
 };
 
-/** What decided the rule of a call of the tool named `name` under `policy`: `rulings` says, for a tool it names. */
-const ruledBy = (
+/** The rule of a call of the tool named `name` under `policy`: `rulings` says, for a tool it names. */
+const ruled = (
   { tools }: { readonly tools: Readonly<Record<string, Tool.Any>> },
   { name, params }: Pick<Call, "name" | "params">,
   policy: Policy,
@@ -111,7 +111,7 @@ const ruledBy = (
     return {};
   }
 
-  return { ruledBy: (rulings[name]?.(params) ?? ToolRules.ruleOf(tool, policy)).by };
+  return { ruling: rulings[name]?.(params) ?? ToolRules.ruleOf(tool, policy) };
 };
 
 /**
@@ -140,7 +140,7 @@ export const streamWith =
     }).pipe(
       Stream.map((part): Part => {
         if (part.type === "tool-call") {
-          return { ...part, ...ruledBy(toolkit, part, policy, rulings) };
+          return { ...part, ...ruled(toolkit, part, policy, rulings) };
         }
 
         return part.type === "tool-result" ? { ...part, ...markOf(toolkit, part.name) } : part;
