@@ -1,3 +1,4 @@
+import os from "node:os";
 import { Array, Option } from "effect";
 import ipaddr from "ipaddr.js";
 
@@ -33,11 +34,29 @@ export const isAddress = (host: string) =>
   ipaddr.IPv4.isValidFourPartDecimal(host) || ipaddr.IPv6.isValid(host);
 
 /**
- * Why goodbots won't connect to `address`, or nothing when it may: the kind of address it is, for the sentence the
- * model reads. Only public addresses pass, and with `privateOk` (`GOODBOTS_WEB_PRIVATE=allow`) your own network too.
- * Anything that isn't an address is refused.
+ * The networks this machine sits on, such as `2a02:8109:aa00:1::/64`, as its interfaces state them now, but for a
+ * network wider than /8. A machine
+ * with a public address, as most have over IPv6, shares that network with its neighbours behind the same firewall.
  */
-export const refusal = (address: string, privateOk: boolean): Option.Option<string> => {
+export const own = (): ReadonlyArray<string> =>
+  Array.filter(
+    Array.flatMap(Object.values(os.networkInterfaces()), (addresses) =>
+      Array.map(addresses ?? [], ({ cidr }) => cidr ?? ""),
+    ),
+    // A tunnel can state a mask as wide as /0, which would make every address the machine's own.
+    (cidr) => ipaddr.isValidCIDR(cidr) && ipaddr.parseCIDR(cidr)[1] >= 8,
+  );
+
+/**
+ * Why goodbots won't connect to `address`, or nothing when it may: the kind of address it is, for the sentence the
+ * model reads. Only public addresses pass, and none on one of `networks`, the machine's own; with `privateOk`
+ * (`GOODBOTS_WEB_PRIVATE=allow`) your own network passes too. Anything that isn't an address is refused.
+ */
+export const refusal = (
+  address: string,
+  privateOk: boolean,
+  networks: ReadonlyArray<string>,
+): Option.Option<string> => {
   // An address with a zone, such as `fe80::1%eth0`, can't be written into the request.
   if (!isAddress(address) || address.includes("%")) {
     return Option.some("not an address");
@@ -53,7 +72,15 @@ export const refusal = (address: string, privateOk: boolean): Option.Option<stri
   const range = parsed.range();
 
   if (range === "unicast") {
-    return within(parsed, compatible) ? Option.some("IPv4-compatible IPv6") : Option.none();
+    if (within(parsed, compatible)) {
+      return Option.some("IPv4-compatible IPv6");
+    }
+
+    // A public address can still be this machine, or its neighbour behind the same firewall.
+    return !privateOk &&
+      Array.some(networks, (network) => within(parsed, ipaddr.parseCIDR(network)))
+      ? Option.some("this machine's own network")
+      : Option.none();
   }
 
   return privateOk && yours.has(range) ? Option.none() : Option.some(range);

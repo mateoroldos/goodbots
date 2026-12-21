@@ -75,6 +75,7 @@ const dropped = (answer: Response) =>
  *
  * - `resolve`: the addresses of a name.
  * - `privateOk`: `GOODBOTS_WEB_PRIVATE=allow`, which opens your own network and machine, never cloud metadata.
+ * - `networks`: the networks this machine sits on, read from its interfaces at each fetch unless given.
  * - `ca`: a certificate authority to trust besides the system's.
  */
 export const make =
@@ -82,6 +83,7 @@ export const make =
     readonly client: HttpClient.HttpClient;
     readonly resolve: Resolve;
     readonly privateOk: boolean;
+    readonly networks?: ReadonlyArray<string>;
     readonly ca?: string;
   }) =>
   (start: string): Effect.Effect<Fetched, FetchFailed> => {
@@ -125,10 +127,12 @@ export const make =
             );
 
         // One bad answer refuses the name: picking the good one would let a second lookup pick the other.
+        const networks = options.networks ?? Addresses.own();
+
         const refusals = Array.filterMap(addresses, (address) =>
           Result.fromOption(
             Option.map(
-              Addresses.refusal(address, options.privateOk),
+              Addresses.refusal(address, options.privateOk, networks),
               (why) => `${address}, ${why}`,
             ),
             () => undefined,
