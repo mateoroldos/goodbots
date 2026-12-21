@@ -1,9 +1,6 @@
 ---
 import GitDiffIcon from "phosphor-svelte/lib/GitDiffIcon";
 import HandIcon from "phosphor-svelte/lib/HandIcon";
-import KeyIcon from "phosphor-svelte/lib/KeyIcon";
-import ScalesIcon from "phosphor-svelte/lib/ScalesIcon";
-import HardDrivesIcon from "phosphor-svelte/lib/HardDrivesIcon";
 import { getImage } from "astro:assets";
 import { Badge } from "@goodbots/ui/ui/badge";
 import { Button } from "@goodbots/ui/ui/button";
@@ -22,11 +19,12 @@ const github = "https://github.com/mateoroldos/goodbots/";
 const links = {
   github,
   vision: `${github}blob/main/VISION.md`,
+  architecture: `${github}blob/main/ARCHITECTURE.md`,
   license: `${github}blob/main/LICENSE`,
 };
 
-const title = "goodbots: agents that work on their own and wait for you on what matters";
-const description = "goodbots is a self-hosted personal agent. Give it a project, it moves it forward, and asks you only when it needs to.";
+const title = "goodbots: personal agents that do nothing behind your back";
+const description = "goodbots runs your agents on your own machine. Give one a project: it moves it forward, asks before anything leaves, and proposes changes to itself as a diff.";
 
 
 // Absolute addresses need `site` in astro.config.ts; until it is set they fall back to the address being served.
@@ -78,10 +76,52 @@ const connections = [
   { name: "Coding agents, over ACP", example: "Claude Code", mark: "claude" },
 ] as const;
 
-const yours = [
-  { icon: HardDrivesIcon, text: "Runs on your machine or your server." },
-  { icon: KeyIcon, text: "Your data, agents and keys stay with you." },
-  { icon: ScalesIcon, text: "Source-available under the FSL. Each release becomes Apache 2.0 after two years." },
+// Each fact names its source, checked in December 2026; the sentence says no more than the source does.
+const failures = [
+  {
+    text: "Memory is the top reason people stop using their agent. It reads the wrong project’s notes, or makes yesterday’s mistake again.",
+    source: "A roundup of Reddit threads",
+    href: "https://kilo.ai/articles/openclaw-vs-hermes-what-reddit-says",
+  },
+  {
+    text: "In tests of a major lab’s always-on agent, about one long chain of tasks in five drifted past the permissions it was given.",
+    source: "The report in Tech Times",
+    href: "https://techtimes.com/articles/329462/20261026/openai-dots-always-chatgpt-agents-keep-working-fail-1-5-long-tasks.htm",
+  },
+  {
+    text: "An agent merged seven skills into one, deleted the originals, and said the new one held everything they did.",
+    source: "The post on dev.to",
+    href: "https://dev.to/wonderlab/my-ai-agent-deleted-my-skills-and-thought-it-did-a-good-job-2g55",
+  },
+];
+
+// ARCHITECTURE.md's facts, as the technical reader asks them.
+const facts = [
+  { term: "runs on", detail: "Your machine or your server, as one process" },
+  { term: "storage", detail: "Git for what you’d diff, SQLite for what happened" },
+  { term: "models", detail: "Any provider: a key, never a rule" },
+  { term: "agents", detail: "Markdown files you write, with rules in front matter" },
+  { term: "built with", detail: "TypeScript and Effect" },
+  { term: "license", detail: "FSL-1.1-ALv2: each release becomes Apache 2.0 after two years" },
+];
+
+const questions = [
+  {
+    question: "What does it do without asking?",
+    answer: "It reads, and works inside goodbots. Anything that changes or sends something outside asks you first, unless a rule you wrote says otherwise. A rule can also say never.",
+  },
+  {
+    question: "Can a web page talk it into something?",
+    answer: "A turn that read the web asks before it changes or sends anything, even where a rule would allow it. The next turn starts without that mark.",
+  },
+  {
+    question: "What if my machine dies?",
+    answer: "Everything is one data folder. Copy it, with your keys, to another machine and you have the same agents, projects and history. Before each upgrade, goodbots backs up its database.",
+  },
+  {
+    question: "Can I use it today?",
+    answer: "Not yet. goodbots is in early development, built in the open. Watch the repository to hear about the first release.",
+  },
 ];
 
 const wrap = "mx-auto w-full max-w-280 px-5 sm:px-10";
@@ -90,6 +130,7 @@ const split = "grid items-center gap-12 md:grid-cols-[1fr_1.25fr] lg:gap-18";
 const h2 = "font-serif text-[2rem] leading-[1.12] font-normal tracking-[-0.015em] text-balance md:text-[2.5rem]";
 const lead = "max-w-[40ch] text-pretty text-muted-foreground";
 const navLink = "tap rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground";
+const eyebrow = "text-sm font-medium text-muted-foreground";
 const caption = "mt-3 flex items-start gap-2 text-[13px] leading-normal text-muted-foreground";
 const captionIcon = "mt-0.5 size-3.5 shrink-0";
 ---
@@ -120,8 +161,8 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
     <nav aria-label="Main" class="hidden gap-1 sm:flex">
       <a href="#how-it-works" class={navLink}>How it works</a>
       <a href="#control" class={navLink}>Control</a>
-      <a href="#connections" class={navLink}>Connections</a>
-      <a href="#source" class={navLink}>Source</a>
+      <a href="#under-the-hood" class={navLink}>Under the hood</a>
+      <a href="#questions" class={navLink}>FAQ</a>
     </nav>
     <span class="flex-1"></span>
     <div class="flex items-center gap-1">
@@ -133,10 +174,10 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
   <main id="main">
     <section class:list={[wrap, "flex flex-col items-center gap-6 pt-16 pb-14 text-center md:pt-26 md:pb-18"]}>
       <h1 class="enter max-w-[19ch] font-serif text-[2.75rem] leading-[1.04] font-normal tracking-[-0.025em] text-balance sm:text-6xl md:text-[4.25rem] md:leading-[1.02]">
-        Agents that work on their own and wait for you on what matters.
+        Personal agents that do nothing behind your back.
       </h1>
-      <p style="--i: 1" class="enter max-w-[50ch] text-lg leading-normal text-pretty text-muted-foreground md:text-[19px]">
-        goodbots is a self-hosted personal agent. Give it a project, it moves it forward, and asks you only when it needs to.
+      <p style="--i: 1" class="enter max-w-[54ch] text-lg leading-normal text-pretty text-muted-foreground md:text-[19px]">
+        goodbots runs your agents on your own machine. Give one a project and it moves it forward. It asks before it sends, changes or spends anything, and proposes changes to itself as a diff you approve.
       </p>
       <div style="--i: 2" class="enter mt-2 flex flex-wrap justify-center gap-2.5">
         <Button href={links.github} size="lg"><BrandMark name="github" />Follow on GitHub</Button>
@@ -152,12 +193,36 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
       </figure>
     </section>
 
+    <section id="problem" class={section} aria-labelledby="problem-title">
+      <div class:list={[wrap, split, "items-start"]}>
+        <div class="flex flex-col gap-4">
+          <h2 id="problem-title" class={h2}>Agents with memory and tools fail quietly.</h2>
+          <p class={lead}>They mix up what they know, go past what you allowed, and rewrite themselves. You find out later, from the results.</p>
+          <div aria-label="What goodbots changes, as a diff" class="surface mt-2 max-w-[44ch] p-2 font-mono text-[13px] leading-[1.9]">
+            <p class="diff-removed rounded px-2"><span aria-hidden="true">− </span>you find out later, from the results</p>
+            <p class="diff-added rounded px-2"><span aria-hidden="true">+ </span>you see it first, before it happens</p>
+          </div>
+        </div>
+        <ul>
+          {
+            failures.map((failure) => (
+              <li class="border-t py-5.5 last:border-b">
+                <p class="text-pretty">{failure.text}</p>
+                <a href={failure.href} class="text-link tap mt-1.5 inline-block text-sm text-muted-foreground">{failure.source}</a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+
     <section id="how-it-works" class={section} aria-labelledby="how-it-works-title">
       <div class:list={[wrap, split, "items-start"]}>
         <div class="flex flex-col gap-4">
+          <p class={eyebrow}>What it knows</p>
           <h2 id="how-it-works-title" class={h2}>Built around projects, not chats.</h2>
           <p class={lead}>
-            A trip, this month’s invoicing, an app. Each project has its status, its tasks and its agent. You see where everything stands in one sentence.
+            A trip, this month’s invoicing, an app. Each project keeps its own status, tasks, people and activity, so nothing from one leaks into another. You see where everything stands in one sentence.
           </p>
         </div>
         <ol>
@@ -198,9 +263,10 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
     <section id="control" class={section} aria-labelledby="control-title">
       <div class:list={[wrap, split]}>
         <div class="flex flex-col gap-4">
+          <p class={eyebrow}>What it does</p>
           <h2 id="control-title" class={h2}>Nothing goes out without you knowing.</h2>
           <p class={lead}>
-            You decide what it does on its own, what it asks you, and what it never does. Every approval says what it allows, never expires, and approving it twice never sends it twice.
+            You decide what it does on its own, what it asks you, and what it never does. Every approval says what it allows, never expires, and approving it twice never sends it twice. Every step lands in the project’s activity, with the rule that allowed it.
           </p>
           <h3 class="mt-4 text-sm font-medium">Rules for the trip to Rio</h3>
           <ul>
@@ -232,9 +298,10 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
     <section id="agents" class={section} aria-labelledby="agents-title">
       <div class:list={[wrap, split]}>
         <div class="flex flex-col gap-4">
+          <p class={eyebrow}>What it becomes</p>
           <h2 id="agents-title" class={h2}>It learns, but never rewrites itself.</h2>
           <p class={lead}>
-            Your agents are text files you write. When one learns something, it proposes the change as a diff. You accept, edit or discard it, and you can always go back to an earlier version.
+            Your agents are text files you write. When one learns something, it proposes the change as a diff, with the conversation that caused it. You accept, edit or discard it, and you can always go back to an earlier version.
           </p>
         </div>
         <figure class="min-w-0">
@@ -277,35 +344,92 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
       </div>
     </section>
 
-    <section id="source" class={section} aria-labelledby="source-title">
-      <div class:list={[wrap, split]}>
-        <div class="flex flex-col gap-4">
-          <h2 id="source-title" class={h2}>Self-hosted, and yours.</h2>
-          <ul class="flex max-w-[40ch] flex-col gap-3 text-muted-foreground">
-            {
-              yours.map((item) => (
-                <li class="grid grid-cols-[20px_1fr] gap-3">
-                  <item.icon class="mt-1 size-4 text-foreground" aria-hidden="true" />
-                  <span class="text-pretty">{item.text}</span>
-                </li>
-              ))
-            }
-          </ul>
-          <div class="mt-2 flex flex-wrap gap-2.5">
-            <Button href={links.github} size="lg"><BrandMark name="github" />Follow on GitHub</Button>
-            <Button href={links.vision} size="lg" variant="outline">Read the vision</Button>
+    <section id="under-the-hood" class="dark bg-[oklch(0.2_0.006_224)] py-20 text-foreground md:py-28" aria-labelledby="under-the-hood-title">
+      <div class:list={[wrap, "flex flex-col gap-12"]}>
+        <div class="flex max-w-170 flex-col gap-4">
+          <p class="font-mono text-[13px] text-muted-foreground">under the hood</p>
+          <h2 id="under-the-hood-title" class={h2}>Every action passes a rule you wrote.</h2>
+          <p class="text-pretty text-muted-foreground">
+            The model proposes; your rules decide what runs on its own, what asks you, and what never runs. Content from a web page can’t loosen a rule or approve anything.
+          </p>
+        </div>
+
+        <div class="grid gap-5 md:grid-cols-2">
+          <figure class="min-w-0 overflow-hidden rounded-xl border bg-background">
+            <figcaption class="border-b px-5 py-2.5 font-mono text-xs text-muted-foreground">workspace/agents/randal.md</figcaption>
+            <pre tabindex="0" aria-label="An agent file" class="overflow-x-auto px-5 py-4.5 font-mono text-[13px] leading-[1.85]"><span class="text-muted-foreground">---</span>
+<span class="text-brand">name:</span> Randal
+<span class="text-brand">model:</span> anthropic/claude-sonnet-5-5
+<span class="text-brand">rules:</span>
+  UpdateSheet: <span class="diff-added-text">allow</span>
+  SendMessage: <span class="text-brand">ask</span>
+  Pay: <span class="diff-removed-text">never</span>
+<span class="text-muted-foreground">---</span>
+
+You are Randal, a personal agent. You help plan
+trips, keep projects moving and draft messages.</pre>
+          </figure>
+          <figure class="min-w-0 overflow-hidden rounded-xl border bg-background">
+            <figcaption class="border-b px-5 py-2.5 font-mono text-xs text-muted-foreground">Trip to Rio · activity</figcaption>
+            <pre tabindex="0" aria-label="A project's activity" class="overflow-x-auto px-5 py-4.5 font-mono text-[13px] leading-[1.85]"><span class="text-muted-foreground">11:42</span>  Tomi    replied on WhatsApp
+<span class="text-muted-foreground">11:43</span>  Randal  updated the flights sheet   <span class="diff-added-text">allow</span>
+<span class="text-muted-foreground">11:43</span>  Randal  rewrote the project status   <span class="diff-added-text">allow</span>
+<span class="text-muted-foreground">11:43</span>  Randal  drafted a reply to Tomi      <span class="text-brand">ask</span>
+<span class="text-muted-foreground">11:52</span>  You     approved the reply, once
+<span class="text-muted-foreground">11:52</span>  Randal  sent it on WhatsApp          <span class="diff-added-text">approved</span>
+
+<span class="text-muted-foreground">who, what, and the rule that allowed it</span></pre>
+          </figure>
+        </div>
+
+        <div class="grid gap-12 md:grid-cols-[1fr_1fr]">
+          <div class="flex min-w-0 flex-col gap-4">
+            <h3 class="text-lg font-medium">Everything is one folder.</h3>
+            <p class="text-pretty text-muted-foreground">Copy it to a new machine and you have the same agents, projects and history. Every change to an agent is a version you can restore.</p>
+            <pre tabindex="0" aria-label="The data folder" class="overflow-x-auto rounded-xl border bg-background px-5 py-4.5 font-mono text-[13px] leading-[1.85]">data/
+├── workspace/        <span class="text-muted-foreground">a git repository</span>
+│   ├── goodbots.yaml <span class="text-muted-foreground">settings and install rules</span>
+│   ├── agents/*.md   <span class="text-muted-foreground">instructions you write</span>
+│   ├── skills/
+│   └── memory/
+├── goodbots.sqlite   <span class="text-muted-foreground">projects, threads, activity</span>
+├── secrets/          <span class="text-muted-foreground">keys, never committed</span>
+└── backups/          <span class="text-muted-foreground">one before each upgrade</span></pre>
+          </div>
+          <div class="flex min-w-0 flex-col gap-6">
+            <dl>
+              {
+                facts.map((fact) => (
+                  <div class="grid grid-cols-[96px_1fr] gap-4 border-t py-3 last:border-b">
+                    <dt class="pt-0.5 font-mono text-[13px] text-muted-foreground">{fact.term}</dt>
+                    <dd class="text-[15px] text-pretty">{fact.detail}</dd>
+                  </div>
+                ))
+              }
+            </dl>
+            <div class="flex flex-wrap gap-2.5">
+              <Button href={links.github} size="lg"><BrandMark name="github" />Read the code</Button>
+              <Button href={links.architecture} size="lg" variant="outline">Read the architecture</Button>
+            </div>
           </div>
         </div>
-        <figure class="min-w-0">
-          <figcaption class="mb-2.5 text-[13px] text-muted-foreground">Example commands. No package is published yet.</figcaption>
-          <pre
-            tabindex="0"
-            aria-label="Example commands"
-            class="overflow-x-auto rounded-xl bg-[oklch(0.2_0.006_224)] px-5.5 py-5 font-mono text-[13px] leading-[1.85] text-[oklch(0.87_0.004_224)] dark:border"><span class="text-[oklch(0.7_0.01_224)]">$</span> npx goodbots init
-<span class="text-[oklch(0.7_0.01_224)]">Creating your first agent…</span>
-<span class="text-[oklch(0.7_0.01_224)]">$</span> goodbots start
-<span class="text-[oklch(0.8_0.1_152)]">Ready at http://localhost:4321</span></pre>
-        </figure>
+        <p class="text-[13px] text-muted-foreground">Examples, in design. Formats may change before the first release.</p>
+      </div>
+    </section>
+
+    <section id="questions" class="py-20 md:py-28" aria-labelledby="questions-title">
+      <div class:list={[wrap, split, "items-start"]}>
+        <h2 id="questions-title" class={h2}>Questions people ask first.</h2>
+        <dl>
+          {
+            questions.map((item) => (
+              <div class="border-t py-5.5 last:border-b">
+                <dt class="font-medium">{item.question}</dt>
+                <dd class="mt-1 text-pretty text-muted-foreground">{item.answer}</dd>
+              </div>
+            ))
+          }
+        </dl>
       </div>
     </section>
 
