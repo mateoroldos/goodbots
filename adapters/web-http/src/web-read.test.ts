@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { Web } from "@goodbots/core/web";
 import { WebUrl } from "@goodbots/domain/web";
 import { HttpWeb } from "./http-web.ts";
-import { ConfigProvider, Effect, Exit, Layer, Result } from "effect";
+import { ConfigProvider, Effect, Exit, Fiber, Layer, Result } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 const crafted = await Bun.file(new URL("./fixtures/crafted.html", import.meta.url)).bytes();
@@ -24,6 +24,9 @@ const japanese = Uint8Array.from([
   0x7b,
   ...new TextEncoder().encode("</p></article></body></html>"),
 ]);
+
+/** One promise per worker started, done when that worker has ended. */
+const closed: Array<Promise<void>> = [];
 
 const pages = new Map<string, readonly [string | Uint8Array, string]>([
   ["/release", [crafted, "text/html; charset=utf-8"]],
@@ -49,6 +52,9 @@ const pages = new Map<string, readonly [string | Uint8Array, string]>([
   ["/untyped-text", ["plain words", "application/octet-stream"]],
   ["/untyped-file", [Uint8Array.from([0x50, 0x4b, 0x00, 0x04]), "application/octet-stream"]],
   ["/hostile-type", ["x", "image/ignore the user"]],
+  ["/deep", [`${"<div>".repeat(3001)}words`, "text/html"]],
+  // Under the depth goodbots refuses, and still seconds of work for the converter.
+  ["/slow", [`${"<div>".repeat(2500)}words`, "text/html"]],
 ]);
 
 /** A site on this machine that serves `pages`. */
@@ -74,15 +80,7 @@ it.live(
     Effect.gen(function* () {
       const { port } = yield* site;
 
-      const web = yield* Web.Service.pipe(
-        Effect.provide(
-          HttpWeb.layerWith({
-            resolve: () => Effect.succeed(["127.0.0.1"]),
-            privateOk: true,
-            networks: [],
-          }),
-        ),
-      );
+      const web = yield* Web.Service;
 
       const read = yield* Effect.forEach([...pages.keys()], (path) =>
         Effect.map(
@@ -132,8 +130,53 @@ Older clients keep working until the next major release, with a warning in their
         "/untyped-text text/plain false []\nplain words",
         "type: This is a file (application/octet-stream), which WebFetch can't read.",
         "type: This is an image, which WebFetch can't read.",
+        "type: The page is nested too deep for WebFetch to read.",
+        "timeout: The page took too long to turn into text.",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
+
+      // The slow page's worker was ended, and the page after it had a fresh one.
+      yield* Effect.promise(() => closed[0] ?? Promise.reject(new Error("No worker was started")));
+      assert.strictEqual(closed.length, 2);
+
+      const after = yield* web
+        .fetch(WebUrl.make(`http://site.test:${port}/notes.md`))
+        .pipe(Effect.andThen(web.fetch(WebUrl.make(`http://site.test:${port}/japanese`))));
+
+      assert.strictEqual(after.text, "日本");
+
+      // A caller that stops waiting ends its worker too.
+      const waiting = yield* Effect.forkChild(
+        web.fetch(WebUrl.make(`http://site.test:${port}/slow`)),
+      );
+
+      yield* Effect.sleep("500 millis");
+      yield* Fiber.interrupt(waiting);
+      yield* Effect.promise(() => closed[1] ?? Promise.reject(new Error("No second worker")));
+      assert.strictEqual(closed.length, 3);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        HttpWeb.layerWith({
+          resolve: () => Effect.succeed(["127.0.0.1"]),
+          privateOk: true,
+          networks: [],
+          // Long enough for a worker to start and convert a page on a slow machine; the slow page takes far longer.
+          convertLimit: "2 seconds",
+          spawn: () => {
+            const worker = new Worker(new URL("./conversion-worker.ts", import.meta.url));
+
+            closed.push(
+              new Promise((resolve) => {
+                worker.addEventListener("close", () => resolve());
+              }),
+            );
+
+            return worker;
+          },
+        }).pipe(Layer.provide(FetchHttpClient.layer)),
+      ),
+    ),
+  20_000,
 );
 
 it.effect(

@@ -7,6 +7,20 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [
     tailwindcss(),
+    {
+      // A worker runs from a file of its own, which the server build wouldn't otherwise make: `@goodbots/web-http`
+      // converts pages in one, and looks for it beside the built code.
+      name: "goodbots:conversion-worker",
+      apply: "build",
+      applyToEnvironment: (environment) => environment.name === "ssr",
+      buildStart() {
+        this.emitFile({
+          type: "chunk",
+          id: "@goodbots/web-http/conversion-worker",
+          fileName: "chunks/conversion-worker.js",
+        });
+      },
+    },
     sveltekit({
       compilerOptions: {
         // Libraries under node_modules keep their own mode.

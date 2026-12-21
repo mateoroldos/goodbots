@@ -1,7 +1,6 @@
 import { FetchFailed, Page } from "@goodbots/domain/web";
-import { Defuddle } from "defuddle/node";
-import { Effect, Option, Schema } from "effect";
-import { parseHTML } from "linkedom";
+import { Effect, Match, Option, Schema } from "effect";
+import type { Converter } from "./converter.ts";
 import type { Guarded } from "./guarded.ts";
 
 /** The most characters of HTML handed to the converter, which holds the server's one thread while it works. */
@@ -91,17 +90,6 @@ const readingOf = (mediaType: string, bytes: Uint8Array) => {
 
 const pageOf = Schema.decodeUnknownOption(Page);
 
-/** `html` as a document the converter reads. */
-const documentOf = (html: string): Parameters<typeof Defuddle>[0] =>
-  // oxlint-disable-next-line typescript/no-unsafe-member-access -- linkedom's types don't resolve for the linter; it gives a DOM Document.
-  parseHTML(html).document;
-
-/** The fetch the converter is given: one that never leaves the machine. */
-const noFetch: typeof fetch = Object.assign(
-  () => Promise.reject(new Error("The converter may not fetch")),
-  { preconnect: () => undefined },
-);
-
 const failed = (asked: string, reason: FetchFailed["reason"], detail: string) =>
   new FetchFailed({ url: asked, reason, detail });
 
@@ -110,9 +98,14 @@ const failed = (asked: string, reason: FetchFailed["reason"], detail: string) =>
  * wouldn't see; other text, JSON too, as it is. Images, sound, PDFs and files are a `type` failure, and
  * a page that leaves no text an `empty` one. `asked` is the address the fetch began at.
  *
- * The converter never asks a third party about a page, which it would for some sites if left to.
+ * `convert` turns HTML into markdown. A page it gives up on is a failure too: `timeout` when it took too long, `type`
+ * when it nests too deep.
  */
-export const page = (fetched: Guarded.Fetched, asked: string): Effect.Effect<Page, FetchFailed> =>
+export const page = (
+  fetched: Guarded.Fetched,
+  asked: string,
+  convert: Converter.Convert,
+): Effect.Effect<Page, FetchFailed> =>
   Effect.gen(function* () {
     const stated = Option.getOrElse(fetched.type, () => "");
     const mediaType = (stated.split(";")[0] ?? "").trim().toLowerCase();
@@ -134,28 +127,37 @@ export const page = (fetched: Guarded.Fetched, asked: string): Effect.Effect<Pag
         return { text: raw, title: undefined, cut: false };
       }
 
-      const converted = yield* Effect.tryPromise(() =>
-        Defuddle(documentOf(raw.slice(0, htmlChars)), fetched.url, {
-          markdown: true,
-          useAsync: false,
-          fetch: noFetch,
-        }),
-      ).pipe(Effect.option);
+      const { content, title } = yield* Effect.catch(
+        convert(raw.slice(0, htmlChars), fetched.url),
+        (failure) =>
+          Effect.fail(
+            Match.value(failure).pipe(
+              Match.when("slow", () =>
+                failed(asked, "timeout", "The page took too long to turn into text."),
+              ),
+              Match.when("deep", () =>
+                failed(asked, "type", "The page is nested too deep for WebFetch to read."),
+              ),
+              // goodbots' fault, not the page's: the log says why.
+              Match.when("broken", () =>
+                failed(asked, "empty", "goodbots couldn't turn the page into text. Tell the user."),
+              ),
+              Match.exhaustive,
+            ),
+          ),
+      );
 
-      return Option.match(converted, {
-        onNone: () => ({ text: "", title: undefined, cut: false }),
-        onSome: ({ content, title }) => ({
-          text: content,
-          // One line of plain characters: the site chose it.
-          title:
-            title
-              .replaceAll(/[\p{Cc}\p{Cf}]/gu, " ")
-              .replaceAll(/\s+/g, " ")
-              .trim()
-              .slice(0, titleChars) || undefined,
-          cut: raw.length > htmlChars,
-        }),
-      });
+      return {
+        text: content,
+        // One line of plain characters: the site chose it.
+        title:
+          title
+            .replaceAll(/[\p{Cc}\p{Cf}]/gu, " ")
+            .replaceAll(/\s+/g, " ")
+            .trim()
+            .slice(0, titleChars) || undefined,
+        cut: raw.length > htmlChars,
+      };
     });
 
     if (read.text.trim() === "") {
