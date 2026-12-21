@@ -45,7 +45,7 @@ it.prop(
 
     assert.deepStrictEqual(
       Array.map(spellings(network, b, c, d), (address) =>
-        Option.isSome(Addresses.refusal(address, false)),
+        Option.isSome(Addresses.refusal(address, false, [])),
       ),
       [true, true, true, true, true],
     );
@@ -66,19 +66,19 @@ it.prop(
           "100.100.100.200",
           "168.63.129.16",
         ],
-        (address) => Addresses.refusal(address, true),
+        (address) => Addresses.refusal(address, true, []),
       ),
       Array.makeBy(10, () => Option.some("cloud metadata")),
     );
   },
 );
 
-it("lets public addresses through, your own network only when allowed, and never an IPv4 address dressed as IPv6", () => {
+it("lets public addresses through, but not on the machine's own network; your own network only when allowed; and never an IPv4 address dressed as IPv6", () => {
   assert.deepStrictEqual(
     Array.map(
       [
         ["8.8.8.8", false],
-        ["93.184.215.14", false],
+        ["93.184.216.14", false],
         ["2606:4700::1111", false],
         ["10.0.0.5", true],
         ["127.0.0.1", true],
@@ -92,8 +92,16 @@ it("lets public addresses through, your own network only when allowed, and never
         ["0.0.0.0", true],
         ["example.org", true],
         ["2606:4700::1111%lo", true],
+        ["93.184.215.14", true],
+        ["2a02:8109:aa00:1::5", false],
+        ["2a02:8109:aa00:1::5", true],
+        ["2a02:8109:aa00:2::5", false],
       ] as const,
-      ([address, privateOk]) => Option.getOrElse(Addresses.refusal(address, privateOk), () => "ok"),
+      ([address, privateOk]) =>
+        Option.getOrElse(
+          Addresses.refusal(address, privateOk, ["93.184.215.0/24", "2a02:8109:aa00:1::/64"]),
+          () => "ok",
+        ),
     ),
     [
       "ok",
@@ -111,8 +119,16 @@ it("lets public addresses through, your own network only when allowed, and never
       "unspecified",
       "not an address",
       "not an address",
+      "ok",
+      "this machine's own network",
+      "ok",
+      "ok",
     ],
   );
+});
+
+it("reads the machine's networks from its interfaces: the loopback one is always there", () => {
+  assert.isTrue(Array.some(Addresses.own(), (network) => /^127\.0\.0\.1\/8$/.test(network)));
 });
 
 const cert = await Bun.file(new URL("./fixtures/pinned.test.cert.pem", import.meta.url)).text();
@@ -229,7 +245,15 @@ it.live(
       const { port } = yield* site(false);
 
       const open = Guarded.make({ client, resolve: resolver(), privateOk: true });
-      const strict = Guarded.make({ client, resolve: resolver(), privateOk: false });
+
+      const strict = Guarded.make({
+        client,
+        resolve: resolver(),
+        privateOk: false,
+        // A public network no one was given, standing for the machine's own.
+        networks: ["3e00:1::/64"],
+      });
+
       const at = (path: string, host = "site.test") => `http://${host}:${port}${path}`;
       const to = (address: string) => at(`/to?u=${encodeURIComponent(address)}`);
 
@@ -255,6 +279,7 @@ it.live(
           strict("http://printer/"),
           strict("http://wiki.internal/"),
           strict("http://2130706433/"),
+          strict("http://[3e00:1::5]:9/"),
         ],
         told,
       );
@@ -282,6 +307,7 @@ it.live(
         blocked("printer, a name on a local network", false),
         blocked("wiki.internal, a name on a local network", false),
         blocked("127.0.0.1, loopback", false),
+        blocked("3e00:1::5, this machine's own network", false),
       ]);
     }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
 );
