@@ -36,8 +36,7 @@ data/
 ├── workspace/            a git repository
 │   ├── goodbots.yaml     settings, such as the default model; marks the folder as a workspace
 │   ├── agents/*.md
-│   ├── skills/
-│   └── memory/
+│   └── skills/
 ├── goodbots.sqlite
 ├── secrets/              keys and sign-ins, readable only by the user goodbots runs as
 └── backups/              copies of the database, one before each upgrade's migrations
@@ -60,12 +59,13 @@ A setting has one home, the first row that fits:
 
 Two stores, each holding what it is good at:
 
-| Store             | Holds                                                                     | Why                                          |
-| ----------------- | ------------------------------------------------------------------------- | -------------------------------------------- |
-| Workspace (git)   | What you'd want in a diff: agents, skills, memory notes, settings         | Diffs, review, restore, opt-in GitHub backup |
-| Database (SQLite) | What happens: projects, threads, messages, approvals, activity, schedules | Queries, transactions, one file to back up   |
+| Store             | Holds                                                                               | Why                                          |
+| ----------------- | ----------------------------------------------------------------------------------- | -------------------------------------------- |
+| Workspace (git)   | What you write and would want in a diff: agents, skills, settings                   | Diffs, review, restore, opt-in GitHub backup |
+| Database (SQLite) | What happens: projects, threads, messages, approvals, activity, memories, schedules | Queries, transactions, one file to back up   |
 
 - Every write that changes the install beyond the conversation (a project created, a thread started, an approval decided) appends to the activity log in the same transaction: who, what, why, and under which rule. A workspace change can't share that transaction: it makes its activity id, commits, then writes the activity with the commit id. Messages are their own record.
+- What an agent remembers lives in the database, never in the workspace: a version in git is for good, and forgetting a memory deletes it with every state it was in. The activity log names a memory by id and never holds its words. A memory belongs to one project, whose threads read it, or to none, and then every thread reads it.
 - Ids are a type prefix plus a UUIDv7 (`prj_…`), so an id says what it points to and sorts by creation time.
 - An agent's id is its file's name without `.md` (`randal` for `agents/randal.md`), so renaming the file renames the agent, and threads stored with the old id show their agent as missing.
 - `adapters/database-sqlite` defines the tables with drizzle and runs queries through `@effect/sql-sqlite-bun`. After changing its schema, generate the migration with drizzle-kit; migrations are append-only once on `main`.

@@ -1,17 +1,20 @@
 import { assert, it } from "@effect/vitest";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { ApprovalStore } from "@goodbots/core/approval-store";
+import { MemoryStore } from "@goodbots/core/memory-store";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { SqliteDatabase } from "./database.ts";
 import { Action, Activity, ActivityId, Actor } from "@goodbots/domain/activity";
 import { Approval, ApprovalId, CallIdTaken, Requester } from "@goodbots/domain/approval";
+import { Memory, MemoryId } from "@goodbots/domain/memory";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { CommitId, Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, next, Trigger, Turn, TurnConflict, TurnId } from "@goodbots/domain/turn";
+import { WebUrl } from "@goodbots/domain/web";
 import { Database } from "bun:sqlite";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -519,4 +522,164 @@ it.effect.prop(
       assert.deepStrictEqual(stored?.trigger, queued.trigger);
       assert.deepStrictEqual(yield* threads.history(older.id), [yours]);
     }).pipe(Effect.provide(database)),
+);
+
+/** The nth memory of a test, in `projectId` or global. */
+const memoryOf = (n: number, text: string, projectId?: ProjectId) => {
+  const global = { id: MemoryId.fromUuid(uuid(n)), text, createdAt: noon, updatedAt: noon };
+
+  return Memory.make(projectId === undefined ? global : { ...global, projectId });
+};
+
+it.effect(
+  "gives a thread its project's memories and the global ones, never another project's, and keeps each state a memory was in",
+  () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const memories = yield* MemoryStore.Service;
+      const log = yield* ActivityLog.Service;
+      const lima = Project.make({ ...project, id: ProjectId.fromUuid(uuid(2)), title: "Lima" });
+
+      const source = {
+        threadId: older.id,
+        turnId: queued.id,
+        fromWeb: [WebUrl.make("https://travel.example/sofi")],
+      };
+
+      const byRandal = { ...byYou(5), actor: Actor.cases.Agent.make({ agentId: randal.id }) };
+      const inRio = memoryOf(1, "Sofi flies from Lima.", project.id);
+
+      yield* projects.add(project, byYou(1));
+      yield* projects.add(lima, byYou(2));
+      yield* memories.remember(inRio, source, byRandal);
+      yield* memories.remember(memoryOf(2, "Sofi is vegetarian."), undefined, byYou(6));
+      yield* memories.remember(
+        memoryOf(3, "The office closes at five.", lima.id),
+        undefined,
+        byYou(7),
+      );
+
+      const nowhere = yield* Effect.flip(
+        memories.remember(memoryOf(4, "Lost.", ProjectId.fromUuid(uuid(9))), undefined, byYou(8)),
+      );
+
+      const edited = yield* memories.edit(inRio.id, "Sofi flies from Cusco.", undefined, byYou(9));
+
+      const texts = Effect.map(Array.map(({ text }: Memory) => text));
+
+      assert.strictEqual(nowhere._tag, "ProjectNotFound");
+      assert.deepStrictEqual(
+        [edited.text, edited.projectId, edited.createdAt],
+        ["Sofi flies from Cusco.", project.id, noon],
+      );
+      assert.deepStrictEqual(yield* texts(memories.readableIn(project.id)), [
+        "Sofi flies from Cusco.",
+        "Sofi is vegetarian.",
+      ]);
+      assert.deepStrictEqual(yield* texts(memories.readableIn(lima.id)), [
+        "Sofi is vegetarian.",
+        "The office closes at five.",
+      ]);
+      assert.deepStrictEqual(yield* texts(memories.readableIn(undefined)), ["Sofi is vegetarian."]);
+      assert.deepStrictEqual(yield* texts(memories.list), [
+        "Sofi flies from Cusco.",
+        "Sofi is vegetarian.",
+        "The office closes at five.",
+      ]);
+      assert.deepStrictEqual(
+        Array.map(yield* memories.versions(inRio.id), ({ createdAt: _, ...version }) => version),
+        [
+          {
+            id: byYou(9).activityId,
+            memoryId: inRio.id,
+            projectId: project.id,
+            text: "Sofi flies from Cusco.",
+            author: Actor.cases.You.make({}),
+          },
+          {
+            id: byRandal.activityId,
+            memoryId: inRio.id,
+            projectId: project.id,
+            text: "Sofi flies from Lima.",
+            author: byRandal.actor,
+            source,
+          },
+        ],
+      );
+      assert.deepStrictEqual(
+        Array.map(Array.take(yield* log.latest(10), 4), ({ id, action, projectId }) => [
+          id,
+          action._tag,
+          projectId,
+        ]),
+        [
+          [byYou(9).activityId, "MemoryEdited", project.id],
+          [byYou(7).activityId, "MemoryRemembered", lima.id],
+          [byYou(6).activityId, "MemoryRemembered", undefined],
+          [byRandal.activityId, "MemoryRemembered", project.id],
+        ],
+      );
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "forgets a memory with every state it was in, and leaves its words nowhere in the file",
+  () =>
+    Effect.gen(function* () {
+      const folder = yield* Effect.acquireRelease(
+        Effect.promise(() => mkdtemp(join(tmpdir(), "goodbots-"))),
+        (path) => Effect.promise(() => rm(path, { recursive: true })),
+      );
+
+      const kept = memoryOf(1, "Sofi is vegetarian.");
+      const secret = memoryOf(2, "The alarm code is 4417.");
+
+      const { forgotten, gone, bytes, left, missing, logged } = yield* Effect.gen(function* () {
+        const memories = yield* MemoryStore.Service;
+
+        yield* memories.remember(kept, undefined, byYou(1));
+        yield* memories.remember(secret, undefined, byYou(2));
+        yield* memories.edit(secret.id, "The alarm code is 9902.", undefined, byYou(3));
+
+        const forgotten = yield* memories.forget(secret.id, byYou(4));
+
+        // Forgotten once: a second forget and an edit find nothing, and record nothing.
+        const gone = [
+          yield* Effect.flip(memories.forget(secret.id, byYou(5))),
+          yield* Effect.flip(
+            memories.edit(secret.id, "The alarm code is 1234.", undefined, byYou(6)),
+          ),
+        ];
+
+        // Read while the database is open, so the file beside it that holds the latest writes counts too.
+        const files = yield* Effect.promise(() => readdir(folder));
+
+        const bytes = yield* Effect.forEach(files, (file) =>
+          Effect.promise(() => readFile(join(folder, file), "latin1")),
+        );
+
+        return {
+          forgotten,
+          gone,
+          bytes,
+          left: yield* memories.list,
+          missing: yield* Effect.flip(memories.versions(secret.id)),
+          logged: yield* (yield* ActivityLog.Service).latest(1),
+        };
+      }).pipe(Effect.provide(SqliteDatabase.layer({ filename: join(folder, "goodbots.sqlite") })));
+
+      assert.strictEqual(forgotten.text, "The alarm code is 9902.");
+      assert.deepStrictEqual(left, [kept]);
+      assert.strictEqual(missing._tag, "MemoryNotFound");
+      assert.deepStrictEqual(
+        Array.map(gone, ({ _tag }) => _tag),
+        ["MemoryNotFound", "MemoryNotFound"],
+      );
+      assert.deepStrictEqual(
+        Array.map(logged, ({ action }) => action),
+        [Action.cases.MemoryForgotten.make({ memoryId: secret.id })],
+      );
+      assert.isFalse(Array.some(bytes, (text) => text.includes("alarm code")));
+      assert.isTrue(Array.some(bytes, (text) => text.includes("Sofi is vegetarian.")));
+    }),
 );

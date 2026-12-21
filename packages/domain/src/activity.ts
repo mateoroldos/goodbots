@@ -4,6 +4,8 @@ import { AgentId } from "./agent.ts";
 import type { Approval } from "./approval.ts";
 import { ApprovalId, Decision, Requester } from "./approval.ts";
 import { PrefixedId } from "./id.ts";
+import type { Memory } from "./memory.ts";
+import { MemoryId } from "./memory.ts";
 import type { Project } from "./project.ts";
 import { ProjectId } from "./project.ts";
 import { Text } from "./text.ts";
@@ -35,6 +37,12 @@ export const Action = Schema.TaggedUnion({
   ThreadStarted: { threadId: ThreadId },
   /** An agent's file written as the version `restored` left it, which made the version `version`. */
   AgentRestored: { agentId: AgentId, restored: CommitId, version: CommitId },
+  /** Names the memory and never what it says, as the two below: forgetting one leaves its words nowhere. */
+  MemoryRemembered: { memoryId: MemoryId },
+  /** A memory given a new text. */
+  MemoryEdited: { memoryId: MemoryId },
+  /** A memory deleted with every state it was in. */
+  MemoryForgotten: { memoryId: MemoryId },
 });
 
 export type Action = typeof Action.Type;
@@ -131,3 +139,24 @@ export const agentRestored = (
     action: Action.cases.AgentRestored.make(restore),
     createdAt: at,
   });
+
+/** The entry for a change to a memory, in the memory's project when it has one, written at `at`. */
+const memoryChanged =
+  (kind: "MemoryRemembered" | "MemoryEdited" | "MemoryForgotten") =>
+  (memory: Memory, at: DateTime.Utc, by: Attribution) =>
+    Activity.make({
+      id: by.activityId,
+      actor: by.actor,
+      action: Action.cases[kind].make({ memoryId: memory.id }),
+      ...Struct.pick(memory, ["projectId"]),
+      createdAt: at,
+    });
+
+/** The entry for a new memory. */
+export const memoryRemembered = memoryChanged("MemoryRemembered");
+
+/** The entry for a memory given a new text. */
+export const memoryEdited = memoryChanged("MemoryEdited");
+
+/** The entry for a memory deleted with all its versions. */
+export const memoryForgotten = memoryChanged("MemoryForgotten");

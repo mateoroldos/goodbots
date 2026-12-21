@@ -101,3 +101,36 @@ export const approval = sqliteTable(
     index("approval_status").on(table.status, table.createdAt),
   ],
 );
+
+/** What a memory says now. Without a project it is global. */
+export const memory = sqliteTable(
+  "memory",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id").references(() => project.id),
+    text: text("text").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [index("memory_project").on(table.projectId, table.id)],
+);
+
+/**
+ * Every state a memory was in. `id` is the id of the activity that records the change; `author` and `source` hold
+ * JSON. Forgetting a memory deletes its rows here with it.
+ */
+export const memoryVersion = sqliteTable(
+  "memory_version",
+  {
+    id: text("id").primaryKey(),
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memory.id),
+    projectId: text("project_id").references(() => project.id),
+    text: text("text").notNull(),
+    author: text("author").notNull(),
+    source: text("source"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("memory_version_memory").on(table.memoryId, table.id)],
+);
