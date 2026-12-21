@@ -14,6 +14,9 @@ const attempts = 3;
 /** How long an address has to accept the connection. */
 const toConnect = "5 seconds";
 
+/** How long an address has to answer while another is left to try. */
+const perAddress = "5 seconds";
+
 /** The most bytes of a page read, after unpacking. */
 export const bodyBytes = 5 * 1024 * 1024;
 
@@ -238,7 +241,14 @@ export const make =
         }
 
         const response = yield* Array.reduceRight(order.slice(0, -1), dial(last), (rest, address) =>
-          Effect.catch(dial(address), () => rest),
+          // One that accepts the connection and says nothing doesn't spend the page's whole time.
+          Effect.catch(
+            Effect.timeoutOrElse(dial(address), {
+              duration: perAddress,
+              orElse: () => Effect.fail(unreached),
+            }),
+            () => rest,
+          ),
         );
 
         const web = yield* Effect.orDie(Effect.fromOption(HttpClientResponse.toWeb(response)));

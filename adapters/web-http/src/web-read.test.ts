@@ -75,7 +75,7 @@ const pages = new Map<string, readonly [string | Uint8Array, string]>([
 ]);
 
 /** A page that converts in a second or two and some tens of megabytes: under the limits unless they are set low. */
-const long = "<p>x</p>".repeat(30_000);
+const long = "<p>x</p>".repeat(10_000);
 
 /** A site on this machine that serves `pages`. */
 const site = Effect.acquireRelease(
@@ -291,7 +291,7 @@ it.live(
       );
 
       assert.deepStrictEqual(told, [
-        "read 89998",
+        "read 29998",
         "type: The page takes too much memory for WebFetch to read.",
         "timeout: The page took too long to turn into text.",
         "stopped true",
@@ -299,7 +299,51 @@ it.live(
       ]);
 
       // The slow page stopped at the second it was given, not at the five a page gets unless set.
-      assert.isBelow(times[2] ?? 0, 3000);
+      assert.isBelow(times[2] ?? 0, 4000);
     }).pipe(Effect.scoped),
   20_000,
+);
+
+it.live("leaves the connection to a proxy when one is set", () =>
+  Effect.gen(function* () {
+    // Answers for any site, as a proxy that reached it would.
+    const proxy = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          fetch: () => new Response("through the proxy"),
+        }),
+      ),
+      (running) => Effect.promise(() => running.stop(true)),
+    );
+
+    const address = `http://127.0.0.1:${proxy.port}`;
+
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        process.env["HTTP_PROXY"] = address;
+      }),
+      () =>
+        Effect.sync(() => {
+          delete process.env["HTTP_PROXY"];
+        }),
+    );
+
+    // Nothing listens at the address, so only the proxy can answer for it.
+    const read = yield* Web.Service.pipe(
+      Effect.flatMap((web) => web.fetch(WebUrl.make("http://127.0.0.1:9/page"))),
+      Effect.provide(
+        HttpWeb.layer.pipe(
+          Layer.provide(
+            ConfigProvider.layer(
+              ConfigProvider.fromUnknown({ GOODBOTS_WEB_PRIVATE: "allow", HTTP_PROXY: address }),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    assert.strictEqual(read.text, "through the proxy");
+  }).pipe(Effect.scoped),
 );

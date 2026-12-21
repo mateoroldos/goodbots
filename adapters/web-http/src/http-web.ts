@@ -1,7 +1,7 @@
 import { Web } from "@goodbots/core/web";
 import type { Redacted } from "effect";
 import { FetchFailed } from "@goodbots/domain/web";
-import { Config, Duration, Effect, Layer, Option, Schema } from "effect";
+import { Array, Config, Duration, Effect, Layer, Option, Schema } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { Addresses } from "./addresses.ts";
 import { Brave } from "./brave.ts";
@@ -31,6 +31,7 @@ export const layerWith = ({
   braveUrl = "https://api.search.brave.com",
   searxng = Option.none(),
   resolve = Guarded.systemResolve,
+  connect,
   privateOk = false,
   offline = false,
   networks,
@@ -47,6 +48,7 @@ export const layerWith = ({
   readonly searxng?: Option.Option<URL>;
   /** For reading pages, as `Guarded.make` takes them. */
   readonly resolve?: Guarded.Resolve;
+  readonly connect?: Guarded.Connect | undefined;
   readonly privateOk?: boolean;
   readonly networks?: ReadonlyArray<string>;
   readonly refused?: ReadonlyArray<string>;
@@ -64,7 +66,7 @@ export const layerWith = ({
     Web.Service,
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
-      const guarded = Guarded.make({ client, resolve, privateOk, networks, refused, ca });
+      const guarded = Guarded.make({ client, resolve, connect, privateOk, networks, refused, ca });
 
       // Offline reads no page, so it starts no worker.
       const convert: Converter.Convert = offline
@@ -123,8 +125,8 @@ export const layerWith = ({
  * To search with Brave while Exa's key is set, unset Exa's.
  *
  * It reads pages from the public web only. `GOODBOTS_WEB_PRIVATE=allow` opens your own network and machine too, for a
- * wiki on your LAN; cloud metadata addresses stay closed. Any other value stops goodbots. `HTTP_PROXY`, when set, is
- * used.
+ * wiki on your LAN; cloud metadata addresses stay closed. Any other value stops goodbots. `HTTP_PROXY` or
+ * `HTTPS_PROXY`, when set, is used.
  *
  * `GOODBOTS_WEB_REFUSE` lists more addresses and networks it never reads, such as `203.0.113.7,203.0.113.0/24`,
  * whatever `GOODBOTS_WEB_PRIVATE` says. goodbots already refuses the networks of its own interfaces; in a container
@@ -173,6 +175,11 @@ export const layer = Layer.unwrap(
       Effect.orDie,
     );
 
+    const proxies = yield* Effect.forEach(
+      ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"],
+      (name) => Config.option(Config.String(name)),
+    );
+
     const exaKey = yield* Config.option(Config.Redacted("EXA_API_KEY"));
     const braveKey = yield* Config.option(Config.Redacted("BRAVE_API_KEY"));
     const searxng = yield* Config.option(Config.URL("SEARXNG_URL")).pipe(Effect.orDie);
@@ -190,6 +197,8 @@ export const layer = Layer.unwrap(
       searxng,
       privateOk: Option.isSome(privately),
       refused: refuse.networks,
+      // A proxy connects to the site, so goodbots doesn't try the connection itself first.
+      connect: Array.some(proxies, Option.isSome) ? () => Effect.void : undefined,
       convertLimit: Duration.seconds(seconds),
       convertMegabytes: megabytes,
     });
