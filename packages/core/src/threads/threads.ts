@@ -225,6 +225,18 @@ export const layer = Layer.effect(
     const approvals = yield* Approvals.Service;
     const scope = yield* Scope.Scope;
 
+    // Said at the start, beside which search is set up: the install's rule is the way to turn search off.
+    if (
+      Option.exists(
+        written({ rules: undefined, install: (yield* settings.current).rules }, "WebSearch"),
+        ({ rule }) => rule === "never",
+      )
+    ) {
+      yield* Effect.logInfo(
+        "Web search: never used, as goodbots.yaml's rules say WebSearch: never",
+      );
+    }
+
     // Stop and resume settle a waiting turn one at a time: each sees the other's write, and its fiber.
     const control = yield* Semaphore.make(1);
     const steps = yield* Steps.Service;

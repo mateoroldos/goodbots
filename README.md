@@ -48,18 +48,18 @@ Delete `data/workspace` to start the workspace over, or `data/` to start everyth
 
 Secrets and what is true of one machine come from the environment. Everything else is in `goodbots.yaml`.
 
-| Variable                                                           | For                                                                                                |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `ANTHROPIC_API_KEY`                                                | `anthropic/` models                                                                                |
-| `OPENROUTER_API_KEY`                                               | `openrouter/` models                                                                               |
-| `OPENAI_API_KEY`, `OPENAI_BASE_URL`                                | `openai/` models; the URL points at any server that speaks OpenAI's API                            |
-| `EXA_API_KEY`, `BRAVE_API_KEY`, `SEARXNG_URL`                      | Web search, with the first one set, in that order                                                  |
-| `GOODBOTS_API_TOKEN`                                               | The bearer token `/mcp` asks for                                                                   |
-| `GOODBOTS_HTTP_HOST`, `GOODBOTS_HTTP_PORT`, `GOODBOTS_HTTP_ORIGIN` | Where the built server listens, and the address you open it at                                     |
-| `GOODBOTS_WORKSPACE`, `GOODBOTS_DATABASE`, `GOODBOTS_CHATGPT_AUTH` | Where the workspace, the database and the ChatGPT sign-in live; `bun run dev` sets them to `data/` |
-| `GOODBOTS_CONTEXT_WINDOW`                                          | The window, in tokens, assumed for a model goodbots doesn't know: 128000 unless set                |
-| `GOODBOTS_WEB_PRIVATE=allow`                                       | Lets agents read addresses on your own network and machine                                         |
-| `GOODBOTS_WEB_CONVERT_SECONDS`, `GOODBOTS_WEB_CONVERT_MEMORY_MB`   | The time and the memory turning one web page into text may take: 5 seconds and 512 MB unless set   |
+| Variable                                                           | For                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY`                                                | `anthropic/` models                                                                                                                                                                                                                                       |
+| `OPENROUTER_API_KEY`                                               | `openrouter/` models                                                                                                                                                                                                                                      |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`                                | `openai/` models; the URL points at any server that speaks OpenAI's API                                                                                                                                                                                   |
+| `EXA_API_KEY`, `BRAVE_API_KEY`, `SEARXNG_URL`                      | Web search, with the first one set, in that order. With none set, agents search with Exa's free search, which needs no key and answers a limited number of searches a day. To turn search off, write `WebSearch: never` under `rules:` in `goodbots.yaml` |
+| `GOODBOTS_API_TOKEN`                                               | The bearer token `/mcp` asks for                                                                                                                                                                                                                          |
+| `GOODBOTS_HTTP_HOST`, `GOODBOTS_HTTP_PORT`, `GOODBOTS_HTTP_ORIGIN` | Where the built server listens, and the address you open it at                                                                                                                                                                                            |
+| `GOODBOTS_WORKSPACE`, `GOODBOTS_DATABASE`, `GOODBOTS_CHATGPT_AUTH` | Where the workspace, the database and the ChatGPT sign-in live; `bun run dev` sets them to `data/`                                                                                                                                                        |
+| `GOODBOTS_CONTEXT_WINDOW`                                          | The window, in tokens, assumed for a model goodbots doesn't know: 128000 unless set                                                                                                                                                                       |
+| `GOODBOTS_WEB_PRIVATE=allow`                                       | Lets agents read addresses on your own network and machine                                                                                                                                                                                                |
+| `GOODBOTS_WEB_CONVERT_SECONDS`, `GOODBOTS_WEB_CONVERT_MEMORY_MB`   | The time and the memory turning one web page into text may take: 5 seconds and 512 MB unless set                                                                                                                                                          |
 
 ## Develop
 
