@@ -5,6 +5,7 @@ import { getImage } from "astro:assets";
 import { Badge } from "@goodbots/ui/ui/badge";
 import { Button } from "@goodbots/ui/ui/button";
 import ogSource from "../assets/og.png";
+import alanSource from "../assets/alan.png";
 import randalSource from "../assets/randal.png";
 import ThemeToggle from "../components/ThemeToggle.svelte";
 import Layout from "../layouts/Layout.astro";
@@ -51,6 +52,7 @@ const jsonLd = {
 };
 
 const randal = await getImage({ src: randalSource, width: 48, height: 48 });
+const alan = await getImage({ src: alanSource, width: 48, height: 48 });
 
 const rules = [
   { action: "Update the flights sheet", decision: "On its own", dot: "bg-success" },
@@ -312,10 +314,10 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
           </p>
         </div>
         <figure class="min-w-0">
-          <Proposal client:visible avatar={randal.src} />
+          <Proposal client:visible avatar={alan.src} />
           <figcaption class={caption}>
             <GitDiffIcon class={captionIcon} aria-hidden="true" />
-            A Proposal, in design. Accept it, then go back.
+            Alan’s proposal, in design. Accept it, then go back.
           </figcaption>
         </figure>
       </div>
@@ -476,6 +478,7 @@ moving and draft messages.</pre>
         <h2 id="act-title" class="max-w-[18ch] font-serif text-[2.5rem] leading-[1.08] font-normal tracking-[-0.015em] text-balance md:text-[3.25rem]">
           Delegate the work. Keep the decisions.
         </h2>
+        <p class="-mt-3 max-w-[44ch] text-pretty text-muted-foreground">Each agent is a file you write, with rules you set.</p>
         <Button href={links.github} size="lg"><BrandMark name="github" />Follow on GitHub</Button>
         <p class="-mt-2 max-w-[44ch] text-sm text-pretty text-muted-foreground">goodbots is in early development. Watch the repository to hear about the first release.</p>
       </div>
