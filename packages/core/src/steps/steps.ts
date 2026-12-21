@@ -43,7 +43,10 @@ export interface Interface {
   ) => Stream.Stream<Part, AiError.AiError, LanguageModel.LanguageModel>;
   /** Runs one call a step's model made, once, with the thread's tools: one you approved after the step ended. */
   readonly call: (thread: Thread, call: Call) => Effect.Effect<Answer, AiError.AiError>;
-  /** The tools a thread offers an agent under `policy`, picked as a step picks them. */
+  /**
+   * The tools a thread offers an agent under `policy`, picked as a step picks them, without the one that reads a
+   * long result again.
+   */
   readonly offered: (policy: Policy) => Effect.Effect<ReadonlyArray<Offered>>;
 }
 
@@ -231,7 +234,7 @@ export const layer = Layer.effect(
         ? [kit(ResultTools.toolkit(allowed), ({ id }) => ResultTools.handlers(id)), ...list]
         : list;
 
-      return { all, allowed };
+      return { all, allowed, list };
     };
 
     /** The thread's tools as its agent may use them under `policy`, and that policy with the reader's rule. */
@@ -249,11 +252,11 @@ export const layer = Layer.effect(
       return { ready, allowed };
     };
 
-    /** What those kits offer. */
+    /** What those kits offer, but for the reader: it comes with the others, and does nothing you would name. */
     const namesOf = (inProject: boolean, policy: Policy, year: number) => {
-      const { all, allowed } = kitsOf(inProject, policy, year);
+      const { list, allowed } = kitsOf(inProject, policy, year);
 
-      return Array.flatMap(all, ({ toolkit, service }) =>
+      return Array.flatMap(list, ({ toolkit, service }) =>
         Array.map(ToolRules.offered(toolkit.tools, allowed), (name) => ({ name, service })),
       );
     };

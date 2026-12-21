@@ -844,9 +844,9 @@ it.effect(
       );
 
       assert.deepStrictEqual(listed, [
-        ["ReadResult - anywhere", "SetProjectStatus - projects", "WebSearch Exa anywhere"],
-        ["ReadResult - projects", "SetProjectStatus - projects"],
-        ["ReadResult - projects", "SetProjectStatus - projects"],
+        ["SetProjectStatus - projects", "WebSearch Exa anywhere"],
+        ["SetProjectStatus - projects"],
+        ["SetProjectStatus - projects"],
         [],
       ]);
 

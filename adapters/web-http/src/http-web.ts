@@ -91,7 +91,7 @@ export const layerWith = ({
               {
                 onNone: () => name,
                 // Without what the address may carry besides: a user name, a password.
-                onSome: ({ origin }) => `${name} at ${origin}`,
+                onSome: ({ origin, pathname }) => `${name} at ${origin}${pathname}`,
               },
             ),
         })}`,
