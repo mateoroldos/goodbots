@@ -1,7 +1,7 @@
 import dns from "node:dns";
 import net from "node:net";
 import { FetchFailed } from "@goodbots/domain/web";
-import { Array, Effect, Option, Result } from "effect";
+import { Array, Deferred, Effect, Option, Result } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { Addresses } from "./addresses.ts";
 
@@ -14,7 +14,7 @@ const attempts = 3;
 /** How long an address has to accept the connection. */
 const toConnect = "5 seconds";
 
-/** How long an address has to answer while another is left to try. */
+/** How long an address has to answer before the next is tried beside it. */
 const perAddress = "5 seconds";
 
 /** The most bytes of a page read, after unpacking. */
@@ -244,14 +244,19 @@ export const make =
         }
 
         const response = yield* Array.reduceRight(order.slice(0, -1), dial(last), (rest, address) =>
-          // One that accepts the connection and says nothing doesn't spend the page's whole time.
-          Effect.catch(
-            Effect.timeoutOrElse(dial(address), {
-              duration: perAddress,
-              orElse: () => Effect.fail(unreached),
-            }),
-            () => rest,
-          ),
+          Effect.gen(function* () {
+            const gone = yield* Deferred.make<void>();
+
+            // One that accepts the connection and says nothing doesn't spend the page's whole time: the next is
+            // tried beside it. It is still waited for, as a site slow to answer may be the only one that does.
+            return yield* Effect.race(
+              Effect.tapError(dial(address), () => Deferred.succeed(gone, undefined)),
+              Effect.andThen(
+                Effect.raceFirst(Effect.sleep(perAddress), Deferred.await(gone)),
+                rest,
+              ),
+            );
+          }),
         );
 
         const web = yield* Effect.orDie(Effect.fromOption(HttpClientResponse.toWeb(response)));
