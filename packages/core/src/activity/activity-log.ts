@@ -2,7 +2,7 @@ import type { Activity } from "@goodbots/domain/activity";
 import type { Effect, Stream } from "effect";
 import { Context } from "effect";
 
-/** What changed in the install. Stores write entries together with the change they record. */
+/** What changed in the install. A store writes an entry together with the change it records; a change the database doesn't hold is recorded after it. */
 export interface Interface {
   /** The newest `count` entries, newest first. */
   readonly latest: (count: number) => Effect.Effect<ReadonlyArray<Activity>>;

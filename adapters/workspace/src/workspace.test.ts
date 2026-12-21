@@ -1355,4 +1355,33 @@ exec ${Bun.which("git")} "$@"
       );
     }),
   );
+
+  it.effect.each([
+    { client: "Claude Code", author: "Claude Code <client@goodbots.invalid>" },
+    { client: "evil <a@b.c> x", author: "evil  a@b.c  x <client@goodbots.invalid>" },
+    { client: "<>", author: "unnamed <client@goodbots.invalid>" },
+  ])(
+    "names an outside client $client as a restore's author, in goodbots' own address",
+    ({ client, author }) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia });
+
+        yield* start(folder);
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+
+        const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
+
+        yield* Versions.Service.use((versions) =>
+          versions.restore(miaId, CommitId.make(first), {
+            ...byYou,
+            actor: Actor.cases.Outside.make({ client }),
+          }),
+        ).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+        assert.deepStrictEqual(yield* git(folder, "log", "--max-count=1", "--format=%an <%ae>"), [
+          author,
+        ]);
+      }),
+  );
 });
