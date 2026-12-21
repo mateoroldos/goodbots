@@ -1,0 +1,13 @@
+import { Agent, AgentId } from "@goodbots/domain/agent";
+import { DateTime, String } from "effect";
+
+/** A fixed time, so fixtures compare equal. */
+export const noon = DateTime.makeUnsafe("2026-12-11T12:00:00Z");
+
+/** The nth UUIDv7 of a test: ids sort in the order of `n`. */
+export const uuid = (n: number) => `0193b2c4-5d6e-7f80-9a1b-${String.padStart(12, "0")(`${n}`)}`;
+
+export const randal = Agent.make({
+  id: AgentId.make("randal"),
+  name: "Randal",
+});

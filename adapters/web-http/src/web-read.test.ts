@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { Web } from "@goodbots/core/web";
 import { WebUrl } from "@goodbots/domain/web";
-import { HttpWeb } from "@goodbots/web-http/http-web";
+import { HttpWeb } from "./http-web.ts";
 import { ConfigProvider, Effect, Exit, Layer, Result } from "effect";
 import { FetchHttpClient } from "effect/http";
 

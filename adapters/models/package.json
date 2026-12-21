@@ -9,7 +9,8 @@
     "./stand-in": "./src/stand-in.ts"
   },
   "scripts": {
-    "check-types": "tsrs --noEmit"
+    "check-types": "tsrs --noEmit",
+    "test": "bun --bun vitest run"
   },
   "dependencies": {
     "@effect/ai-anthropic": "4.2.1",
@@ -21,6 +22,8 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5"
+    "@effect/vitest": "catalog:",
+    "@types/bun": "1.4.5",
+    "vitest": "catalog:"
   }
 }

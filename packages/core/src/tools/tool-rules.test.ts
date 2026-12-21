@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ToolRules } from "@goodbots/core/tool-rules";
+import { ToolRules } from "./tool-rules.ts";
 import { RuledBy } from "@goodbots/domain/rule";
 import { Schema } from "effect";
 import { Tool } from "effect/ai";
