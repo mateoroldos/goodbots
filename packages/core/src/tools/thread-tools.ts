@@ -58,7 +58,7 @@ const kit = <T extends Record<string, Own>>(
 
 /**
  * A thread's tools besides the reader: its project's when it is in one, the page tool, and the search when one is set
- * up. The page tool reads the addresses the thread holds, `held`, and any other only in a call you `approved`.
+ * up. The page tool reads the addresses the thread holds, `held`.
  */
 const others = (
   inProject: boolean,
@@ -66,7 +66,6 @@ const others = (
   searcher: Option.Option<Search.Interface>,
   year: number,
   held: Held.Addresses,
-  approved: boolean,
 ): ReadonlyArray<Kit> => [
   ...(inProject
     ? [
@@ -85,7 +84,7 @@ const others = (
       service: service.name,
     }),
   ),
-  kit(WebTools.fetchToolkit(policy, held), () => WebTools.fetchHandlers(held, approved), {
+  kit(WebTools.fetchToolkit(policy, held), () => WebTools.fetchHandlers(held), {
     rulings: { [WebTools.WebFetch.name]: WebTools.fetchRuling(policy, held) },
   }),
 ];
@@ -104,14 +103,8 @@ export const make = (
   const thisYear = Effect.map(DateTime.now, DateTime.getPartUtc("year"));
 
   /** The kits of a thread, in a project or not, under `policy`, and that policy with the reader's rule. */
-  const kitsOf = (
-    inProject: boolean,
-    policy: Policy,
-    year: number,
-    held: Held.Addresses,
-    approved: boolean,
-  ) => {
-    const list = others(inProject, policy, searcher, year, held, approved);
+  const kitsOf = (inProject: boolean, policy: Policy, year: number, held: Held.Addresses) => {
+    const list = others(inProject, policy, searcher, year, held);
 
     const allowed = reading(
       policy,
@@ -126,14 +119,8 @@ export const make = (
   };
 
   /** The thread's tools as its agent may use them under `policy`, and that policy with the reader's rule. */
-  const toolsOf = (
-    thread: Thread,
-    policy: Policy,
-    year: number,
-    held: Held.Addresses,
-    approved: boolean,
-  ) => {
-    const { all, allowed } = kitsOf(thread.projectId !== undefined, policy, year, held, approved);
+  const toolsOf = (thread: Thread, policy: Policy, year: number, held: Held.Addresses) => {
+    const { all, allowed } = kitsOf(thread.projectId !== undefined, policy, year, held);
 
     const rulings: Rulings = Record.fromEntries(
       Array.flatMap(all, (kit) => Record.toEntries(kit.rulings)),
@@ -152,7 +139,7 @@ export const make = (
 
   /** What those kits offer, but for the reader: it comes with the others, and does nothing you would name. */
   const namesOf = (inProject: boolean, policy: Policy, year: number) => {
-    const { list, allowed } = kitsOf(inProject, policy, year, Held.nothing, false);
+    const { list, allowed } = kitsOf(inProject, policy, year, Held.nothing);
 
     return Array.flatMap(list, ({ toolkit, service }) =>
       Array.map(ToolRules.offered(toolkit.tools, allowed), (name) => ({ name, service })),
@@ -166,16 +153,17 @@ export const make = (
      */
     offer: (thread: Thread, policy: Policy, held: Held.Addresses) =>
       Effect.gen(function* () {
-        const { ready, allowed, rulings } = toolsOf(thread, policy, yield* thisYear, held, false);
+        const { ready, allowed, rulings } = toolsOf(thread, policy, yield* thisYear, held);
 
         return { toolkit: yield* ready, policy: allowed, rulings };
       }),
-    /** The thread's tools for running a call you approved: no rule holds one back. */
-    forCall: (thread: Thread, held: Held.Addresses) =>
+    /** The thread's tools for running `call`, which you approved: no rule holds it back, and it holds its address. */
+    forCall: (thread: Thread, call: Pick<ToolCallPart, "name" | "params">, held: Held.Addresses) =>
       Effect.gen(function* () {
         const unruled = { rules: undefined, install: {}, readOutside: false };
 
-        return yield* toolsOf(thread, unruled, yield* thisYear, held, true).ready;
+        return yield* toolsOf(thread, unruled, yield* thisYear, WebTools.approving(held, call))
+          .ready;
       }),
     /** What a thread offers an agent under `policy`, but for the reader, and whether only in a project. */
     names: (policy: Policy) =>

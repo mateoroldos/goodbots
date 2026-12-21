@@ -210,15 +210,18 @@ const spelt = (held: WebUrl, asked: WebUrl) =>
 /**
  * The address to read for a call with `url` in a thread that holds `held`: the spelling the thread holds, never the
  * model's, as two spellings can share a key and a site can read which one was sent. But a call for https goes out
- * over https, whichever the thread holds. One the thread doesn't hold fails when it looks like it carries a secret.
- * One that asks is read only in a call you `approved`. With the address comes which redirects to follow.
+ * over https, whichever the thread holds. With the address comes which redirects to follow. One the thread doesn't
+ * hold fails: with the sentence for a secret when it looks like it carries one.
  */
-const addressOf = (held: Held.Addresses, approved: boolean, url: WebUrl) => {
-  // `fetchRuling` asks for it, and a call that asks doesn't run.
-  const onceApproved = (address: WebUrl) =>
-    approved
-      ? Effect.succeed({ address, follows: () => true })
-      : Effect.die("WebFetch ran on an address that asks first");
+const addressOf = (held: Held.Addresses, url: WebUrl) => {
+  // `fetchRuling` asks for it, and a call that asks doesn't run before `approving` holds its address.
+  const asks = Effect.fail(
+    new FetchFailed({
+      url,
+      reason: "blocked",
+      detail: "goodbots reads this address only once the user approved it.",
+    }),
+  );
 
   return Held.Verdict.$match(Held.verdict(held, url), {
     Held: ({ url: written }) =>
@@ -227,8 +230,8 @@ const addressOf = (held: Held.Addresses, approved: boolean, url: WebUrl) => {
         // A page's link can be one of many that redirect, each elsewhere: it is followed onto trusted sites only.
         follows: (to: string) => !held.found.has(keyOf(written)) || held.sites.has(Held.siteOf(to)),
       }),
-    NewSite: ({ url: written }) => onceApproved(spelt(written, url)),
-    Ask: () => onceApproved(url),
+    NewSite: () => asks,
+    Ask: () => asks,
     Refuse: ({ secret }) =>
       Effect.fail(
         new FetchFailed({
@@ -240,8 +243,20 @@ const addressOf = (held: Held.Addresses, approved: boolean, url: WebUrl) => {
   });
 };
 
-/** Runs it in a thread that holds `held`; `approved` for a call you approved. */
-export const fetchHandlers = (held: Held.Addresses, approved: boolean) =>
+/** `held`, and the address of `call` when it is a page call: what the thread holds once you approved that call. */
+export const approving = (
+  held: Held.Addresses,
+  { name, params }: Pick<ToolCallPart, "name" | "params">,
+): Held.Addresses =>
+  name === WebFetch.name
+    ? Option.match(paramsOf(params), {
+        onNone: () => held,
+        onSome: ({ url }) => Held.approving(held, url),
+      })
+    : held;
+
+/** Runs it in a thread that holds `held`. */
+export const fetchHandlers = (held: Held.Addresses) =>
   Toolkit.make(WebFetch).toLayer(
     Effect.gen(function* () {
       const web = yield* Web.Service;
@@ -249,7 +264,7 @@ export const fetchHandlers = (held: Held.Addresses, approved: boolean) =>
 
       return {
         WebFetch: Effect.fn("WebTools.fetch")(function* ({ url }) {
-          const { address, follows } = yield* addressOf(held, approved, url);
+          const { address, follows } = yield* addressOf(held, url);
           const page = yield* web.fetch(address, follows);
 
           return framedPage(page, idOf(yield* random.randomBytes(4)));

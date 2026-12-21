@@ -365,6 +365,25 @@ export const allowed = (approvals: ReadonlyArray<Approval>) =>
       : Result.failVoid,
   );
 
+/**
+ * `held`, once you approved a call for `url`. An address the thread didn't hold is held as one you gave. One a page
+ * gave stays a page's link, on a site that is trusted now: its redirects are followed onto trusted sites only, as
+ * before you approved it. One the thread doesn't hold that seems to carry a secret isn't added, as no approval is
+ * asked for it.
+ */
+export const approving = (held: Addresses, url: WebUrl): Addresses => {
+  const key = keyOf(url);
+  const written = held.spellings.get(key);
+
+  if (written === undefined && Option.isSome(secretIn(url))) {
+    return held;
+  }
+
+  return written === undefined
+    ? { ...held, spellings: new Map([...held.spellings, [key, url]]) }
+    : { ...held, sites: new Set([...held.sites, siteOf(written)]) };
+};
+
 /** A thread that holds nothing. */
 export const nothing: Addresses = { spellings: new Map(), found: new Map(), sites: new Set() };
 

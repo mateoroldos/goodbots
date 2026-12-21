@@ -30,6 +30,10 @@ const holding = (
   sites: new Set(Array.map(addresses, (address) => Held.siteOf(WebUrl.make(address)))),
 });
 
+/** `addresses`, once you approved a page call for `url`. */
+const approved = (addresses: Held.Addresses, url: string) =>
+  WebTools.approving(addresses, { name: "WebFetch", params: { url } });
+
 const held = "https://docs.example/guide";
 const other = "https://news.example/story";
 const secret = "https://files.example/x?api_key=hunter2hunter2";
@@ -103,7 +107,6 @@ const fetched = (
   options: {
     readonly page?: Partial<Page>;
     readonly held?: Held.Addresses;
-    readonly approved?: boolean;
     readonly read?: Array<string>;
   } = {},
 ) =>
@@ -113,7 +116,7 @@ const fetched = (
     return yield* Steps.callWith(toolkit)({ id: "call", name: "WebFetch", params: { url } });
   }).pipe(
     Effect.provide(
-      WebTools.fetchHandlers(options.held ?? holding([url]), options.approved ?? false).pipe(
+      WebTools.fetchHandlers(options.held ?? holding([url])).pipe(
         Layer.provide(
           Layer.succeed(
             Web.Service,
@@ -231,9 +234,13 @@ it.effect(
           { url: "http://docs.example/guide", held: holding(["https://DOCS.example/guide/"]) },
           { url: "https://docs.example/guide", held: holding(["http://DOCS.example/guide/"]) },
           { url: near, held: holding([held], [near]) },
-          { url: other, held: holding([held]), approved: true },
-          { url: "https://LEAK.example/s", held: holding([held], [far]), approved: true },
-          { url: secret, held: holding([held]), approved: true },
+          { url: other, held: approved(holding([held]), other) },
+          {
+            url: "https://LEAK.example/s",
+            held: approved(holding([held], [far]), "https://LEAK.example/s"),
+          },
+          { url: secret, held: approved(holding([held]), secret) },
+          { url: other, held: holding([held]) },
           { url: secret, held: holding([held]) },
         ],
         ({ url, ...options }) => fetched(url, { ...options, read }),
@@ -254,11 +261,21 @@ it.effect(
         // A page's link on the thread's own site: one of many, each of which may redirect elsewhere.
         "https://docs.example/next true false",
         `${other} true true`,
-        `${far} true true`,
+        // A page's link you approved: its site is trusted now, and its redirects stay on trusted sites.
+        `${far} true false`,
       ]);
+
+      const unapproved = yield* Schema.encodeEffect(FetchFailed)(
+        new FetchFailed({
+          url: other,
+          reason: "blocked",
+          detail: "goodbots reads this address only once the user approved it.",
+        }),
+      );
+
       assert.deepStrictEqual(
         Array.map(answers, ({ isFailure, result }) => (isFailure ? result : "read")),
-        ["read", "read", "read", "read", "read", refused, refused],
+        ["read", "read", "read", "read", "read", refused, unapproved, refused],
       );
     });
   },
