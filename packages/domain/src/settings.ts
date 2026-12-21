@@ -23,6 +23,11 @@ export type Warning = typeof Warning.Type;
 export const Settings = Schema.Struct({
   /** The models an agent thinks with when its file names none, in the order to try them. */
   model: Schema.NonEmptyArray(Text),
+  /**
+   * The models that name a new thread from its first message, in the order to try them, or `off` for none. Unset,
+   * the thread's agent's own models name it.
+   */
+  titleModel: Schema.optionalKey(Schema.Union([Schema.Literal("off"), Schema.NonEmptyArray(Text)])),
   /** The install's rule per tool, for every agent whose file has no line for that tool. */
   rules: InstallRules,
   /** Whether a turn that read the web asks before it changes anything outside, even when a rule allows it. */

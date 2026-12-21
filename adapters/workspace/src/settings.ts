@@ -1,5 +1,5 @@
 import { Settings } from "@goodbots/core/settings";
-import type { Warning } from "@goodbots/domain/settings";
+import type { Settings as Install, Warning } from "@goodbots/domain/settings";
 import { Rule } from "@goodbots/domain/rule";
 import type { InstallRules } from "@goodbots/domain/rule";
 import { defaultModel, Model } from "@goodbots/domain/settings";
@@ -31,6 +31,9 @@ export const file = "goodbots.yaml";
 const version = 1;
 
 const decodeModel = Schema.decodeUnknownOption(Model);
+
+/** `off`, or models as `model` names them. */
+const decodeTitleModel = Schema.decodeUnknownOption(Schema.Union([Schema.Literal("off"), Model]));
 
 const decodeVersion = Schema.decodeUnknownOption(
   Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
@@ -214,6 +217,14 @@ const parse = (text: string) => {
         : Option.none();
     }
 
+    if (name === "titleModel") {
+      return Option.isSome(decodeTitleModel(value.value))
+        ? Option.none()
+        : Option.some(
+            "it must be off, provider/model, or a list of them, so a thread's agent's own models name it",
+          );
+    }
+
     if (name === "rules") {
       return isWhole
         ? Option.none()
@@ -245,7 +256,17 @@ const parse = (text: string) => {
 
   const model = Option.flatMap(firstOf("model"), ({ value }) => Option.flatMap(value, decodeModel));
 
+  const titleModel = Option.flatMap(firstOf("titleModel"), ({ value }) =>
+    Option.flatMap(value, decodeTitleModel),
+  );
+
   return {
+    ...Option.match(titleModel, {
+      onNone: () => ({}),
+      onSome: (written): Pick<Install, "titleModel"> => ({
+        titleModel: written === "off" || !String.isString(written) ? written : Array.of(written),
+      }),
+    }),
     model: Option.map(model, (names) => (String.isString(names) ? Array.of(names) : names)),
     rules: isWhole
       ? Record.fromEntries(Array.map(ruleLines, ({ tool }) => [tool, strictest(tool)]))

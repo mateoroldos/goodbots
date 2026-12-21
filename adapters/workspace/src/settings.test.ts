@@ -106,6 +106,38 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
   );
 
   it.effect.each([
+    { case: "nothing as unset", text: "version: 1\n", titleModel: undefined, warned: false },
+    { case: "off", text: "titleModel: off\n", titleModel: "off", warned: false },
+    {
+      case: "one model as a list of it",
+      text: "titleModel: anthropic/claude-haiku-5-5\n",
+      titleModel: ["anthropic/claude-haiku-5-5"],
+      warned: false,
+    },
+    {
+      case: "a list of models",
+      text: "titleModel:\n  - openai/gpt-x\n  - openai/gpt-y\n",
+      titleModel: ["openai/gpt-x", "openai/gpt-y"],
+      warned: false,
+    },
+    {
+      case: "a name that is no model as unset",
+      text: "titleModel: fast\n",
+      titleModel: undefined,
+      warned: true,
+    },
+  ])("reads the model that names threads: $case", ({ text, titleModel, warned }) =>
+    Effect.gen(function* () {
+      const settings = yield* settingsOf(yield* folderWith(text));
+
+      assert.deepStrictEqual(
+        [settings.titleModel, settings.warnings.map(({ field }) => field)],
+        [titleModel, warned ? ["titleModel"] : []],
+      );
+    }),
+  );
+
+  it.effect.each([
     {
       case: "a rule per tool",
       text: "rules:\n  SendEmail: never\n  Book: allow\n",

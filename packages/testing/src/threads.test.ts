@@ -29,6 +29,7 @@ import {
   Fiber,
   Latch,
   Layer,
+  Logger,
   Option,
   Predicate,
   Ref,
@@ -93,6 +94,10 @@ const tooLong = Effect.fail(
 const stranger = AgentId.make("stranger");
 
 const nowhere = ProjectId.make("prj_0193b2c4-5d6e-7f80-9a1b-000000000009");
+
+/** What a model asked for a title writes when it answers the message instead. */
+const answer =
+  "Yes, Sofi is booked on the 9:40 flight to Rio on March 3, and Juli flies the day after her.";
 
 const startFlights = Effect.flatMap(Threads.Service, (threads) =>
   threads.start({ agentId: randal.id, title: "Flights" }),
@@ -558,8 +563,129 @@ it.effect(
         ["You", first],
         ["Agent", "Yes."],
       ]);
-    }).pipe(Effect.provide(threadsWith([Effect.succeed("Yes.")]))),
+      // With `titleModel: off`, no model is asked for a name.
+      assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 1);
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [randal],
+          [Effect.succeed("Yes.")],
+          undefined,
+          undefined,
+          install({ titleModel: "off" }),
+        ),
+      ),
+    ),
 );
+
+/** Starts a thread with Randal by the message `text`, and waits for its first turn to end. */
+const startedWith = Effect.fnUntraced(function* (text: string) {
+  const threads = yield* Threads.Service;
+  const store = yield* ThreadStore.Service;
+  const random = yield* SecureRandom;
+
+  const thread = yield* threads.startWith({
+    agentId: randal.id,
+    messageId: MessageId.fromUuid(yield* random.uuidV7()),
+    text,
+  });
+
+  yield* Effect.forEach(yield* store.turns(thread.id), (turn) => ended(thread.id, turn.id));
+
+  return thread;
+});
+
+/** Collects what goodbots logs into `lines`. */
+const logging = (lines: Array<string>) =>
+  Logger.layer([
+    Logger.make(({ message }) => {
+      lines.push(JSON.stringify(message));
+    }),
+  ]);
+
+/** Waits until goodbots logged that no model named a thread, then gives the thread as stored. */
+const unnamed = Effect.fnUntraced(function* (thread: Thread, lines: ReadonlyArray<string>) {
+  yield* Effect.yieldNow.pipe(
+    Effect.repeat({ until: () => lines.some((line) => line.includes("Couldn't name the thread")) }),
+  );
+
+  return yield* (yield* ThreadStore.Service).get(thread.id);
+});
+
+it.effect(
+  "names a new thread with the title model, from its first message, and records the agent naming it",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ThreadStore.Service;
+      const started = yield* startedWith("Is Sofi booked?\nShe flies to Rio in March.");
+
+      const thread = yield* Effect.andThen(Effect.yieldNow, store.get(started.id)).pipe(
+        Effect.repeat({ until: ({ named }) => named !== "message" }),
+      );
+
+      const [entry] = yield* (yield* ActivityLog.Service).latest(1);
+
+      assert.deepStrictEqual(
+        [thread.title, thread.named, entry?.actor, entry?.action._tag],
+        ["Sofi to Rio", "model", Actor.cases.Agent.make({ agentId: randal.id }), "ThreadNamed"],
+      );
+      assert.include(yield* (yield* ScriptedModel.Service).models, "small/namer");
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [randal],
+          // The turn and the title each take one answer, in either order.
+          [Effect.succeed('"Sofi to Rio."'), Effect.succeed('"Sofi to Rio."')],
+          undefined,
+          undefined,
+          install({ titleModel: ["small/namer"] }),
+        ),
+      ),
+    ),
+);
+
+it.effect(
+  "keeps the first message as the title when the model answers it and names nothing",
+  () => {
+    const lines: Array<string> = [];
+
+    return Effect.gen(function* () {
+      const thread = yield* unnamed(yield* startedWith("Is Sofi booked?"), lines);
+
+      assert.deepStrictEqual([thread.title, thread.named], ["Is Sofi booked?", "message"]);
+    }).pipe(
+      Effect.provide(threadsWith([Effect.succeed(answer), Effect.succeed(answer)])),
+      Effect.provide(logging(lines)),
+    );
+  },
+);
+
+it.effect("answers the first message though the title model fails, and keeps its title", () => {
+  const lines: Array<string> = [];
+
+  return Effect.gen(function* () {
+    const started = yield* startedWith("Is Sofi booked?");
+    const thread = yield* unnamed(started, lines);
+
+    assert.deepStrictEqual([thread.title, thread.named], ["Is Sofi booked?", "message"]);
+    assert.deepStrictEqual(transcript(yield* (yield* Threads.Service).history(thread.id)), [
+      ["You", "Is Sofi booked?"],
+      ["Agent", "Yes."],
+    ]);
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [randal],
+        [Effect.succeed("Yes.")],
+        undefined,
+        undefined,
+        // A provider goodbots doesn't know: the only model asked for a title fails.
+        install({ titleModel: ["nowhere/namer"] }),
+      ),
+    ),
+    Effect.provide(logging(lines)),
+  );
+});
 
 it.effect("refuses to start a thread with an unknown agent or in a missing project", () =>
   Effect.gen(function* () {
