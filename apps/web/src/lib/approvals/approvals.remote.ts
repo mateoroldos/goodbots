@@ -12,7 +12,7 @@ import type { Thread } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Option, Schema, Stream, absurd } from "effect";
 import { recentActivity } from "#lib/activity/activity.remote.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
-import { labelOf, whyAsked } from "#lib/tools/labels.ts";
+import { approveLabel, labelOf, whyAsked } from "#lib/tools/labels.ts";
 
 /** One approval waiting on you, as the page shows it. */
 export interface Waiting {
@@ -32,6 +32,8 @@ export interface Waiting {
   readonly reason: string | undefined;
   /** What made the call ask, when goodbots' rules did. */
   readonly why: string | undefined;
+  /** What the button that approves says. */
+  readonly approve: string;
   readonly askedAt: string;
 }
 
@@ -82,6 +84,7 @@ const waitingOf = (
       params,
       reason: approval.reason,
       why: approval.ruledBy && whyAsked(approval.ruledBy),
+      approve: approveLabel(approval.ruledBy),
       askedAt: DateTime.formatIso(approval.createdAt),
     })),
   );

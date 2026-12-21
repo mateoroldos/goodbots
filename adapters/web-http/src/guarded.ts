@@ -119,7 +119,10 @@ export const make =
     readonly refused?: ReadonlyArray<string> | undefined;
     readonly ca?: string | undefined;
   }) =>
-  (start: string): Effect.Effect<Fetched, FetchFailed> => {
+  (
+    start: string,
+    follows: (to: string) => boolean = () => true,
+  ): Effect.Effect<Fetched, FetchFailed> => {
     const failed = (reason: FetchFailed["reason"], detail: string) =>
       new FetchFailed({ url: start, reason, detail });
 
@@ -268,7 +271,18 @@ export const make =
             );
           }
 
-          return yield* hop(new URL(location, url), followed + 1);
+          const next = new URL(location, url);
+
+          if (!follows(next.href)) {
+            return yield* new FetchFailed({
+              url: start,
+              reason: "redirects",
+              to: next.href,
+              detail: `The page redirects to ${next.href.slice(0, 300)}, on a site this thread doesn't trust yet, so goodbots stopped. To go on, fetch that address: it asks the user first.`,
+            });
+          }
+
+          return yield* hop(next, followed + 1);
         }
 
         if (response.status < 200 || response.status >= 300) {

@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { Settings } from "@goodbots/core/settings";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
+import type { Web } from "@goodbots/core/web";
 import { Agents } from "@goodbots/core/agents";
 import { Versions } from "@goodbots/core/versions";
 import { Steps } from "@goodbots/core/steps";
@@ -39,14 +40,14 @@ import { AiError, Tool, Toolkit } from "effect/ai";
 import type { Prompt } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { agentsOnly, install, noon, randal, randalOnly, uuid } from "./fixtures.ts";
+import { agentsOnly, install, noon, noPages, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Steps, built on the projects the rest of the test uses. */
 type StepsLayer = Layer.Layer<
   Steps.Service,
   never,
-  Projects.Service | ThreadStore.Service | WebSearch.Service | SecureRandom
+  Projects.Service | ThreadStore.Service | WebSearch.Service | Web.Service | SecureRandom
 >;
 
 /** Everything Threads needs, with the model answering `replies` in order. */
@@ -62,6 +63,7 @@ const servicesWith = (
         randalOnly,
         ScriptedModel.layer(replies, model),
         WebSearch.off,
+        noPages,
         layerWebCrypto,
       ),
     ),
@@ -803,6 +805,7 @@ const threadsAmong = (
         Layer.merge(agentsOnly(...agents), settings),
         ScriptedModel.layer(replies, model),
         search,
+        noPages,
         layerWebCrypto,
       ),
     ),
@@ -842,10 +845,10 @@ it.effect(
       );
 
       assert.deepStrictEqual(listed, [
-        ["SetProjectStatus - projects", "WebSearch Exa anywhere"],
-        ["SetProjectStatus - projects"],
-        ["SetProjectStatus - projects"],
-        [],
+        ["SetProjectStatus - projects", "WebSearch Exa anywhere", "WebFetch - anywhere"],
+        ["SetProjectStatus - projects", "WebFetch - anywhere"],
+        ["SetProjectStatus - projects", "WebFetch - anywhere"],
+        ["WebFetch - anywhere"],
       ]);
 
       const missing = yield* Threads.Service.use((threads) => threads.tools(lost.id)).pipe(
@@ -1291,8 +1294,8 @@ it.effect(
       );
       assert.isTrue(readOutside(steps, turnId));
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["ReadResult", "SetProjectStatus"],
-        ["ReadResult", "SetProjectStatus"],
+        ["ReadResult", "SetProjectStatus", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "WebFetch"],
       ]);
     }).pipe(
       Effect.provide(
@@ -1679,7 +1682,7 @@ it.effect(
 );
 
 it.effect(
-  "lets an agent set its thread's project status, recorded as its activity, and returns a bad status to it; a thread outside a project gets no tools",
+  "lets an agent set its thread's project status, recorded as its activity, and returns a bad status to it; a thread outside a project doesn't get that tool",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
@@ -1723,10 +1726,10 @@ it.effect(
         [true, false],
       );
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["ReadResult", "SetProjectStatus"],
-        ["ReadResult", "SetProjectStatus"],
-        ["ReadResult", "SetProjectStatus"],
-        [],
+        ["ReadResult", "SetProjectStatus", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "WebFetch"],
+        ["ReadResult", "WebFetch"],
       ]);
     }).pipe(
       Effect.provide(
@@ -1766,7 +1769,7 @@ it.effect(
     }).pipe(
       Effect.provide(
         threadsAmong(
-          [Agent.make({ ...randal, rules: { SetProjectStatus: "never" } })],
+          [Agent.make({ ...randal, rules: { SetProjectStatus: "never", WebFetch: "never" } })],
           [
             Effect.succeed({ tool: "SetProjectStatus", params: { status: "All three booked." } }),
             Effect.succeed("I can't set the status."),

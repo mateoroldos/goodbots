@@ -138,6 +138,8 @@ export class FetchFailed extends Schema.TaggedError<
 >()("FetchFailed", {
   /** The address asked for, not the one a redirect led to. */
   url: Schema.String,
+  /** Where the page redirects, when goodbots stopped there: on a site the thread doesn't trust. */
+  to: Schema.optionalKey(Schema.String),
   reason: Schema.Literals([
     "blocked",
     "secret",

@@ -57,7 +57,7 @@ export const layerWith = ({
         : yield* Converter.make(spawn, { limit: convertLimit, megabytes: convertMegabytes });
 
       return Web.Service.of({
-        fetch: (url) =>
+        fetch: (url, follows) =>
           offline
             ? Effect.fail(
                 new FetchFailed({
@@ -66,7 +66,7 @@ export const layerWith = ({
                   detail: "goodbots is running offline, so it reads no page.",
                 }),
               )
-            : Effect.flatMap(guarded(url), (fetched) => Read.page(fetched, url, convert)),
+            : Effect.flatMap(guarded(url, follows), (fetched) => Read.page(fetched, url, convert)),
       });
     }),
   );

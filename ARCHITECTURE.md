@@ -96,4 +96,8 @@ One adapter runs the git CLI, which the image ships. On a laptop without git 2.2
 ## Approvals
 
 - An action that leaves the install passes a rule first: on its own, ask you, or never.
+- WebFetch reads on its own an address you wrote or a search gave. A link a page gave runs on its own only on a site the thread trusts: one of an address you wrote or a search gave, or one you allowed for the thread. On a new site it asks once, and approving allows the site for that thread. An address the thread doesn't hold asks, and one that seems to carry a key or token is refused, with no card.
+- A site is a host in full, `docs.example.org`, not the domain above it.
+- A page's link that redirects to a site the thread doesn't trust stops there: the address it leads to asks, as a link to a new site does, and its card names the link that redirects. A search made in a turn after that turn read a page gives addresses that run on their own, and trusts no site for them: the page may have asked for the search.
+- What remains: a site the thread trusts can learn what the agent read through which of its own links the agent follows. A call you approved follows its redirects wherever they lead. A search result's extract is a page's words too, and can ask for a second search whose sites are trusted. A thread holds only what you wrote and what it read; once memory and connections put private text in one, a private mark will make a page's links always ask.
 - An approval stores the exact action it allows. Approving it twice runs it once; it never expires.

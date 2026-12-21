@@ -41,6 +41,7 @@ import { Approvals } from "../approvals/approvals.ts";
 import { Models } from "../models/models.ts";
 import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
+import { Held } from "../web/held.ts";
 import { Results } from "./results.ts";
 import { Versions } from "../versions/versions.ts";
 import { EmptyReply, Failures, TurnFailed } from "./failures.ts";
@@ -364,12 +365,35 @@ export const layer = Layer.effect(
         yield* changed(thread.id);
       }).pipe(Effect.orDie);
 
+    /**
+     * What `thread` holds of the web, from its messages as `stored` and from the sites you allowed for it: those of
+     * the page calls you approved, in the turns that made any.
+     */
+    const heldIn = (thread: Thread, stored: ReadonlyArray<Message>) =>
+      Effect.gen(function* () {
+        const turns = Array.dedupe(
+          Array.filterMap(stored, ({ turnId, parts }) =>
+            Array.some(parts, (part) => part.type === "tool-call" && part.name === "WebFetch")
+              ? Result.succeed(turnId)
+              : Result.failVoid,
+          ),
+        );
+
+        const asked = yield* Effect.forEach(turns, (turnId) =>
+          approvals.requestedBy(requesterOf(thread, turnId)),
+        );
+
+        return Held.of(stored, Held.allowed(Array.flatten(asked)));
+      });
+
     /** The thread's messages as the agent's models read them, and the smallest window among those models. */
     const readable = ({ thread, agent, install }: Snapshot) =>
       Effect.gen(function* () {
         const window = yield* models.window(modelsOf(agent, install));
 
-        return { history: Results.bounded(yield* store.history(thread.id), window), window };
+        const stored = yield* store.history(thread.id);
+
+        return { history: Results.bounded(stored, window), window, stored };
       });
 
     /**
@@ -447,7 +471,7 @@ export const layer = Layer.effect(
       const heard = yield* Ref.make(false);
 
       const request = Effect.gen(function* () {
-        const { history } = yield* readable(snapshot);
+        const { history, stored } = yield* readable(snapshot);
 
         return steps
           .stream(
@@ -459,6 +483,8 @@ export const layer = Layer.effect(
             },
             StepPrompt.of(instructions, history, last),
             last,
+            // From the thread as stored: an address the model's cut left out is held all the same.
+            yield* heldIn(thread, stored),
           )
           .pipe(
             Stream.mapError(
@@ -658,9 +684,11 @@ export const layer = Layer.effect(
           const snapshot = yield* snapshotOf(thread, turnId, agentRead);
           const { agent, install } = snapshot;
 
-          const last = yield* Effect.fromOption(
-            Array.last(stepsIn(yield* store.history(thread.id), turnId)),
-          ).pipe(Effect.orDie);
+          const stored = yield* store.history(thread.id);
+
+          const last = yield* Effect.fromOption(Array.last(stepsIn(stored, turnId))).pipe(
+            Effect.orDie,
+          );
 
           const asked = Array.filter(
             last.parts,
@@ -691,7 +719,7 @@ export const layer = Layer.effect(
                   : Option.isSome(refusedAs)
                     ? { isFailure: true, result: refusedAs.value }
                     : yield* steps
-                        .call(thread, call)
+                        .call(thread, call, yield* heldIn(thread, stored))
                         .pipe(
                           Effect.catch((error) =>
                             Effect.succeed({ isFailure: true, result: error.message }),

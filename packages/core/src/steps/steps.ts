@@ -1,6 +1,6 @@
-import type { Policy, RuledBy } from "@goodbots/domain/rule";
+import type { Policy, RuledBy, Ruling } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
-import { Array, Context, DateTime, Effect, Layer, Option, Schema, Stream } from "effect";
+import { Array, Context, DateTime, Effect, Layer, Option, Record, Schema, Stream } from "effect";
 import type { AiError, Prompt, Response, Tool } from "effect/ai";
 import { LanguageModel, Toolkit } from "effect/ai";
 import type { SecureRandom } from "effect/crypto/SecureRandom";
@@ -10,7 +10,9 @@ import { ProjectTools } from "../tools/project-tools.ts";
 import { ResultTools } from "../tools/result-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
 import { WebTools } from "../tools/web-tools.ts";
+import { Held } from "../web/held.ts";
 import { Search } from "../web/search.ts";
+import type { Web } from "../web/web.ts";
 
 /** A piece of a step's answer as the model streams it, tool results included. */
 export type Part = Response.StreamPart<Record<string, Tool.Any>> & ReadMark & Ruled;
@@ -33,16 +35,25 @@ export interface Interface {
   /**
    * Streams the model's answer, offering the thread's tools and running each one it calls, except on the turn's
    * last step: its calls come back without results. A call `policy` doesn't allow outright doesn't run
-   * either: it comes back with an approval request. A tool its rules never allow isn't offered.
+   * either: it comes back with an approval request. A tool its rules never allow isn't offered. `held` is the
+   * addresses the thread holds, as `Held.of` gives them: WebFetch reads those on its own, and asks for any other.
    */
   readonly stream: (
     thread: Thread,
     policy: Policy,
     prompt: Prompt.Prompt,
     last: boolean,
+    held: Held.Addresses,
   ) => Stream.Stream<Part, AiError.AiError, LanguageModel.LanguageModel>;
-  /** Runs one call a step's model made, once, with the thread's tools: one you approved after the step ended. */
-  readonly call: (thread: Thread, call: Call) => Effect.Effect<Answer, AiError.AiError>;
+  /**
+   * Runs one call a step's model made, once, with the thread's tools: one you approved after the step ended. `held`
+   * is as for `stream`.
+   */
+  readonly call: (
+    thread: Thread,
+    call: Call,
+    held: Held.Addresses,
+  ) => Effect.Effect<Answer, AiError.AiError>;
   /**
    * The tools a thread offers an agent under `policy`, picked as a step picks them, without the one that reads a
    * long result again.
@@ -58,6 +69,9 @@ export interface Offered {
   /** Whether only a thread in a project offers it. */
   readonly inProjectsOnly: boolean;
 }
+
+/** The rule of one call of a tool, from its params, for a tool whose rule depends on them. */
+type Rulings = Readonly<Record<string, (params: Call["params"]) => Ruling>>;
 
 /** A tool call as a step's message stores it. */
 export interface Call {
@@ -84,15 +98,20 @@ const markOf = (
   return tool !== undefined && ToolRules.readsOutside(tool) ? { readOutside: true } : {};
 };
 
-/** What decided the rule of the tool named `name` under `policy`. */
+/** What decided the rule of a call of the tool named `name` under `policy`: `rulings` says, for a tool it names. */
 const ruledBy = (
   { tools }: { readonly tools: Readonly<Record<string, Tool.Any>> },
-  name: string,
+  { name, params }: Pick<Call, "name" | "params">,
   policy: Policy,
+  rulings: Rulings,
 ): Ruled => {
   const tool = tools[name];
 
-  return tool === undefined ? {} : { ruledBy: ToolRules.ruleOf(tool, policy).by };
+  if (tool === undefined) {
+    return {};
+  }
+
+  return { ruledBy: (rulings[name]?.(params) ?? ToolRules.ruleOf(tool, policy)).by };
 };
 
 /**
@@ -104,7 +123,11 @@ const ruledBy = (
  * read, and the turn goes on.
  */
 export const streamWith =
-  <T extends Record<string, Tool.Any>>(toolkit: Toolkit.WithHandler<T>, policy: Policy) =>
+  <T extends Record<string, Tool.Any>>(
+    toolkit: Toolkit.WithHandler<T>,
+    policy: Policy,
+    rulings: Rulings = {},
+  ) =>
   (prompt: Prompt.Prompt, last: boolean) =>
     LanguageModel.streamText({
       prompt,
@@ -117,7 +140,7 @@ export const streamWith =
     }).pipe(
       Stream.map((part): Part => {
         if (part.type === "tool-call") {
-          return { ...part, ...ruledBy(toolkit, part.name, policy) };
+          return { ...part, ...ruledBy(toolkit, part, policy, rulings) };
         }
 
         return part.type === "tool-result" ? { ...part, ...markOf(toolkit, part.name) } : part;
@@ -155,7 +178,7 @@ const reading = (policy: Policy, toolkits: ReadonlyArray<Toolkit.Any>): Policy =
     ? policy
     : { ...policy, rules: { ...policy.rules, [ResultTools.ReadResult.name]: "never" } };
 
-type Services = Projects.Service | ThreadStore.Service | SecureRandom;
+type Services = Projects.Service | ThreadStore.Service | Web.Service | SecureRandom;
 
 /** Any of goodbots' tools: its schemas and its handler need nothing more than the kit's handlers give. */
 type Own = Tool.Tool<
@@ -173,21 +196,27 @@ interface Kit {
   readonly toolkit: Toolkit.Any;
   readonly handlers: (thread: Thread) => Layer.Layer<never, never, Services>;
   readonly service: string | undefined;
+  readonly rulings: Rulings;
 }
 
 /** Pairs them while their types still say the handlers are this toolkit's: a list of kits forgets which is whose. */
 const kit = <T extends Record<string, Own>>(
   toolkit: Toolkit.Toolkit<T>,
   handlers: (thread: Thread) => Layer.Layer<Tool.HandlersFor<T>, never, Services>,
-  service?: string,
-): Kit => ({ toolkit, handlers, service });
+  { service, rulings = {} }: { readonly service?: string; readonly rulings?: Rulings } = {},
+): Kit => ({ toolkit, handlers, service, rulings });
 
-/** A thread's tools besides the reader: its project's when it is in one, and the web's that are set up. */
+/**
+ * A thread's tools besides the reader: its project's when it is in one, the page tool, and the search when one is set
+ * up. The page tool reads the addresses the thread holds, `held`, and any other only in a call you `approved`.
+ */
 const others = (
   inProject: boolean,
   policy: Policy,
   searcher: Option.Option<Search.Interface>,
   year: number,
+  held: Held.Addresses,
+  approved: boolean,
 ): ReadonlyArray<Kit> => [
   ...(inProject
     ? [
@@ -202,8 +231,13 @@ const others = (
       ]
     : []),
   ...Array.map(Option.toArray(searcher), (service) =>
-    kit(WebTools.toolkit(policy, year), () => WebTools.handlers(service, year), service.name),
+    kit(WebTools.toolkit(policy, year), () => WebTools.handlers(service, year), {
+      service: service.name,
+    }),
   ),
+  kit(WebTools.fetchToolkit(policy, held), () => WebTools.fetchHandlers(held, approved), {
+    rulings: { [WebTools.WebFetch.name]: WebTools.fetchRuling(policy, held) },
+  }),
 ];
 
 /**
@@ -222,8 +256,14 @@ export const layer = Layer.effect(
     const thisYear = Effect.map(DateTime.now, DateTime.getPartUtc("year"));
 
     /** The kits of a thread, in a project or not, under `policy`, and that policy with the reader's rule. */
-    const kitsOf = (inProject: boolean, policy: Policy, year: number) => {
-      const list = others(inProject, policy, searcher, year);
+    const kitsOf = (
+      inProject: boolean,
+      policy: Policy,
+      year: number,
+      held: Held.Addresses,
+      approved: boolean,
+    ) => {
+      const list = others(inProject, policy, searcher, year, held, approved);
 
       const allowed = reading(
         policy,
@@ -238,8 +278,18 @@ export const layer = Layer.effect(
     };
 
     /** The thread's tools as its agent may use them under `policy`, and that policy with the reader's rule. */
-    const toolsOf = (thread: Thread, policy: Policy, year: number) => {
-      const { all, allowed } = kitsOf(thread.projectId !== undefined, policy, year);
+    const toolsOf = (
+      thread: Thread,
+      policy: Policy,
+      year: number,
+      held: Held.Addresses,
+      approved: boolean,
+    ) => {
+      const { all, allowed } = kitsOf(thread.projectId !== undefined, policy, year, held, approved);
+
+      const rulings: Rulings = Record.fromEntries(
+        Array.flatMap(all, (kit) => Record.toEntries(kit.rulings)),
+      );
 
       // SAFETY: `kit` took each toolkit with its own handlers, so the merged toolkit finds every one it asks for.
       const ready = Toolkit.merge(...Array.map(all, ({ toolkit }) => toolkit)).pipe(
@@ -249,12 +299,12 @@ export const layer = Layer.effect(
         Effect.provide(services),
       ) as Effect.Effect<Toolkit.WithHandler<Record<string, Own>>>;
 
-      return { ready, allowed };
+      return { ready, allowed, rulings };
     };
 
     /** What those kits offer, but for the reader: it comes with the others, and does nothing you would name. */
     const namesOf = (inProject: boolean, policy: Policy, year: number) => {
-      const { list, allowed } = kitsOf(inProject, policy, year);
+      const { list, allowed } = kitsOf(inProject, policy, year, Held.nothing, false);
 
       return Array.flatMap(list, ({ toolkit, service }) =>
         Array.map(ToolRules.offered(toolkit.tools, allowed), (name) => ({ name, service })),
@@ -271,19 +321,27 @@ export const layer = Layer.effect(
             inProjectsOnly: !anywhere.has(tool.name),
           }));
         }),
-      stream: (thread, policy, prompt, last) =>
+      stream: (thread, policy, prompt, last, held) =>
         Stream.unwrap(
           Effect.gen(function* () {
-            const { ready, allowed } = toolsOf(thread, policy, yield* thisYear);
+            const { ready, allowed, rulings } = toolsOf(
+              thread,
+              policy,
+              yield* thisYear,
+              held,
+              false,
+            );
 
-            return streamWith(yield* ready, allowed)(prompt, last);
+            return streamWith(yield* ready, allowed, rulings)(prompt, last);
           }),
         ),
-      call: (thread, call) =>
+      call: (thread, call, held) =>
         Effect.gen(function* () {
           const unruled = { rules: undefined, install: {}, readOutside: false };
 
-          return yield* callWith(yield* toolsOf(thread, unruled, yield* thisYear).ready)(call);
+          return yield* callWith(
+            yield* toolsOf(thread, unruled, yield* thisYear, held, true).ready,
+          )(call);
         }),
     });
   }),
