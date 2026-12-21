@@ -69,7 +69,7 @@ export const layer = Layer.effect(
   ActivityLog.Service,
   Effect.gen(function* () {
     const database = yield* Drizzle.Service;
-    const { write, written } = yield* Writer;
+    const { written } = yield* Writer;
 
     const latest = Effect.fn("ActivityLog.latest")(function* (count: number) {
       const rows = yield* database.select().from(table).orderBy(desc(table.id)).limit(count);
@@ -77,10 +77,29 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }, Effect.orDie);
 
+    // Counted only when written, so recording an entry again wakes no reader.
+    const record = Effect.fn("ActivityLog.record")(
+      function* (entry: ActivityType) {
+        const row = yield* toRow(entry);
+
+        const added = yield* database
+          .insert(table)
+          .values({ ...row, kind: entry.action._tag })
+          .onConflictDoNothing()
+          .returning({ id: table.id });
+
+        if (added.length > 0) {
+          yield* SubscriptionRef.update(written, (count) => count + 1);
+        }
+      },
+      Effect.orDie,
+      Effect.uninterruptible,
+    );
+
     return ActivityLog.Service.of({
       latest,
       follow: SubscriptionRef.changes(written),
-      record: (entry) => write(entry, Effect.void),
+      record,
     });
   }),
 );

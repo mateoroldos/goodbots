@@ -1,4 +1,4 @@
-import type { Attribution } from "@goodbots/domain/activity";
+import type { Activity, Attribution } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { VersionDiff, VersionPage } from "@goodbots/domain/version";
@@ -31,6 +31,11 @@ export interface Interface {
     versionId: CommitId,
     by: Attribution,
   ) => Effect.Effect<Option.Option<CommitId>, VersionNotFound | RestoreRefused>;
+  /**
+   * The activity of the latest changes goodbots made to the workspace, as their versions name it, newest first: what
+   * the activity log should hold, so a change whose entry was never written gets it.
+   */
+  readonly recorded: Effect.Effect<ReadonlyArray<Activity>>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Versions") {}
@@ -41,6 +46,7 @@ export const none: Interface = {
   of: () => Effect.succeed({ versions: [], hasMore: false }),
   diff: (_, versionId) => Effect.fail(new VersionNotFound({ versionId })),
   restore: (_, versionId) => Effect.fail(new VersionNotFound({ versionId })),
+  recorded: Effect.succeed([]),
 };
 
 export * as Versions from "./versions.ts";

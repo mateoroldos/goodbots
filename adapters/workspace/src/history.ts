@@ -687,6 +687,7 @@ export const layer = ({ folder }: Options) =>
       return Versions.Service.of({
         of: (agentId, after) => WorkspaceLog.list(reading, agentId, after),
         diff: (agentId, versionId) => WorkspaceLog.diff(reading, agentId, versionId),
+        recorded: WorkspaceLog.recorded(reading),
         // Uninterruptible and in turn with `current`, for the same reasons.
         restore: (agentId, versionId, by) =>
           restore(folder, git, agentId, versionId, by).pipe(

@@ -55,6 +55,9 @@ export const layer = Layer.effect(
       return true;
     }, Effect.uninterruptible);
 
+    // A version made just before goodbots stopped, or while the database failed, has no entry: it gets it now.
+    yield* Effect.forEach(yield* versions.recorded, log.record);
+
     return Service.of({ restore });
   }),
 );

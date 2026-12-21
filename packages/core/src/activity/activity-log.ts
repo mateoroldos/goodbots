@@ -13,7 +13,7 @@ export interface Interface {
   readonly follow: Stream.Stream<number>;
   /**
    * Writes the entry of a change the database doesn't hold, once the change is made: a workspace change makes its
-   * version first, then records it here with the version's id.
+   * version first, then records it here with the version's id. An entry already written stays as it is.
    */
   readonly record: (entry: Activity) => Effect.Effect<void>;
 }

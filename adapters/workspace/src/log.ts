@@ -1,5 +1,7 @@
-import type { AgentId } from "@goodbots/domain/agent";
-import type { CommitId } from "@goodbots/domain/thread";
+import type { Activity } from "@goodbots/domain/activity";
+import { ActivityId, Actor, agentRestored } from "@goodbots/domain/activity";
+import { AgentId } from "@goodbots/domain/agent";
+import { CommitId } from "@goodbots/domain/thread";
 import type { Change, VersionDiff, VersionPage } from "@goodbots/domain/version";
 import { Version, VersionNotFound } from "@goodbots/domain/version";
 import { Array, Effect, Option, Record, Schema, String } from "effect";
@@ -121,6 +123,89 @@ export const diff = (git: Git, agentId: AgentId, versionId: CommitId) =>
     // The newest version at or before this one that changed the file: this one, or it didn't change it.
     Effect.filterOrFail(String.startsWith(versionId), () => undefined),
     Effect.mapBoth({ onFailure: () => new VersionNotFound({ versionId }), onSuccess: parse }),
+  );
+
+/** How many of the latest changes goodbots made are read back: a change is recorded at once, so few can lack it. */
+const lookBack = 20;
+
+/** A change goodbots made, as its version tells it: the author, the date, the file, and what its trailers name. */
+const Told = Schema.Struct({
+  version: CommitId,
+  name: Schema.String,
+  email: Schema.String,
+  at: Schema.DateTimeUtcFromString,
+  activityId: ActivityId,
+  restored: CommitId,
+  agentId: AgentId,
+});
+
+/** Who made a version, by the address goodbots wrote it under. Any other address is someone else's commit. */
+const actorOf = (name: string, email: string): Option.Option<Actor> => {
+  if (email === "you@goodbots.invalid") {
+    return Option.some(Actor.cases.You.make({}));
+  }
+
+  if (email === "agent@goodbots.invalid") {
+    return Option.map(Schema.decodeUnknownOption(AgentId)(name), (agentId) =>
+      Actor.cases.Agent.make({ agentId }),
+    );
+  }
+
+  return email === "client@goodbots.invalid"
+    ? Option.some(Actor.cases.Outside.make({ client: name }))
+    : Option.none();
+};
+
+/**
+ * The activity of the latest restores goodbots made, newest first, rebuilt from their versions: the author, the date
+ * and the trailers `Activity` and `Restores`. A version that doesn't tell all of it is left out, and when git can't
+ * read the history there are none, which the log explains.
+ */
+export const recorded = (git: Git) =>
+  git([
+    "log",
+    ...plain,
+    "--first-parent",
+    `--max-count=${lookBack}`,
+    "--grep=^Activity: act_",
+    "--name-only",
+    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,valueonly,separator=)%x00",
+    "HEAD",
+  ]).pipe(
+    Effect.map((printed) =>
+      Array.getSomes(
+        Array.map(Array.filter(String.split(printed, "\u0001"), String.isNonEmpty), (entry) => {
+          const [version, name = "", email = "", at, activityId, restored, files = ""] =
+            String.split(entry, "\0");
+
+          const told = Schema.decodeUnknownOption(Told)({
+            version,
+            name,
+            email,
+            at,
+            activityId,
+            restored,
+            agentId: /^agents\/(.+)\.md$/.exec(String.trim(files))?.[1],
+          });
+
+          return Option.flatMap(told, (change) =>
+            Option.map(actorOf(change.name, change.email), (actor) =>
+              agentRestored(
+                { agentId: change.agentId, restored: change.restored, version: change.version },
+                change.at,
+                { activityId: change.activityId, actor },
+              ),
+            ),
+          );
+        }),
+      ),
+    ),
+    Effect.catch(({ message }) =>
+      Effect.as(
+        Effect.logWarning(`Can't read the changes goodbots made: ${message}`),
+        Array.empty<Activity>(),
+      ),
+    ),
   );
 
 export * as WorkspaceLog from "./log.ts";
