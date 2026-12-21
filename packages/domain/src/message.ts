@@ -1,6 +1,8 @@
 import { Array, Option, Result, Schema } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
+import { ProjectId } from "./project.ts";
+import { Text } from "./text.ts";
 import { ThreadId } from "./thread.ts";
 import { TurnId } from "./turn.ts";
 
@@ -104,6 +106,16 @@ export const Message = Schema.Struct({
 });
 
 export type Message = typeof Message.Type;
+
+/** What you send to start a thread: its agent, and your first message. */
+export const FirstMessage = Schema.Struct({
+  agentId: AgentId,
+  projectId: Schema.optionalKey(ProjectId),
+  messageId: MessageId,
+  text: Text,
+});
+
+export type FirstMessage = typeof FirstMessage.Type;
 
 /** A message id names one message: this id was sent before with another thread, author or text. */
 export class MessageIdTaken extends Schema.TaggedError<

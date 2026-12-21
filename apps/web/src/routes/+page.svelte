@@ -2,7 +2,8 @@
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
   import RecentActivity from "#lib/activity/RecentActivity.svelte";
-  import StartThreadForm from "#lib/threads/StartThreadForm.svelte";
+  import { resolve } from "$app/paths";
+  import { Button } from "@goodbots/ui/ui/button";
 
   const waiting = $derived((await waitingOnYou()).length);
 </script>
@@ -38,7 +39,7 @@
           </p>
         </hgroup>
 
-        <StartThreadForm />
+        <Button href={resolve("/threads/new")} class="justify-self-start">New thread</Button>
       </section>
     </div>
 

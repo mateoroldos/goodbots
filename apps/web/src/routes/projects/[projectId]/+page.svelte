@@ -3,7 +3,7 @@
   import { page } from "$app/state";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { getProject } from "#lib/projects/projects.remote.ts";
-  import StartThreadForm from "#lib/threads/StartThreadForm.svelte";
+  import { Button } from "@goodbots/ui/ui/button";
   import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
 
   const project = $derived(await getProject(page.params.projectId ?? ""));
@@ -45,8 +45,7 @@
     {/if}
   </section>
 
-  <section aria-labelledby="start" class="grid max-w-md gap-4">
-    <h2 id="start" class="text-sm font-medium text-muted-foreground">Start a thread here</h2>
-    <StartThreadForm projectId={project.id} />
-  </section>
+  <Button href={`${resolve("/threads/new")}?projectId=${project.id}`} class="justify-self-start"
+    >New thread here</Button
+  >
 </div>
