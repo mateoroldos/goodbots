@@ -1,7 +1,7 @@
-import type { Policy, Reach } from "@goodbots/domain/rule";
+import type { Policy, Reach, Ruling } from "@goodbots/domain/rule";
 import { ruleFor } from "@goodbots/domain/rule";
 import type { Schema } from "effect";
-import { Array, Context, Record, Result } from "effect";
+import { Array, Context, Predicate, Record, Result } from "effect";
 import { Tool } from "effect/ai";
 
 interface Annotated {
@@ -30,6 +30,12 @@ export const offered = (tools: Readonly<Record<string, Annotated>>, policy: Poli
   Array.filterMap(Record.values(tools), (tool) =>
     ruleOf(tool, policy).rule === "never" ? Result.failVoid : Result.succeed(tool.name),
   );
+
+/** What a call answers when `ruling` never allows its tool: whose rules they are, and that it didn't run. */
+export const refusal = ({ by }: Ruling) =>
+  Predicate.isTagged(by, "InstallFile")
+    ? "goodbots.yaml's rules don't allow this tool. It did not run."
+    : "This agent's rules don't allow this tool. It did not run.";
 
 /**
  * `tool` as an agent may use it under `policy`. A call its rule doesn't allow outright comes back unrun, as an

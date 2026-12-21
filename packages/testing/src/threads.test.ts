@@ -1779,6 +1779,45 @@ it.effect(
     ),
 );
 
+it.effect(
+  "refuses a call to the reader of long results when the agent's rules leave it no tool, and asks nothing of you",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const approvals = yield* Approvals.Service;
+      const thread = yield* startFlights;
+      const { turnId } = yield* post(thread.id, "Read the rest.");
+
+      const turn = yield* reached(thread.id, turnId, (status) => status !== "running");
+      const [, step] = yield* threads.history(thread.id);
+
+      assert.strictEqual(outcome(turn), "done ");
+      assert.deepStrictEqual(yield* approvals.pending, []);
+      assert.deepStrictEqual(
+        Array.filter(step?.parts ?? [], ({ type }) => type === "tool-result"),
+        [
+          {
+            type: "tool-result",
+            id: "call-1",
+            name: "ReadResult",
+            isFailure: true,
+            result: "This agent's rules don't allow this tool. It did not run.",
+          },
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [Agent.make({ ...randal, rules: { WebFetch: "never" } })],
+          [
+            Effect.succeed({ tool: "ReadResult", params: { result: "msg/call-1", from: 0 } }),
+            Effect.succeed("I can't read it."),
+          ],
+        ),
+      ),
+    ),
+);
+
 /** A model call that fails the way `reason` says. */
 const failingWith = (reason: AiError.AiErrorReason) =>
   Effect.fail(AiError.make({ module: "test", method: "streamText", reason }));

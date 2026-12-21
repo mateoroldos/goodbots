@@ -1,5 +1,6 @@
 import { Array, Option, Result, String, Struct } from "effect";
 import type { Steps } from "../steps/steps.ts";
+import { ToolRules } from "../tools/tool-rules.ts";
 import { StepPrompt } from "./step-prompt.ts";
 
 /** What a call answers when its tool didn't run: on the last step, or when the tool gives no result here. */
@@ -63,15 +64,9 @@ export const tellsCalls = (part: Steps.Part) => callParts.has(part.type);
 
 /**
  * What a finished step's parts store and ask: the text the model wrote, its calls, their results, the calls asked
- * of you, and the tokens counted. `refusal` gives what a call to a tool answers when the rules never allow it.
+ * of you, and the tokens counted. A call its step ruled `never` is refused, not asked.
  */
-export const settle = (
-  parts: ReadonlyArray<Steps.Part>,
-  {
-    last,
-    refusal,
-  }: { readonly last: boolean; readonly refusal: (tool: string) => Option.Option<string> },
-) => {
+export const settle = (parts: ReadonlyArray<Steps.Part>, { last }: { readonly last: boolean }) => {
   const text = String.trim(
     Array.join(
       Array.filterMap(parts, (part) =>
@@ -85,13 +80,22 @@ export const settle = (
   const results = resultsOf(parts);
   const held = heldIn(parts);
 
+  // What a call the rules never allow answers, by the call's id.
+  const refused = new Map(
+    Array.filterMap(parts, (part) =>
+      part.type === "tool-call" && part.ruling?.rule === "never"
+        ? Result.succeed([part.id, ToolRules.refusal(part.ruling)] as const)
+        : Result.failVoid,
+    ),
+  );
+
   // Calls the rules held back: refused at once when they never allow the tool, else asked of you.
   const asked = Array.filterMap(parts, (part) =>
     part.type === "tool-call" &&
     !part.providerExecuted &&
     held.has(part.id) &&
-    Option.isNone(refusal(part.name))
-      ? Result.succeed(Struct.pick(part, ["id", "name", "params", "ruledBy"]))
+    !refused.has(part.id)
+      ? Result.succeed(Struct.pick(part, ["id", "name", "params", "ruling"]))
       : Result.failVoid,
   );
 
@@ -103,13 +107,7 @@ export const settle = (
       Array.some(asked, (call) => call.id === id)
         ? Result.failVoid
         : Result.succeed(
-            unrun(
-              id,
-              name,
-              held.has(id)
-                ? Option.getOrElse(refusal(name), () => unanswered(last))
-                : unanswered(last),
-            ),
+            unrun(id, name, (held.has(id) ? refused.get(id) : undefined) ?? unanswered(last)),
           ),
     ),
   ];
