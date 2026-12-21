@@ -69,7 +69,7 @@ export const layer = Layer.effect(
   ActivityLog.Service,
   Effect.gen(function* () {
     const database = yield* Drizzle.Service;
-    const { written } = yield* Writer;
+    const { write, written } = yield* Writer;
 
     const latest = Effect.fn("ActivityLog.latest")(function* (count: number) {
       const rows = yield* database.select().from(table).orderBy(desc(table.id)).limit(count);
@@ -77,7 +77,11 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }, Effect.orDie);
 
-    return ActivityLog.Service.of({ latest, follow: SubscriptionRef.changes(written) });
+    return ActivityLog.Service.of({
+      latest,
+      follow: SubscriptionRef.changes(written),
+      record: (entry) => write(entry, Effect.void),
+    });
   }),
 );
 

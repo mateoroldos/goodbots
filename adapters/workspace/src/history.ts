@@ -21,6 +21,8 @@ import { Versions } from "@goodbots/core/versions";
 import { WorkspaceAgents } from "./agents.ts";
 import { WorkspaceLog } from "./log.ts";
 import { WorkspaceSettings } from "./settings.ts";
+import type { Attribution } from "@goodbots/domain/activity";
+import { Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import { RestoreRefused, VersionNotFound } from "@goodbots/domain/version";
@@ -558,15 +560,23 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
   return yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"])));
 });
 
+/** Who made a version in goodbots, as git names an author. */
+const authorOf = Actor.match({
+  You: () => "You <you@goodbots.invalid>",
+  Agent: ({ agentId }) => `${agentId} <agent@goodbots.invalid>`,
+  Outside: ({ client }) => `${client} <client@goodbots.invalid>`,
+});
+
 /**
- * Writes `agentId`'s file as the version `versionId` left it and commits it in your name, with a trailer that names
- * that version. The edits made outside goodbots are saved first, as a version of their own.
+ * Writes `agentId`'s file as the version `versionId` left it and commits it in the actor's name, with trailers that
+ * name that version and the activity. The edits made outside goodbots are saved first, as a version of their own.
  */
 const restore = Effect.fn("WorkspaceHistory.restore")(function* (
   folder: string,
   git: Git,
   agentId: AgentId,
   versionId: CommitId,
+  by: Attribution,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -600,14 +610,14 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
 
   yield* git(["checkout", versionId, "--", file]);
 
-  return yield* git(
+  const made = yield* git(
     [
       "commit",
       "--quiet",
       "--only",
-      "--author=You <you@goodbots.invalid>",
+      `--author=${authorOf(by.actor)}`,
       `--message=Restored version ${versionId.slice(0, 7)}`,
-      `--message=Restores: ${versionId}`,
+      `--message=Restores: ${versionId}\nActivity: ${by.activityId}`,
       ...named,
     ],
     file,
@@ -615,6 +625,12 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
     Effect.as(true),
     Effect.catchIf(isUnchanged, () => Effect.succeed(false)),
   );
+
+  if (!made) {
+    return Option.none<CommitId>();
+  }
+
+  return Option.some(yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"]))));
 });
 
 /** Where goodbots keeps the latest version it answered, so git never deletes one a thread or turn recorded. */
@@ -669,8 +685,8 @@ export const layer = ({ folder }: Options) =>
         of: (agentId, after) => WorkspaceLog.list(reading, agentId, after),
         diff: (agentId, versionId) => WorkspaceLog.diff(reading, agentId, versionId),
         // Uninterruptible and in turn with `current`, for the same reasons.
-        restore: (agentId, versionId) =>
-          restore(folder, git, agentId, versionId).pipe(
+        restore: (agentId, versionId, by) =>
+          restore(folder, git, agentId, versionId, by).pipe(
             Effect.provideContext(context),
             Effect.mapError((error) =>
               Schema.is(VersionNotFound)(error)

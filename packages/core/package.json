@@ -15,6 +15,7 @@
     "./threads": "./src/threads/threads.ts",
     "./settings": "./src/settings/settings.ts",
     "./steps": "./src/steps/steps.ts",
+    "./history": "./src/versions/history.ts",
     "./versions": "./src/versions/versions.ts",
     "./held": "./src/web/held.ts",
     "./web": "./src/web/web.ts",

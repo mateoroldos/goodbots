@@ -1,7 +1,9 @@
 import { error } from "@sveltejs/kit";
 import { command, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
+import { History } from "@goodbots/core/history";
 import { Versions } from "@goodbots/core/versions";
+import { Actor } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Schema } from "effect";
@@ -64,7 +66,9 @@ export const restoreVersion = command(
   Schema.toStandardSchemaV1(Schema.Struct({ agentId: AgentId, versionId: CommitId })),
   ({ agentId, versionId }) =>
     CoreRuntime.run(
-      Versions.Service.use((versions) => versions.restore(agentId, versionId)),
+      History.Service.use((history) =>
+        history.restore(agentId, versionId, Actor.cases.You.make({})),
+      ),
       (failure) =>
         Match.valueTags(failure, {
           VersionNotFound: () => error(404, "This version isn't in the history."),

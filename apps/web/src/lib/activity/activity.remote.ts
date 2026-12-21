@@ -6,6 +6,7 @@ import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import type { Activity } from "@goodbots/domain/activity";
 import { Action, Actor } from "@goodbots/domain/activity";
+import type { AgentId } from "@goodbots/domain/agent";
 import type { ApprovalId } from "@goodbots/domain/approval";
 import { Array, DateTime, Effect, Option } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
@@ -44,14 +45,16 @@ export const recentActivity = query(() =>
         Threads.Service.use((threads) => threads.list),
       ]);
 
+      const nameOf = (agentId: AgentId) =>
+        agents.get(agentId).pipe(
+          Effect.map(({ agent }) => agent.name),
+          Effect.orElseSucceed(() => `${agentId} (renamed or removed)`),
+        );
+
       const whoOf = (actor: Actor) =>
         Actor.match(actor, {
           You: () => Effect.succeed("You"),
-          Agent: ({ agentId }) =>
-            agents.get(agentId).pipe(
-              Effect.map(({ agent }) => agent.name),
-              Effect.orElseSucceed(() => `${agentId} (renamed or removed)`),
-            ),
+          Agent: ({ agentId }) => nameOf(agentId),
           Outside: ({ client }) => Effect.succeed(client),
         });
 
@@ -86,6 +89,10 @@ export const recentActivity = query(() =>
               })),
             ThreadStarted: ({ threadId }) =>
               Effect.succeed({ text: `${who} started ${titleOf(threads, threadId)}.` }),
+            AgentRestored: ({ agentId, restored }) =>
+              Effect.map(nameOf(agentId), (name) => ({
+                text: `${who} restored ${name} to version ${restored.slice(0, 7)}.`,
+              })),
           });
 
           return { id: entry.id, ...said, at: DateTime.formatIso(entry.createdAt) };
