@@ -4,6 +4,7 @@ import { FetchFailed } from "@goodbots/domain/web";
 import type { Duration } from "effect";
 import { Config, Effect, Layer, Option } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
+import { Addresses } from "./addresses.ts";
 import { Brave } from "./brave.ts";
 import { Converter } from "./converter.ts";
 import { Exa } from "./exa.ts";
@@ -34,6 +35,7 @@ export const layerWith = ({
   privateOk = false,
   offline = false,
   networks,
+  refused,
   ca,
   spawn = () => new Worker(workerFile),
   convertLimit,
@@ -47,6 +49,7 @@ export const layerWith = ({
   readonly resolve?: Guarded.Resolve;
   readonly privateOk?: boolean;
   readonly networks?: ReadonlyArray<string>;
+  readonly refused?: ReadonlyArray<string>;
   readonly ca?: string;
   /** Nothing leaves the machine: every page is unreachable. */
   readonly offline?: boolean;
@@ -59,7 +62,7 @@ export const layerWith = ({
     Web.Service,
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
-      const guarded = Guarded.make({ client, resolve, privateOk, networks, ca });
+      const guarded = Guarded.make({ client, resolve, privateOk, networks, refused, ca });
 
       // Offline reads no page, so it starts no worker.
       const convert: Converter.Convert = offline
@@ -100,6 +103,11 @@ export const layerWith = ({
  * wiki on your LAN; cloud metadata addresses stay closed. Any other value stops goodbots. `HTTP_PROXY`, when set, is
  * used.
  *
+ * `GOODBOTS_WEB_REFUSE` lists more addresses and networks it never reads, such as `203.0.113.7,203.0.113.0/24`,
+ * whatever `GOODBOTS_WEB_PRIVATE` says. goodbots already refuses the networks of its own interfaces; in a container
+ * those aren't the host's, so the Docker image will fill this with the host's address. An entry that is neither an
+ * address nor a network is skipped with a warning.
+ *
  * With `GOODBOTS_OFFLINE` set, as `bun run dev:offline` sets it, there is no search and no page is read, whatever is
  * set: nothing leaves the machine.
  */
@@ -116,6 +124,16 @@ export const layer = Layer.unwrap(
       Effect.orDie,
     );
 
+    const refuse = Addresses.listed(
+      Option.getOrElse(yield* Config.option(Config.String("GOODBOTS_WEB_REFUSE")), () => ""),
+    );
+
+    yield* Effect.forEach(refuse.skipped, (entry) =>
+      Effect.logWarning(
+        `Skipping ${JSON.stringify(entry)} in GOODBOTS_WEB_REFUSE: it is neither an address nor a network.`,
+      ),
+    );
+
     const exaKey = yield* Config.option(Config.Redacted("EXA_API_KEY"));
     const braveKey = yield* Config.option(Config.Redacted("BRAVE_API_KEY"));
     const searxng = yield* Config.option(Config.URL("SEARXNG_URL")).pipe(Effect.orDie);
@@ -127,7 +145,13 @@ export const layer = Layer.unwrap(
       );
     }
 
-    return layerWith({ exaKey, braveKey, searxng, privateOk: Option.isSome(privately) });
+    return layerWith({
+      exaKey,
+      braveKey,
+      searxng,
+      privateOk: Option.isSome(privately),
+      refused: refuse.networks,
+    });
   }),
 ).pipe(Layer.provide(FetchHttpClient.layer));
 
