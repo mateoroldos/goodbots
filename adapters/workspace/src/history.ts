@@ -70,6 +70,16 @@ class GitLeftOut extends Schema.TaggedError<GitLeftOut, { readonly brand: unique
   }
 }
 
+/** A file you saved again while goodbots was restoring it: restoring over it would lose what you wrote. */
+class GitEdited extends Schema.TaggedError<GitEdited, { readonly brand: unique symbol }>()(
+  "WorkspaceHistory.GitEdited",
+  { file: Schema.String },
+) {
+  override get message() {
+    return `${this.file} changed while goodbots was restoring it, so it stays as you saved it. Restore the version again once you're done editing.`;
+  }
+}
+
 /**
  * An agent file goodbots reads that git holds under a name differing only in case: git set to ignore case, as on
  * macOS, can't see a rename that changes only case.
@@ -115,7 +125,7 @@ class GitUnavailable extends Schema.TaggedError<
 
 /** Whether a failure is one you can end, by doing what its message says. Any other is a fault in the storage. */
 const isYours = Schema.is(
-  Schema.Union([GitLocked, GitLeftOut, GitCaseOnly, GitUnfinished, GitUntrusted]),
+  Schema.Union([GitLocked, GitLeftOut, GitEdited, GitCaseOnly, GitUnfinished, GitUntrusted]),
 );
 
 /** The first git whose `init` names the branch. */
@@ -621,6 +631,21 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
     ),
   );
 
+  /** The file as it reads, by the name git gives its content; none when it isn't there. */
+  const read = Effect.gen(function* () {
+    return (yield* fileSystem.exists(target))
+      ? Option.some(yield* git(["hash-object", "--", file]))
+      : Option.none<string>();
+  });
+
+  const held = yield* Effect.option(git(["rev-parse", `HEAD:${file}`]));
+  const saved = yield* read;
+
+  // A file the version at hand doesn't hold as it reads, after the save above, is one History can't hold.
+  if (!Equal.equals(held, saved)) {
+    return yield* new GitLeftOut({ files: [file] });
+  }
+
   const draft = yield* fileSystem.makeTempDirectoryScoped({
     directory: folder,
     prefix: ".goodbots-",
@@ -630,16 +655,9 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
     // Into a folder of its own, so your file stays as you left it until the check below.
     yield* git([`--work-tree=${draft}`, "checkout", versionId, "--", file]);
 
-    const held = yield* Effect.option(git(["rev-parse", `HEAD:${file}`]));
-
-    const read = (yield* fileSystem.exists(target))
-      ? Option.some(yield* git(["hash-object", "--", file]))
-      : Option.none<string>();
-
-    // A file the version at hand doesn't hold as it reads now would be lost: you saved it as the restore ran, or
-    // History can't hold it.
-    if (!Equal.equals(held, read)) {
-      return yield* new GitLeftOut({ files: [file] });
+    // An edit you saved after that read is in no version, and would be lost.
+    if (!Equal.equals(saved, yield* read)) {
+      return yield* new GitEdited({ file });
     }
 
     // In one step, right after the check: an edit saved between the two is the only one a restore can lose.
@@ -728,10 +746,14 @@ export const layer = ({ folder }: Options) =>
         // Uninterruptible and in turn with `current`, for the same reasons.
         restore: (agentId, versionId, by) =>
           restore(folder, git, agentId, versionId, by).pipe(
-            // Once more from the start when the file changed as the restore ran, which saves that edit as a version.
+            // Once more from the start when the file isn't as HEAD holds it or changed as the restore ran: an edit
+            // you saved meanwhile becomes a version, and a file History can't hold fails the same way again.
             Effect.retry({
               times: 1,
-              while: Predicate.isTagged("WorkspaceHistory.GitLeftOut"),
+              while: Predicate.or(
+                Predicate.isTagged("WorkspaceHistory.GitEdited"),
+                Predicate.isTagged("WorkspaceHistory.GitLeftOut"),
+              ),
             }),
             Effect.provideContext(context),
             Effect.catch((error): Effect.Effect<never, VersionNotFound | RestoreRefused> => {
