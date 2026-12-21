@@ -589,6 +589,7 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const file = WorkspaceLog.fileOf(agentId);
+  const target = path.join(folder, file);
 
   // A file History can't hold stops the restore only when it is the one to restore: the others it leaves alone.
   yield* saveOutside(folder, git).pipe(
@@ -620,17 +621,34 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
     ),
   );
 
-  // A file the version at hand doesn't hold as it reads now, because History can't hold it, would be lost.
-  if (yield* fileSystem.exists(path.join(folder, file))) {
-    const held = yield* Effect.option(git(["rev-parse", `HEAD:${file}`]));
-    const read = yield* git(["hash-object", "--", file]);
+  const draft = yield* fileSystem.makeTempDirectoryScoped({
+    directory: folder,
+    prefix: ".goodbots-",
+  });
 
-    if (!Option.contains(held, read)) {
+  yield* Effect.gen(function* () {
+    // Into a folder of its own, so your file stays as you left it until the check below.
+    yield* git([`--work-tree=${draft}`, "checkout", versionId, "--", file]);
+
+    const held = yield* Effect.option(git(["rev-parse", `HEAD:${file}`]));
+
+    const read = (yield* fileSystem.exists(target))
+      ? Option.some(yield* git(["hash-object", "--", file]))
+      : Option.none<string>();
+
+    // A file the version at hand doesn't hold as it reads now would be lost: you saved it as the restore ran, or
+    // History can't hold it.
+    if (!Equal.equals(held, read)) {
       return yield* new GitLeftOut({ files: [file] });
     }
-  }
 
-  yield* git(["checkout", versionId, "--", file]);
+    // In one step, right after the check: an edit saved between the two is the only one a restore can lose.
+    yield* fileSystem.makeDirectory(path.dirname(target), { recursive: true });
+    yield* fileSystem.rename(path.join(draft, file), target);
+  }).pipe(
+    // The checkout staged the old file. Without the file in place, that is taken back.
+    Effect.onError(() => Effect.ignore(git(["reset", "--quiet", "--", file]))),
+  );
 
   const made = yield* git(
     [
@@ -653,7 +671,7 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
   }
 
   return Option.some(yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"]))));
-});
+}, Effect.scoped);
 
 /** Where goodbots keeps the latest version it answered, so git never deletes one a thread or turn recorded. */
 const lastSeen = "refs/goodbots/last-seen";
@@ -710,6 +728,11 @@ export const layer = ({ folder }: Options) =>
         // Uninterruptible and in turn with `current`, for the same reasons.
         restore: (agentId, versionId, by) =>
           restore(folder, git, agentId, versionId, by).pipe(
+            // Once more from the start when the file changed as the restore ran, which saves that edit as a version.
+            Effect.retry({
+              times: 1,
+              while: Predicate.isTagged("WorkspaceHistory.GitLeftOut"),
+            }),
             Effect.provideContext(context),
             Effect.catch((error): Effect.Effect<never, VersionNotFound | RestoreRefused> => {
               if (Schema.is(VersionNotFound)(error)) {
