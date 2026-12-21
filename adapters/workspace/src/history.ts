@@ -560,11 +560,14 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
   return yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"])));
 });
 
+/** A name as git takes an author's: on one line, without the marks that end a name, and never empty. */
+const nameOf = (name: string) => String.trim(name.replaceAll(/[<>\n\r]/g, " ")) || "unnamed";
+
 /** Who made a version in goodbots, as git names an author. */
 const authorOf = Actor.match({
   You: () => "You <you@goodbots.invalid>",
   Agent: ({ agentId }) => `${agentId} <agent@goodbots.invalid>`,
-  Outside: ({ client }) => `${client} <client@goodbots.invalid>`,
+  Outside: ({ client }) => `${nameOf(client)} <client@goodbots.invalid>`,
 });
 
 /**
