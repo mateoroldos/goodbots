@@ -4,11 +4,11 @@ import { History } from "@goodbots/core/history";
 import { Versions } from "@goodbots/core/versions";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import type { Attribution } from "@goodbots/domain/activity";
-import { Action, Actor } from "@goodbots/domain/activity";
+import { Action, ActivityId, Actor, agentRestored } from "@goodbots/domain/activity";
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, Effect, Layer, Option, Ref } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
-import { randal } from "./fixtures.ts";
+import { noon, randal, uuid } from "./fixtures.ts";
 
 const older = CommitId.make("1".repeat(40));
 const same = CommitId.make("2".repeat(40));
@@ -74,4 +74,38 @@ it.effect(
       );
     }).pipe(Effect.provide(historyNoting(asked)));
   },
+);
+
+/** A restore the workspace holds as a version, whose activity the database may lack. */
+const unrecorded = agentRestored({ agentId: randal.id, restored: older, version: made }, noon, {
+  activityId: ActivityId.fromUuid(uuid(7)),
+  actor: Actor.cases.You.make({}),
+});
+
+it.effect(
+  "writes at start the activity of a restore the workspace holds and the log lacks, once however often it starts",
+  () =>
+    Effect.gen(function* () {
+      const log = yield* ActivityLog.Service;
+
+      // A second start over the same database.
+      yield* Layer.build(Layer.fresh(History.layer));
+
+      assert.deepStrictEqual(yield* log.latest(10), [unrecorded]);
+    }).pipe(
+      Effect.provide(
+        History.layer.pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              SqliteDatabase.layer({ filename: ":memory:" }),
+              layerWebCrypto,
+              Layer.succeed(
+                Versions.Service,
+                Versions.Service.of({ ...Versions.none, recorded: Effect.succeed([unrecorded]) }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
 );

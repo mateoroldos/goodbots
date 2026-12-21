@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
 import { Versions } from "@goodbots/core/versions";
-import { ActivityId, Actor } from "@goodbots/domain/activity";
+import { Action, ActivityId, Actor } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import type { Version } from "@goodbots/domain/version";
@@ -1382,6 +1382,53 @@ exec ${Bun.which("git")} "$@"
         assert.deepStrictEqual(yield* git(folder, "log", "--max-count=1", "--format=%an <%ae>"), [
           author,
         ]);
+      }),
+  );
+
+  it.effect(
+    "tells the activity of the restores goodbots made, from their versions, and of no commit that only claims one",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia });
+
+        yield* start(folder);
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+
+        const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
+
+        const { made, recorded } = yield* Effect.gen(function* () {
+          const versions = yield* Versions.Service;
+          const made = yield* versions.restore(miaId, CommitId.make(first), byYou);
+
+          yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be kind.\n`);
+          yield* git(
+            folder,
+            ...you,
+            "commit",
+            "--quiet",
+            "--all",
+            "--message=Mine",
+            `--message=Restores: ${first}\nActivity: act_0193b2c4-5d6e-7f80-9a1b-000000000002`,
+          );
+
+          return { made, recorded: yield* versions.recorded };
+        }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+        assert.deepStrictEqual(
+          Array.map(recorded, ({ id, actor, action }) => ({ id, actor, action })),
+          [
+            {
+              id: byYou.activityId,
+              actor: byYou.actor,
+              action: Action.cases.AgentRestored.make({
+                agentId: miaId,
+                restored: CommitId.make(first),
+                version: Option.getOrThrow(made),
+              }),
+            },
+          ],
+        );
       }),
   );
 });
