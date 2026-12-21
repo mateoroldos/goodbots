@@ -15,11 +15,11 @@
   const { avatar }: Props = $props();
 
   const diff: Array<Line> = [
-    { kind: "same", text: "With friends, never commit money without an OK." },
-    { kind: "removed", text: "If something is unclear, ask the person." },
-    { kind: "added", text: "If the doubt is small, decide and say so." },
-    { kind: "added", text: "If it changes money or dates, ask." },
-    { kind: "same", text: "Before sending something new, prepare it as a draft." },
+    { kind: "same", text: "Send invoices on the first working day." },
+    { kind: "removed", text: "If a client hasn’t paid, wait for you." },
+    { kind: "added", text: "If a client is 15 days late, draft a reminder." },
+    { kind: "added", text: "Reminders wait for your OK." },
+    { kind: "same", text: "Never pay anything on your own." },
   ];
 
   const sign = { same: "", removed: "−", added: "+" };
@@ -91,7 +91,7 @@
       decoding="async"
       class="size-4.5 rounded-[5px] [image-rendering:pixelated]"
     />
-    <span class="font-mono">randal/instructions.md</span>
+    <span class="font-mono">agents/alan.md</span>
     {#if current === "proposed"}
       <span class="diff-added-text font-mono"
         ><span class="sr-only">2 lines added,</span><span aria-hidden="true">+2</span></span
@@ -136,9 +136,9 @@
     {/if}
     <p class="text-[13px] text-muted-foreground" aria-live="polite">
       {#if current === "accepted"}
-        Accepted. Randal follows v5 now.
+        Accepted. Alan follows v5 now.
       {:else if current === "discarded"}
-        Randal follows v4. Nothing else changed.
+        Alan follows v4. Nothing else changed.
       {/if}
     </p>
   </div>
