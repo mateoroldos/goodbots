@@ -2,9 +2,13 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
 import { Versions } from "@goodbots/core/versions";
+import { AgentId } from "@goodbots/domain/agent";
+import { CommitId } from "@goodbots/domain/thread";
+import type { Version } from "@goodbots/domain/version";
 import {
   Array,
   ConfigProvider,
+  DateTime,
   Effect,
   Exit,
   FileSystem,
@@ -19,6 +23,8 @@ import { TestClock } from "effect/testing";
 import { GitWorkspace } from "./workspace.ts";
 
 const mia = "---\nname: Mia\n---\nHi.\n";
+
+const miaId = AgentId.make("mia");
 
 /** A folder holding `files`, deleted when the test ends. */
 const folderWith = Effect.fnUntraced(function* (files: Record<string, string>) {
@@ -76,11 +82,22 @@ const versions = (folder: string) => git(folder, "log", "--format=%an: %s");
 
 const firstVersion = ["goodbots: Set up goodbots"];
 
+/** You, committing with git yourself. */
+const you = ["-c", "user.name=You", "-c", "user.email=you@example.com"];
+
+/** A version as a line: who, when, and why. */
+const told = ({ author, at: date, message }: Version) =>
+  `${author}, ${DateTime.formatIso(date)}: ${message}`;
+
+/** Words a version kept. */
+const same = (text: string) => ({ kind: "same", text });
+
+/** Day `n` of 2026, as the date of a commit. */
+const at = (n: number) => `--date=2026-01-${`${n}`.padStart(2, "0")}T10:00:00Z`;
+
 /** Commits `agents/mia.md` as `agents/MIA.md`, gives the file back its own name, and makes git ignore case. */
 const heldAsMIA = Effect.fnUntraced(function* (folder: string) {
   const fileSystem = yield* FileSystem.FileSystem;
-  const you = ["-c", "user.name=You", "-c", "user.email=you@example.com"];
-
   yield* git(folder, "mv", "agents/mia.md", "agents/MIA.md");
   yield* git(folder, ...you, "commit", "--quiet", "--message=Rename");
   yield* fileSystem.rename(`${folder}/agents/MIA.md`, `${folder}/agents/mia.md`);
@@ -1000,6 +1017,219 @@ exec ${Bun.which("git")} "$@"
       );
 
       assert.isTrue(Option.isSome(yield* current(folder)));
+    }),
+  );
+
+  it.effect(
+    "lists the versions that changed an agent's file, newest first, with who, when and why, a page at a time",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia, "agents/tom.md": mia });
+
+        yield* start(folder);
+
+        yield* Effect.forEach(Array.range(1, 21), (n) =>
+          Effect.andThen(
+            fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Edit ${n}.\n`),
+            git(folder, ...you, "commit", "--quiet", "--all", `--message=Edit ${n}`, at(n)),
+          ),
+        );
+        yield* fileSystem.writeFileString(`${folder}/agents/tom.md`, `${mia}Tom's.\n`);
+        yield* git(folder, ...you, "commit", "--quiet", "--all", "--message=Tom's", at(22));
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}By hand.\n`);
+
+        const { newest, older } = yield* Effect.gen(function* () {
+          const versions = yield* Versions.Service;
+
+          yield* versions.current;
+
+          const newest = yield* versions.of(miaId);
+          const older = yield* versions.of(miaId, newest.versions.at(-1)?.id);
+
+          return { newest, older };
+        }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+        const [outside = "", ...edits] = Array.map(newest.versions, told);
+
+        assert.match(outside, /^Outside goodbots, .*: Edited outside goodbots$/);
+        assert.deepStrictEqual(edits.slice(0, 2), [
+          "You, 2026-01-21T10:00:00.000Z: Edit 21",
+          "You, 2026-01-20T10:00:00.000Z: Edit 20",
+        ]);
+        assert.lengthOf(edits, 19);
+        assert.isTrue(newest.hasMore);
+        assert.deepStrictEqual(
+          Array.map(older.versions, ({ message }) => message),
+          ["Edit 2", "Edit 1", "Set up goodbots"],
+        );
+        assert.isFalse(older.hasMore);
+      }),
+  );
+
+  it.effect(
+    "shows what a version changed in an agent's file by words, a first version as all added, and nothing for a version that left it alone",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        const folder = yield* folderWith({
+          "agents/mia.md": "---\nname: Mia\n---\nPlan trips by train.\n",
+        });
+
+        yield* start(folder);
+
+        yield* fileSystem.writeFileString(
+          `${folder}/agents/mia.md`,
+          "---\nname: Mia\n---\nPlan trips by boat.\n\nAsk first",
+        );
+        yield* fileSystem.writeFileString(`${folder}/agents/tom.md`, mia);
+
+        const shown = yield* Effect.gen(function* () {
+          const versions = yield* Versions.Service;
+
+          yield* versions.current;
+
+          const [edit, setUp] = Array.map((yield* versions.of(miaId)).versions, ({ id }) => id);
+          const absent = CommitId.make("0".repeat(40));
+
+          return {
+            edit: yield* versions.diff(miaId, edit ?? absent),
+            setUp: yield* versions.diff(miaId, setUp ?? absent),
+            other: yield* Effect.flip(versions.diff(AgentId.make("tom"), setUp ?? absent)),
+            unknown: yield* Effect.flip(versions.diff(miaId, absent)),
+          };
+        }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+        assert.deepStrictEqual<unknown>(shown.edit.parts, [
+          [
+            [same("---")],
+            [same("name: Mia")],
+            [same("---")],
+            [
+              same("Plan trips by "),
+              { kind: "removed", text: "train." },
+              { kind: "added", text: "boat." },
+            ],
+            [],
+            [{ kind: "added", text: "Ask first" }],
+          ],
+        ]);
+        assert.deepStrictEqual<unknown>(shown.setUp.parts, [
+          [
+            [{ kind: "added", text: "---" }],
+            [{ kind: "added", text: "name: Mia" }],
+            [{ kind: "added", text: "---" }],
+            [{ kind: "added", text: "Plan trips by train." }],
+          ],
+        ]);
+        assert.deepStrictEqual(
+          [shown.other._tag, shown.unknown._tag],
+          ["VersionNotFound", "VersionNotFound"],
+        );
+      }),
+  );
+
+  it.effect(
+    "lists a merge as one version, shows each part it changed apart, and no part for a version that changed only spacing",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const lines = Array.map(Array.range(1, 12), (n) => `Rule ${n}.`);
+        const folder = yield* folderWith({ "agents/mia.md": `${Array.join(lines, "\n")}\n` });
+        const file = `${folder}/agents/mia.md`;
+
+        yield* start(folder);
+        yield* git(folder, "switch", "--quiet", "--create", "side");
+        yield* fileSystem.writeFileString(file, `First.\n${Array.join(lines.slice(1), "\n")}\n`);
+        yield* git(folder, ...you, "commit", "--quiet", "--all", "--message=First");
+        yield* fileSystem.writeFileString(
+          file,
+          `First.\n${Array.join(lines.slice(1, -1), "\n")}\nLast.\n`,
+        );
+        yield* git(folder, ...you, "commit", "--quiet", "--all", "--message=Last");
+        yield* git(folder, "switch", "--quiet", "main");
+        yield* git(folder, ...you, "merge", "--quiet", "--no-ff", "--message=Both", "side");
+        yield* fileSystem.writeFileString(
+          file,
+          `First.\n\n${Array.join(lines.slice(1, -1), "\n")}\n  Last.\n`,
+        );
+
+        const shown = yield* Effect.gen(function* () {
+          const versions = yield* Versions.Service;
+
+          yield* versions.current;
+
+          const page = yield* versions.of(miaId);
+          const [spacing, merge] = Array.map(page.versions, ({ id }) => id);
+          const absent = CommitId.make("0".repeat(40));
+
+          return {
+            messages: Array.map(page.versions, ({ message }) => message),
+            merge: yield* versions.diff(miaId, merge ?? absent),
+            spacing: yield* versions.diff(miaId, spacing ?? absent),
+            afterUnknown: yield* versions.of(miaId, absent),
+          };
+        }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+        assert.deepStrictEqual(shown.messages, [
+          "Edited outside goodbots",
+          "Both",
+          "Set up goodbots",
+        ]);
+        assert.deepStrictEqual<unknown>(
+          Array.map(shown.merge.parts, (part) =>
+            Array.filter(part.flat(), ({ kind }) => kind !== "same"),
+          ),
+          [
+            [
+              { kind: "removed", text: "Rule 1." },
+              { kind: "added", text: "First." },
+            ],
+            [
+              { kind: "removed", text: "Rule 12." },
+              { kind: "added", text: "Last." },
+            ],
+          ],
+        );
+        assert.deepStrictEqual(shown.spacing.parts, []);
+        assert.deepStrictEqual(shown.afterUnknown, { versions: [], hasMore: false });
+      }),
+  );
+
+  it.effect("reads no version of a repository whose config names a program, and says why", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+      const logged: Array<unknown> = [];
+
+      const logger = Logger.make(({ message }) => {
+        logged.push(message);
+      });
+
+      yield* start(folder);
+
+      const [version] = yield* git(folder, "rev-parse", "HEAD");
+
+      yield* fileSystem.writeFileString(`${folder}/.gitattributes`, "*.md diff=mine\n");
+      yield* git(folder, "config", "diff.mine.textconv", `sh -c 'touch "${folder}/ran"; cat "$0"'`);
+
+      const shown = yield* Effect.gen(function* () {
+        const versions = yield* Versions.Service;
+
+        return {
+          page: yield* versions.of(miaId),
+          diff: yield* Effect.flip(versions.diff(miaId, CommitId.make(version ?? ""))),
+        };
+      }).pipe(
+        Effect.provide(GitWorkspace.layer({ folder })),
+        Effect.provide(Logger.layer([logger])),
+      );
+
+      assert.deepStrictEqual(shown.page, { versions: [], hasMore: false });
+      assert.strictEqual(shown.diff._tag, "VersionNotFound");
+      assert.include(`${logged.flat().at(-1)}`, "diff.mine.textconv");
+      assert.isFalse(yield* fileSystem.exists(`${folder}/ran`));
     }),
   );
 });

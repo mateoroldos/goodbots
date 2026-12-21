@@ -19,6 +19,7 @@ import {
 } from "effect";
 import { Versions } from "@goodbots/core/versions";
 import { WorkspaceAgents } from "./agents.ts";
+import { WorkspaceLog } from "./log.ts";
 import { WorkspaceSettings } from "./settings.ts";
 import { CommitId } from "@goodbots/domain/thread";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -198,6 +199,8 @@ const makeGit = Effect.fnUntraced(function* (folder: string, gitDir: string) {
     GIT_OPTIONAL_LOCKS: "0",
     // Git 2.45 and later: never fetch an object the repository says a remote holds.
     GIT_NO_LAZY_FETCH: "1",
+    // A version is the commit its id names, never one a `refs/replace` ref puts in its place.
+    GIT_NO_REPLACE_OBJECTS: "1",
     GIT_AUTHOR_NAME: "goodbots",
     GIT_AUTHOR_EMAIL: "goodbots@goodbots.invalid",
     GIT_COMMITTER_NAME: "goodbots",
@@ -592,9 +595,15 @@ export const layer = ({ folder }: Options) =>
       const lock = yield* Semaphore.make(1);
       const kept = yield* Ref.make<Option.Option<CommitId>>(Option.none());
 
+      // Reading a version runs git too, so a repository whose config names a program isn't read either.
+      const reading = (args: ReadonlyArray<string>) =>
+        Effect.andThen(requireTrusted(folder, git), git(args));
+
       yield* Effect.logInfo(`History of ${folder} is on`);
 
       return Versions.Service.of({
+        of: (agentId, after) => WorkspaceLog.list(reading, agentId, after),
+        diff: (agentId, versionId) => WorkspaceLog.diff(reading, agentId, versionId),
         // Uninterruptible, so stopping a turn never stops git halfway, which would leave its lock behind.
         current: saveOutside(folder, git).pipe(
           Effect.provideContext(context),
@@ -621,7 +630,7 @@ export const layer = ({ folder }: Options) =>
           Effect.logWarning(
             `History is off: goodbots needs git ${oldestGit.major}.${oldestGit.minor} or later, and found ${found}`,
           ),
-          Versions.Service.of({ current: Effect.succeedNone }),
+          Versions.Service.of(Versions.none),
         ),
       ),
     ),
