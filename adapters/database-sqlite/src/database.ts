@@ -3,6 +3,7 @@ import { Config, Effect, Layer } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { SqliteApprovalStore } from "./approval-store.ts";
 import { Drizzle } from "./drizzle.ts";
+import { SqliteMemoryStore } from "./memory-store.ts";
 import { SqliteProjectStore } from "./project-store.ts";
 import { SqliteThreadStore } from "./thread-store.ts";
 
@@ -17,6 +18,7 @@ export const layer = (options: Options) =>
     SqliteProjectStore.layer,
     SqliteThreadStore.layer,
     SqliteApprovalStore.layer,
+    SqliteMemoryStore.layer,
     SqliteActivityLog.layer,
   ).pipe(
     Layer.provide(SqliteActivityLog.Writer.layer),

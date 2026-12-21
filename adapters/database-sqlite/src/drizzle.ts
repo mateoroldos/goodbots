@@ -65,6 +65,9 @@ export const layer = Layer.effect(
 
     yield* database.run(sql`PRAGMA foreign_keys = ON`);
 
+    // A deleted row's bytes are overwritten, so what a forgotten memory said isn't left in the file.
+    yield* database.run(sql`PRAGMA secure_delete = ON`);
+
     return database;
   }),
 );

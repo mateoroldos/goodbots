@@ -1,0 +1,40 @@
+import type { Attribution } from "@goodbots/domain/activity";
+import type { Memory, MemoryId, MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
+import type { MemoryVersion } from "@goodbots/domain/memory-version";
+import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
+import type { Effect } from "effect";
+import { Context } from "effect";
+
+/**
+ * Where memories are kept, each with every state it was in. Each write records who made it in the activity log, in
+ * the same write, and `source` is the turn it was made in, when it was made in one.
+ */
+export interface Interface {
+  /** Adds a memory with its first version. A duplicate id is a defect. */
+  readonly remember: (
+    memory: Memory,
+    source: MemorySource | undefined,
+    by: Attribution,
+  ) => Effect.Effect<void, ProjectNotFound>;
+  /** Gives a memory a new text, as a new version, in the project it is in. Answers the memory. */
+  readonly edit: (
+    memoryId: MemoryId,
+    text: Memory["text"],
+    source: MemorySource | undefined,
+    by: Attribution,
+  ) => Effect.Effect<Memory, MemoryNotFound>;
+  /** Deletes a memory and all its versions: what it said is nowhere after. Answers the memory as it was. */
+  readonly forget: (memoryId: MemoryId, by: Attribution) => Effect.Effect<Memory, MemoryNotFound>;
+  /** What a thread reads: the memories of its project, when it is in one, and the global ones. Oldest first. */
+  readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
+  /** Every memory, oldest first. */
+  readonly list: Effect.Effect<ReadonlyArray<Memory>>;
+  /** The states a memory was in, newest first. */
+  readonly versions: (
+    memoryId: MemoryId,
+  ) => Effect.Effect<ReadonlyArray<MemoryVersion>, MemoryNotFound>;
+}
+
+export class Service extends Context.Service<Service, Interface>()("@goodbots/core/MemoryStore") {}
+
+export * as MemoryStore from "./memory-store.ts";

@@ -8,6 +8,7 @@
     "./agents": "./src/agents/agents.ts",
     "./approval-store": "./src/approvals/approval-store.ts",
     "./approvals": "./src/approvals/approvals.ts",
+    "./memory-store": "./src/memory/memory-store.ts",
     "./models": "./src/models/models.ts",
     "./project-store": "./src/projects/project-store.ts",
     "./projects": "./src/projects/projects.ts",

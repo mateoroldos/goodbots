@@ -71,6 +71,10 @@ export const recentActivity = query(() =>
         Effect.gen(function* () {
           const who = yield* whoOf(entry.actor);
 
+          // A memory's project, when it has one: its words stay out of the log, so forgetting leaves none.
+          const where =
+            entry.projectId === undefined ? "" : ` in ${titleOf(projects, entry.projectId)}`;
+
           const said = yield* Action.match(entry.action, {
             ProjectCreated: ({ projectId }) =>
               Effect.succeed({ text: `${who} created ${titleOf(projects, projectId)}.` }),
@@ -93,6 +97,10 @@ export const recentActivity = query(() =>
               Effect.map(nameOf(agentId), (name) => ({
                 text: `${who} restored ${name} to version ${restored.slice(0, 7)}.`,
               })),
+            MemoryRemembered: () =>
+              Effect.succeed({ text: `${who} remembered something${where}.` }),
+            MemoryEdited: () => Effect.succeed({ text: `${who} changed a memory${where}.` }),
+            MemoryForgotten: () => Effect.succeed({ text: `${who} forgot a memory${where}.` }),
           });
 
           return { id: entry.id, ...said, at: DateTime.formatIso(entry.createdAt) };
