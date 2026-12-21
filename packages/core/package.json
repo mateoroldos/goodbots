@@ -22,6 +22,7 @@
     "./web": "./src/web/web.ts",
     "./project-tools": "./src/tools/project-tools.ts",
     "./result-tools": "./src/tools/result-tools.ts",
+    "./web-tools": "./src/tools/web-tools.ts",
     "./tool-rules": "./src/tools/tool-rules.ts"
   },
   "scripts": {

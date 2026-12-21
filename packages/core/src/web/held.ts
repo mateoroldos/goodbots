@@ -1,8 +1,10 @@
 import type { Message, ToolResultPart } from "@goodbots/domain/message";
 import { Author } from "@goodbots/domain/message";
-import type { WebKey, WebUrl } from "@goodbots/domain/web";
-import { keyOf, urlsIn } from "@goodbots/domain/web";
-import { Array, Option, Schema } from "effect";
+import type { WebKey } from "@goodbots/domain/web";
+import { FetchFailed, keyOf, urlsIn, WebUrl } from "@goodbots/domain/web";
+import type { Approval } from "@goodbots/domain/approval";
+import { RuledBy } from "@goodbots/domain/rule";
+import { Array, Data, Option, Result, Schema } from "effect";
 
 /** The tools whose results goodbots frames: what the web wrote is between the markers, the rest is goodbots' own. */
 const framed = new Set(["WebSearch", "WebFetch"]);
@@ -31,45 +33,178 @@ const outside = ({ name, result }: ToolResultPart) => {
 };
 
 /**
- * The addresses a thread holds: the ones you wrote, and the ones the outside wrote in what a tool read there. Takes
- * the whole stored thread, so an address stays held after a summary, and whether or not the model was shown it.
+ * The site of `url`: its host as written in full, with a port that isn't the scheme's own. Not the domain a
+ * registrar sells: telling `user.github.io` from `github.io`, or `example.co.uk` from `co.uk`, takes a list of
+ * suffixes that goes stale, and a wrong guess would trust a stranger's pages. A host in full is never wrong; it asks
+ * once more for `docs.example.org` after `example.org`. The parser lowercases it and writes other scripts as punycode.
+ */
+export const siteOf = (url: string) => new URL(url).host.replace(/\.(?=:|$)/, "");
+
+/** Where the thread got an address that it doesn't read on its own. */
+export interface Found {
+  /** The page that gave it, when one WebFetch read did; or the link that redirects to it. */
+  readonly on: Option.Option<WebUrl>;
+  /** Whether `on` is a link that redirects to it. */
+  readonly redirected: boolean;
+}
+
+/** An address as the thread's text gave it. */
+interface Written {
+  readonly url: WebUrl;
+  /** Whether a fetch of it runs on its own, whatever its site: you wrote it, or a search gave it as a result. */
+  readonly own: boolean;
+  /** Whether it makes its site trusted. */
+  readonly site: boolean;
+  readonly found: Found;
+}
+
+const nowhere: Found = { on: Option.none(), redirected: false };
+
+/** An address you wrote, or a search gave: its site is trusted unless the search was `induced`. */
+const yours =
+  (induced: boolean) =>
+  (url: WebUrl): Written => ({ url, own: true, site: !induced, found: nowhere });
+
+const failure = Schema.decodeUnknownOption(FetchFailed);
+
+const webUrl = Schema.decodeUnknownOption(WebUrl);
+
+/**
+ * One result's line in a search's frame, as `WebTools` writes it: its number, its title, then its address. A title
+ * holds no `]` there and an address no `)`, so neither can write a second one.
+ */
+const hitLine = /^\d+\. \[[^\]\n]*\]\(([^)\s]+)\)$/gm;
+
+/** The line of a fetched page's frame that holds its address, the frame's first. */
+const addressLine = /^Address: (\S+)\n/;
+
+/** What a thread holds of the web. */
+export interface Addresses {
+  /** Each address held, by its key, in the spelling to read it in. */
+  readonly spellings: ReadonlyMap<WebKey, WebUrl>;
+  /** The addresses only a page or a redirect gave, each with where it was found. */
+  readonly found: ReadonlyMap<WebKey, Found>;
+  /** The sites the thread trusts: those of the addresses you wrote or a search gave, and those you allowed. */
+  readonly sites: ReadonlySet<string>;
+}
+
+/**
+ * What a thread holds: the addresses you wrote, and the ones the outside wrote in what a tool read there. Takes the
+ * whole stored thread, so an address stays held after a summary, and whether or not the model was shown it. `allowed`
+ * are the sites you allowed for the thread.
  *
  * Nothing the model wrote counts, or it could hold any address by writing it: not its text, its calls, a summary, a
  * failure (which repeats the address asked for), a result of a tool that reads nothing outside (which repeats what
  * it was given), or the page of a result ReadResult gives again.
  *
- * Each key comes with the address as it was first written, or as first written with https when any was. A fetch must go to that spelling, never to the model's:
- * two spellings share a key where the difference carries nothing to a reader, but a site can read which was sent.
+ * A search made in a turn after that turn read a page holds its results, and trusts no site for them: the page may
+ * have asked for the search, with words only its author's site answers. Where a fetch stopped at a redirect, the
+ * address it leads to is held as a page's link is.
+ *
+ * An address you wrote or a search gave as a result makes its site trusted. One that only a page gave doesn't, nor
+ * one a result's title or extract names: a page can list a link for each letter, and have the model spell your notes
+ * by the links it follows.
+ *
+ * Each key comes with the address as it was first written, or as first written with https when any was. A fetch
+ * must go to that spelling, never to the model's: two spellings share a key where the difference carries nothing to
+ * a reader, but a site can read which was sent.
  */
-export const of = (history: ReadonlyArray<Message>): ReadonlyMap<WebKey, WebUrl> => {
-  const written = Array.flatMap(history, ({ author, parts }) =>
-    Array.flatMap(parts, (part) => {
+export const of = (history: ReadonlyArray<Message>, allowed: Iterable<string> = []): Addresses => {
+  // The turns that read a page so far: a search a page may have asked for trusts no site.
+  const read = new Set<string>();
+
+  const written = Array.flatMap(history, ({ author, turnId, parts }) =>
+    Array.flatMap(parts, (part): ReadonlyArray<Written> => {
       if (part.type === "text") {
-        return Author.guards.You(author) ? urlsIn(part.text) : [];
+        return Author.guards.You(author) ? Array.map(urlsIn(part.text), yours(false)) : [];
       }
 
-      return part.type === "tool-result" &&
-        !part.isFailure &&
-        part.readOutside === true &&
-        part.name !== "ReadResult"
-        ? urlsIn(outside(part))
-        : [];
+      if (part.type !== "tool-result" || part.readOutside !== true) {
+        return [];
+      }
+
+      if (part.name === "ReadResult") {
+        // More of a page, perhaps: the search after it trusts no site.
+        read.add(turnId);
+
+        return [];
+      }
+
+      if (part.isFailure) {
+        // What a site answered, where it redirects, reached the model.
+        read.add(turnId);
+
+        // Where a page redirects, which its site chose: held, as a link that asks for its site.
+        return part.name === "WebFetch"
+          ? Array.fromOption(
+              Option.flatMap(failure(part.result), ({ url, to }) =>
+                Option.map(Option.flatMap(Option.fromNullishOr(to), webUrl), (target) => ({
+                  url: target,
+                  own: false,
+                  site: false,
+                  found: { on: webUrl(url), redirected: true },
+                })),
+              ),
+            )
+          : [];
+      }
+
+      const text = outside(part);
+
+      if (part.name === "WebSearch") {
+        // A search's own results, not an address a result's title or extract names: the page behind it wrote those.
+        const hits = Array.filterMap([...text.matchAll(hitLine)], ([, address]) =>
+          Result.fromOption(webUrl(address), () => undefined),
+        );
+
+        return [
+          ...Array.map(hits, yours(read.has(turnId))),
+          ...Array.map(urlsIn(text), (url) => ({ url, own: false, site: false, found: nowhere })),
+        ];
+      }
+
+      read.add(turnId);
+
+      // A fetched page's own address, on the line goodbots wrote; never one its text names.
+      const on =
+        part.name === "WebFetch"
+          ? Option.flatMap(Option.fromNullishOr(addressLine.exec(text)?.[1]), webUrl)
+          : Option.none();
+
+      return Array.map(urlsIn(text), (url) => ({
+        url,
+        own: false,
+        site: false,
+        found: { on, redirected: false },
+      }));
     }),
   );
 
-  const held = new Map<WebKey, WebUrl>();
+  const spellings = new Map<WebKey, WebUrl>();
+  const found = new Map<WebKey, Found>();
+  const sites = new Set(allowed);
 
-  // The first spelling stays, but an https one replaces an http one: a page mustn't move your address to plain http.
-  for (const url of written) {
+  for (const { url, own, site, found: where } of written) {
     const key = keyOf(url);
-    const kept = held.get(key);
+    const kept = spellings.get(key);
 
+    // The first spelling stays, but an https one replaces an http one: a page mustn't move your address to plain http.
     if (kept === undefined || (/^http:/i.test(kept) && /^https:/i.test(url))) {
-      held.set(key, url);
+      spellings.set(key, url);
+    }
+
+    if (site) {
+      sites.add(siteOf(url));
+    }
+
+    if (own) {
+      found.delete(key);
+    } else if (kept === undefined) {
+      found.set(key, where);
     }
   }
 
-  return held;
+  return { spellings, found, sites };
 };
 
 /** Parameter names that carry a credential. */
@@ -184,20 +319,53 @@ export const secretIn = (url: WebUrl): Option.Option<string> => {
   return Array.some(parts, opaque) ? Option.some("a long run of encoded text") : Option.none();
 };
 
-/** What a WebFetch of an address may do on its own: run, ask you first, or be refused. */
-export type Verdict = "held" | "ask" | "refuse";
+/** What a WebFetch of an address may do on its own. */
+export type Verdict = Data.TaggedEnum<{
+  /** Read `url`, the spelling the thread holds. */
+  readonly Held: { readonly url: WebUrl };
+  /** A page gave it, on a `site` the thread doesn't trust: ask you whether to allow the site. */
+  readonly NewSite: { readonly url: WebUrl; readonly site: string; readonly found: Found };
+  /** The thread doesn't hold it: ask you first. */
+  readonly Ask: Record<never, never>;
+  /** The thread doesn't hold it, and it looks like it carries `secret`: refused, so that no card tempts you. */
+  readonly Refuse: { readonly secret: string };
+}>;
+
+export const Verdict = Data.taggedEnum<Verdict>();
 
 /**
- * The verdict for `url` in a thread that holds `held`. A held address runs: you or the outside wrote it, so it
- * carries nothing of the model's. Any other asks you, but for one that looks like it carries a secret, which is
- * refused so that no card tempts you to approve it.
+ * The verdict for `url` in a thread that holds `held`. An address you wrote or a search gave runs: it carries
+ * nothing of the model's. So does one a page gave, on a site the thread trusts. On any other site it asks, once for
+ * the site: which of a page's links the model follows can carry what it read.
  */
-export const verdict = (held: ReadonlyMap<WebKey, WebUrl>, url: WebUrl): Verdict => {
-  if (held.has(keyOf(url))) {
-    return "held";
+export const verdict = (held: Addresses, url: WebUrl): Verdict => {
+  const key = keyOf(url);
+  const spelling = held.spellings.get(key);
+
+  if (spelling === undefined) {
+    return Option.match(secretIn(url), {
+      onNone: () => Verdict.Ask(),
+      onSome: (secret) => Verdict.Refuse({ secret }),
+    });
   }
 
-  return Option.isSome(secretIn(url)) ? "refuse" : "ask";
+  const found = held.found.get(key);
+  const site = siteOf(spelling);
+
+  return found === undefined || held.sites.has(site)
+    ? Verdict.Held({ url: spelling })
+    : Verdict.NewSite({ url: spelling, site, found });
 };
+
+/** The sites you allowed for a thread: the site of each call you approved that asked for one. */
+export const allowed = (approvals: ReadonlyArray<Approval>) =>
+  Array.filterMap(approvals, ({ status, ruledBy }) =>
+    status === "approved" && ruledBy !== undefined && RuledBy.guards.NewSite(ruledBy)
+      ? Result.succeed(ruledBy.site)
+      : Result.failVoid,
+  );
+
+/** A thread that holds nothing. */
+export const nothing: Addresses = { spellings: new Map(), found: new Map(), sites: new Set() };
 
 export * as Held from "./held.ts";

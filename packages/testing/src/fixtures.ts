@@ -4,6 +4,7 @@ import { Settings } from "@goodbots/core/settings";
 import type { Settings as SettingsValue } from "@goodbots/domain/settings";
 import { Versions } from "@goodbots/core/versions";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
+import { Web } from "@goodbots/core/web";
 import { noon, randal, uuid } from "@goodbots/database-sqlite/test-fixtures";
 import type { Agent } from "@goodbots/domain/agent";
 import { AgentNotFound } from "@goodbots/domain/agent";
@@ -46,6 +47,12 @@ export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
 
 /** A workspace with one agent, Randal. */
 export const randalOnly = agentsOnly(randal);
+
+/** A web no test reads a page of. */
+export const noPages = Layer.succeed(
+  Web.Service,
+  Web.Service.of({ fetch: () => Effect.die("This test reads no page") }),
+);
 
 /** Approvals on their own database. */
 export const approvals = Approvals.layer.pipe(

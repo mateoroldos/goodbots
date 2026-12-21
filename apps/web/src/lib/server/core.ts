@@ -36,7 +36,6 @@ export const layer = Threads.layer.pipe(
     Database,
     ProviderModels.layer,
     HttpSearch.layerConfig,
-    // No tool reads a page yet, but its settings are checked at the start all the same.
     HttpWeb.layer,
     layerWebCrypto,
   ]),

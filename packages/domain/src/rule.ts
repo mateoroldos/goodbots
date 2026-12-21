@@ -47,6 +47,18 @@ export const RuledBy = Schema.TaggedUnion({
   InstallUnreadable: {},
   /** The turn holds text from outside goodbots, so it asks although a rule allows the tool. */
   ReadOutside: {},
+  /** The address a call would read isn't in the thread, so it asks although a rule allows the tool. */
+  NotInThread: {},
+  /**
+   * A page gave the address a call would read, on a site new to the thread, so it asks although a rule allows the
+   * tool. Approving it allows `site` for the thread. `foundOn` is the page, when goodbots knows it; or
+   * `redirectedFrom` the link that redirects there.
+   */
+  NewSite: {
+    site: Schema.String,
+    foundOn: Schema.optionalKey(Schema.String),
+    redirectedFrom: Schema.optionalKey(Schema.String),
+  },
 });
 
 export type RuledBy = typeof RuledBy.Type;

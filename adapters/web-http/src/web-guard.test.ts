@@ -434,6 +434,31 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
 );
 
+/** Follows a redirect that stays on the test's site. */
+const onSite = (to: string) => new URL(to).hostname === "site.test";
+
+it.live(
+  "stops at a redirect it was told not to follow, saying where it leads, and asks nothing there",
+  () =>
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      const { port } = yield* site(false);
+      const open = Guarded.make({ client, resolve: resolver(), privateOk: true });
+      const target = `http://pinned.test:${port}/loop`;
+      const link = `http://site.test:${port}/to?u=${encodeURIComponent(target)}`;
+      const before = loops.length;
+
+      const stopped = yield* Effect.flip(open(link, onSite));
+      // One longer than goodbots holds as an address is checked all the same.
+      const long = yield* Effect.flip(open(`${link}${"a".repeat(2100)}`, onSite));
+
+      assert.deepStrictEqual(
+        [stopped.reason, stopped.to, long.reason, long.to?.length, loops.length - before],
+        ["redirects", target, "redirects", target.length + 2100, 0],
+      );
+    }).pipe(Effect.provide(FetchHttpClient.layer), Effect.scoped),
+);
+
 it.effect("gives a page 30 seconds, redirects and body included", () =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;

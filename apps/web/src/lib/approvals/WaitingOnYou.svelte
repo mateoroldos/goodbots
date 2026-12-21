@@ -94,7 +94,7 @@
           <Button
             class="bg-brand text-brand-foreground hover:bg-brand/90"
             disabled={deciding === open.id}
-            onclick={() => decideOpen(open.id, "approved")}>Approve</Button
+            onclick={() => decideOpen(open.id, "approved")}>{open.approve}</Button
           >
           <Button
             variant="ghost"

@@ -5,6 +5,9 @@ import { HttpWeb } from "./http-web.ts";
 import { ConfigProvider, Duration, Effect, Exit, Fiber, Layer, Result } from "effect";
 import { FetchHttpClient } from "effect/http";
 
+/** Follows every redirect. */
+const anywhere = () => true;
+
 const crafted = await Bun.file(new URL("./fixtures/crafted.html", import.meta.url)).bytes();
 
 /** `text` in windows-1252, where é is one byte and € is 0x80. */
@@ -108,7 +111,7 @@ it.live(
 
       const read = yield* Effect.forEach([...pages.keys()], (path) =>
         Effect.map(
-          Effect.result(web.fetch(WebUrl.make(`http://site.test:${port}${path}`))),
+          Effect.result(web.fetch(WebUrl.make(`http://site.test:${port}${path}`), anywhere)),
           (result) =>
             Result.match(result, {
               onFailure: ({ reason, detail }) => `${reason}: ${detail}`,
@@ -166,14 +169,16 @@ Older clients keep working until the next major release, with a warning in their
       assert.strictEqual(closed.length, 2);
 
       const after = yield* web
-        .fetch(WebUrl.make(`http://site.test:${port}/notes.md`))
-        .pipe(Effect.andThen(web.fetch(WebUrl.make(`http://site.test:${port}/japanese`))));
+        .fetch(WebUrl.make(`http://site.test:${port}/notes.md`), anywhere)
+        .pipe(
+          Effect.andThen(web.fetch(WebUrl.make(`http://site.test:${port}/japanese`), anywhere)),
+        );
 
       assert.strictEqual(after.text, "日本");
 
       // A caller that stops waiting ends its worker too.
       const waiting = yield* Effect.forkChild(
-        web.fetch(WebUrl.make(`http://site.test:${port}/slow`)),
+        web.fetch(WebUrl.make(`http://site.test:${port}/slow`), anywhere),
       );
 
       yield* Effect.sleep("500 millis");
@@ -221,7 +226,9 @@ it.effect(
         ],
         (settings) =>
           Web.Service.pipe(
-            Effect.flatMap((web) => Effect.flip(web.fetch(WebUrl.make("http://127.0.0.1:9/")))),
+            Effect.flatMap((web) =>
+              Effect.flip(web.fetch(WebUrl.make("http://127.0.0.1:9/"), anywhere)),
+            ),
             Effect.map(({ reason, detail }) => `${reason}: ${detail}`),
             Effect.provide(
               HttpWeb.layer.pipe(
@@ -262,7 +269,10 @@ it.live(
         (settings) =>
           Web.Service.pipe(
             Effect.flatMap((web) =>
-              web.fetch(WebUrl.make(`http://127.0.0.1:${port}${settings.page ?? "/long"}`)),
+              web.fetch(
+                WebUrl.make(`http://127.0.0.1:${port}${settings.page ?? "/long"}`),
+                anywhere,
+              ),
             ),
             Effect.match({
               onFailure: ({ reason, detail }) => `${reason}: ${detail}`,
@@ -332,7 +342,7 @@ it.live("leaves the connection to a proxy when one is set", () =>
 
     // Nothing listens at the address, so only the proxy can answer for it.
     const read = yield* Web.Service.pipe(
-      Effect.flatMap((web) => web.fetch(WebUrl.make("http://127.0.0.1:9/page"))),
+      Effect.flatMap((web) => web.fetch(WebUrl.make("http://127.0.0.1:9/page"), anywhere)),
       Effect.provide(
         HttpWeb.layer.pipe(
           Layer.provide(
