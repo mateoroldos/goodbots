@@ -56,7 +56,10 @@ export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
 export const randalOnly = agentsOnly(randal);
 
 /** A web with no search service set up. */
-export const noSearch = Layer.succeed(Web.Service, Web.Service.of({ searcher: Option.none() }));
+export const noSearch = Layer.succeed(
+  Web.Service,
+  Web.Service.of({ searcher: Option.none(), fetch: () => Effect.die("This test reads no page") }),
+);
 
 /** Approvals on their own database. */
 export const approvals = Approvals.layer.pipe(

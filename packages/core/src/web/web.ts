@@ -1,4 +1,4 @@
-import type { SearchFailed, SearchHit } from "@goodbots/domain/web";
+import type { FetchFailed, Page, SearchFailed, SearchHit, WebUrl } from "@goodbots/domain/web";
 import type { Effect, Option } from "effect";
 import { Context } from "effect";
 
@@ -17,6 +17,8 @@ export interface Searcher {
 export interface Interface {
   /** The search service, when one is set up. With none, WebSearch isn't offered. */
   readonly searcher: Option.Option<Searcher>;
+  /** Reads the page at `url` as text, from the public web only, checking every redirect on the way. */
+  readonly fetch: (url: WebUrl) => Effect.Effect<Page, FetchFailed>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Web") {}

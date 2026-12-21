@@ -1,9 +1,12 @@
 import { Web } from "@goodbots/core/web";
 import type { Redacted } from "effect";
+import { FetchFailed } from "@goodbots/domain/web";
 import { Config, Effect, Layer, Option } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { Brave } from "./brave.ts";
 import { Exa } from "./exa.ts";
+import { Guarded } from "./guarded.ts";
+import { Read } from "./read.ts";
 import { SearXng } from "./searxng.ts";
 
 /**
@@ -16,23 +19,47 @@ export const layerWith = ({
   braveKey = Option.none(),
   braveUrl = "https://api.search.brave.com",
   searxng = Option.none(),
+  resolve = Guarded.systemResolve,
+  privateOk = false,
+  offline = false,
+  networks,
+  ca,
 }: {
   readonly exaKey?: Option.Option<Redacted.Redacted>;
   readonly exaUrl?: string;
   readonly braveKey?: Option.Option<Redacted.Redacted>;
   readonly braveUrl?: string;
   readonly searxng?: Option.Option<URL>;
+  /** For reading pages, as `Guarded.make` takes them. */
+  readonly resolve?: Guarded.Resolve;
+  readonly privateOk?: boolean;
+  readonly networks?: ReadonlyArray<string>;
+  readonly ca?: string;
+  /** Nothing leaves the machine: every page is unreachable. */
+  readonly offline?: boolean;
 }) =>
   Layer.effect(
     Web.Service,
-    Effect.map(HttpClient.HttpClient, (client) =>
-      Web.Service.of({
+    Effect.map(HttpClient.HttpClient, (client) => {
+      const guarded = Guarded.make({ client, resolve, privateOk, networks, ca });
+
+      return Web.Service.of({
+        fetch: (url) =>
+          offline
+            ? Effect.fail(
+                new FetchFailed({
+                  url,
+                  reason: "unreachable",
+                  detail: "goodbots is running offline, so it reads no page.",
+                }),
+              )
+            : Effect.flatMap(guarded(url), (fetched) => Read.page(fetched, url)),
         searcher: Option.map(exaKey, (key) => Exa.searcher(client, key, exaUrl)).pipe(
           Option.orElse(() => Option.map(braveKey, (key) => Brave.searcher(client, key, braveUrl))),
           Option.orElse(() => Option.map(searxng, (address) => SearXng.searcher(client, address))),
         ),
-      }),
-    ),
+      });
+    }),
   );
 
 /**
@@ -44,8 +71,14 @@ export const layerWith = ({
  * - `SEARXNG_URL`: your own SearXNG, such as `http://localhost:8888`, with `json` among `search.formats` in its
  *   `settings.yml`. A value that isn't an address stops goodbots.
  *
- * To search with Brave while Exa's key is set, unset Exa's. With `GOODBOTS_OFFLINE` set, as `bun run dev:offline` sets
- * it, there is no search whatever is set: nothing leaves the machine.
+ * To search with Brave while Exa's key is set, unset Exa's.
+ *
+ * It reads pages from the public web only. `GOODBOTS_WEB_PRIVATE=allow` opens your own network and machine too, for a
+ * wiki on your LAN; cloud metadata addresses stay closed. Any other value stops goodbots. `HTTP_PROXY`, when set, is
+ * used.
+ *
+ * With `GOODBOTS_OFFLINE` set, as `bun run dev:offline` sets it, there is no search and no page is read, whatever is
+ * set: nothing leaves the machine.
  */
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
@@ -53,8 +86,12 @@ export const layer = Layer.unwrap(
     const offline = yield* Config.option(Config.String("GOODBOTS_OFFLINE"));
 
     if (Option.isSome(offline)) {
-      return layerWith({});
+      return layerWith({ offline: true });
     }
+
+    const privately = yield* Config.option(Config.Literal("allow", "GOODBOTS_WEB_PRIVATE")).pipe(
+      Effect.orDie,
+    );
 
     const exaKey = yield* Config.option(Config.Redacted("EXA_API_KEY"));
     const braveKey = yield* Config.option(Config.Redacted("BRAVE_API_KEY"));
@@ -67,7 +104,7 @@ export const layer = Layer.unwrap(
       );
     }
 
-    return layerWith({ exaKey, braveKey, searxng });
+    return layerWith({ exaKey, braveKey, searxng, privateOk: Option.isSome(privately) });
   }),
 ).pipe(Layer.provide(FetchHttpClient.layer));
 

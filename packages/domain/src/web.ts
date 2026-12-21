@@ -43,6 +43,21 @@ export const SearchHit = Schema.Struct({
 
 export type SearchHit = typeof SearchHit.Type;
 
+/** A page read whole, or up to the body cap. */
+export const Page = Schema.Struct({
+  /** Where it ended up, after redirects. */
+  url: WebUrl,
+  title: Schema.optionalKey(Schema.String),
+  /** The media type without parameters, such as `text/html`. */
+  mediaType: Schema.String,
+  /** Markdown for HTML, the text itself otherwise. Uncut: the tool owns how much of it the model reads. */
+  text: Schema.String,
+  /** The page went on past what goodbots reads, so its end is missing. */
+  bodyCut: Schema.Boolean,
+});
+
+export type Page = typeof Page.Type;
+
 /** A search that gave no results because of the service, not the query. The agent reads `detail`. */
 export class SearchFailed extends Schema.TaggedError<
   SearchFailed,

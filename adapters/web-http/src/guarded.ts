@@ -83,8 +83,8 @@ export const make =
     readonly client: HttpClient.HttpClient;
     readonly resolve: Resolve;
     readonly privateOk: boolean;
-    readonly networks?: ReadonlyArray<string>;
-    readonly ca?: string;
+    readonly networks?: ReadonlyArray<string> | undefined;
+    readonly ca?: string | undefined;
   }) =>
   (start: string): Effect.Effect<Fetched, FetchFailed> => {
     const failed = (reason: FetchFailed["reason"], detail: string) =>
@@ -166,7 +166,9 @@ export const make =
               HttpClientRequest.setHeaders({
                 host: url.host,
                 "user-agent": userAgent,
-                accept: "text/html, text/markdown, text/plain, application/json, */*;q=0.5",
+                // A site that can serve markdown saves the conversion.
+                accept:
+                  "text/markdown, text/html;q=0.9, text/plain;q=0.8, application/json;q=0.8, */*;q=0.1",
                 // Both unpack as a stream; Bun's own unpacking hands a compressed bomb over whole.
                 "accept-encoding": "gzip, deflate",
               }),
