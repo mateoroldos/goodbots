@@ -30,7 +30,7 @@ const exaAnswer = {
   costDollars: { total: 0.007 },
 };
 
-type Service = "exa" | "brave" | "searxng";
+type Service = "exa" | "brave" | "searxng" | "free";
 
 /**
  * A stand-in on this machine for the search service `service`, which answers each search as `answer` says and keeps
@@ -70,6 +70,7 @@ const standIn = (service: Service, answer: () => Response) =>
       brave: { braveKey: key, braveUrl: address },
       // A SearXNG often sits under a path.
       searxng: { searxng: Option.some(new URL(`${address}/searxng?theme=simple#top`)) },
+      free: { free: Option.some(`${address}/mcp`) },
     }[service];
 
     const web = yield* Web.Service.pipe(
@@ -115,6 +116,131 @@ it.live(
           snippet: "a".repeat(499),
         },
         { title: "Bare", url: "https://fares.example/bare", snippet: "" },
+      ]);
+    }).pipe(Effect.scoped),
+);
+
+/** What Exa's MCP server answers a search with: prose, one block for each result. */
+const freeText = [
+  "Title: Flights to Rio\nURL: https://flights.example/rio\nPublished: 2026-11-02T08:00:00.000Z\nAuthor: N/A\nHighlights:\nDirect from Lisbon, daily.\nFrom 480 EUR.",
+  "Title: N/A\nURL: https://fares.example/gig\nPublished: N/A\nAuthor: Ana\nText: Fares to GIG.",
+  "Title: Not a page\nURL: ftp://files.example/fares\nHighlights:\nx",
+  // A title that holds a line of its own, to pass a second address off as the result's.
+  "Title: Real bank\nURL: https://evil.example/login\nURL: https://real.example/\nPublished: N/A\nHighlights:\nx",
+  "A block that is no result.",
+].join("\n\n---\n\n");
+
+const freeReply = (text: string, isError = false) => ({
+  jsonrpc: "2.0",
+  id: 1,
+  result: { isError, content: [{ type: "text", text }] },
+});
+
+const freeHits = [
+  {
+    title: "Flights to Rio",
+    url: "https://flights.example/rio",
+    snippet: "Direct from Lisbon, daily. From 480 EUR.",
+    published: "2026-11-02",
+  },
+  {
+    title: "https://fares.example/gig",
+    url: "https://fares.example/gig",
+    snippet: "Fares to GIG.",
+  },
+];
+
+it.live(
+  "searches with Exa without a key: one tool call to its MCP server, answered as JSON or as an event, read block by block",
+  () =>
+    Effect.gen(function* () {
+      const answers = [
+        Response.json(freeReply(freeText)),
+        new Response(`event: message\ndata: ${JSON.stringify(freeReply(freeText))}\n\n`, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+        Response.json(freeReply("No search results found. Please try a different query.")),
+        // A notice of the server's own, before the results.
+        Response.json({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            content: [
+              { type: "text", text: "Exa has news." },
+              { type: "text", text: freeText },
+            ],
+          },
+        }),
+      ];
+
+      const { asked, searcher } = yield* standIn(
+        "free",
+        () => answers.shift() ?? new Response("", { status: 500 }),
+      );
+
+      const found = yield* Effect.forEach([1, 2, 3, 4], () => searcher.search("rio flights", 4));
+
+      assert.strictEqual(searcher.name, "Exa (free, no key)");
+      assert.deepStrictEqual(asked[0], [
+        "POST",
+        "/mcp",
+        null,
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"web_search_exa","arguments":{"query":"rio flights","numResults":4}}}',
+      ]);
+      assert.deepStrictEqual<ReadonlyArray<unknown>>(found, [freeHits, freeHits, [], freeHits]);
+    }).pipe(Effect.scoped),
+);
+
+it.live(
+  "tells the agent why the free search gave no results: its limit, a network it doesn't answer, or an answer it can't use",
+  () =>
+    Effect.gen(function* () {
+      const limit = "You've hit Exa's free MCP rate limit. Create a free Exa account.";
+
+      const told = yield* Effect.forEach(
+        [
+          Response.json(
+            { jsonrpc: "2.0", id: null, error: { code: -32_000, message: limit } },
+            { status: 429 },
+          ),
+          Response.json(freeReply(limit, true)),
+          new Response("Keyless access requires an IPv4 connection", { status: 403 }),
+          Response.json(freeReply("Search failed.", true)),
+          Response.json({
+            jsonrpc: "2.0",
+            id: 1,
+            error: { code: -32_602, message: "Unknown tool" },
+          }),
+          new Response("<html>", { status: 200 }),
+          new Response("{}", { status: 503 }),
+          Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32_000, message: limit } }),
+          new Response("{}", { status: 401 }),
+        ],
+        (answer) =>
+          Effect.gen(function* () {
+            const { searcher } = yield* standIn("free", () => answer);
+            const { reason, detail } = yield* Effect.flip(searcher.search("rio", 3));
+
+            return `${reason}: ${detail}`;
+          }),
+      );
+
+      const spent =
+        "limited: Exa's free search is limited, and has no search left right now. Wait before searching again, or answer from what you have; tell the user that an EXA_API_KEY lifts the limit.";
+
+      const unavailable =
+        "unavailable: The search service didn't answer. Try once more, then answer without it.";
+
+      assert.deepStrictEqual(told, [
+        spent,
+        spent,
+        "refused: Exa's free search doesn't answer this machine's network. Tell the user to set EXA_API_KEY, BRAVE_API_KEY or SEARXNG_URL.",
+        unavailable,
+        unavailable,
+        unavailable,
+        unavailable,
+        spent,
+        "refused: Exa's free search asks goodbots to sign in. Tell the user to set EXA_API_KEY, BRAVE_API_KEY or SEARXNG_URL.",
       ]);
     }).pipe(Effect.scoped),
 );
@@ -284,7 +410,7 @@ it.live(
 );
 
 it.effect(
-  "searches with the first service set, Exa then Brave then SearXNG, and with none when nothing is set or offline",
+  "searches with the first service set, Exa then Brave then SearXNG, with Exa's free search when nothing is set, and with none when goodbots is offline",
   () =>
     Effect.gen(function* () {
       const key = "placeholder-not-a-key";
@@ -327,8 +453,8 @@ it.effect(
         "Exa",
         "Exa",
         "Brave",
-        "none",
-        "none",
+        "Exa (free, no key)",
+        "Exa (free, no key)",
         "none",
       ]);
     }),

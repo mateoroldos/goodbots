@@ -24,7 +24,7 @@
           {tools
             .map(
               ({ name, service, inProjectsOnly }) =>
-                `${name}${service ? ` (${service})` : ""}${inProjectsOnly ? " in projects" : ""}`,
+                `${name}${service ? ` with ${service}` : ""}${inProjectsOnly ? " in projects" : ""}`,
             )
             .join(", ")}.
         {/if}
