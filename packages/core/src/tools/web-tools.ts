@@ -49,12 +49,16 @@ const plain = (text: string) =>
     .replaceAll(/\s+/g, " ")
     .trim();
 
+/** At most the first `most` characters of `text`. A cut through a character such as an emoji drops all of it. */
+const cutAt = (text: string, most: number) =>
+  text.length <= most ? text : text.slice(0, most).replace(/[\uD800-\uDBFF]$/, "");
+
 /**
  * One result as the model reads it: a numbered link, then its date and extract. Neither the title nor the address can
  * close the link and open another: the title's square brackets become round, the address's round ones are escaped.
  */
 const lineOf = ({ title, url, snippet, published }: SearchHit, index: number) =>
-  `${index + 1}. [${plain(title).slice(0, titleChars).replaceAll("[", "(").replaceAll("]", ")")}](${plain(url).replaceAll("(", "%28").replaceAll(")", "%29")})\n   ${Array.join(
+  `${index + 1}. [${cutAt(plain(title), titleChars).replaceAll("[", "(").replaceAll("]", ")")}](${plain(url).replaceAll("(", "%28").replaceAll(")", "%29")})\n   ${Array.join(
     [...(published === undefined ? [] : [plain(published)]), plain(snippet)],
     " · ",
   )}`;
