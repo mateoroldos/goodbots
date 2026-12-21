@@ -1,0 +1,147 @@
+import { Array, Option, Result, String, Struct } from "effect";
+import type { Steps } from "../steps/steps.ts";
+import { StepPrompt } from "./step-prompt.ts";
+
+/** What a call answers when its tool didn't run: on the last step, or when the tool gives no result here. */
+const unanswered = (last: boolean) =>
+  last ? "Tools are disabled on the last step." : "This tool gave no result.";
+
+/** The result of a call whose tool didn't run, which `text` says why. */
+const unrun = (id: string, name: string, text: string) => ({
+  type: "tool-result" as const,
+  id,
+  name,
+  isFailure: true,
+  result: text,
+});
+
+/** The calls a step's model made for goodbots to run, as they're stored. */
+const callsOf = (parts: ReadonlyArray<Steps.Part>) =>
+  Array.filterMap(parts, (part) =>
+    part.type === "tool-call" && !part.providerExecuted
+      ? Result.succeed({
+          type: "tool-call" as const,
+          id: part.id,
+          name: part.name,
+          params: part.params,
+        })
+      : Result.failVoid,
+  );
+
+/** The results of the calls goodbots ran in a step, as they're stored. */
+const resultsOf = (parts: ReadonlyArray<Steps.Part>) =>
+  Array.filterMap(parts, (part) =>
+    part.type === "tool-result" && !part.providerExecuted && !part.preliminary
+      ? Result.succeed({
+          type: "tool-result" as const,
+          id: part.id,
+          name: part.name,
+          isFailure: part.isFailure,
+          result: part.encodedResult,
+          ...Struct.pick(part, ["readOutside"]),
+        })
+      : Result.failVoid,
+  );
+
+/** The ids of the calls a step's rules held back. */
+const heldIn = (parts: ReadonlyArray<Steps.Part>) =>
+  new Set(
+    Array.filterMap(parts, (part) =>
+      part.type === "tool-approval-request" ? Result.succeed(part.toolCallId) : Result.failVoid,
+    ),
+  );
+
+/** The parts that say what a step called, what ran, and what waited on you. */
+const callParts: ReadonlySet<string> = new Set([
+  "tool-call",
+  "tool-result",
+  "tool-approval-request",
+]);
+
+/** Whether `part` says what a step called, what ran, or what waited on you. */
+export const tellsCalls = (part: Steps.Part) => callParts.has(part.type);
+
+/**
+ * What a finished step's parts store and ask: the text the model wrote, its calls, their results, the calls asked
+ * of you, and the tokens counted. `refusal` gives what a call to a tool answers when the rules never allow it.
+ */
+export const settle = (
+  parts: ReadonlyArray<Steps.Part>,
+  {
+    last,
+    refusal,
+  }: { readonly last: boolean; readonly refusal: (tool: string) => Option.Option<string> },
+) => {
+  const text = String.trim(
+    Array.join(
+      Array.filterMap(parts, (part) =>
+        part.type === "text-delta" ? Result.succeed(part.delta) : Result.failVoid,
+      ),
+      "",
+    ),
+  );
+
+  const calls = callsOf(parts);
+  const results = resultsOf(parts);
+  const held = heldIn(parts);
+
+  // Calls the rules held back: refused at once when they never allow the tool, else asked of you.
+  const asked = Array.filterMap(parts, (part) =>
+    part.type === "tool-call" &&
+    !part.providerExecuted &&
+    held.has(part.id) &&
+    Option.isNone(refusal(part.name))
+      ? Result.succeed(Struct.pick(part, ["id", "name", "params", "ruledBy"]))
+      : Result.failVoid,
+  );
+
+  // Every call but an asked one has a result, so the next prompt pairs each with its answer.
+  const answered = [
+    ...results,
+    ...Array.filterMap(calls, ({ id, name }) =>
+      Array.some(results, (result) => result.id === id) ||
+      Array.some(asked, (call) => call.id === id)
+        ? Result.failVoid
+        : Result.succeed(
+            unrun(
+              id,
+              name,
+              held.has(id)
+                ? Option.getOrElse(refusal(name), () => unanswered(last))
+                : unanswered(last),
+            ),
+          ),
+    ),
+  ];
+
+  const usage = Array.findFirst(parts, (part) => part.type === "finish").pipe(
+    Option.map(({ usage }) => ({
+      inputTokens: usage.inputTokens.total ?? 0,
+      outputTokens: usage.outputTokens.total ?? 0,
+    })),
+  );
+
+  return { text, calls, answered, asked, usage };
+};
+
+/**
+ * What a step cut short stores, so the next model, or the next turn, doesn't run its calls again: each call with
+ * its result, or, without one, that it may have run; on the last step, where tools don't run, that it didn't. Calls
+ * that waited on you never ran, so they go.
+ */
+export const cutShort = (parts: ReadonlyArray<Steps.Part>, last: boolean) => {
+  const held = heldIn(parts);
+  const calls = Array.filter(callsOf(parts), ({ id }) => !held.has(id));
+  const results = resultsOf(parts);
+
+  const answered = Array.map(calls, ({ id, name }) =>
+    Option.getOrElse(
+      Array.findFirst(results, (result) => result.id === id),
+      () => unrun(id, name, last ? unanswered(true) : StepPrompt.stopped),
+    ),
+  );
+
+  return [...calls, ...answered];
+};
+
+export * as StepParts from "./step-parts.ts";
