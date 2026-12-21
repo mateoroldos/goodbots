@@ -12,6 +12,58 @@ Its pages have no login, unlike MCP, which needs `GOODBOTS_API_TOKEN`: anyone wh
 
 Why it exists and what it will and won't be: [VISION.md](VISION.md).
 
+## Run it
+
+You need [mise](https://mise.jdx.dev), which installs the bun and node this repository pins, and git 2.28 or later, which keeps your agents' history.
+
+```sh
+git clone https://github.com/mateoroldos/goodbots.git
+cd goodbots
+mise trust && mise run setup   # bun, node and the dependencies
+bun run dev:agent              # copies the example agent, Randal, into data/workspace/agents/
+ANTHROPIC_API_KEY=sk-ant-... bun run dev
+```
+
+`bun` comes from mise: activate mise in your shell, or put `mise exec --` before each `bun` command.
+
+Open <http://localhost:5173>, start a thread with Randal and write to it. Randal thinks with `anthropic/claude-opus-5-5` unless you name another model.
+
+- **Without a key:** `bun run dev:offline` builds goodbots and runs it against a stand-in model on your machine, with its files in a scratch folder. It prints its address and how to stop it. A message `call <Tool> {json}` makes the stand-in call that tool.
+- **Your own agent:** an agent is a markdown file, `data/workspace/agents/<id>.md`: a `name` in its frontmatter, then its instructions. [`workspace.example/agents/randal.md`](workspace.example/agents/randal.md) is one. goodbots reads the file again on each turn.
+- **Another model:** set `model:` in `data/workspace/goodbots.yaml`, or in an agent's frontmatter, to `anthropic/<model>`, `openrouter/<model>`, `openai/<model>` or `chatgpt/<model>`. A list is tried in order when a provider fails.
+
+## Your data
+
+`bun run dev` keeps everything in `data/`, which git ignores:
+
+| Path                   | Holds                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `data/workspace/`      | Your agents and `goodbots.yaml`, as a git repository: each edit a version         |
+| `data/goodbots.sqlite` | Threads, projects, approvals and activity                                         |
+| `data/chatgpt.json`    | Your ChatGPT sign-in, if you ran `bun run --filter '@goodbots/web' login:chatgpt` |
+
+Delete `data/workspace` to start the workspace over, or `data/` to start everything over. The layout of a full install is in [ARCHITECTURE.md](ARCHITECTURE.md#install).
+
+## Environment
+
+Secrets and what is true of one machine come from the environment. Everything else is in `goodbots.yaml`.
+
+| Variable                                                           | For                                                                                                |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY`                                                | `anthropic/` models                                                                                |
+| `OPENROUTER_API_KEY`                                               | `openrouter/` models                                                                               |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`                                | `openai/` models; the URL points at any server that speaks OpenAI's API                            |
+| `EXA_API_KEY`, `BRAVE_API_KEY`, `SEARXNG_URL`                      | Web search, with the first one set, in that order                                                  |
+| `GOODBOTS_API_TOKEN`                                               | The bearer token `/mcp` asks for                                                                   |
+| `GOODBOTS_HTTP_HOST`, `GOODBOTS_HTTP_PORT`, `GOODBOTS_HTTP_ORIGIN` | Where the built server listens, and the address you open it at                                     |
+| `GOODBOTS_WORKSPACE`, `GOODBOTS_DATABASE`, `GOODBOTS_CHATGPT_AUTH` | Where the workspace, the database and the ChatGPT sign-in live; `bun run dev` sets them to `data/` |
+| `GOODBOTS_CONTEXT_WINDOW`                                          | The window, in tokens, assumed for a model goodbots doesn't know: 128000 unless set                |
+| `GOODBOTS_WEB_PRIVATE=allow`                                       | Lets agents read addresses on your own network and machine                                         |
+
+## Develop
+
+`bun run check` formats, lints, type-checks and tests; run it before a pull request. [AGENTS.md](AGENTS.md) has the patterns the code follows, [ARCHITECTURE.md](ARCHITECTURE.md) the boundaries.
+
 ## License
 
 [FSL-1.1-ALv2](LICENSE): use, modify and self-host it freely; don't sell it as a competing service. Each release becomes Apache 2.0 two years after it ships.
