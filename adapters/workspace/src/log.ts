@@ -10,7 +10,8 @@ type Git = (args: ReadonlyArray<string>) => Effect.Effect<string, { readonly mes
 /** How many versions a page holds. */
 const pageSize = 20;
 
-const fileOf = (agentId: AgentId) => `agents/${agentId}.md`;
+/** Where the workspace keeps an agent. */
+export const fileOf = (agentId: AgentId) => `agents/${agentId}.md`;
 
 const decodeVersion = Schema.decodeUnknownOption(Version);
 

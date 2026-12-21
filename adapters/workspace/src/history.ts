@@ -21,7 +21,9 @@ import { Versions } from "@goodbots/core/versions";
 import { WorkspaceAgents } from "./agents.ts";
 import { WorkspaceLog } from "./log.ts";
 import { WorkspaceSettings } from "./settings.ts";
+import type { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
+import { RestoreRefused, VersionNotFound } from "@goodbots/domain/version";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 export interface Options {
@@ -481,36 +483,44 @@ const open = Effect.fn("WorkspaceHistory.open")(function* (folder: string) {
   return git;
 });
 
+/** Whether git refused a commit because it would change nothing. Git says so in English, with no language set for it. */
+const isUnchanged = (error: { readonly message: string }) =>
+  Schema.is(GitFailed)(error) && /^(nothing|no changes)( added)? to commit/m.test(error.stdout);
+
+/** What stands in the way of a commit by goodbots: what git is part way through, or no branch to commit on. */
+const unsettled = Effect.fnUntraced(function* (folder: string, git: Git) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  const places = yield* git([
+    "rev-parse",
+    ...Array.flatMap(unfinished, (name) => ["--git-path", name]),
+  ]);
+
+  const underWay = yield* Effect.filter(String.split(String.trim(places), "\n"), (place) =>
+    fileSystem.exists(path.resolve(folder, place)),
+  );
+
+  // On no branch, a commit would be left behind by your next checkout, and your edit with it.
+  const branch = yield* git(["branch", "--show-current"]);
+
+  return [...underWay, ...(String.isEmpty(String.trim(branch)) ? ["no branch checked out"] : [])];
+});
+
 /**
  * Saves the edits made outside goodbots, if any, and answers the version the workspace is at. It commits only the
  * files it names, so anything else you staged stays staged.
  */
 const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder: string, git: Git) {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-
   // Before `status`, which already runs a filter the config names.
   yield* requireTrusted(folder, git);
 
   const { kept, added, conflicts, unheld, caseOnly } = yield* changed(folder, git);
 
   if (Array.isReadonlyArrayNonEmpty(kept) || Array.isReadonlyArrayNonEmpty(conflicts)) {
-    const places = yield* git([
-      "rev-parse",
-      ...Array.flatMap(unfinished, (name) => ["--git-path", name]),
-    ]);
-
-    const underWay = yield* Effect.filter(String.split(String.trim(places), "\n"), (place) =>
-      fileSystem.exists(path.resolve(folder, place)),
-    );
-
-    // On no branch, a commit would be left behind by your next checkout, and your edit with it.
-    const branch = yield* git(["branch", "--show-current"]);
-
     const found = [
-      ...underWay,
+      ...(yield* unsettled(folder, git)),
       ...Array.map(conflicts, (file) => `a conflict in ${file}`),
-      ...(String.isEmpty(String.trim(branch)) ? ["no branch checked out"] : []),
     ];
 
     if (Array.isReadonlyArrayNonEmpty(found)) {
@@ -531,13 +541,8 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
       Array.join(kept, "\0"),
     ).pipe(
       // The files turn out the same as the version: only their line endings differed, or you staged a file and
-      // deleted it. Git says so in English, with no language set for it.
-      Effect.catchIf(
-        (error) =>
-          Predicate.isTagged(error, "WorkspaceHistory.GitFailed") &&
-          /^(nothing|no changes)( added)? to commit/m.test(error.stdout),
-        () => Effect.void,
-      ),
+      // deleted it.
+      Effect.catchIf(isUnchanged, () => Effect.void),
     );
   }
 
@@ -551,6 +556,65 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
   }
 
   return yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"])));
+});
+
+/**
+ * Writes `agentId`'s file as the version `versionId` left it and commits it in your name, with a trailer that names
+ * that version. The edits made outside goodbots are saved first, as a version of their own.
+ */
+const restore = Effect.fn("WorkspaceHistory.restore")(function* (
+  folder: string,
+  git: Git,
+  agentId: AgentId,
+  versionId: CommitId,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const file = WorkspaceLog.fileOf(agentId);
+
+  yield* saveOutside(folder, git);
+
+  const found = yield* unsettled(folder, git);
+
+  if (Array.isReadonlyArrayNonEmpty(found)) {
+    return yield* new GitUnfinished({ folder, found: Array.join(found, ", ") });
+  }
+
+  // The versions History lists for the file, and one that still holds it: a version that removed the file holds
+  // nothing to write.
+  yield* git(["log", "--first-parent", "--format=tformat:%H", "HEAD", "--", file]).pipe(
+    Effect.filterOrFail(String.includes(versionId), () => undefined),
+    Effect.andThen(git(["cat-file", "-e", `${versionId}:${file}`])),
+    Effect.mapError(() => new VersionNotFound({ versionId })),
+  );
+
+  // A file the version at hand doesn't hold as it reads now, because History can't hold it, would be lost.
+  if (yield* fileSystem.exists(path.join(folder, file))) {
+    const held = yield* Effect.option(git(["rev-parse", `HEAD:${file}`]));
+    const read = yield* git(["hash-object", "--", file]);
+
+    if (!Option.contains(held, read)) {
+      return yield* new GitLeftOut({ files: [file] });
+    }
+  }
+
+  yield* git(["checkout", versionId, "--", file]);
+
+  return yield* git(
+    [
+      "commit",
+      "--quiet",
+      "--only",
+      "--author=You <you@goodbots.invalid>",
+      `--message=Restored version ${versionId.slice(0, 7)}`,
+      `--message=Restores: ${versionId}`,
+      ...named,
+    ],
+    file,
+  ).pipe(
+    Effect.as(true),
+    Effect.catchIf(isUnchanged, () => Effect.succeed(false)),
+  );
 });
 
 /** Where goodbots keeps the latest version it answered, so git never deletes one a thread or turn recorded. */
@@ -604,6 +668,18 @@ export const layer = ({ folder }: Options) =>
       return Versions.Service.of({
         of: (agentId, after) => WorkspaceLog.list(reading, agentId, after),
         diff: (agentId, versionId) => WorkspaceLog.diff(reading, agentId, versionId),
+        // Uninterruptible and in turn with `current`, for the same reasons.
+        restore: (agentId, versionId) =>
+          restore(folder, git, agentId, versionId).pipe(
+            Effect.provideContext(context),
+            Effect.mapError((error) =>
+              Schema.is(VersionNotFound)(error)
+                ? error
+                : new RestoreRefused({ reason: error.message }),
+            ),
+            Effect.uninterruptible,
+            (effect) => lock.withPermit(effect),
+          ),
         // Uninterruptible, so stopping a turn never stops git halfway, which would leave its lock behind.
         current: saveOutside(folder, git).pipe(
           Effect.provideContext(context),
