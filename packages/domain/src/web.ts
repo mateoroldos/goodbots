@@ -31,6 +31,68 @@ export const WebUrl = Schema.String.check(
 
 export type WebUrl = typeof WebUrl.Type;
 
+/**
+ * What makes two addresses the same page for goodbots: the host with its port, the path and the query, without the
+ * scheme.
+ */
+export const WebKey = Schema.String.pipe(Schema.brand("WebKey"));
+
+export type WebKey = typeof WebKey.Type;
+
+/**
+ * The key of `url`. Addresses that differ only in ways that carry nothing share one: the scheme, the fragment, the
+ * host's case and trailing dot, a default port, dot segments, one trailing slash, and an escape of a character that
+ * needs none (`%7E` for `~`). The query stays as written, in its order: a parameter dropped here would be a place to
+ * send text unseen. `www.example.org` and `example.org` are different hosts.
+ */
+export const keyOf = (url: WebUrl): WebKey => {
+  const { hostname, port, pathname, search } = new URL(url);
+
+  const path = pathname
+    .replaceAll(/%[0-9a-f]{2}/gi, (escape) => {
+      const character = String.fromCodePoint(Number.parseInt(escape.slice(1), 16));
+
+      return /[\w.~-]/.test(character) ? character : escape;
+    })
+    .replace(/(?<=.)\/$/, "");
+
+  return WebKey.make(
+    `${hostname.replace(/\.$/, "")}${port === "" ? "" : `:${port}`}${path}${search}`,
+  );
+};
+
+const isWebUrl = Schema.is(WebUrl);
+
+/**
+ * `found` without the sentence's punctuation after it, and without a `)` that closes more than it opens. One pass
+ * from the end: a page can write a very long run of them.
+ */
+const trimmed = (found: string) => {
+  let end = found.length;
+  let spare = found.replaceAll(/[^)]/g, "").length - found.replaceAll(/[^(]/g, "").length;
+
+  while (end > 0) {
+    const last = found[end - 1] ?? "";
+
+    if (last === ")" && spare > 0) {
+      spare -= 1;
+    } else if (!".,;:!?".includes(last)) {
+      break;
+    }
+
+    end -= 1;
+  }
+
+  return found.slice(0, end);
+};
+
+/**
+ * The web addresses written in `text`: in a sentence, in a markdown link, between angle brackets or quotes. One that
+ * `WebUrl` refuses isn't among them.
+ */
+export const urlsIn = (text: string): ReadonlyArray<WebUrl> =>
+  (text.match(/https?:\/\/[^\s<>"'`\]]+/gi) ?? []).map((found) => trimmed(found)).filter(isWebUrl);
+
 /** One search result, as the search service gave it. */
 export const SearchHit = Schema.Struct({
   title: Schema.String,

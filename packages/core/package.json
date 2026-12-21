@@ -16,6 +16,7 @@
     "./settings": "./src/settings/settings.ts",
     "./steps": "./src/steps/steps.ts",
     "./versions": "./src/versions/versions.ts",
+    "./held": "./src/web/held.ts",
     "./web": "./src/web/web.ts",
     "./project-tools": "./src/tools/project-tools.ts",
     "./result-tools": "./src/tools/result-tools.ts",
