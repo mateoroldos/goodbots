@@ -59,6 +59,7 @@ Secrets and what is true of one machine come from the environment. Everything el
 | `GOODBOTS_WORKSPACE`, `GOODBOTS_DATABASE`, `GOODBOTS_CHATGPT_AUTH` | Where the workspace, the database and the ChatGPT sign-in live; `bun run dev` sets them to `data/` |
 | `GOODBOTS_CONTEXT_WINDOW`                                          | The window, in tokens, assumed for a model goodbots doesn't know: 128000 unless set                |
 | `GOODBOTS_WEB_PRIVATE=allow`                                       | Lets agents read addresses on your own network and machine                                         |
+| `GOODBOTS_WEB_CONVERT_SECONDS`, `GOODBOTS_WEB_CONVERT_MEMORY_MB`   | The time and the memory turning one web page into text may take: 5 seconds and 512 MB unless set   |
 
 ## Develop
 

@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { Web } from "@goodbots/core/web";
 import { WebUrl } from "@goodbots/domain/web";
 import { HttpWeb } from "./http-web.ts";
-import { ConfigProvider, Effect, Exit, Fiber, Layer, Result } from "effect";
+import { ConfigProvider, Duration, Effect, Exit, Fiber, Layer, Result } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 const crafted = await Bun.file(new URL("./fixtures/crafted.html", import.meta.url)).bytes();
@@ -74,6 +74,9 @@ const pages = new Map<string, readonly [string | Uint8Array, string]>([
   ["/slow", ["<br>".repeat(250_000), "text/html"]],
 ]);
 
+/** A page that converts in a second or two and some tens of megabytes: under the limits unless they are set low. */
+const long = "<p>x</p>".repeat(30_000);
+
 /** A site on this machine that serves `pages`. */
 const site = Effect.acquireRelease(
   Effect.sync(() =>
@@ -81,7 +84,11 @@ const site = Effect.acquireRelease(
       hostname: "127.0.0.1",
       port: 0,
       fetch: (request) => {
-        const [body, type] = pages.get(new URL(request.url).pathname) ?? ["no", "text/plain"];
+        const path = new URL(request.url).pathname;
+
+        const [body, type] =
+          pages.get(path) ?? (path === "/long" ? [long, "text/html"] : ["no", "text/plain"]);
+
         const answer = new Response(body, { headers: { "content-type": type } });
 
         return answer;
@@ -182,6 +189,8 @@ Older clients keep working until the next major release, with a warning in their
           networks: [],
           // Long enough for a worker to start and convert a page on a slow machine; the slow page takes far longer.
           convertLimit: "2 seconds",
+          // The time limit is the one under test here.
+          convertMegabytes: 8192,
           spawn: () => {
             const worker = new Worker(new URL("./conversion-worker.ts", import.meta.url));
 
@@ -233,4 +242,64 @@ it.effect(
         "blocked: This address is on a private network or the machine itself (127.0.0.1, an address this install refuses), which goodbots doesn't read.",
       ]);
     }),
+);
+
+it.live(
+  "gives up on a page that takes more memory or time to convert than the install allows, and stops goodbots on a limit that isn't a whole number above zero",
+  () =>
+    Effect.gen(function* () {
+      const { port } = yield* site;
+      const times: Array<number> = [];
+
+      const told = yield* Effect.forEach(
+        [
+          {},
+          { GOODBOTS_WEB_CONVERT_MEMORY_MB: "8" },
+          { GOODBOTS_WEB_CONVERT_SECONDS: "1", page: "/slow" },
+          { GOODBOTS_WEB_CONVERT_SECONDS: "0" },
+          { GOODBOTS_WEB_CONVERT_MEMORY_MB: "plenty" },
+        ],
+        (settings) =>
+          Web.Service.pipe(
+            Effect.flatMap((web) =>
+              web.fetch(WebUrl.make(`http://127.0.0.1:${port}${settings.page ?? "/long"}`)),
+            ),
+            Effect.match({
+              onFailure: ({ reason, detail }) => `${reason}: ${detail}`,
+              onSuccess: ({ text }) => `read ${text.length}`,
+            }),
+            Effect.timed,
+            Effect.map(([took, said]) => {
+              times.push(Duration.toMillis(took));
+
+              return said;
+            }),
+            Effect.provide(
+              HttpWeb.layer.pipe(
+                Layer.provide(
+                  ConfigProvider.layer(
+                    ConfigProvider.fromUnknown({ GOODBOTS_WEB_PRIVATE: "allow", ...settings }),
+                  ),
+                ),
+              ),
+            ),
+            Effect.exit,
+            Effect.map((exit) =>
+              Exit.isSuccess(exit) ? exit.value : `stopped ${Exit.hasDies(exit)}`,
+            ),
+          ),
+      );
+
+      assert.deepStrictEqual(told, [
+        "read 89998",
+        "type: The page takes too much memory for WebFetch to read.",
+        "timeout: The page took too long to turn into text.",
+        "stopped true",
+        "stopped true",
+      ]);
+
+      // The slow page stopped at the second it was given, not at the five a page gets unless set.
+      assert.isBelow(times[2] ?? 0, 3000);
+    }).pipe(Effect.scoped),
+  20_000,
 );

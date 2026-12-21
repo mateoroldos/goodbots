@@ -1,8 +1,7 @@
 import { Web } from "@goodbots/core/web";
 import type { Redacted } from "effect";
 import { FetchFailed } from "@goodbots/domain/web";
-import type { Duration } from "effect";
-import { Config, Effect, Layer, Option } from "effect";
+import { Config, Duration, Effect, Layer, Option, Schema } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { Addresses } from "./addresses.ts";
 import { Brave } from "./brave.ts";
@@ -39,6 +38,7 @@ export const layerWith = ({
   ca,
   spawn = () => new Worker(workerFile),
   convertLimit,
+  convertMegabytes,
 }: {
   readonly exaKey?: Option.Option<Redacted.Redacted>;
   readonly exaUrl?: string;
@@ -57,6 +57,8 @@ export const layerWith = ({
   readonly spawn?: () => Worker;
   /** How long one page may take to convert: 5 seconds unless given. */
   readonly convertLimit?: Duration.Input | undefined;
+  /** How much memory one page may take to convert: 512 MB unless given. */
+  readonly convertMegabytes?: number | undefined;
 }) =>
   Layer.effect(
     Web.Service,
@@ -67,7 +69,7 @@ export const layerWith = ({
       // Offline reads no page, so it starts no worker.
       const convert: Converter.Convert = offline
         ? () => Effect.fail("broken")
-        : yield* Converter.make(spawn, convertLimit);
+        : yield* Converter.make(spawn, { limit: convertLimit, megabytes: convertMegabytes });
 
       return Web.Service.of({
         fetch: (url) =>
@@ -108,6 +110,10 @@ export const layerWith = ({
  * those aren't the host's, so the Docker image will fill this with the host's address. An entry that is neither an
  * address nor a network is skipped with a warning.
  *
+ * Turning a page into text may take `GOODBOTS_WEB_CONVERT_SECONDS`, 5 unless set, and
+ * `GOODBOTS_WEB_CONVERT_MEMORY_MB` of memory, 512 unless set: past either, the page isn't read. A value that isn't a
+ * whole number above zero stops goodbots.
+ *
  * With `GOODBOTS_OFFLINE` set, as `bun run dev:offline` sets it, there is no search and no page is read, whatever is
  * set: nothing leaves the machine.
  */
@@ -134,6 +140,18 @@ export const layer = Layer.unwrap(
       ),
     );
 
+    const positive = Schema.Int.check(Schema.isGreaterThan(0));
+
+    const seconds = yield* Config.schema(positive, "GOODBOTS_WEB_CONVERT_SECONDS").pipe(
+      Config.withDefault(5),
+      Effect.orDie,
+    );
+
+    const megabytes = yield* Config.schema(positive, "GOODBOTS_WEB_CONVERT_MEMORY_MB").pipe(
+      Config.withDefault(512),
+      Effect.orDie,
+    );
+
     const exaKey = yield* Config.option(Config.Redacted("EXA_API_KEY"));
     const braveKey = yield* Config.option(Config.Redacted("BRAVE_API_KEY"));
     const searxng = yield* Config.option(Config.URL("SEARXNG_URL")).pipe(Effect.orDie);
@@ -151,6 +169,8 @@ export const layer = Layer.unwrap(
       searxng,
       privateOk: Option.isSome(privately),
       refused: refuse.networks,
+      convertLimit: Duration.seconds(seconds),
+      convertMegabytes: megabytes,
     });
   }),
 ).pipe(Layer.provide(FetchHttpClient.layer));
