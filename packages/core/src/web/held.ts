@@ -38,7 +38,7 @@ const outside = ({ name, result }: ToolResultPart) => {
  * failure (which repeats the address asked for), a result of a tool that reads nothing outside (which repeats what
  * it was given), or the page of a result ReadResult gives again.
  *
- * Each key comes with the address as it was first written. A fetch must go to that spelling, never to the model's:
+ * Each key comes with the address as it was first written, or as first written with https when any was. A fetch must go to that spelling, never to the model's:
  * two spellings share a key where the difference carries nothing to a reader, but a site can read which was sent.
  */
 export const of = (history: ReadonlyArray<Message>): ReadonlyMap<WebKey, WebUrl> => {
@@ -57,8 +57,19 @@ export const of = (history: ReadonlyArray<Message>): ReadonlyMap<WebKey, WebUrl>
     }),
   );
 
-  // The first spelling stays: reversed, so that it is the last one set.
-  return new Map(Array.map(Array.reverse(written), (url) => [keyOf(url), url]));
+  const held = new Map<WebKey, WebUrl>();
+
+  // The first spelling stays, but an https one replaces an http one: a page mustn't move your address to plain http.
+  for (const url of written) {
+    const key = keyOf(url);
+    const kept = held.get(key);
+
+    if (kept === undefined || (/^http:/i.test(kept) && /^https:/i.test(url))) {
+      held.set(key, url);
+    }
+  }
+
+  return held;
 };
 
 /** Parameter names that carry a credential. */
