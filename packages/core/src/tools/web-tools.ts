@@ -4,7 +4,7 @@ import { SearchFailed } from "@goodbots/domain/web";
 import { Array, Effect, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
-import type { Web } from "../web/web.ts";
+import type { Search } from "../web/search.ts";
 import { ToolRules } from "./tool-rules.ts";
 
 /** The results a search gives unless the agent asks for another number. */
@@ -73,7 +73,7 @@ export const toolkit = (policy: Policy, year: number) =>
   Toolkit.make(ToolRules.apply(search(year), policy));
 
 /** Runs them on `searcher`. */
-export const handlers = (searcher: Web.Searcher, year: number) =>
+export const handlers = (searcher: Search.Interface, year: number) =>
   Toolkit.make(search(year)).toLayer(
     Effect.gen(function* () {
       const random = yield* SecureRandom;

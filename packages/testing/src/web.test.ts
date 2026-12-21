@@ -4,7 +4,7 @@ import { ProjectStore } from "@goodbots/core/project-store";
 import { Projects } from "@goodbots/core/projects";
 import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
-import { Web } from "@goodbots/core/web";
+import { Search } from "@goodbots/core/search";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { Agent, AgentId } from "@goodbots/domain/agent";
@@ -63,18 +63,15 @@ const threadsWith = (
         agentsOnly(randal, quiet),
         ScriptedModel.layer(replies),
         Layer.succeed(
-          Web.Service,
-          Web.Service.of({
-            searcher: Option.some({
-              name: "Exa",
-              search: (query, limit) =>
-                Effect.sync(() => {
-                  asked.push([query, limit]);
+          Search.Service,
+          Option.some({
+            name: "Exa",
+            search: (query, limit) =>
+              Effect.sync(() => {
+                asked.push([query, limit]);
 
-                  return query === "nothing" ? [] : hits;
-                }),
-            }),
-            fetch: () => Effect.die("This test reads no page"),
+                return query === "nothing" ? [] : hits;
+              }),
           }),
         ),
         layerWebCrypto,

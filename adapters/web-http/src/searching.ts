@@ -1,6 +1,7 @@
+import { Search } from "@goodbots/core/search";
 import { SearchFailed, SearchHit } from "@goodbots/domain/web";
 import type { Schema as SchemaType } from "effect";
-import { Array, Effect, Option, Result, Schema } from "effect";
+import { Array, Effect, Layer, Option, Result, Schema } from "effect";
 import type { HttpClientRequest } from "effect/http";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 
@@ -116,5 +117,14 @@ export const ask = <R>(options: {
 
     return yield* Effect.fromResult(answered);
   }).pipe(Effect.withSpan(`${options.name}.search`));
+
+/** Search with the service `make` gives, over the HTTP client it is built with. */
+export const layer = (make: (client: HttpClient.HttpClient) => Search.Interface) =>
+  Layer.effect(
+    Search.Service,
+    Effect.gen(function* () {
+      return Option.some(make(yield* HttpClient.HttpClient));
+    }),
+  );
 
 export * as Searching from "./searching.ts";

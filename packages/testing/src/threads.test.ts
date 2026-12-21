@@ -10,7 +10,8 @@ import { ToolRules } from "@goodbots/core/tool-rules";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Projects } from "@goodbots/core/projects";
-import { Web } from "@goodbots/core/web";
+// The tests below have a tool of their own named Search.
+import { Search as WebSearch } from "@goodbots/core/search";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import { Requester } from "@goodbots/domain/approval";
@@ -38,14 +39,14 @@ import { AiError, Tool, Toolkit } from "effect/ai";
 import type { Prompt } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { agentsOnly, install, noon, noSearch, randal, randalOnly, uuid } from "./fixtures.ts";
+import { agentsOnly, install, noon, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Steps, built on the projects the rest of the test uses. */
 type StepsLayer = Layer.Layer<
   Steps.Service,
   never,
-  Projects.Service | ThreadStore.Service | Web.Service | SecureRandom
+  Projects.Service | ThreadStore.Service | WebSearch.Service | SecureRandom
 >;
 
 /** Everything Threads needs, with the model answering `replies` in order. */
@@ -60,7 +61,7 @@ const servicesWith = (
         SqliteDatabase.layer({ filename: ":memory:" }),
         randalOnly,
         ScriptedModel.layer(replies, model),
-        noSearch,
+        WebSearch.off,
         layerWebCrypto,
       ),
     ),
@@ -792,7 +793,7 @@ const threadsAmong = (
   steps: StepsLayer = Steps.layer,
   model?: Parameters<typeof ScriptedModel.layer>[1],
   settings: Layer.Layer<Settings.Service> = install({}),
-  web: Layer.Layer<Web.Service> = noSearch,
+  search: Layer.Layer<WebSearch.Service> = WebSearch.off,
 ) =>
   Threads.layer.pipe(
     Layer.provideMerge(Layer.mergeAll(steps.pipe(Layer.provide(Projects.layer)), Approvals.layer)),
@@ -801,19 +802,16 @@ const threadsAmong = (
         SqliteDatabase.layer({ filename: ":memory:" }),
         Layer.merge(agentsOnly(...agents), settings),
         ScriptedModel.layer(replies, model),
-        web,
+        search,
         layerWebCrypto,
       ),
     ),
   );
 
-/** A web with Exa set up. */
+/** Search with Exa set up. */
 const withExa = Layer.succeed(
-  Web.Service,
-  Web.Service.of({
-    searcher: Option.some({ name: "Exa", search: () => Effect.succeed([]) }),
-    fetch: () => Effect.die("This test reads no page"),
-  }),
+  WebSearch.Service,
+  Option.some({ name: "Exa", search: () => Effect.succeed([]) }),
 );
 
 it.effect(
@@ -824,12 +822,12 @@ it.effect(
 
       const listed = yield* Effect.forEach(
         [
-          { agent: randal, web: withExa, rules: {} },
-          { agent: randal, web: noSearch, rules: {} },
-          { agent: quiet, web: withExa, rules: {} },
-          { agent: randal, web: noSearch, rules: { SetProjectStatus: "never" as const } },
+          { agent: randal, search: withExa, rules: {} },
+          { agent: randal, search: WebSearch.off, rules: {} },
+          { agent: quiet, search: withExa, rules: {} },
+          { agent: randal, search: WebSearch.off, rules: { SetProjectStatus: "never" as const } },
         ],
-        ({ agent, web, rules }) =>
+        ({ agent, search, rules }) =>
           Threads.Service.use((threads) => threads.tools(agent.id)).pipe(
             Effect.map(
               Array.map(
@@ -838,7 +836,7 @@ it.effect(
               ),
             ),
             Effect.provide(
-              threadsAmong([agent], [], Steps.layer, undefined, install({ rules }), web),
+              threadsAmong([agent], [], Steps.layer, undefined, install({ rules }), search),
             ),
           ),
       );

@@ -1,16 +1,11 @@
 import { Web } from "@goodbots/core/web";
-import type { Redacted } from "effect";
 import { FetchFailed } from "@goodbots/domain/web";
 import { Array, Config, Duration, Effect, Layer, Option, Schema } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { Addresses } from "./addresses.ts";
-import { Brave } from "./brave.ts";
 import { Converter } from "./converter.ts";
-import { ExaFree } from "./exa-free.ts";
-import { Exa } from "./exa.ts";
 import { Guarded } from "./guarded.ts";
 import { Read } from "./read.ts";
-import { SearXng } from "./searxng.ts";
 
 /**
  * The file of the worker that converts pages: its source beside this file, or `conversion-worker.js` beside the built
@@ -21,17 +16,8 @@ const workerFile = new URL(
   import.meta.url,
 );
 
-/**
- * The web over HTTP, searched with the first service given: Exa with `exaKey`, else Brave with `braveKey`, else the
- * SearXNG at `searxng`. Exa and Brave are asked at `exaUrl` and `braveUrl`.
- */
+/** The web's pages over HTTP. */
 export const layerWith = ({
-  exaKey = Option.none(),
-  exaUrl = "https://api.exa.ai",
-  braveKey = Option.none(),
-  braveUrl = "https://api.search.brave.com",
-  searxng = Option.none(),
-  free = Option.none(),
   resolve = Guarded.systemResolve,
   connect,
   privateOk = false,
@@ -43,13 +29,6 @@ export const layerWith = ({
   convertLimit,
   convertMegabytes,
 }: {
-  readonly exaKey?: Option.Option<Redacted.Redacted>;
-  readonly exaUrl?: string;
-  readonly braveKey?: Option.Option<Redacted.Redacted>;
-  readonly braveUrl?: string;
-  readonly searxng?: Option.Option<URL>;
-  /** The address of Exa's search without a key, which is searched with when no service above is given. */
-  readonly free?: Option.Option<string>;
   /** For reading pages, as `Guarded.make` takes them. */
   readonly resolve?: Guarded.Resolve;
   readonly connect?: Guarded.Connect | undefined;
@@ -77,28 +56,6 @@ export const layerWith = ({
         ? () => Effect.fail("broken")
         : yield* Converter.make(spawn, { limit: convertLimit, megabytes: convertMegabytes });
 
-      const searcher = Option.map(exaKey, (key) => Exa.searcher(client, key, exaUrl)).pipe(
-        Option.orElse(() => Option.map(braveKey, (key) => Brave.searcher(client, key, braveUrl))),
-        Option.orElse(() => Option.map(searxng, (address) => SearXng.searcher(client, address))),
-        Option.orElse(() => Option.map(free, (address) => ExaFree.searcher(client, address))),
-      );
-
-      // Said at the start: an agent without search says only that it has none.
-      yield* Effect.logInfo(
-        `Web search: ${Option.match(searcher, {
-          onNone: () => (offline ? "off (goodbots is running offline)" : "off"),
-          onSome: ({ name }) =>
-            Option.match(
-              Option.filter(searxng, () => name === "SearXNG"),
-              {
-                onNone: () => name,
-                // Without what the address may carry besides: a user name, a password.
-                onSome: ({ origin, pathname }) => `${name} at ${origin}${pathname}`,
-              },
-            ),
-        })}`,
-      );
-
       return Web.Service.of({
         fetch: (url) =>
           offline
@@ -110,23 +67,12 @@ export const layerWith = ({
                 }),
               )
             : Effect.flatMap(guarded(url), (fetched) => Read.page(fetched, url, convert)),
-        searcher,
       });
     }),
   );
 
 /**
- * The web as goodbots reads it. Agents search with the first of these that is set:
- *
- * - `EXA_API_KEY`: Exa.
- * - `BRAVE_API_KEY`: Brave.
- * - `SEARXNG_URL`: your own SearXNG, such as `http://localhost:8888`, with `json` among `search.formats` in its
- *   `settings.yml`. A value that isn't an address stops goodbots.
- *
- * To search with Brave while Exa's key is set, unset Exa's.
- *
- * With none set they search with Exa all the same, without a key: Exa answers a limited number of searches a day for
- * each address that asks. To turn search off, write `WebSearch: never` under `rules:` in `goodbots.yaml`.
+ * The web's pages as goodbots reads them.
  *
  * It reads pages from the public web only. `GOODBOTS_WEB_PRIVATE=allow` opens your own network and machine too, for a
  * wiki on your LAN; cloud metadata addresses stay closed. Any other value stops goodbots. `HTTP_PROXY` or
@@ -141,8 +87,8 @@ export const layerWith = ({
  * `GOODBOTS_WEB_CONVERT_MEMORY_MB` of memory, 512 unless set: past either, the page isn't read. A value that isn't a
  * whole number above zero stops goodbots.
  *
- * With `GOODBOTS_OFFLINE` set, as `bun run dev:offline` sets it, there is no search and no page is read, whatever is
- * set: nothing leaves the machine.
+ * With `GOODBOTS_OFFLINE` set, as `bun run dev:offline` sets it, no page is read, whatever is set: nothing leaves
+ * the machine.
  */
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
@@ -184,22 +130,7 @@ export const layer = Layer.unwrap(
       (name) => Config.option(Config.String(name)),
     );
 
-    const exaKey = yield* Config.option(Config.Redacted("EXA_API_KEY"));
-    const braveKey = yield* Config.option(Config.Redacted("BRAVE_API_KEY"));
-    const searxng = yield* Config.option(Config.URL("SEARXNG_URL")).pipe(Effect.orDie);
-
-    // `localhost:8888` parses as an address whose scheme is `localhost:`.
-    if (Option.isSome(searxng) && !/^https?:$/.test(searxng.value.protocol)) {
-      return yield* Effect.die(
-        "SEARXNG_URL must be an http or https address, such as http://localhost:8888.",
-      );
-    }
-
     return layerWith({
-      exaKey,
-      braveKey,
-      searxng,
-      free: Option.some(ExaFree.address),
       privateOk: Option.isSome(privately),
       refused: refuse.networks,
       // A proxy connects to the site, so goodbots doesn't try the connection itself first.

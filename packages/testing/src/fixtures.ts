@@ -3,12 +3,11 @@ import { Approvals } from "@goodbots/core/approvals";
 import { Settings } from "@goodbots/core/settings";
 import type { Settings as SettingsValue } from "@goodbots/domain/settings";
 import { Versions } from "@goodbots/core/versions";
-import { Web } from "@goodbots/core/web";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { noon, randal, uuid } from "@goodbots/database-sqlite/test-fixtures";
 import type { Agent } from "@goodbots/domain/agent";
 import { AgentNotFound } from "@goodbots/domain/agent";
-import { Array, Effect, Layer, Option } from "effect";
+import { Array, Effect, Layer } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
 export { noon, randal, uuid };
@@ -47,12 +46,6 @@ export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
 
 /** A workspace with one agent, Randal. */
 export const randalOnly = agentsOnly(randal);
-
-/** A web with no search service set up. */
-export const noSearch = Layer.succeed(
-  Web.Service,
-  Web.Service.of({ searcher: Option.none(), fetch: () => Effect.die("This test reads no page") }),
-);
 
 /** Approvals on their own database. */
 export const approvals = Approvals.layer.pipe(

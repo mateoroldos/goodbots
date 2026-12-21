@@ -1,4 +1,4 @@
-import type { Web } from "@goodbots/core/web";
+import type { Search } from "@goodbots/core/search";
 import { SearchFailed } from "@goodbots/domain/web";
 import { Array, Effect, Option, Result, Schema } from "effect";
 import type { HttpClient, HttpClientResponse } from "effect/http";
@@ -6,7 +6,7 @@ import { HttpClientRequest } from "effect/http";
 import { Searching } from "./searching.ts";
 
 /** Exa's hosted MCP server, which answers a search without a key, a few a day for each address that asks. */
-export const address = "https://mcp.exa.ai/mcp";
+const address = "https://mcp.exa.ai/mcp";
 
 /** What the server answers a tool call with, as far as goodbots reads it. */
 const Reply = Schema.fromJsonString(
@@ -132,7 +132,7 @@ export const name = "Exa (free, no key)";
  * Exa's search without a key, through its MCP server at `server`: each result's title, address, day and the
  * passages that match the query. Exa limits it for each address that asks.
  */
-export const searcher = (client: HttpClient.HttpClient, server: string): Web.Searcher => ({
+const searcher = (client: HttpClient.HttpClient, server: string): Search.Interface => ({
   name,
   search: (query, limit) =>
     Searching.ask({
@@ -152,5 +152,8 @@ export const searcher = (client: HttpClient.HttpClient, server: string): Web.Sea
       failure: failureOf,
     }),
 });
+
+/** Search with Exa without a key. Its server is asked at `server`. */
+export const layer = (server = address) => Searching.layer((client) => searcher(client, server));
 
 export * as ExaFree from "./exa-free.ts";

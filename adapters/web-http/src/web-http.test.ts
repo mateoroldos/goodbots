@@ -1,6 +1,10 @@
 import { assert, it } from "@effect/vitest";
-import { Web } from "@goodbots/core/web";
-import { HttpWeb } from "./http-web.ts";
+import { Search } from "@goodbots/core/search";
+import { Brave } from "./brave.ts";
+import { ExaFree } from "./exa-free.ts";
+import { Exa } from "./exa.ts";
+import { HttpSearch } from "./http-search.ts";
+import { SearXng } from "./searxng.ts";
 import { ConfigProvider, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 
@@ -63,22 +67,22 @@ const standIn = (service: Service, answer: () => Response) =>
     );
 
     const address = `http://127.0.0.1:${server.port}`;
-    const key = Option.some(Redacted.make("placeholder-not-a-key"));
+    const key = Redacted.make("placeholder-not-a-key");
 
-    const settings = {
-      exa: { exaKey: key, exaUrl: address },
-      brave: { braveKey: key, braveUrl: address },
+    const layer = {
+      exa: Exa.layer(key, address),
+      brave: Brave.layer(key, address),
       // A SearXNG often sits under a path.
-      searxng: { searxng: Option.some(new URL(`${address}/searxng?theme=simple#top`)) },
-      free: { free: Option.some(`${address}/mcp`) },
+      searxng: SearXng.layer(new URL(`${address}/searxng?theme=simple#top`)),
+      free: ExaFree.layer(`${address}/mcp`),
     }[service];
 
-    const web = yield* Web.Service.pipe(
-      Effect.provide(HttpWeb.layerWith(settings)),
+    const searcher = yield* Search.Service.pipe(
+      Effect.provide(layer),
       Effect.provide(FetchHttpClient.layer),
     );
 
-    return { asked, searcher: yield* Effect.fromOption(web.searcher) };
+    return { asked, searcher: yield* Effect.fromOption(searcher) };
   });
 
 it.live(
@@ -434,12 +438,10 @@ it.effect(
           },
         ],
         (settings) =>
-          Web.Service.pipe(
-            Effect.map(({ searcher }) =>
-              Option.match(searcher, { onNone: () => "none", onSome: ({ name }) => name }),
-            ),
+          Search.Service.pipe(
+            Effect.map(Option.match({ onNone: () => "none", onSome: ({ name }) => name })),
             Effect.provide(
-              HttpWeb.layer.pipe(
+              HttpSearch.layerConfig.pipe(
                 Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(settings))),
               ),
             ),
@@ -465,9 +467,9 @@ it.effect("stops goodbots on a SEARXNG_URL that isn't an http or https address",
     const stopped = yield* Effect.forEach(
       ["my searxng", "localhost:8888", "file:///srv/searxng"],
       (address) =>
-        Web.Service.pipe(
+        Search.Service.pipe(
           Effect.provide(
-            HttpWeb.layer.pipe(
+            HttpSearch.layerConfig.pipe(
               Layer.provide(
                 ConfigProvider.layer(ConfigProvider.fromUnknown({ SEARXNG_URL: address })),
               ),

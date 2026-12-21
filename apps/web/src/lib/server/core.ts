@@ -10,6 +10,7 @@ import { GitWorkspace } from "@goodbots/workspace/workspace";
 import { Config, Effect, Layer } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { ProviderModels } from "@goodbots/models/provider-models";
+import { HttpSearch } from "@goodbots/web-http/http-search";
 import { HttpWeb } from "@goodbots/web-http/http-web";
 
 const Database = SqliteDatabase.layerConfig({
@@ -31,7 +32,14 @@ export const layer = Threads.layer.pipe(
   Layer.provideMerge(History.layer),
   Layer.provideMerge(Workspace),
   Layer.provideMerge(Activity),
-  Layer.provide([Database, ProviderModels.layer, HttpWeb.layer, layerWebCrypto]),
+  Layer.provide([
+    Database,
+    ProviderModels.layer,
+    HttpSearch.layerConfig,
+    // No tool reads a page yet, but its settings are checked at the start all the same.
+    HttpWeb.layer,
+    layerWebCrypto,
+  ]),
   Layer.provide(BunServices.layer),
 );
 

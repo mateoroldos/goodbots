@@ -1,4 +1,4 @@
-import type { Web } from "@goodbots/core/web";
+import type { Search } from "@goodbots/core/search";
 import type { Redacted } from "effect";
 import { Array, Redacted as Secret, Schema } from "effect";
 import type { HttpClient } from "effect/http";
@@ -33,11 +33,11 @@ const failureOf = (status: number) => {
  * Exa's search at `address`, with `key`: each result's title, address, day and up to 500 characters of the passages
  * that match the query.
  */
-export const searcher = (
+const searcher = (
   client: HttpClient.HttpClient,
   key: Redacted.Redacted,
   address: string,
-): Web.Searcher => ({
+): Search.Interface => ({
   name: "Exa",
   search: (query, limit) =>
     Searching.ask({
@@ -65,5 +65,9 @@ export const searcher = (
       failure: failureOf,
     }),
 });
+
+/** Search with Exa, with `key`. Exa is asked at `address`. */
+export const layer = (key: Redacted.Redacted, address = "https://api.exa.ai") =>
+  Searching.layer((client) => searcher(client, key, address));
 
 export * as Exa from "./exa.ts";
