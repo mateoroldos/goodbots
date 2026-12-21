@@ -1411,6 +1411,98 @@ exec ${Bun.which("git")} "$@"
     }),
   );
 
+  it.effect("saves as a version an edit you made as a restore looked for its version", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      // A git that edits Mia's file once, as the restore checks that the version holds the file.
+      const programs = yield* folderWith({
+        git: `#!/bin/sh
+case " $* " in *" cat-file "*)
+  if [ ! -e "$0.edited" ]; then
+    : > "$0.edited"
+    echo "Be late." >> ${folder}/agents/mia.md
+  fi
+esac
+exec ${Bun.which("git")} "$@"
+`,
+      });
+
+      yield* fileSystem.chmod(`${programs}/git`, 0o755);
+      yield* start(folder);
+
+      const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
+
+      yield* Versions.Service.use((versions) =>
+        versions.restore(miaId, CommitId.make(first), byYou),
+      ).pipe(
+        Effect.provide(GitWorkspace.layer({ folder })),
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({ PATH: `${programs}:${process.env["PATH"]}` }),
+          ),
+        ),
+      );
+
+      assert.strictEqual(yield* fileSystem.readFileString(`${folder}/agents/mia.md`), mia);
+      assert.deepStrictEqual(yield* git(folder, "log", "--format=%s", "--max-count=2"), [
+        `Restored version ${first.slice(0, 7)}`,
+        "Edited outside goodbots",
+      ]);
+    }),
+  );
+
+  it.effect("gives up a restore, saying why, on a file you keep editing as it runs", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      // A git that edits Mia's file each time the restore asks it for the old file.
+      const programs = yield* folderWith({
+        git: `#!/bin/sh
+case " $* " in *" checkout "*)
+  echo "Be late." >> ${folder}/agents/mia.md
+esac
+exec ${Bun.which("git")} "$@"
+`,
+      });
+
+      yield* fileSystem.chmod(`${programs}/git`, 0o755);
+      yield* start(folder);
+
+      const [first = ""] = yield* git(folder, "rev-list", "--max-parents=0", "HEAD");
+
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+
+      const refused = yield* Versions.Service.use((versions) =>
+        Effect.flip(versions.restore(miaId, CommitId.make(first), byYou)),
+      ).pipe(
+        Effect.provide(GitWorkspace.layer({ folder })),
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({ PATH: `${programs}:${process.env["PATH"]}` }),
+          ),
+        ),
+      );
+
+      assert.include(
+        Predicate.isTagged(refused, "RestoreRefused") ? refused.reason : "",
+        "changed while goodbots was restoring it",
+      );
+      assert.strictEqual(
+        yield* fileSystem.readFileString(`${folder}/agents/mia.md`),
+        `${mia}Be brief.\nBe late.\nBe late.\n`,
+      );
+      assert.deepStrictEqual(yield* git(folder, "show", "HEAD:agents/mia.md"), [
+        ...String.split(String.trim(mia), "\n"),
+        "Be brief.",
+        "Be late.",
+      ]);
+      assert.deepStrictEqual(yield* git(folder, "diff", "--cached", "--name-only"), []);
+    }),
+  );
+
   it.effect("restores an agent while another agent's file is one History can't hold", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
