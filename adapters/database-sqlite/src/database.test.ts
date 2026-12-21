@@ -634,39 +634,76 @@ it.effect(
       const kept = memoryOf(1, "Sofi is vegetarian.");
       const secret = memoryOf(2, "The alarm code is 4417.");
 
-      const { forgotten, gone, bytes, left, missing, logged } = yield* Effect.gen(function* () {
-        const memories = yield* MemoryStore.Service;
+      const { forgotten, gone, decided, bytes, left, missing, logged } = yield* Effect.gen(
+        function* () {
+          const memories = yield* MemoryStore.Service;
 
-        yield* memories.remember(kept, undefined, byYou(1));
-        yield* memories.remember(secret, undefined, byYou(2));
-        yield* memories.edit(secret.id, "The alarm code is 9902.", undefined, byYou(3));
+          const approvals = yield* ApprovalStore.Service;
 
-        const forgotten = yield* memories.forget(secret.id, byYou(4));
+          const source = {
+            threadId: older.id,
+            turnId: queued.id,
+            fromWeb: [WebUrl.make("https://travel.example/sofi")],
+          };
 
-        // Forgotten once: a second forget and an edit find nothing, and record nothing.
-        const gone = [
-          yield* Effect.flip(memories.forget(secret.id, byYou(5))),
-          yield* Effect.flip(
-            memories.edit(secret.id, "The alarm code is 1234.", undefined, byYou(6)),
-          ),
-        ];
+          const byRandal = { ...byYou(2), actor: Actor.cases.Agent.make({ agentId: randal.id }) };
 
-        // Read while the database is open, so the file beside it that holds the latest writes counts too.
-        const files = yield* Effect.promise(() => readdir(folder));
+          // Randal asked you before it remembered each, as a rule you wrote makes it.
+          const asked = yield* Effect.forEach([kept, secret], ({ text }, n) =>
+            approvals.request(
+              Approval.make({
+                id: ApprovalId.fromUuid(uuid(n + 1)),
+                requester: Requester.cases.Agent.make({
+                  agentId: randal.id,
+                  threadId: older.id,
+                  turnId: queued.id,
+                }),
+                reason: `I'll remember: ${text}`,
+                call: { name: "Remember", params: { text, scope: "global" }, callId: `call-${n}` },
+                status: "pending",
+                createdAt: noon,
+              }),
+              ActivityId.fromUuid(uuid(10 + n)),
+            ),
+          );
 
-        const bytes = yield* Effect.forEach(files, (file) =>
-          Effect.promise(() => readFile(join(folder, file), "latin1")),
-        );
+          yield* Effect.forEach(asked, ({ id }, n) =>
+            approvals.decide(id, "approved", byYou(20 + n)),
+          );
+          yield* memories.remember(kept, undefined, byYou(1));
+          yield* memories.remember(secret, source, byRandal);
+          yield* memories.edit(secret.id, "The alarm code is 9902.", undefined, byYou(3));
 
-        return {
-          forgotten,
-          gone,
-          bytes,
-          left: yield* memories.list,
-          missing: yield* Effect.flip(memories.versions(secret.id)),
-          logged: yield* (yield* ActivityLog.Service).latest(1),
-        };
-      }).pipe(Effect.provide(SqliteDatabase.layer({ filename: join(folder, "goodbots.sqlite") })));
+          const forgotten = yield* memories.forget(secret.id, byYou(30));
+
+          // Forgotten once: a second forget and an edit find nothing, and record nothing.
+          const gone = [
+            yield* Effect.flip(memories.forget(secret.id, byYou(31))),
+            yield* Effect.flip(
+              memories.edit(secret.id, "The alarm code is 1234.", undefined, byYou(32)),
+            ),
+          ];
+
+          // Read while the database is open, so the file beside it that holds the latest writes counts too.
+          const files = yield* Effect.promise(() => readdir(folder));
+
+          const bytes = yield* Effect.forEach(files, (file) =>
+            Effect.promise(() => readFile(join(folder, file), "latin1")),
+          );
+
+          const decided = yield* Effect.forEach(asked, ({ id }) => approvals.get(id));
+
+          return {
+            forgotten,
+            gone,
+            decided,
+            bytes,
+            left: yield* memories.list,
+            missing: yield* Effect.flip(memories.versions(secret.id)),
+            logged: yield* (yield* ActivityLog.Service).latest(1),
+          };
+        },
+      ).pipe(Effect.provide(SqliteDatabase.layer({ filename: join(folder, "goodbots.sqlite") })));
 
       assert.strictEqual(forgotten.text, "The alarm code is 9902.");
       assert.deepStrictEqual(left, [kept]);
@@ -678,6 +715,24 @@ it.effect(
       assert.deepStrictEqual(
         Array.map(logged, ({ action }) => action),
         [Action.cases.MemoryForgotten.make({ memoryId: secret.id })],
+      );
+      // The approval that asked for the forgotten memory keeps its decision, without the words.
+      assert.deepStrictEqual(
+        Array.map(decided, ({ call, reason, status, decidedAt }) => [
+          call.params,
+          reason,
+          status,
+          decidedAt !== undefined,
+        ]),
+        [
+          [
+            { text: "Sofi is vegetarian.", scope: "global" },
+            "I'll remember: Sofi is vegetarian.",
+            "approved",
+            true,
+          ],
+          [{ text: "(forgotten)", scope: "global" }, undefined, "approved", true],
+        ],
       );
       assert.isFalse(Array.some(bytes, (text) => text.includes("alarm code")));
       assert.isTrue(Array.some(bytes, (text) => text.includes("Sofi is vegetarian.")));

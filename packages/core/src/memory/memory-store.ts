@@ -23,7 +23,11 @@ export interface Interface {
     source: MemorySource | undefined,
     by: Attribution,
   ) => Effect.Effect<Memory, MemoryNotFound>;
-  /** Deletes a memory and all its versions: what it said is nowhere after. Answers the memory as it was. */
+  /**
+   * Deletes a memory and all its versions, and blanks its text in each approval that asked before a Remember call,
+   * which keeps who decided it and when: what it said is in no memory or approval row after. Answers the memory as
+   * it was.
+   */
   readonly forget: (memoryId: MemoryId, by: Attribution) => Effect.Effect<Memory, MemoryNotFound>;
   /** What a thread reads: the memories of its project, when it is in one, and the global ones. Oldest first. */
   readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
