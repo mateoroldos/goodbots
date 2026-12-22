@@ -119,6 +119,49 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(approvals)),
 );
 
+/** `levels` lists, one inside the other. */
+const nested = (levels: number) =>
+  Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown))(
+    `${"[".repeat(levels)}1${"]".repeat(levels)}`,
+  );
+
+it.effect.each([
+  { what: "nested too deep", params: nested(20_000), says: "deeper than 16 levels" },
+  { what: "nested one level too deep", params: nested(17), says: "deeper than 16 levels" },
+  { what: "too long", params: { text: "a".repeat(100_000) }, says: "the most is 100000" },
+])("refuses params $what, says why, and stores nothing", ({ params, says }) =>
+  Effect.gen(function* () {
+    const client = yield* claudeCode;
+
+    const answer = yield* client
+      .callTool({ name: "request_approval", arguments: { call: { name: "Bash", params } } })
+      .pipe(
+        Effect.match({ onFailure: String, onSuccess: ({ content }) => JSON.stringify(content) }),
+      );
+
+    assert.include(answer, says);
+    assert.deepStrictEqual(
+      yield* Effect.flatMap(Approvals.Service, (service) => service.pending),
+      [],
+    );
+  }).pipe(Effect.scoped, Effect.provide(approvals)),
+);
+
+it.effect("asks for params as deep as they may be", () =>
+  Effect.gen(function* () {
+    const client = yield* claudeCode;
+
+    yield* client
+      .callTool({
+        name: "request_approval",
+        arguments: { call: { name: "Bash", params: nested(16) } },
+      })
+      .pipe(Effect.forkChild);
+
+    assert.deepStrictEqual((yield* asked).call.params, nested(16));
+  }).pipe(Effect.scoped, Effect.provide(approvals)),
+);
+
 it.effect("names a client that gives a blank name unknown", () =>
   Effect.gen(function* () {
     const client = yield* McpTest.makeClient(McpApprovalTools.layer, {

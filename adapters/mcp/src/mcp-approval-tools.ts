@@ -6,7 +6,7 @@ import {
   CallIdTaken,
   Requester,
   ApprovalStatus,
-  ToolCall,
+  ShowableCall,
 } from "@goodbots/domain/approval";
 import { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import { Text } from "@goodbots/domain/text";
@@ -42,13 +42,15 @@ const RequestApproval = Tool.make("request_approval", {
   description:
     "Asks the user to approve one tool call before you run it, and waits for the decision: up to four minutes when you ask for progress, else under a minute. Asking again for the same call with the same callId answers the same approval.",
   parameters: Schema.Struct({
-    call: ToolCall.annotate({
+    call: ShowableCall.annotate({
       description:
         "The exact call: the tool's name, its params, and your id for it, so asking twice asks once. A callId names one call: a different call needs a new one.",
     }),
     session: Schema.optionalKey(Schema.String.annotate({ description: "Your session id." })),
     projectId: Schema.optionalKey(ProjectId),
-    reason: Schema.optionalKey(Text.annotate({ description: "Why, in one sentence." })),
+    reason: Schema.optionalKey(
+      Text.check(Schema.isMaxLength(2000)).annotate({ description: "Why, in one sentence." }),
+    ),
   }),
   success: Answer,
   failure: Schema.Union([ProjectNotFound, CallIdTaken]),
