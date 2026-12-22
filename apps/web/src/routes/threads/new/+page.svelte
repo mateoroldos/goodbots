@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import WritingBox from "#lib/threads/WritingBox.svelte";
+  import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
 
   /** The project you opened it from, if any. */
   const projectId = $derived(page.url.searchParams.get("projectId") ?? undefined);
@@ -14,7 +14,7 @@
 
   <div class="mx-auto flex w-full max-w-2xl flex-1 flex-col px-8 py-8 max-sm:px-4">
     {#key projectId}
-      <WritingBox {projectId} autofocus />
+      <NewThreadBox {projectId} autofocus />
     {/key}
   </div>
 </div>

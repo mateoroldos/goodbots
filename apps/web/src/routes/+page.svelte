@@ -2,7 +2,7 @@
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
   import RecentThreads from "#lib/threads/RecentThreads.svelte";
   import { startThread } from "#lib/threads/threads.remote.ts";
-  import WritingBox from "#lib/threads/WritingBox.svelte";
+  import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
 
   let headline = $state<HTMLElement>();
 
@@ -21,7 +21,7 @@
     >
       What should we work on?
     </h1>
-    <WritingBox />
+    <NewThreadBox />
   </div>
 
   <WaitingOnYou {isWriting} {headline} />
