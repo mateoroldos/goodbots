@@ -263,6 +263,27 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
         ["rules.webfetch", 4],
       ],
     },
+    {
+      case: "a rule for the tool that reads long results, without a warning",
+      text: "rules:\n  ReadResult: ask\n",
+      rules: { ReadResult: "ask" },
+      webMark: true,
+      warnings: [],
+    },
+    {
+      case: "a rule for a tool a later format may know, without a warning of its own",
+      text: "version: 2\nrules:\n  SendEmail: never\n",
+      rules: { SendEmail: "never" },
+      webMark: true,
+      warnings: [["version", 1]],
+    },
+    {
+      case: "a rule for a name no tool has, in rules it can't read whole, with one warning for them all",
+      text: "rules:\n  SendEmail: never\n  <<: ask\n",
+      rules: "unreadable",
+      webMark: true,
+      warnings: [["rules", 1]],
+    },
     { case: "no rules yet", text: "rules:\n", rules: {}, webMark: true, warnings: [] },
     {
       case: "the web mark off, with a warning that stays",

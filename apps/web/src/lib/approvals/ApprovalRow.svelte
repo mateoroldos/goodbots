@@ -18,17 +18,18 @@
     /** Why your last decision didn't go through. */
     failure: string | undefined;
     /** You can decide it, or your decision is on its way. */
-    isWaiting: boolean;
+    canDecide: boolean;
     onopen: () => void;
     onapprove: () => void;
   }
 
   const besideId = $props.id();
 
-  let { approval, isFirst, place, progress, failure, isWaiting, onopen, onapprove }: Props =
+  let { approval, isFirst, place, progress, failure, canDecide, onopen, onapprove }: Props =
     $props();
 
-  const { title, tool, beside, quick } = $derived(approval.row);
+  const { call } = $derived(approval);
+  const { about, beside, quick } = $derived(approval.row);
   const isApproved = $derived(progress?.kind === "decided" && progress.decision === "approved");
 
   let since = performance.now();
@@ -45,7 +46,7 @@
 
   // The button hides once there is nothing left to press, so the keyboard stays with what the row says instead.
   $effect(() => {
-    if (!isWaiting && document.activeElement === button) {
+    if (!canDecide && document.activeElement === button) {
       (isApproved ? result : note)?.focus();
     }
   });
@@ -61,7 +62,7 @@
 <li
   class={[
     "group rounded-lg",
-    isFirst ? "bg-brand/7 hover:bg-brand/12" : isWaiting && "hover:bg-muted",
+    isFirst ? "bg-brand/7 hover:bg-brand/12" : canDecide && "hover:bg-muted",
   ]}
 >
   <div class="flex items-start">
@@ -70,7 +71,7 @@
       type="button"
       data-approval={approval.id}
       aria-haspopup="dialog"
-      disabled={!isWaiting}
+      disabled={!canDecide}
       onclick={onopen}
       class="flex min-w-0 flex-1 items-baseline gap-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
@@ -78,13 +79,12 @@
         aria-hidden="true"
         class={[
           "size-1.5 shrink-0 -translate-y-0.5 rounded-full bg-brand",
-          !isWaiting && "invisible",
+          !canDecide && "invisible",
         ]}
       ></span>
       <span class={["min-w-0 flex-1 wrap-anywhere max-sm:grid", !quick && "sm:truncate"]}>
-        <span class={isWaiting ? "font-medium" : undefined}
-          ><CallTitle call={{ title, tool }} /></span
-        >
+        <span class={canDecide ? "font-medium" : undefined}><CallTitle {call} /></span>
+        {#if about}<span><AgentText text={about} /></span>{/if}
         <!-- An age keeps one width, so a row never grows or shrinks as it ticks. -->
         <span class="text-muted-foreground max-sm:order-last"
           ><span id={besideId}><AgentText text={beside} /></span><span
@@ -96,7 +96,7 @@
             class={[
               "mt-0.5 block",
               quick.isAddress ? "font-mono text-xs leading-5" : "font-serif text-base leading-snug",
-              !isWaiting && "text-muted-foreground",
+              !canDecide && "text-muted-foreground",
             ]}><AgentText text={quick.detail} /></span
           >
         {/if}
@@ -120,20 +120,20 @@
           variant={isFirst ? "default" : "outline"}
           class={[
             "min-h-11 min-w-21 sm:min-h-7 sm:text-xs aria-disabled:opacity-50",
-            !isWaiting && "invisible",
+            !canDecide && "invisible",
           ]}
-          aria-label="{quick.approve}: {quick.detail}"
+          aria-label="{call.approve}: {quick.detail}"
           aria-describedby={besideId}
           aria-disabled={progress?.kind === "deciding"}
           onkeydown={ignoreHeldKey}
-          onclick={approve}>{quick.approve}</Button
+          onclick={approve}>{call.approve}</Button
         >
         <p
           bind:this={result}
           tabindex="-1"
           role="status"
           class={[
-            "flex items-center justify-end gap-1.5 text-xs font-medium text-success outline-none",
+            "flex items-center -mr-1.5 justify-end gap-1.5 rounded-lg px-1.5 text-xs font-medium text-success outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             !isApproved && "invisible",
           ]}
         >

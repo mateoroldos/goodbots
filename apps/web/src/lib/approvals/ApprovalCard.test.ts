@@ -20,8 +20,7 @@ it("a card that just opened takes no decision, and takes one half a second later
         isOutside: true,
         call: { title: "Run", tool: "Bash", rest: [], approve: "Run", decline: "Don't run" },
         row: {
-          title: "Run",
-          tool: "Bash",
+          about: undefined,
           beside: "claude-code, outside goodbots",
           quick: undefined,
         },

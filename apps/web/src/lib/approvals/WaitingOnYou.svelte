@@ -6,9 +6,12 @@
   import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import type { Progress } from "#lib/approvals/progress.ts";
   import { canDecide, failureOf } from "#lib/approvals/progress.ts";
+  import { followInstall } from "#lib/threads/threads.remote.ts";
 
   // Live: an agent's request appears here as it asks, and leaves once you decide it, from any tab.
   const waiting = $derived(await waitingOnYou());
+
+  const isWorking = $derived((await followInstall()).working.length > 0);
 
   // The approval in the sheet, as you opened it: it stays there to read while another tab decides it.
   let shown = $state.raw<Waiting>();
@@ -104,7 +107,10 @@
         {waiting.length} things need you.
       {/if}
     </h1>
-    <p class="text-muted-foreground">Everything else is moving on its own.</p>
+    <!-- It keeps its place when nothing works, so no row moves as an agent starts or ends. -->
+    <p class={["text-muted-foreground", !isWorking && "invisible"]}>
+      Everything else is moving on its own.
+    </p>
   </hgroup>
 
   {#if rows.length > 0}
@@ -117,7 +123,7 @@
           place={placeOf(index)}
           progress={progress[approval.id]}
           failure={failureOf(progress[approval.id], isWaiting(approval.id))}
-          isWaiting={canDecide(progress[approval.id], isWaiting(approval.id))}
+          canDecide={canDecide(progress[approval.id], isWaiting(approval.id))}
           onopen={() => review(approval)}
           onapprove={() => approveOnRow(approval)}
         />
@@ -129,13 +135,14 @@
 {#if shown}
   {@const { id } = shown}
   {@const state = progress[id]}
+  {@const deciding = state?.kind === "deciding" || state?.kind === "decided"}
   <!-- A new sheet for each approval, so none starts with the last one's half second or scroll. -->
   {#key id}
     <ApprovalSheet
       approval={shown}
       open={isOpen}
-      isGone={!isWaiting(id) && state?.kind !== "deciding" && state?.kind !== "decided"}
-      deciding={state?.kind === "deciding" || state?.kind === "decided"}
+      isGone={!deciding && !isWaiting(id)}
+      {deciding}
       failed={failureOf(state, isWaiting(id))}
       ondecide={(decision) => decideInSheet(id, decision)}
       onclose={() => (isOpen = false)}
