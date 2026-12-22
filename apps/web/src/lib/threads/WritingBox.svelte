@@ -11,7 +11,7 @@
   import { agentFolder, listAgents } from "#lib/agents/agents.remote.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import { startThread } from "#lib/threads/threads.remote.ts";
-  import { unsent } from "#lib/threads/unsent.svelte.ts";
+  import { unsentFirst } from "#lib/threads/drafts.svelte.ts";
 
   interface Props {
     /** The project the thread starts in, until you choose another or none. */
@@ -24,7 +24,7 @@
 
   const { text, agentId, projectId: project, messageId } = startThread.fields;
 
-  const draft = unsent();
+  const draft = unsentFirst();
   const isEmpty = $derived((text.value() ?? "").trim() === "");
 
   // Without a project to start in, the last one you chose stays only with the words you wrote for it.
@@ -75,10 +75,7 @@
 
       // A send that fails stays here to send again, where Kit would otherwise replace the page with its error page.
       try {
-        // Sent, the draft is gone: the form outlives this page, and would offer the message again on the next.
         if (await draft.send(() => form.submit())) {
-          text.set("");
-
           const { threadId } = startThread.result ?? {};
 
           // Not once you left for another page: a thread that starts doesn't take you from it.
