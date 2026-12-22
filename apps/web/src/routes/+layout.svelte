@@ -4,6 +4,7 @@
   import { page } from "$app/state";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
+  import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import AppSidebar from "#lib/sidebar/AppSidebar.svelte";
   import { newThreadHref } from "#lib/sidebar/new-thread.ts";
@@ -13,14 +14,14 @@
 
   let { children } = $props();
 
-  // Live, over the tab's one connection for it: a project or thread made anywhere shows in the sidebar.
+  // Live, over the tab's one connection: a project or thread made anywhere, or a request of an agent, shows at once.
   const followed = $derived(await followInstall());
 
   const threads = $derived(await listThreads());
 
   afterActivity(
     () => followed,
-    () => [listProjects(), listThreads()],
+    () => [listProjects(), listThreads(), waitingOnYou()],
   );
 </script>
 

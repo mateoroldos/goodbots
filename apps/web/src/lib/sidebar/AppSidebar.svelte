@@ -30,7 +30,7 @@
 
   const sidebar = useSidebar();
 
-  // Live: the counts change as your agents ask and as you decide, from any tab.
+  // Kept current by the layout: the counts change as your agents ask and as you decide, from any tab.
   const waiting = $derived(await waitingOnYou());
   const working = $derived((await followInstall()).working);
   const agents = $derived(await listAgents());

@@ -8,7 +8,7 @@ import { TurnId } from "@goodbots/domain/turn";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Array, Deferred, Effect, Fiber, Latch, Layer, Queue, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
-import { approvals, randal, uuid } from "./fixtures.ts";
+import { approvals, randal, uuid, waitingLists } from "./fixtures.ts";
 
 it.effect("lets a requester wait on an approval until you decide it, then ends", () =>
   Effect.gen(function* () {
@@ -101,13 +101,13 @@ it.effect(
 );
 
 it.effect(
-  "keeps the pending list current: one you're asked for appears, one you decide leaves",
+  "moves the activity count with each request and decision, so a reader of what waits reads it again",
   () =>
     Effect.gen(function* () {
       const service = yield* Approvals.Service;
       const lists = yield* Queue.unbounded<ReadonlyArray<string>>();
 
-      yield* service.watchPending.pipe(
+      yield* waitingLists.pipe(
         Stream.runForEach((pending) =>
           Queue.offer(
             lists,

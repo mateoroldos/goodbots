@@ -11,7 +11,7 @@ import { ApprovalId, Decision, Requester } from "@goodbots/domain/approval";
 import { error } from "@sveltejs/kit";
 import type { Project } from "@goodbots/domain/project";
 import type { Thread } from "@goodbots/domain/thread";
-import { Array, DateTime, Effect, Match, Option, Schema, Stream, Struct, absurd } from "effect";
+import { Array, DateTime, Effect, Match, Option, Schema, Struct } from "effect";
 import { agentName } from "#lib/agents/agent-name.ts";
 import type { CallView } from "#lib/approvals/call-view.ts";
 import { callView, forgets } from "#lib/approvals/call-view.ts";
@@ -113,29 +113,23 @@ const waitingOf = (
     }),
   );
 
-/** What waits on you, oldest first, kept current while the page is open. */
-export const waitingOnYou = query.live(() =>
-  CoreRuntime.live(
+/** What waits on you, oldest first. The layout reads it again after each change with activity, as every request and decision is one. */
+export const waitingOnYou = query(() =>
+  CoreRuntime.run(
     Effect.gen(function* () {
-      const approvals = yield* Approvals.Service;
-      const agents = yield* Agents.Service;
       const memories = yield* Memories.Service;
-      const threads = yield* Threads.Service;
-      const projects = yield* Projects.Service;
 
-      return approvals.watchPending.pipe(
-        Stream.mapEffect((pending) =>
-          Effect.flatMap(
-            Effect.all([agents.list, threads.list, projects.list]),
-            ([allAgents, allThreads, allProjects]) =>
-              Effect.forEach(pending, (approval) =>
-                waitingOf(allAgents, memories, allThreads, allProjects, approval),
-              ),
-          ),
-        ),
+      const [pending, agents, threads, projects] = yield* Effect.all([
+        Approvals.Service.use((approvals) => approvals.pending),
+        Agents.Service.use((agents) => agents.list),
+        Threads.Service.use((threads) => threads.list),
+        Projects.Service.use((projects) => projects.list),
+      ]);
+
+      return yield* Effect.forEach(pending, (approval) =>
+        waitingOf(agents, memories, threads, projects, approval),
       );
-    }).pipe(Stream.unwrap),
-    absurd,
+    }),
   ),
 );
 
