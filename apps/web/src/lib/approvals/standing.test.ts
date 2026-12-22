@@ -1,6 +1,6 @@
 import { assert, it } from "vitest";
 import type { Progress } from "./standing.ts";
-import { failureOf, isUndecided, standingOf } from "./standing.ts";
+import { failureOf, isUndecided, placeUnder, standingOf } from "./standing.ts";
 
 const deciding: Progress = { kind: "deciding" };
 const approved: Progress = { kind: "decided", decision: "approved" };
@@ -35,4 +35,13 @@ it.each([
     { isUndecided: isUndecided(standing), failure: failureOf(standing) },
     expected,
   );
+});
+
+const under = (progress: Progress | undefined) =>
+  placeUnder([{ id: "apr_1", standing: standingOf(progress, true) }]);
+
+it("a place changes when what stands above it goes, or starts to say a failure", () => {
+  assert.strictEqual(under(deciding), under(undefined));
+  assert.notStrictEqual(under(failed), under(undefined));
+  assert.notStrictEqual(under(undefined), placeUnder([]));
 });

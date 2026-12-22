@@ -35,3 +35,11 @@ export const failureOf = (standing: Standing) => {
 
   return standing.kind === "gone" && standing.hasFailed ? "This is already decided." : undefined;
 };
+
+/**
+ * What sets a place in a list: what stands above it, oldest first, and the failures that says. It changes when the
+ * place moves, so a press meant for what stood there before decides nothing.
+ */
+export const placeUnder = (
+  above: ReadonlyArray<{ readonly id: string; readonly standing: Standing }>,
+) => above.map(({ id, standing }) => (failureOf(standing) === undefined ? id : `${id}!`)).join();

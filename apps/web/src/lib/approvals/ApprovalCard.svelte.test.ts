@@ -1,0 +1,128 @@
+// @vitest-environment happy-dom
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, assert, beforeEach, it, vi } from "vitest";
+import ApprovalCard from "./ApprovalCard.svelte";
+import type { WaitingApproval } from "./approvals.remote.ts";
+import { standingOf } from "./standing.ts";
+
+const approval: WaitingApproval = {
+  id: "apr_1",
+  who: "claude-code",
+  isOutside: true,
+  callId: undefined,
+  call: {
+    title: "Run",
+    doing: "Running Bash",
+    tool: "Bash",
+    rest: [],
+    approve: "Run",
+    decline: "Don't run",
+  },
+  row: { kind: "review", about: undefined },
+  thread: undefined,
+  project: undefined,
+  exactCall: "{}",
+  reason: undefined,
+  why: undefined,
+  askedAt: "2026-12-22T12:00:00.000Z",
+};
+
+let decided: ReadonlyArray<string> = [];
+
+const props = $state({
+  approval,
+  standing: standingOf(undefined, true),
+  ondecide: (decision: string) => void (decided = [...decided, decision]),
+  inThread: { isFirst: false, place: "second" },
+});
+
+let card: Record<string, never>;
+
+/** What a press on each button decides. */
+const press = () => {
+  decided = [];
+  document.querySelectorAll("button").forEach((button) => button.click());
+
+  return decided;
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  props.standing = standingOf(undefined, true);
+  props.inThread = { isFirst: false, place: "second" };
+  card = mount(ApprovalCard, { target: document.body, props });
+  flushSync();
+});
+
+afterEach(async () => {
+  await unmount(card);
+  vi.useRealTimers();
+});
+
+/** What each filled button says. */
+const filled = () =>
+  [...document.querySelectorAll("button")].flatMap(({ className, textContent }) =>
+    className.includes("bg-brand") ? [textContent.trim()] : [],
+  );
+
+/** Which of the two buttons the card stops Enter from pressing. */
+const isStopped = (repeat: boolean) =>
+  [...document.querySelectorAll("button")].map((button) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat,
+      bubbles: true,
+      cancelable: true,
+    });
+
+    button.dispatchEvent(event);
+
+    return event.defaultPrevented;
+  });
+
+// A browser turns a tap, Enter and Space on a button into the same click, so the click stands for all of them.
+it("a card that just opened takes no decision, and takes one half a second later", () => {
+  vi.advanceTimersByTime(499);
+  assert.deepStrictEqual(press(), []);
+
+  vi.advanceTimersByTime(1);
+  assert.deepStrictEqual(press(), ["approved", "denied"]);
+});
+
+it("a card that just moved takes no decision, and one that only becomes first does", () => {
+  vi.advanceTimersByTime(500);
+  props.inThread = { isFirst: true, place: "second" };
+  flushSync();
+  assert.deepStrictEqual(press(), ["approved", "denied"]);
+
+  props.inThread = { isFirst: true, place: "first" };
+  flushSync();
+  assert.deepStrictEqual(press(), []);
+});
+
+it("a decision on its way takes no second one", () => {
+  vi.advanceTimersByTime(500);
+  props.standing = standingOf({ kind: "deciding" }, true);
+  flushSync();
+
+  assert.deepStrictEqual(press(), []);
+});
+
+// A browser presses the button on such a key unless the card stops it.
+it("a key held since elsewhere presses neither button, and a fresh one does", () => {
+  assert.deepStrictEqual(
+    [isStopped(true), isStopped(false)],
+    [
+      [true, true],
+      [false, false],
+    ],
+  );
+});
+
+it("only the first card in a thread has the filled button, which approves", () => {
+  assert.deepStrictEqual(filled(), []);
+
+  props.inThread = { isFirst: true, place: "second" };
+  flushSync();
+  assert.deepStrictEqual(filled(), ["Run"]);
+});

@@ -8,7 +8,7 @@ import {
   readOutside,
   textOf,
 } from "@goodbots/domain/message";
-import type { FirstMessage, Usage } from "@goodbots/domain/message";
+import type { FirstMessage, ToolResultPart, Usage } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Settings as Install } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -159,6 +159,9 @@ export class Service extends Context.Service<Service, Interface>()("@goodbots/co
 /** What a call answers when you denied it. */
 const denied =
   "Denied by the user. It did not run. Don't retry it or reach the same result another way; ask the user.";
+
+/** Whether a call has this result because you denied it. */
+export const wasDenied = ({ result }: typeof ToolResultPart.Type) => result === denied;
 
 /** The field that records `version`, left out when there is none. */
 const startedOn = Option.match({

@@ -24,7 +24,7 @@
     /** What takes Send's place until you write, then stands beside it. */
     beside?: Snippet | undefined;
     /** Runs once it is sent, unless you left meanwhile. */
-    onsent?: () => Promise<void>;
+    onsent?: () => void | Promise<void>;
   }
 
   let {

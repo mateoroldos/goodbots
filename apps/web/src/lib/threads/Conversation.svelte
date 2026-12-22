@@ -7,10 +7,19 @@
     MessageScrollerProvider,
     MessageScrollerViewport,
   } from "@goodbots/ui/ui/message-scroller";
+  import { untrack } from "svelte";
+  import ApprovalInThread from "#lib/approvals/ApprovalInThread.svelte";
+  import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
+  import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import { Decisions } from "#lib/approvals/decisions.svelte.ts";
+  import { isUndecided, placeUnder } from "#lib/approvals/standing.ts";
+  import type { ToolLine } from "#lib/threads/threads.remote.ts";
   import { conversation, followInstall } from "#lib/threads/threads.remote.ts";
+  import InView from "#lib/threads/InView.svelte";
   import ReplyBox from "#lib/threads/ReplyBox.svelte";
   import ThreadHeader from "#lib/threads/ThreadHeader.svelte";
   import ThreadLine from "#lib/threads/ThreadLine.svelte";
+  import { unsentReply } from "#lib/threads/drafts.svelte.ts";
 
   let { threadId }: { threadId: string } = $props();
 
@@ -46,12 +55,41 @@
 
     return last;
   });
+
+  const decisions = new Decisions();
+
+  const waiting = $derived((await waitingOnYou()).filter(({ thread }) => thread?.id === threadId));
+
+  // Every approval that waited here while you looked, so one decided somewhere else can say so.
+  let seen: ReadonlyArray<WaitingApproval> = [];
+
+  const approvals = $derived.by(() => {
+    seen = [...seen.filter(({ id }) => waiting.every((other) => other.id !== id)), ...waiting];
+
+    return seen.map((approval) => ({
+      id: approval.id,
+      approval,
+      standing: decisions.standing(approval.id, waiting.includes(approval)),
+    }));
+  });
+
+  // Oldest first, as their calls stand in the reply: an id holds when it was made.
+  const open = $derived(
+    approvals
+      .filter(({ standing }) => isUndecided(standing))
+      .toSorted((one, other) => (one.id < other.id ? -1 : 1)),
+  );
+
+  const reply = untrack(() => unsentReply(threadId).form);
+
+  const isWriting = $derived((reply.fields.text.value() ?? "").trim() !== "");
 </script>
 
 <div class="flex h-full flex-col">
   <ThreadHeader {threadId} />
 
-  <MessageScrollerProvider autoScroll>
+  <!-- Following the end would push the first card out of sight. -->
+  <MessageScrollerProvider autoScroll={open.length === 0}>
     <MessageScroller class="flex-1">
       <MessageScrollerViewport aria-label="Messages">
         <!-- 640px of text, with the space beside it. -->
@@ -70,6 +108,7 @@
                 {line}
                 agent={thread.agent}
                 draft={shown?.turnId === line.id ? shown : undefined}
+                {asking}
               />
             </MessageScrollerItem>
           {:else}
@@ -83,5 +122,25 @@
     </MessageScroller>
   </MessageScrollerProvider>
 
-  <ReplyBox {threadId} />
+  <ReplyBox {threadId} isWaiting={open.length > 0} />
 </div>
+
+{#snippet asking({ call, callId }: ToolLine)}
+  <!-- The newest, as some providers reuse call ids across steps. -->
+  {@const found = approvals.findLast(({ approval }) => approval.callId === callId)}
+  {@const above = open.filter(({ id }) => found !== undefined && id < found.id)}
+  <!-- None waits yet for a moment, when the thread is read before what waits on you. -->
+  {#if found || waiting.length > 0}
+    <InView isWanted={found !== undefined && isUndecided(found.standing) && above.length === 0}>
+      <ApprovalInThread
+        {call}
+        approval={found?.approval}
+        standing={found?.standing}
+        isFirst={!isWriting && above.length === 0}
+        place={placeUnder(above)}
+        isLast={open.length === 0}
+        ondecide={(decision) => found && void decisions.decide(found.id, decision)}
+      />
+    </InView>
+  {/if}
+{/snippet}

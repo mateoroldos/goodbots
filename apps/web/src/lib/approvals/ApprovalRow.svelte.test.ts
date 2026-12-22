@@ -11,6 +11,7 @@ const approval: WaitingApproval = {
   id: "apr_1",
   who: "Randal",
   isOutside: false,
+  callId: undefined,
   call: {
     title: "Remember this",
     doing: "Remembering something",
