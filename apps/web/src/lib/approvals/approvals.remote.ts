@@ -5,13 +5,14 @@ import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import { Actor } from "@goodbots/domain/activity";
+import type { Agent } from "@goodbots/domain/agent";
 import type { Approval } from "@goodbots/domain/approval";
 import { ApprovalId, Decision, Requester } from "@goodbots/domain/approval";
 import { error } from "@sveltejs/kit";
 import type { Project } from "@goodbots/domain/project";
 import type { Thread } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Option, Schema, Stream, Struct, absurd } from "effect";
-import { recentActivity } from "#lib/activity/activity.remote.ts";
+import { agentName } from "#lib/agents/agent-name.ts";
 import type { CallView } from "#lib/approvals/call-view.ts";
 import { callView, forgets } from "#lib/approvals/call-view.ts";
 import type { RowView } from "#lib/approvals/row-view.ts";
@@ -57,25 +58,22 @@ const memoryOf = (memories: Memories.Interface, approval: Approval) =>
   });
 
 const waitingOf = (
-  agents: Agents.Interface,
+  agents: ReadonlyArray<Agent>,
   memories: Memories.Interface,
   threads: ReadonlyArray<Thread>,
   projects: ReadonlyArray<Project>,
   approval: Approval,
 ) =>
   Effect.all([
-    Requester.match(approval.requester, {
-      Agent: ({ agentId }) =>
-        agents.get(agentId).pipe(
-          Effect.map(({ agent }) => agent.name),
-          Effect.orElseSucceed(() => `${agentId} (renamed or removed)`),
-        ),
-      Outside: ({ client }) => Effect.succeed(readable(client)),
-    }),
     encodeCall(Struct.pick(approval.call, ["name", "params"])).pipe(Effect.orDie),
     memoryOf(memories, approval),
   ]).pipe(
-    Effect.map(([who, exactCall, memory]): Waiting => {
+    Effect.map(([exactCall, memory]): Waiting => {
+      const who = Requester.match(approval.requester, {
+        Agent: ({ agentId }) => agentName(agents, agentId),
+        Outside: ({ client }) => readable(client),
+      });
+
       const asked = {
         call: approval.call,
         isOutside: Requester.guards.Outside(approval.requester),
@@ -127,10 +125,12 @@ export const waitingOnYou = query.live(() =>
 
       return approvals.watchPending.pipe(
         Stream.mapEffect((pending) =>
-          Effect.flatMap(Effect.all([threads.list, projects.list]), ([allThreads, allProjects]) =>
-            Effect.forEach(pending, (approval) =>
-              waitingOf(agents, memories, allThreads, allProjects, approval),
-            ),
+          Effect.flatMap(
+            Effect.all([agents.list, threads.list, projects.list]),
+            ([allAgents, allThreads, allProjects]) =>
+              Effect.forEach(pending, (approval) =>
+                waitingOf(allAgents, memories, allThreads, allProjects, approval),
+              ),
           ),
         ),
       );
@@ -152,5 +152,5 @@ export const decide = command(
           ApprovalNotFound: () => error(404, "This approval doesn't exist."),
           ApprovalConflict: ({ status }) => error(409, `You already ${status} this.`),
         }),
-    ).then(() => recentActivity().refresh()),
+    ),
 );
