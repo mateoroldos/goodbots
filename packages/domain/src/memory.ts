@@ -28,7 +28,8 @@ export type MemorySource = typeof MemorySource.Type;
 
 /**
  * A fact an agent keeps between threads. It belongs to one project, whose threads read it, or to none: then it is
- * global, and every thread reads it.
+ * global, and every thread reads it. A forgotten memory is kept with every state it was in, and no thread reads it
+ * until it is brought back.
  */
 export const Memory = Schema.Struct({
   id: MemoryId,
@@ -36,6 +37,8 @@ export const Memory = Schema.Struct({
   text: MemoryText,
   createdAt: Schema.DateTimeUtcFromString,
   updatedAt: Schema.DateTimeUtcFromString,
+  /** When it was forgotten, while it is. */
+  forgottenAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
 });
 
 export type Memory = typeof Memory.Type;

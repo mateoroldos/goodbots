@@ -1,17 +1,27 @@
 import { MemoryStore } from "@goodbots/core/memory-store";
 import type { Attribution } from "@goodbots/domain/activity";
-import { Actor, memoryEdited, memoryForgotten, memoryRemembered } from "@goodbots/domain/activity";
+import {
+  Actor,
+  memoryDeleted,
+  memoryEdited,
+  memoryForgotten,
+  memoryRemembered,
+  memoryUnforgotten,
+} from "@goodbots/domain/activity";
 import type { MemoryId } from "@goodbots/domain/memory";
 import { Memory, MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
 import { MemoryVersion } from "@goodbots/domain/memory-version";
 import type { ProjectId } from "@goodbots/domain/project";
 import { ToolCall } from "@goodbots/domain/approval";
-import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
-import { DateTime, Effect, Layer, Schema, Struct } from "effect";
+import { and, asc, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { Data, DateTime, Effect, Layer, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
 import { approval, memory, memoryVersion } from "./schema.ts";
+
+/** The memory is in the state asked for already, or was deleted since it was read. */
+class Raced extends Data.TaggedError("Raced") {}
 
 const toRow = Schema.encodeEffect(Memory);
 
@@ -35,8 +45,8 @@ const callFromText = Schema.decodeUnknownEffect(Schema.fromJsonString(ToolCall))
 /** A call's params, when they are named values, as a tool's are. */
 const namedParams = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown));
 
-/** What stands in an approval's call for the text of a memory since forgotten. */
-const forgottenText = "(forgotten)";
+/** What stands in an approval's call for the text of a memory since deleted. */
+const deletedText = "(deleted)";
 
 export const layer = Layer.effect(
   MemoryStore.Service,
@@ -108,7 +118,7 @@ export const layer = Layer.effect(
 
               const blanked = yield* callToText({
                 ...stored,
-                params: { ...params, text: forgottenText },
+                params: { ...params, text: deletedText },
               });
 
               yield* database
@@ -162,7 +172,7 @@ export const layer = Layer.effect(
             .returning({ id: memory.id })
             .pipe(Effect.orDie);
 
-          // Forgotten since it was read: nothing is written.
+          // Deleted since it was read: nothing is written.
           if (found.length === 0) {
             return yield* new MemoryNotFound({ memoryId });
           }
@@ -174,12 +184,60 @@ export const layer = Layer.effect(
       return changed;
     });
 
-    const forget = Effect.fn("MemoryStore.forget")(function* (memoryId: MemoryId, by: Attribution) {
+    /**
+     * Sets whether a memory is forgotten. The write itself finds one in that state already, so it answers as it is
+     * with nothing recorded, also when two requests arrive at once.
+     */
+    const mark = Effect.fnUntraced(function* (
+      memoryId: MemoryId,
+      forgotten: boolean,
+      by: Attribution,
+    ) {
       const at = yield* DateTime.now;
-      const forgotten = yield* get(memoryId);
+      const held = yield* get(memoryId);
+
+      const { forgottenAt: _, ...kept } = held;
+      const marked = Memory.make(forgotten ? { ...kept, forgottenAt: at } : kept);
+      const row = yield* toRow(marked).pipe(Effect.orDie);
+
+      yield* write(
+        (forgotten ? memoryForgotten : memoryUnforgotten)(marked, at, by),
+        Effect.gen(function* () {
+          const found = yield* database
+            .update(memory)
+            .set({ forgottenAt: row.forgottenAt ?? null })
+            .where(
+              and(
+                eq(memory.id, memoryId),
+                forgotten ? isNull(memory.forgottenAt) : isNotNull(memory.forgottenAt),
+              ),
+            )
+            .returning({ id: memory.id })
+            .pipe(Effect.orDie);
+
+          if (found.length === 0) {
+            return yield* new Raced();
+          }
+        }),
+      ).pipe(Effect.catchTag("Raced", () => Effect.void));
+
+      return yield* get(memoryId);
+    });
+
+    const forget = Effect.fn("MemoryStore.forget")((memoryId: MemoryId, by: Attribution) =>
+      mark(memoryId, true, by),
+    );
+
+    const unforget = Effect.fn("MemoryStore.unforget")((memoryId: MemoryId, by: Attribution) =>
+      mark(memoryId, false, by),
+    );
+
+    const remove = Effect.fn("MemoryStore.delete")(function* (memoryId: MemoryId, by: Attribution) {
+      const at = yield* DateTime.now;
+      const held = yield* get(memoryId);
 
       const deleted = write(
-        memoryForgotten(forgotten, at, by),
+        memoryDeleted(held, at, by),
         Effect.gen(function* () {
           yield* blankAsked(memoryId);
 
@@ -194,7 +252,7 @@ export const layer = Layer.effect(
             .returning({ id: memory.id })
             .pipe(Effect.orDie);
 
-          // Forgotten already, since it was read: one forget is recorded.
+          // Deleted already, since it was read: one delete is recorded.
           if (found.length === 0) {
             return yield* new MemoryNotFound({ memoryId });
           }
@@ -203,13 +261,13 @@ export const layer = Layer.effect(
 
       // The log of latest writes beside the database still holds the rows: this empties it into the database, where
       // deleted rows are overwritten. It waits for a program that is reading the database, up to the time the
-      // connection waits for any lock, and then leaves the log for the next forget.
+      // connection waits for any lock, and then leaves the log for the next delete.
       const emptied = database.run(sql`PRAGMA wal_checkpoint(TRUNCATE)`).pipe(Effect.orDie);
 
       // Together, so a request that ends after the delete can't leave the words in the log.
       yield* Effect.uninterruptible(Effect.andThen(deleted, emptied));
 
-      return forgotten;
+      return held;
     });
 
     const readableIn = Effect.fn("MemoryStore.readableIn")(function* (
@@ -219,9 +277,12 @@ export const layer = Layer.effect(
         .select()
         .from(memory)
         .where(
-          projectId === undefined
-            ? isNull(memory.projectId)
-            : or(isNull(memory.projectId), eq(memory.projectId, projectId)),
+          and(
+            isNull(memory.forgottenAt),
+            projectId === undefined
+              ? isNull(memory.projectId)
+              : or(isNull(memory.projectId), eq(memory.projectId, projectId)),
+          ),
         )
         .orderBy(asc(memory.id));
 
@@ -249,7 +310,16 @@ export const layer = Layer.effect(
       );
     });
 
-    return MemoryStore.Service.of({ remember, edit, forget, readableIn, list, versions });
+    return MemoryStore.Service.of({
+      remember,
+      edit,
+      forget,
+      unforget,
+      delete: remove,
+      readableIn,
+      list,
+      versions,
+    });
   }),
 );
 

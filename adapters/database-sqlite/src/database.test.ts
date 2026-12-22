@@ -753,8 +753,82 @@ it.effect(
     }).pipe(Effect.provide(database)),
 );
 
+/** What a memory says. */
+const textOf = ({ text }: Memory) => text;
+
 it.effect(
-  "forgets a memory with every state it was in, and leaves its words nowhere in the file",
+  "hides a forgotten memory from threads with its text and versions kept, and brings it back",
+  () =>
+    Effect.gen(function* () {
+      const memories = yield* MemoryStore.Service;
+      const log = yield* ActivityLog.Service;
+      const kept = memoryOf(1, "Sofi is vegetarian.");
+      const flies = memoryOf(2, "Sofi flies from Lima.");
+      const inRio = memoryOf(3, "The hotel is in Leblon.", project.id);
+
+      yield* (yield* ProjectStore.Service).add(project, byYou(10));
+      yield* memories.remember(kept, undefined, byYou(1));
+      yield* memories.remember(flies, undefined, byYou(2));
+      yield* memories.remember(inRio, undefined, byYou(11));
+      yield* memories.forget(inRio.id, byYou(12));
+      // A forgotten memory can be edited, and stays forgotten.
+      yield* memories.edit(inRio.id, "The hotel is in Ipanema.", undefined, byYou(13));
+      yield* memories.edit(flies.id, "Sofi flies from Cusco.", undefined, byYou(14));
+
+      const inProject = yield* memories.readableIn(project.id);
+      const forgotten = yield* memories.forget(flies.id, byYou(15));
+      const twice = yield* memories.forget(flies.id, byYou(16));
+      const hidden = yield* memories.readableIn(undefined);
+      const all = yield* memories.list;
+      const states = yield* memories.versions(flies.id);
+      const back = yield* memories.unforget(flies.id, byYou(17));
+      const backTwice = yield* memories.unforget(flies.id, byYou(18));
+      const read = yield* memories.readableIn(undefined);
+
+      const missing = yield* Effect.flip(memories.unforget(MemoryId.fromUuid(uuid(9)), byYou(19)));
+
+      assert.deepStrictEqual(
+        [forgotten.text, forgotten.forgottenAt !== undefined],
+        ["Sofi flies from Cusco.", true],
+      );
+      assert.deepStrictEqual(twice, forgotten);
+      assert.deepStrictEqual(Array.map(inProject, textOf), [
+        "Sofi is vegetarian.",
+        "Sofi flies from Cusco.",
+      ]);
+      assert.deepStrictEqual(Array.map(hidden, textOf), ["Sofi is vegetarian."]);
+      assert.deepStrictEqual(
+        Array.map(all, ({ text, forgottenAt }) => [text, forgottenAt !== undefined]),
+        [
+          ["Sofi is vegetarian.", false],
+          ["Sofi flies from Cusco.", true],
+          ["The hotel is in Ipanema.", true],
+        ],
+      );
+      assert.deepStrictEqual(
+        Array.map(states, ({ text }) => text),
+        ["Sofi flies from Cusco.", "Sofi flies from Lima."],
+      );
+      assert.strictEqual(back.forgottenAt, undefined);
+      assert.deepStrictEqual(backTwice, back);
+      assert.deepStrictEqual(Array.map(read, textOf), [
+        "Sofi is vegetarian.",
+        "Sofi flies from Cusco.",
+      ]);
+      assert.strictEqual(missing._tag, "MemoryNotFound");
+      // One entry each: a forget of a forgotten memory, or an unforget of one that isn't, records nothing.
+      assert.deepStrictEqual(
+        Array.map(Array.take(yield* log.latest(10), 2), ({ id, action }) => [id, action._tag]),
+        [
+          [byYou(17).activityId, "MemoryUnforgotten"],
+          [byYou(15).activityId, "MemoryForgotten"],
+        ],
+      );
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "deletes a memory with every state it was in, forgotten or not, and leaves its words nowhere in the file",
   () =>
     Effect.gen(function* () {
       const folder = yield* Effect.acquireRelease(
@@ -765,7 +839,7 @@ it.effect(
       const kept = memoryOf(1, "Sofi is vegetarian.");
       const secret = memoryOf(2, "The alarm code is 4417.");
 
-      const { forgotten, gone, decided, bytes, left, missing, logged } = yield* Effect.gen(
+      const { deleted, gone, decided, bytes, left, missing, logged } = yield* Effect.gen(
         function* () {
           const memories = yield* MemoryStore.Service;
 
@@ -805,11 +879,16 @@ it.effect(
           yield* memories.remember(secret, source, byRandal);
           yield* memories.edit(secret.id, "The alarm code is 9902.", undefined, byYou(3));
 
-          const forgotten = yield* memories.forget(secret.id, byYou(30));
+          // One is deleted as it is, the other once forgotten.
+          yield* memories.remember(memoryOf(3, "Juli pays."), undefined, byYou(27));
+          yield* memories.delete(MemoryId.fromUuid(uuid(3)), byYou(28));
+          yield* memories.forget(secret.id, byYou(29));
 
-          // Forgotten once: a second forget and an edit find nothing, and record nothing.
+          const deleted = yield* memories.delete(secret.id, byYou(30));
+
+          // Deleted once: a second delete and an edit find nothing, and record nothing.
           const gone = [
-            yield* Effect.flip(memories.forget(secret.id, byYou(31))),
+            yield* Effect.flip(memories.delete(secret.id, byYou(31))),
             yield* Effect.flip(
               memories.edit(secret.id, "The alarm code is 1234.", undefined, byYou(32)),
             ),
@@ -825,7 +904,7 @@ it.effect(
           const decided = yield* Effect.forEach(asked, ({ id }) => approvals.get(id));
 
           return {
-            forgotten,
+            deleted,
             gone,
             decided,
             bytes,
@@ -836,7 +915,7 @@ it.effect(
         },
       ).pipe(Effect.provide(SqliteDatabase.layer({ filename: join(folder, "goodbots.sqlite") })));
 
-      assert.strictEqual(forgotten.text, "The alarm code is 9902.");
+      assert.strictEqual(deleted.text, "The alarm code is 9902.");
       assert.deepStrictEqual(left, [kept]);
       assert.strictEqual(missing._tag, "MemoryNotFound");
       assert.deepStrictEqual(
@@ -845,9 +924,9 @@ it.effect(
       );
       assert.deepStrictEqual(
         Array.map(logged, ({ action }) => action),
-        [Action.cases.MemoryForgotten.make({ memoryId: secret.id })],
+        [Action.cases.MemoryDeleted.make({ memoryId: secret.id })],
       );
-      // The approval that asked for the forgotten memory keeps its decision, without the words.
+      // The approval that asked for the deleted memory keeps its decision, without the words.
       assert.deepStrictEqual(
         Array.map(decided, ({ call, reason, status, decidedAt }) => [
           call.params,
@@ -862,7 +941,7 @@ it.effect(
             "approved",
             true,
           ],
-          [{ text: "(forgotten)", scope: "global" }, undefined, "approved", true],
+          [{ text: "(deleted)", scope: "global" }, undefined, "approved", true],
         ],
       );
       assert.isFalse(Array.some(bytes, (text) => text.includes("alarm code")));

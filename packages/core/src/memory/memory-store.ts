@@ -16,7 +16,7 @@ export interface Interface {
     source: MemorySource | undefined,
     by: Attribution,
   ) => Effect.Effect<void, ProjectNotFound>;
-  /** Gives a memory a new text, as a new version, in the project it is in. Answers the memory. */
+  /** Gives a memory a new text, as a new version, in the project it is in, forgotten or not. Answers the memory. */
   readonly edit: (
     memoryId: MemoryId,
     text: Memory["text"],
@@ -24,14 +24,24 @@ export interface Interface {
     by: Attribution,
   ) => Effect.Effect<Memory, MemoryNotFound>;
   /**
-   * Deletes a memory and all its versions, and blanks its text in each approval that asked before a Remember call,
-   * which keeps who decided it and when: what it said is in no memory or approval row after. Answers the memory as
-   * it was.
+   * Marks a memory forgotten: no thread reads it, and it keeps its text and versions, so `unforget` brings it back.
+   * Answers the memory. One forgotten already answers as it is, with nothing recorded.
    */
   readonly forget: (memoryId: MemoryId, by: Attribution) => Effect.Effect<Memory, MemoryNotFound>;
-  /** What a thread reads: the memories of its project, when it is in one, and the global ones. Oldest first. */
+  /** Brings a forgotten memory back. Answers the memory. One that isn't forgotten answers as it is, with nothing recorded. */
+  readonly unforget: (memoryId: MemoryId, by: Attribution) => Effect.Effect<Memory, MemoryNotFound>;
+  /**
+   * Deletes a memory and all its versions for good, forgotten or not, and blanks its text in each approval that
+   * asked before a Remember call, which keeps who decided it and when: what it said is in no memory or approval row
+   * after. Answers the memory as it was.
+   */
+  readonly delete: (memoryId: MemoryId, by: Attribution) => Effect.Effect<Memory, MemoryNotFound>;
+  /**
+   * What a thread reads: the memories of its project, when it is in one, and the global ones, without the forgotten.
+   * Oldest first.
+   */
   readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
-  /** Every memory, oldest first. */
+  /** Every memory, the forgotten too, oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Memory>>;
   /** The states a memory was in, newest first. */
   readonly versions: (

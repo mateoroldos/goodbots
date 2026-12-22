@@ -112,13 +112,14 @@ export const memory = sqliteTable(
     text: text("text").notNull(),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
+    forgottenAt: text("forgotten_at"),
   },
   (table) => [index("memory_project").on(table.projectId, table.id)],
 );
 
 /**
  * Every state a memory was in. `id` is the id of the activity that records the change; `author` and `source` hold
- * JSON. Forgetting a memory deletes its rows here with it.
+ * JSON. Deleting a memory deletes its rows here with it.
  */
 export const memoryVersion = sqliteTable(
   "memory_version",

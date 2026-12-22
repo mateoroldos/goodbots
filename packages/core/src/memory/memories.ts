@@ -19,9 +19,9 @@ export interface Interface {
     source: MemorySource | undefined,
     actor: Actor,
   ) => Effect.Effect<Memory, ProjectNotFound>;
-  /** Deletes a memory with every state it was in, recorded as `actor`'s activity. Answers it as it was. */
+  /** Marks a memory forgotten, so no thread reads it, recorded as `actor`'s activity. Answers it. */
   readonly forget: (memoryId: MemoryId, actor: Actor) => Effect.Effect<Memory, MemoryNotFound>;
-  /** What a thread reads: the memories of its project, when it is in one, and the global ones. Oldest first. */
+  /** What a thread reads: the memories of its project, when it is in one, and the global ones, without the forgotten. Oldest first. */
   readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
 }
 

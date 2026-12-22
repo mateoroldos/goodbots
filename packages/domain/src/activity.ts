@@ -39,12 +39,16 @@ export const Action = Schema.TaggedUnion({
   ThreadNamed: { threadId: ThreadId, title: Text },
   /** An agent's file written as the version `restored` left it, which made the version `version`. */
   AgentRestored: { agentId: AgentId, restored: CommitId, version: CommitId },
-  /** Names the memory and never what it says, as the two below: forgetting one leaves its words nowhere. */
+  /** Names the memory and never what it says, as the four below: deleting one leaves its words nowhere. */
   MemoryRemembered: { memoryId: MemoryId },
   /** A memory given a new text. */
   MemoryEdited: { memoryId: MemoryId },
-  /** A memory deleted with every state it was in. */
+  /** A memory hidden from threads, kept with every state it was in. */
   MemoryForgotten: { memoryId: MemoryId },
+  /** A forgotten memory brought back, so threads read it again. */
+  MemoryUnforgotten: { memoryId: MemoryId },
+  /** A memory deleted with every state it was in. */
+  MemoryDeleted: { memoryId: MemoryId },
 });
 
 export type Action = typeof Action.Type;
@@ -154,7 +158,14 @@ export const agentRestored = (
 
 /** The entry for a change to a memory, in the memory's project when it has one, written at `at`. */
 const memoryChanged =
-  (kind: "MemoryRemembered" | "MemoryEdited" | "MemoryForgotten") =>
+  (
+    kind:
+      | "MemoryRemembered"
+      | "MemoryEdited"
+      | "MemoryForgotten"
+      | "MemoryUnforgotten"
+      | "MemoryDeleted",
+  ) =>
   (memory: Memory, at: DateTime.Utc, by: Attribution) =>
     Activity.make({
       id: by.activityId,
@@ -170,5 +181,11 @@ export const memoryRemembered = memoryChanged("MemoryRemembered");
 /** The entry for a memory given a new text. */
 export const memoryEdited = memoryChanged("MemoryEdited");
 
-/** The entry for a memory deleted with all its versions. */
+/** The entry for a memory that threads stop reading. */
 export const memoryForgotten = memoryChanged("MemoryForgotten");
+
+/** The entry for a forgotten memory brought back. */
+export const memoryUnforgotten = memoryChanged("MemoryUnforgotten");
+
+/** The entry for a memory deleted with all its versions. */
+export const memoryDeleted = memoryChanged("MemoryDeleted");
