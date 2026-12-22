@@ -1,9 +1,11 @@
 import { assert, it } from "@effect/vitest";
+import { ThreadTools } from "@goodbots/core/thread-tools";
 import { MemoryId } from "@goodbots/domain/memory";
 import { RuledBy } from "@goodbots/domain/rule";
 import { Schema } from "effect";
-import type { Around, Shown } from "./call-view.ts";
+import type { Around } from "./call-view.ts";
 import { callView } from "./call-view.ts";
+import type { Shown } from "./params.ts";
 
 const uuid = "019b0000-0000-7000-8000-000000000000";
 
@@ -13,6 +15,26 @@ const readersOf = (params: Schema.JsonObject, around: Around) =>
   callView({ isOutside: false, call: { name: "Remember", params } }, around).on;
 
 const text = (value: string): Shown => ({ kind: "text", text: value });
+
+/** A call of each tool a thread can have. */
+const calls = new Map<string, Schema.JsonObject>([
+  ["ReadResult", { result: "res_1" }],
+  ["SetProjectStatus", { status: "Booked" }],
+  ["Remember", { text: "Sofi flies at noon" }],
+  ["Forget", { id: MemoryId.fromUuid(uuid) }],
+  ["WebSearch", { query: "flights" }],
+  ["WebFetch", { url: "https://docs.example.org/a" }],
+]);
+
+it.each([...ThreadTools.allNames])("goodbots has words for its own %s", (name) => {
+  const { title, tool } = callView(
+    { isOutside: false, call: { name, params: calls.get(name) ?? {} } },
+    alone,
+  );
+
+  assert.isUndefined(tool);
+  assert.notStrictEqual(title, "Run");
+});
 
 it.prop(
   "every param shows its name and value, however deep it is nested",

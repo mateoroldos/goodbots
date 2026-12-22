@@ -7,7 +7,7 @@ import { WebTools } from "@goodbots/core/web-tools";
 import type { Policy } from "@goodbots/domain/rule";
 import { RuledBy } from "@goodbots/domain/rule";
 import { Schema } from "effect";
-import { callView } from "./call-view.ts";
+import { callView } from "#lib/tools/call-view.ts";
 import { rowView } from "./row-view.ts";
 import { readable } from "#lib/text/agent-text.ts";
 

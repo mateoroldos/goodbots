@@ -2,7 +2,7 @@
   import CheckIcon from "phosphor-svelte/lib/CheckIcon";
   import { Button } from "@goodbots/ui/ui/button";
   import type { Waiting } from "#lib/approvals/approvals.remote.ts";
-  import CallTitle from "#lib/approvals/CallTitle.svelte";
+  import CallTitle from "#lib/tools/CallTitle.svelte";
   import { ignoreHeldKey, isMeant } from "#lib/approvals/press.ts";
   import type { Standing } from "#lib/approvals/standing.ts";
   import { failureOf, isUndecided } from "#lib/approvals/standing.ts";
