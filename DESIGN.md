@@ -1,0 +1,66 @@
+# Design
+
+goodbots is where you work with your agents. You come for two things, and each screen is good at both:
+
+- **Decide:** see what needs you, understand it, answer it. It takes seconds.
+- **Work:** start a thread, think with an agent, hand over a project, read what came back. It can take the afternoon.
+
+What needs you comes first and never gets in the way of the work.
+
+The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/src/theme.css). The home screen on the website (`apps/website/src/components/HomeScreen.astro`) is the direction, as a picture: build it from `@goodbots/ui`, don't copy its markup.
+
+## Agents you can trust
+
+1. **An approval shows exactly what will happen.** Without expanding: the action in words, who it reaches, everything that leaves, who asks, and the rule that made it ask. A message looks the way its reader will see it. The raw call is one click away, and a field the preview can't show is listed, never dropped.
+2. **Ask rarely.** Identical requests are one decision that lists every item. What stays inside goodbots and can be undone never asks unless your rule says so.
+3. **Undo where it happened.** An inside change leaves a line in place that names it, with Undo, and is still there after a reload. Deleting for good is a separate action that confirms.
+4. **A run is always in one state, in words:** working, waiting on you, done, failed or stopped. Working names the step ("Reading the flights sheet"), not "thinking". Stop is on screen the whole time.
+5. **Everything an agent did says who, when and why,** and links to its thread.
+6. **A thread shows the outcome, with the work folded.** Finished steps fold into one line. What failed or waits stays open. You decide an approval where you read it, without leaving the thread.
+7. **What you need to find again has a page.** Status, approvals, memories and rules never live only in a chat message.
+
+## A place to work
+
+8. **Starting is one step from anywhere.** A key or a click opens a thread, ready to type, already in the project you are looking at. Home has a place to write, not only a list to clear.
+9. **Pick up where you left off.** Home and each project show your recent threads and what changed in them since you looked. A half-written message is still there when you return.
+10. **The thread is a workspace.** While you write, the conversation has the screen and the rest recedes. The project's status and what the agent made stay one glance away.
+11. **Agents work while you do.** Moving between threads never stops one, and a thread that finishes or needs you says so in the sidebar, without taking your focus.
+
+## Calm screens
+
+12. **One filled button per screen,** on its main action: the most urgent approval on Home, Send in a thread. Navigation is the quietest part.
+13. **The headline is the state:** "3 things need you", not "Dashboard". With nothing waiting, Home leads with the work: where to write, and what you were doing.
+14. **Leave it out** unless you decide or act on it here. Detail is one click away. No setting, filter or chart before a real use asks for it.
+15. **Space before lines, lines before boxes.** Never a card in a card. If removing a border changes nothing, remove it.
+16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`. Prose stays under 75 characters a line.
+17. **Weight and colour before size.** Two weights, two text colours, and at most three sizes besides the title.
+18. **Three voices.** Geist is the interface. Newsreader is the headline and what an agent or a person wrote. Geist Mono is files, commands and exact calls, never a label.
+19. **Colour is a signal.** Blue waits on you, green is working or done, red failed or destroys. Everything else is neutral, and a word or icon always says it too.
+
+## Fast and reachable
+
+20. **Every press shows something within 100 ms.** Past one second, say what is happening. Past ten, show the step and the time. What you can undo shows at once; what leaves goodbots says "Sent" only once it is.
+21. **All of it works from the keyboard,** with visible focus and the shortcut beside the action. Enter opens an approval and never approves one, and neither does a held key.
+22. **Motion explains a change or isn't there.** None on keyboard actions, navigation or lists. Otherwise ease-out, 200 ms, 300 ms for a dialog, and reduced motion is respected.
+23. **You can decide an approval on a phone,** one-handed, with all of it readable. WCAG 2.2 AA everywhere.
+
+## Words
+
+Sentence case and the vision's nouns. A button names its result, and the result repeats the verb: "Send to Tomi", then "Sent". An empty screen says what goes here and gives one action. An error says what happened, what was kept and what to do.
+
+| Say                    | For                                                  |
+| ---------------------- | ---------------------------------------------------- |
+| Needs you              | the list of everything waiting on you, and its count |
+| Don't send, Don't run  | declining an approval: the action's own verb         |
+| Undo                   | taking back an inside change                         |
+| Forget, Delete forever | hiding a memory, wiping it                           |
+
+## Before a screen is done
+
+Look at it on `bun run dev:offline`, with a screenshot of each:
+
+- empty, loading, failed, waiting, one item, a hundred items, one very long title
+- light and dark, 1440 and 390 px wide
+- once through with only the keyboard
+
+A new pattern goes into `packages/ui` or this file before a second screen uses it.
