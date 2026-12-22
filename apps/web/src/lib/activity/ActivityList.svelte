@@ -29,10 +29,6 @@
   const shown = $derived(await activity(count));
 
   let hasFailed = $state(false);
-  let end = $state<HTMLElement>();
-
-  // The button goes with the last page, so the keyboard stays with what replaced it.
-  $effect(() => end?.focus({ preventScroll: true }));
 
   async function showEarlier() {
     if (isReading) {
@@ -88,7 +84,12 @@
     {/if}
   </div>
 {:else if count > step}
-  <p bind:this={end} tabindex="-1" class="text-xs text-muted-foreground outline-none">
+  <!-- The button goes with the last page, so the keyboard stays with what replaced it. -->
+  <p
+    {@attach (end) => end.focus({ preventScroll: true })}
+    tabindex="-1"
+    class="text-xs text-muted-foreground outline-none"
+  >
     Nothing happened before that.
   </p>
 {/if}

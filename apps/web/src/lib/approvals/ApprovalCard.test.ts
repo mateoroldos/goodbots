@@ -22,8 +22,6 @@ it("a card that just opened takes no decision, and takes one half a second later
         row: {
           kind: "review",
           about: undefined,
-          project: undefined,
-          who: "claude-code, outside goodbots",
         },
         thread: undefined,
         project: undefined,

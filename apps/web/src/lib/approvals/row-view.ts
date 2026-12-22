@@ -1,6 +1,5 @@
 import { RuledBy } from "@goodbots/domain/rule";
-import type { Around, Asked } from "#lib/tools/call-view.ts";
-import { callView } from "#lib/tools/call-view.ts";
+import type { Asked, CallView } from "#lib/tools/call-view.ts";
 import { isFields, isItems, jsonOf } from "#lib/tools/params.ts";
 import type { Schema } from "effect";
 import { Array, Option, Order, Predicate } from "effect";
@@ -9,14 +8,8 @@ import { readable } from "#lib/text/agent-text.ts";
 /** What an approval's row in the list shows besides the call's title. */
 export type RowView = Approve | Review;
 
-/** What a row says last. */
-interface Beside {
-  readonly project: string | undefined;
-  readonly who: string;
-}
-
 /** A row to approve on its own: with the title, it shows everything the approval would allow, in full. */
-export interface Approve extends Beside {
+export interface Approve {
   readonly kind: "approve";
   readonly detail: string;
   /** Whether `detail` is an address, rather than words to read. */
@@ -26,26 +19,18 @@ export interface Approve extends Beside {
 }
 
 /** A row to open first. */
-export interface Review extends Beside {
+export interface Review {
   readonly kind: "review";
   /** What it acts on, in short, to tell it from the others of its tool. */
   readonly about: string | undefined;
 }
 
-/** About how many small letters fit on a desktop, in the line of the title and in the two of what follows. */
+/** The most letters a row that approves takes, before and in its detail, so it stays a few lines. */
 const most = { heading: 84, detail: 144 };
 
-/** Letters that can be twice as wide as a small one: capitals, and all but Latin, Greek and Cyrillic. */
-const wide = /\p{Lu}|[^\p{sc=Latin}\p{sc=Greek}\p{sc=Cyrillic}\p{P}\u0020-\u007E]/gu;
-
-/** One letter as wide as a word or more: a phrase in Arabic, a long dash, a cuneiform sign. */
-const huge = /[\uFDF0-\uFDFF\u2E3A\u2E3B\p{sc=Xsux}]/u;
-
-/** Whether `text` is as wide as `letters` at most. Line breaks and runs of spaces don't fit: a row would hide them. */
+/** Whether `text` is short enough, without line breaks or runs of spaces: a row would hide them. */
 const fits = (letters: number, text: string) =>
-  !/[^\S ]| {2}|^ | $/.test(text) &&
-  !huge.test(text) &&
-  text.length + (text.match(wide)?.length ?? 0) <= letters;
+  text.length <= letters && !/[^\S ]| {2}|^ | $/.test(text);
 
 /**
  * Whether it asks only because a rule always does. Any other reason is one to read first: an address that isn't in
@@ -104,18 +89,14 @@ const inShort = (text: string) => {
 };
 
 /**
- * The row of a call that `who` asks for. It can be approved there only when goodbots knows the tool, nothing is left
- * that the row doesn't show, and it all fits.
+ * The row of a call, from its words and what the row says `beside` them: who asks, and the project. It can be approved
+ * there only when goodbots knows the tool, nothing is left that the row doesn't show, and it all fits.
  */
-export const rowView = (asked: Asked, around: Around, who: string): RowView => {
-  const { title, on, words, rest } = callView(asked, around);
-  const { project } = around;
-
-  const beside: Beside = {
-    project: project && readable(project.title),
-    who: asked.isOutside ? `${who}, outside goodbots` : who,
-  };
-
+export const rowView = (
+  asked: Asked,
+  { title, on, words, rest }: CallView,
+  beside: { readonly project: string | undefined; readonly who: string },
+): RowView => {
   const detail = words ?? on;
   const alsoOn = words && on;
 
@@ -131,7 +112,7 @@ export const rowView = (asked: Asked, around: Around, who: string): RowView => {
     );
 
   return canApprove && detail !== undefined && fits(most.detail, detail)
-    ? { kind: "approve", detail, isAddress: words === undefined, on: alsoOn, ...beside }
+    ? { kind: "approve", detail, isAddress: words === undefined, on: alsoOn }
     : {
         kind: "review",
         about: Option.getOrUndefined(
@@ -139,6 +120,5 @@ export const rowView = (asked: Asked, around: Around, who: string): RowView => {
             readable(inShort(text)),
           ),
         ),
-        ...beside,
       };
 };
