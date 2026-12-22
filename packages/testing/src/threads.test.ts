@@ -44,7 +44,16 @@ import { AiError, Tool, Toolkit } from "effect/ai";
 import type { Prompt } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { agentsOnly, install, noon, noPages, randal, randalOnly, uuid } from "./fixtures.ts";
+import {
+  agentsOnly,
+  install,
+  noon,
+  noPages,
+  randal,
+  randalOnly,
+  uuid,
+  waitingLists,
+} from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Steps, built on the projects the rest of the test uses. */
@@ -2897,9 +2906,7 @@ function online<
 
 /** Waits until a call waits on you, then names each one that does. */
 const asked = Effect.gen(function* () {
-  const approvals = yield* Approvals.Service;
-
-  const calls = yield* approvals.watchPending.pipe(
+  const calls = yield* waitingLists.pipe(
     Stream.filter(Array.isReadonlyArrayNonEmpty),
     Stream.runHead,
   );
@@ -2909,6 +2916,14 @@ const asked = Effect.gen(function* () {
     ({ call }) => call.name,
   );
 });
+
+/** What waits on you once a call of `tool` does. */
+const waitingOn = (tool: string) =>
+  waitingLists.pipe(
+    Stream.filter(Array.some(({ call }) => call.name === tool)),
+    Stream.runHead,
+    Effect.map(Option.getOrElse(() => [])),
+  );
 
 /** Juli, whose own file allows cancelling. */
 const canceller = Agent.make({ ...juli, rules: { Cancel: "allow" } });
@@ -3022,16 +3037,8 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
-      const approvals = yield* Approvals.Service;
       const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
       const { turnId } = yield* post(thread.id, "Find a flight and book Sofi");
-
-      const waitingOn = (tool: string) =>
-        approvals.watchPending.pipe(
-          Stream.filter(Array.some(({ call }) => call.name === tool)),
-          Stream.runHead,
-          Effect.map(Option.getOrElse(() => [])),
-        );
 
       const first = yield* waitingOn("Search");
 

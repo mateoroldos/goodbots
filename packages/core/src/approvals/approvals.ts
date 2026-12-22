@@ -37,15 +37,10 @@ export interface Interface {
     actor: Actor,
   ) => Effect.Effect<Approval, ApprovalNotFound | ApprovalConflict>;
   readonly get: (approvalId: ApprovalId) => Effect.Effect<Approval, ApprovalNotFound>;
-  /** Oldest first. */
+  /** Oldest first. Each one asked or decided is activity, so `ActivityLog.follow` tells when to read them again. */
   readonly pending: Effect.Effect<ReadonlyArray<Approval>>;
   /** The approval as stored now, then again once it is decided, so a requester can wait on it for as long as it likes. */
   readonly watch: (approvalId: ApprovalId) => Stream.Stream<Approval, ApprovalNotFound>;
-  /**
-   * The pending approvals, oldest first, now and again after each one asked or decided. A slow reader gets the
-   * latest list, never a stale one.
-   */
-  readonly watchPending: Stream.Stream<ReadonlyArray<Approval>>;
   /** Every approval `requester` asked for, in any status, oldest first. */
   readonly requestedBy: (requester: Requester) => Effect.Effect<ReadonlyArray<Approval>>;
   /** Subscribes now: the stream holds each approval as you decide it, from then on, until the scope closes. */
@@ -60,7 +55,6 @@ export const layer = Layer.effect(
     const store = yield* ApprovalStore.Service;
     const random = yield* SecureRandom;
     const decided = yield* Effect.acquireRelease(PubSub.unbounded<Approval>(), PubSub.shutdown);
-    const changed = yield* Effect.acquireRelease(PubSub.unbounded<void>(), PubSub.shutdown);
 
     const request = Effect.fn("Approvals.request")(function* ({
       requester,
@@ -76,11 +70,7 @@ export const layer = Layer.effect(
         createdAt: yield* DateTime.now,
       });
 
-      // Stored and signalled as one step, so the pending list never misses it.
-      return yield* store.request(approval, ActivityId.fromUuid(yield* random.uuidV7())).pipe(
-        Effect.tap(() => PubSub.publish(changed, undefined)),
-        Effect.uninterruptible,
-      );
+      return yield* store.request(approval, ActivityId.fromUuid(yield* random.uuidV7()));
     });
 
     // Stored and signalled as one step: a decision whose request ends in between still wakes whoever waits on it.
@@ -89,9 +79,7 @@ export const layer = Layer.effect(
         const activityId = ActivityId.fromUuid(yield* random.uuidV7());
 
         return yield* store.decide(approvalId, decision, { activityId, actor }).pipe(
-          Effect.tap((approval) =>
-            Effect.andThen(PubSub.publish(decided, approval), PubSub.publish(changed, undefined)),
-          ),
+          Effect.tap((approval) => PubSub.publish(decided, approval)),
           Effect.uninterruptible,
         );
       }).pipe(Effect.withSpan("Approvals.decide"));
@@ -112,21 +100,6 @@ export const layer = Layer.effect(
         }),
       );
 
-    const watchPending = Stream.unwrap(
-      Effect.gen(function* () {
-        // Subscribed before the first read, so a change between the two still signals.
-        const subscription = yield* PubSub.subscribe(changed);
-
-        const signals = Stream.fromSubscription(subscription).pipe(
-          Stream.buffer({ capacity: 1, strategy: "sliding" }),
-        );
-
-        return Stream.concat(Stream.make(undefined), signals).pipe(
-          Stream.mapEffect(() => store.pending),
-        );
-      }),
-    );
-
     const decisions = Effect.map(PubSub.subscribe(decided), Stream.fromSubscription);
 
     return Service.of({
@@ -135,7 +108,6 @@ export const layer = Layer.effect(
       get: store.get,
       pending: store.pending,
       watch,
-      watchPending,
       requestedBy: store.requestedBy,
       decisions,
     });

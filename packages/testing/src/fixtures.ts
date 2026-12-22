@@ -1,3 +1,4 @@
+import { ActivityLog } from "@goodbots/core/activity-log";
 import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
 import { Settings } from "@goodbots/core/settings";
@@ -8,7 +9,7 @@ import { Web } from "@goodbots/core/web";
 import { noon, randal, uuid } from "@goodbots/database-sqlite/test-fixtures";
 import type { Agent } from "@goodbots/domain/agent";
 import { AgentNotFound } from "@goodbots/domain/agent";
-import { Array, Effect, Layer } from "effect";
+import { Array, Effect, Layer, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
 export { noon, randal, uuid };
@@ -56,5 +57,16 @@ export const noPages = Layer.succeed(
 
 /** Approvals on their own database. */
 export const approvals = Approvals.layer.pipe(
-  Layer.provide([SqliteDatabase.layer({ filename: ":memory:" }), layerWebCrypto]),
+  Layer.provideMerge(SqliteDatabase.layer({ filename: ":memory:" })),
+  Layer.provide(layerWebCrypto),
+);
+
+/** What waits on you, read as the web app does: now, and again after each change with activity. */
+export const waitingLists = Stream.unwrap(
+  Effect.gen(function* () {
+    const log = yield* ActivityLog.Service;
+    const { pending } = yield* Approvals.Service;
+
+    return Stream.mapEffect(log.follow, () => pending);
+  }),
 );

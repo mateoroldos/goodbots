@@ -16,7 +16,7 @@
 
   let { isWriting, headline }: Props = $props();
 
-  // Live: an agent's request appears here as it asks, and leaves once you decide it, from any tab.
+  // Kept current by the layout: an agent's request appears here as it asks, and leaves once you decide it, from any tab.
   const waiting = $derived(await waitingOnYou());
 
   // The approval in the sheet, as you opened it: it stays there to read while another tab decides it.
