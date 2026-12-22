@@ -43,12 +43,16 @@ const near = "https://docs.example/next";
 const far = "https://leak.example/s";
 
 it("rules a WebFetch call by the agent's rule and by whether the thread holds its address", () => {
-  const ruled = (rule: Rule | undefined, params: { readonly url: string | number }) => {
+  const ruled = (
+    rule: Rule | undefined,
+    params: { readonly url: string | number },
+    readOutside = false,
+  ) => {
     const policy = {
       rules: rule === undefined ? {} : { WebFetch: rule },
       install: {},
-      // A turn that read outside asks before it writes there, and this tool reads.
-      readOutside: true,
+      readOutside,
+      webMark: true,
     };
 
     const { rule: decided, by } = WebTools.fetchRuling(
@@ -89,7 +93,8 @@ it("rules a WebFetch call by the agent's rule and by whether the thread holds it
       "allow by Default",
       "allow by Default",
       "ask by AgentFile",
-      "ask by AgentFile",
+      // Whatever rule asks, you read that nothing in the thread gave the address.
+      "ask by NotInThread",
       "allow by AgentFile",
       "never by AgentFile",
       "never by AgentFile",
@@ -98,6 +103,17 @@ it("rules a WebFetch call by the agent's rule and by whether the thread holds it
       "ask by NewSite",
       "never by AgentFile",
     ],
+  );
+
+  // A turn that read outside: this tool only reads there, so it asks no more than its rule does, and says why to look.
+  assert.deepStrictEqual(
+    [
+      ruled(undefined, { url: held }, true),
+      ruled("ask", { url: held }, true),
+      ruled("ask", { url: other }, true),
+      ruled("ask", { url: far }, true),
+    ],
+    ["allow by Default", "ask by ReadOutside", "ask by NotInThread", "ask by NewSite"],
   );
 });
 

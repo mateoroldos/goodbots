@@ -538,7 +538,8 @@ export const layer = Layer.effect(
             {
               rules: agent.rules,
               install: install.rules,
-              readOutside: install.webMark && readOutside(history, turnId),
+              readOutside: readOutside(history, turnId),
+              webMark: install.webMark,
             },
             StepPrompt.of(instructions, history, last),
             last,
@@ -1093,6 +1094,7 @@ export const layer = Layer.effect(
           rules: agent.rules,
           install: install.rules,
           readOutside: false,
+          webMark: install.webMark,
         });
       }),
       history: store.history,

@@ -146,11 +146,9 @@ export const fetchRuling =
           Held: () => usual,
           // No card tempts you to approve it.
           Refuse: (): Ruling => ({ ...usual, rule: "allow" }),
-          Ask: (): Ruling =>
-            usual.rule === "allow"
-              ? { rule: "ask", by: RuledBy.cases.NotInThread.make({}) }
-              : usual,
-          // Under a rule that asks too: approving this one allows the site.
+          // These two under a rule that asks too: you read why to look before you approve, and that a new site is
+          // allowed from then on.
+          Ask: (): Ruling => ({ rule: "ask", by: RuledBy.cases.NotInThread.make({}) }),
           NewSite: ({ site, found: { on, redirected } }): Ruling => ({
             rule: "ask",
             by: RuledBy.cases.NewSite.make({
