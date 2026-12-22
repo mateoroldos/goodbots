@@ -1,11 +1,10 @@
 <script lang="ts">
   import { isHttpError } from "@sveltejs/kit";
+  import ApprovalRow from "#lib/approvals/ApprovalRow.svelte";
   import ApprovalSheet from "#lib/approvals/ApprovalSheet.svelte";
-  import CallTitle from "#lib/approvals/CallTitle.svelte";
   import type { Waiting } from "#lib/approvals/approvals.remote.ts";
   import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
-  import AgentText from "#lib/text/AgentText.svelte";
-  import Age from "#lib/time/Age.svelte";
+  import type { Progress } from "#lib/approvals/progress.ts";
 
   // Live: an agent's request appears here as it asks, and leaves once you decide it, from any tab.
   const waiting = $derived(await waitingOnYou());
@@ -14,11 +13,47 @@
   let shown = $state.raw<Waiting>();
   let isOpen = $state(false);
 
-  // The approval whose decision is on its way, until its sheet closes.
-  let deciding = $state<string>();
+  let progress = $state.raw<Readonly<Record<string, Progress>>>({});
 
-  // Said under its own approval, in the sheet or on its row.
-  let failed = $state.raw<{ id: string; message: string }>();
+  // Those you approved from their row. Each keeps its place until you leave the page, as the next one moving up
+  // would come under the pointer that approved it.
+  let kept = $state.raw<ReadonlyArray<Waiting>>([]);
+
+  const isWaiting = (approvalId: string) => waiting.some(({ id }) => id === approvalId);
+
+  // Oldest first, as they wait: an id holds when it was made.
+  const rows = $derived(
+    [...waiting, ...kept.filter(({ id }) => !isWaiting(id))].toSorted((one, other) =>
+      one.id < other.id ? -1 : 1,
+    ),
+  );
+
+  // While your decision is on its way, whatever the list says: it can hear of the decision before you do.
+  const canDecide = (approvalId: string) => {
+    const kind = progress[approvalId]?.kind;
+
+    return kind === "deciding" || (kind !== "decided" && isWaiting(approvalId));
+  };
+
+  /** Why your decision failed. One made since, or one whose answer got lost, leaves nothing to try again. */
+  const failureOf = (approvalId: string) => {
+    const state = progress[approvalId];
+
+    if (state?.kind !== "failed") {
+      return undefined;
+    }
+
+    return isWaiting(approvalId) ? state.message : "This is already decided.";
+  };
+
+  const first = $derived(rows.find(({ id }) => canDecide(id)));
+
+  /** What sets a row's place: the rows above it, and the failures they say. */
+  const placeOf = (index: number) =>
+    rows
+      .slice(0, index)
+      .map(({ id }) => `${id}${progress[id]?.kind === "failed" ? "!" : ""}`)
+      .join();
 
   let headline = $state<HTMLElement>();
   let list = $state<HTMLElement>();
@@ -28,33 +63,46 @@
     isOpen = true;
   }
 
-  async function decideShown(approvalId: string, decision: "approved" | "denied") {
-    deciding = approvalId;
-    failed = undefined;
+  async function decideOn(approvalId: string, decision: "approved" | "denied") {
+    progress = { ...progress, [approvalId]: { kind: "deciding" } };
 
     try {
       await decide({ approvalId, decision });
+
+      progress = { ...progress, [approvalId]: { kind: "decided", decision } };
 
       // Another may be open by now, if you closed this one while its decision was on its way.
       if (shown?.id === approvalId) {
         isOpen = false;
       }
     } catch (error) {
-      deciding = undefined;
-      failed = {
-        id: approvalId,
-        message: isHttpError(error)
-          ? error.body.message
-          : "Couldn't reach goodbots. Decide again once you're back online.",
-      };
+      const message = isHttpError(error)
+        ? error.body.message
+        : "Couldn't reach goodbots. Decide again once you're back online.";
+
+      progress = { ...progress, [approvalId]: { kind: "failed", message } };
     }
   }
 
-  /** To the row it opened from, or to the headline once that row is gone: never on to the next approval. */
+  function approveOnRow(approval: Waiting) {
+    kept = [...kept.filter(({ id }) => id !== approval.id), approval];
+    void decideOn(approval.id, "approved");
+  }
+
+  function decideInSheet(approvalId: string, decision: "approved" | "denied") {
+    // Its row leaves with the sheet, also when a press on the row failed before.
+    kept = kept.filter(({ id }) => id !== approvalId);
+    void decideOn(approvalId, decision);
+  }
+
+  /** To the row it opened from, or to the headline once it is decided: never on to the next approval. */
   function refocus() {
+    // The list can still hold a row just decided, which takes no focus.
+    const isDecided = shown !== undefined && progress[shown.id]?.kind === "decided";
+
     const row = list?.querySelector<HTMLElement>(`[data-approval="${shown?.id}"]`);
 
-    (row ?? headline)?.focus();
+    (isDecided ? headline : (row ?? headline))?.focus();
   }
 </script>
 
@@ -76,53 +124,37 @@
     <p class="text-muted-foreground">Everything else is moving on its own.</p>
   </hgroup>
 
-  {#if waiting.length > 0}
+  {#if rows.length > 0}
     <!-- Level with the page's text: a row's own padding hangs outside the column. -->
     <ul bind:this={list} aria-label="Needs you" class="-mx-3 grid grid-cols-1 text-sm">
-      {#each waiting as approval (approval.id)}
-        <li class="group">
-          <!-- One button for the whole row, so there is one stop for the keyboard. -->
-          <button
-            type="button"
-            data-approval={approval.id}
-            aria-haspopup="dialog"
-            onclick={() => review(approval)}
-            class="flex w-full items-baseline gap-3 rounded-lg px-3 py-2.5 text-left outline-none group-first:bg-brand/7 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <span
-              aria-hidden="true"
-              class="size-1.5 shrink-0 -translate-y-0.5 rounded-full bg-brand"
-            ></span>
-            <span class="min-w-0 flex-1 truncate max-sm:grid">
-              <span class="truncate font-medium"><CallTitle call={approval.call} /></span>
-              <span class="truncate text-muted-foreground"
-                ><AgentText text={approval.who} />{#if approval.isOutside}, outside goodbots{/if}{#if approval.project},
-                  in <AgentText text={approval.project.title} />{/if}</span
-              >
-            </span>
-            <span class="text-xs text-muted-foreground"><Age at={approval.askedAt} /></span>
-            <span class="font-medium text-muted-foreground group-hover:text-foreground">Review</span
-            >
-          </button>
-          {#if failed?.id === approval.id}
-            <p role="alert" class="px-3 pb-2.5 pl-7.5 text-destructive">{failed.message}</p>
-          {/if}
-        </li>
+      {#each rows as approval, index (approval.id)}
+        <ApprovalRow
+          {approval}
+          isFirst={approval.id === first?.id}
+          place={placeOf(index)}
+          progress={progress[approval.id]}
+          failure={failureOf(approval.id)}
+          isWaiting={canDecide(approval.id)}
+          onopen={() => review(approval)}
+          onapprove={() => approveOnRow(approval)}
+        />
       {/each}
     </ul>
   {/if}
 </div>
 
 {#if shown}
+  {@const { id } = shown}
+  {@const state = progress[id]}
   <!-- A new sheet for each approval, so none starts with the last one's half second or scroll. -->
-  {#key shown.id}
+  {#key id}
     <ApprovalSheet
       approval={shown}
       open={isOpen}
-      isGone={deciding !== shown.id && !waiting.some(({ id }) => id === shown?.id)}
-      deciding={deciding === shown.id}
-      failed={failed?.id === shown.id ? failed.message : undefined}
-      ondecide={(decision) => decideShown(shown!.id, decision)}
+      isGone={!isWaiting(id) && state?.kind !== "deciding" && state?.kind !== "decided"}
+      deciding={state?.kind === "deciding" || state?.kind === "decided"}
+      failed={failureOf(id)}
+      ondecide={(decision) => decideInSheet(id, decision)}
       onclose={() => (isOpen = false)}
       onrefocus={refocus}
     />

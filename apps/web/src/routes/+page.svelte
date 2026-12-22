@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
   import RecentActivity from "#lib/activity/RecentActivity.svelte";
   import { resolve } from "$app/paths";
   import { Button } from "@goodbots/ui/ui/button";
+
+  const waiting = $derived((await waitingOnYou()).length);
 </script>
 
 <!-- The activity sits beside the page once there is room for both, and below it before. -->
@@ -21,7 +24,12 @@
           </p>
         </hgroup>
 
-        <Button href={resolve("/threads/new")} class="justify-self-start">New thread</Button>
+        <!-- Filled only when nothing waits: then writing is what the page is for. -->
+        <Button
+          href={resolve("/threads/new")}
+          variant={waiting > 0 ? "outline" : "default"}
+          class="justify-self-start">New thread</Button
+        >
       </section>
     </div>
 
