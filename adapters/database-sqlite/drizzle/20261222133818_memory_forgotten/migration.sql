@@ -1,0 +1,1 @@
+ALTER TABLE `memory` ADD `forgotten_at` text;
