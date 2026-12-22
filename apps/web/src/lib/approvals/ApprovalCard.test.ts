@@ -26,7 +26,9 @@ it("a card that just opened takes no decision, and takes one half a second later
         why: undefined,
         askedAt: "2026-12-22T12:00:00.000Z",
       },
+      isGone: false,
       deciding: false,
+      failed: undefined,
       ondecide: (decision) => void decided.push(decision),
     },
   });
