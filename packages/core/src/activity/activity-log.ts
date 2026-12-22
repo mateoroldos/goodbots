@@ -1,11 +1,13 @@
 import type { Activity } from "@goodbots/domain/activity";
-import type { Effect, Stream } from "effect";
+import type { DateTime, Effect, Stream } from "effect";
 import { Context } from "effect";
 
 /** What changed in the install. A store writes an entry together with the change it records; a change the database doesn't hold is recorded after it. */
 export interface Interface {
   /** The newest `count` entries, newest first. */
   readonly latest: (count: number) => Effect.Effect<ReadonlyArray<Activity>>;
+  /** How many entries were written at `time` or after. */
+  readonly countSince: (time: DateTime.Utc) => Effect.Effect<number>;
   /**
    * How many entries were written since goodbots started, now and after each: every change with activity moves it,
    * so a reader of anything activity records reads it again when it moves.

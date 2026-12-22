@@ -1,8 +1,8 @@
 import { ActivityLog } from "@goodbots/core/activity-log";
 import type { Activity as ActivityType } from "@goodbots/domain/activity";
 import { Action, Activity, Actor } from "@goodbots/domain/activity";
-import { desc } from "drizzle-orm";
-import { Context, Effect, Layer, Schema, SubscriptionRef } from "effect";
+import { desc, gte } from "drizzle-orm";
+import { Context, DateTime, Effect, Layer, Schema, SubscriptionRef } from "effect";
 import { Drizzle } from "./drizzle.ts";
 import { withoutNulls } from "./rows.ts";
 import { activity as table } from "./schema.ts";
@@ -77,6 +77,12 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }, Effect.orDie);
 
+    const countSince = Effect.fn("ActivityLog.countSince")(
+      (time: DateTime.Utc) =>
+        database.$count(table, gte(table.createdAt, DateTime.formatIso(time))),
+      Effect.orDie,
+    );
+
     // Counted only when written, so recording an entry again wakes no reader.
     const record = Effect.fn("ActivityLog.record")(
       function* (entry: ActivityType) {
@@ -98,6 +104,7 @@ export const layer = Layer.effect(
 
     return ActivityLog.Service.of({
       latest,
+      countSince,
       follow: SubscriptionRef.changes(written),
       record,
     });
