@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { isHttpError } from "@sveltejs/kit";
   import ApprovalRow from "#lib/approvals/ApprovalRow.svelte";
   import ApprovalSheet from "#lib/approvals/ApprovalSheet.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
-  import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
-  import type { Progress } from "#lib/approvals/standing.ts";
-  import { failureOf, isUndecided, standingOf } from "#lib/approvals/standing.ts";
+  import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import { Decisions } from "#lib/approvals/decisions.svelte.ts";
+  import { isUndecided, placeUnder } from "#lib/approvals/standing.ts";
 
   interface Props {
     /** You are writing, so the page's one filled button is Send. */
@@ -23,7 +22,7 @@
   let shown = $state.raw<WaitingApproval>();
   let isOpen = $state(false);
 
-  let progress = $state.raw<Readonly<Record<string, Progress>>>({});
+  const decisions = new Decisions();
 
   // Those you approved from their row. Each keeps its place until you leave the page, as the next one moving up
   // would come under the pointer that approved it.
@@ -31,7 +30,7 @@
 
   const isWaiting = (approvalId: string) => waiting.some(({ id }) => id === approvalId);
 
-  const standing = (approvalId: string) => standingOf(progress[approvalId], isWaiting(approvalId));
+  const standing = (approvalId: string) => decisions.standing(approvalId, isWaiting(approvalId));
 
   // Oldest first, as they wait: an id holds when it was made.
   const rows = $derived(
@@ -42,13 +41,6 @@
 
   const first = $derived(rows.find(({ id }) => isUndecided(standing(id))));
 
-  /** What sets a row's place: the rows above it, and the failures they say. */
-  const placeOf = (index: number) =>
-    rows
-      .slice(0, index)
-      .map(({ id }) => `${id}${failureOf(standing(id)) !== undefined ? "!" : ""}`)
-      .join();
-
   let heading = $state<HTMLElement>();
   let list = $state<HTMLElement>();
 
@@ -58,23 +50,11 @@
   }
 
   async function decideOn(approvalId: string, decision: "approved" | "denied") {
-    progress = { ...progress, [approvalId]: { kind: "deciding" } };
+    const isTaken = await decisions.decide(approvalId, decision);
 
-    try {
-      await decide({ approvalId, decision });
-
-      progress = { ...progress, [approvalId]: { kind: "decided", decision } };
-
-      // Another may be open by now, if you closed this one while its decision was on its way.
-      if (shown?.id === approvalId) {
-        isOpen = false;
-      }
-    } catch (error) {
-      const message = isHttpError(error)
-        ? error.body.message
-        : "Couldn't reach goodbots. Decide again once you're back online.";
-
-      progress = { ...progress, [approvalId]: { kind: "failed", message } };
+    // Another may be open by now, if you closed this one while its decision was on its way.
+    if (isTaken && shown?.id === approvalId) {
+      isOpen = false;
     }
   }
 
@@ -123,7 +103,7 @@
         <ApprovalRow
           {approval}
           isFirst={!isWriting && approval.id === first?.id}
-          place={placeOf(index)}
+          place={placeUnder(rows.slice(0, index).map(({ id }) => ({ id, standing: standing(id) })))}
           standing={standing(approval.id)}
           onopen={() => review(approval)}
           onapprove={() => approveOnRow(approval)}

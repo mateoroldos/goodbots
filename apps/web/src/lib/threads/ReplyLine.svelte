@@ -1,6 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
-  import { resolve } from "$app/paths";
   import type { Draft, Reply, ToolLine } from "#lib/threads/threads.remote.ts";
   import Elapsed from "#lib/time/Elapsed.svelte";
   import CallLine from "#lib/tools/CallLine.svelte";
@@ -9,9 +9,11 @@
     reply: Reply;
     agent: string;
     draft: Draft | undefined;
+    /** A call that waits on you. */
+    asking: Snippet<[ToolLine]>;
   }
 
-  let { reply, agent, draft }: Props = $props();
+  let { reply, agent, draft, asking }: Props = $props();
 
   // A reply that works holds only its stored steps' text: the draft goes on from it.
   const text = $derived(
@@ -20,23 +22,20 @@
 
   const done = $derived(reply.tools.filter(({ state }) => state === "done"));
 
-  /** What a call that isn't in the fold says first. One that runs is named below, as what the agent does. */
-  const open = $derived(
-    reply.tools.flatMap((tool) =>
-      tool.state === "done" || tool.state === "running"
-        ? []
-        : [{ ...tool, says: says[tool.state] }],
-    ),
-  );
-
-  const says = {
-    waiting: "Needs you:",
+  /** What a call that didn't work out says first. */
+  const says: Partial<Record<ToolLine["state"], string>> = {
     failed: "Couldn't:",
+    denied: "Denied:",
     unanswered: "No result:",
-  } satisfies Partial<Record<ToolLine["state"], string>>;
+  };
 </script>
 
-<div class="grid grid-cols-1 gap-2.5 text-sm">
+<!-- The keyboard stays here once you decided its last call. -->
+<div
+  data-reply
+  tabindex="-1"
+  class="grid grid-cols-1 gap-2.5 rounded-sm text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+>
   {#if done.length > 0}
     <details class="group text-muted-foreground">
       <summary
@@ -54,11 +53,15 @@
     </details>
   {/if}
 
-  {#each open as { id, call, state, says } (id)}
-    <p class={["wrap-anywhere", state === "failed" ? "text-destructive" : "text-muted-foreground"]}>
-      {says}
-      <CallLine {call} />
-    </p>
+  {#each reply.tools as { id, call, state } (id)}
+    {#if says[state] !== undefined}
+      <p
+        class={["wrap-anywhere", state === "failed" ? "text-destructive" : "text-muted-foreground"]}
+      >
+        {says[state]}
+        <CallLine {call} />
+      </p>
+    {/if}
   {/each}
 
   {#if reply.kind === "problem"}
@@ -73,6 +76,13 @@
     </p>
   {/if}
 
+  <!-- After what the agent said, which says what it asks for. -->
+  {#each reply.tools as tool (tool.id)}
+    {#if tool.state === "waiting"}
+      {@render asking(tool)}
+    {/if}
+  {/each}
+
   {#if reply.kind === "working"}
     <p class="flex items-baseline gap-2">
       <span aria-hidden="true" class="size-1.5 shrink-0 -translate-y-0.5 rounded-full bg-success"
@@ -84,9 +94,7 @@
     </p>
   {:else if reply.kind === "waiting"}
     <p role="status" class="wrap-anywhere text-muted-foreground">
-      {agent} is waiting on you.
-      <a href={resolve("/")} class="underline underline-offset-4">Approve or deny</a>; what you send
-      meanwhile goes with it.
+      {agent} is waiting on you. What you send meanwhile goes with it.
     </p>
   {/if}
 </div>

@@ -1,7 +1,8 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { Bubble, BubbleContent } from "@goodbots/ui/ui/bubble";
   import ReplyLine from "#lib/threads/ReplyLine.svelte";
-  import type { Draft, Line } from "#lib/threads/threads.remote.ts";
+  import type { Draft, Line, ToolLine } from "#lib/threads/threads.remote.ts";
 
   interface Props {
     line: Line;
@@ -9,9 +10,11 @@
     agent: string;
     /** What the agent is writing in this line. */
     draft: Draft | undefined;
+    /** A call that waits on you. */
+    asking: Snippet<[ToolLine]>;
   }
 
-  let { line, agent, draft }: Props = $props();
+  let { line, agent, draft, asking }: Props = $props();
 </script>
 
 {#snippet aside(summary: string, text: string)}
@@ -24,7 +27,7 @@
 {/snippet}
 
 {#if "tools" in line}
-  <ReplyLine reply={line} {agent} {draft} />
+  <ReplyLine reply={line} {agent} {draft} {asking} />
 {:else if line.kind === "yours"}
   <Bubble variant="muted" align="end" class="ml-auto max-w-[78%] max-md:max-w-[86%]">
     <BubbleContent class="px-3.5 py-2.5 leading-normal whitespace-pre-wrap max-md:text-base"

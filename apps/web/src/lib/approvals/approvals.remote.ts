@@ -28,6 +28,8 @@ export interface WaitingApproval {
   readonly who: string;
   /** It isn't one of your agents: it chose its own name, which may be one of theirs. */
   readonly isOutside: boolean;
+  /** The call's own id, by which its thread knows it. */
+  readonly callId: string | undefined;
   /** What the call does, in words. */
   readonly call: CallView;
   /** What its row says, and whether you can approve it there. */
@@ -96,6 +98,7 @@ const waitingOf = (
         id: approval.id,
         who,
         isOutside: asked.isOutside,
+        callId: approval.call.callId,
         call,
         row: rowView(asked, call, { project: project?.title, who }),
         thread: Requester.match(approval.requester, {
