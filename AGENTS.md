@@ -14,6 +14,8 @@ Write code, docs and UI copy in English. Use the vision's names for concepts (Pr
 
 Before writing Effect code, read `packages/core/node_modules/effect/AGENTS.md` and confirm APIs in that package's `src`. This project uses Effect 4.2, whose APIs differ from v3.
 
+Before writing Svelte or a remote function, `curl` https://svelte.dev/docs/svelte/best-practices.md or https://svelte.dev/docs/kit/remote-functions.md. Where they differ from Patterns below, Patterns win.
+
 ## Patterns
 
 - A module in core or an adapter ends with `export * as ThreadStore from "./thread-store.ts"`; inside it, roles are `Interface`, `Service`, `layer`. Callers import `{ ThreadStore }` and write `ThreadStore.Service`.
