@@ -58,8 +58,14 @@
 <!-- The row has one surface, whichever of its two buttons the pointer is on. -->
 <li
   class={[
-    "group rounded-lg",
-    isFirst ? "bg-brand/7 hover:bg-brand/12" : canDecide && "hover:bg-muted",
+    "group relative rounded-lg",
+    // A line as wide as the text, under each row but the last and the tinted one.
+    isFirst
+      ? "bg-brand/7 hover:bg-brand/12"
+      : [
+          "not-last:after:absolute not-last:after:inset-x-3 not-last:after:bottom-0 not-last:after:border-b not-last:after:border-border",
+          canDecide && "hover:bg-muted",
+        ],
   ]}
 >
   <div class="flex items-start">

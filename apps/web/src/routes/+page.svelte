@@ -9,8 +9,9 @@
   const isWriting = $derived((startThread.fields.text.value() ?? "").trim() !== "");
 </script>
 
+<!-- 700px of text, with the space beside it. -->
 <div
-  class="mx-auto grid max-w-2xl grid-cols-1 gap-10 px-8 py-16 max-sm:gap-8 max-sm:px-5 max-sm:py-6"
+  class="mx-auto grid max-w-191 grid-cols-1 gap-10 px-8 py-16 max-sm:gap-8 max-sm:px-5 max-sm:pt-3 max-sm:pb-6"
 >
   <div class="grid grid-cols-1 gap-8 max-sm:gap-6">
     <h1
