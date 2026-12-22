@@ -12,8 +12,8 @@ import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
 import { Array, DateTime, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
-import type { CallLine } from "#lib/approvals/call-view.ts";
-import { callLine } from "#lib/approvals/call-view.ts";
+import type { CallLine } from "#lib/tools/call-view.ts";
+import { callLine } from "#lib/tools/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 
 /** Your threads, newest first, each with its agent's id, its project's, if it has one, and when it started. */

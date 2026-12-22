@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import type { Line } from "#lib/activity/activity.remote.ts";
-  import CallLine from "#lib/approvals/CallLine.svelte";
+  import CallLine from "#lib/tools/CallLine.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
 
   let { line }: { line: Line } = $props();

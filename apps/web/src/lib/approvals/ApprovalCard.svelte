@@ -4,9 +4,9 @@
   import { IsMobile } from "@goodbots/ui/hooks/is-mobile.svelte.js";
   import { Button } from "@goodbots/ui/ui/button";
   import type { Waiting } from "#lib/approvals/approvals.remote.ts";
-  import CallTitle from "#lib/approvals/CallTitle.svelte";
+  import CallTitle from "#lib/tools/CallTitle.svelte";
   import { ignoreHeldKey, isMeant } from "#lib/approvals/press.ts";
-  import ParamValue from "#lib/approvals/ParamValue.svelte";
+  import ParamValue from "#lib/tools/ParamValue.svelte";
   import type { Standing } from "#lib/approvals/standing.ts";
   import { failureOf } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
