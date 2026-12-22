@@ -1,0 +1,127 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
+  import type { RemoteForm } from "$app/server";
+  import { navigating } from "$app/state";
+  import { isHttpError } from "@sveltejs/kit";
+  import { Button } from "@goodbots/ui/ui/button";
+  import { Textarea } from "@goodbots/ui/ui/textarea";
+  import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
+  import type { Unsent } from "#lib/threads/unsent.svelte.ts";
+
+  interface Props {
+    /** The form that sends it. */
+    form: Omit<RemoteForm<{ messageId: string; text: string }, unknown>, "for">;
+    draft: Unsent;
+    label: string;
+    placeholder: string;
+    /** Whether you can type as the page opens. */
+    autofocus?: boolean;
+    /** The hidden fields it is sent with. */
+    children: Snippet;
+    /** What you choose for it, under the text. Without it, the box is one line. */
+    under?: Snippet;
+    /** What stands beside Send. */
+    beside?: Snippet | undefined;
+    /** Runs once it is sent, unless you left meanwhile. */
+    onsent?: () => Promise<void>;
+  }
+
+  let {
+    form,
+    draft,
+    label,
+    placeholder,
+    autofocus = false,
+    children,
+    under,
+    beside,
+    onsent,
+  }: Props = $props();
+
+  const isEmpty = $derived((form.fields.text.value() ?? "").trim() === "");
+
+  let failure = $state<string>();
+</script>
+
+<form
+  {...form.enhance(async (sending) => {
+    if (isEmpty) {
+      return;
+    }
+
+    failure = undefined;
+
+    // A send that fails stays here to send again, where Kit would otherwise replace the page with its error page.
+    try {
+      const isSent = await draft.send(() => sending.submit());
+
+      if (isSent && sending.element.isConnected && navigating.to === null) {
+        await onsent?.();
+      }
+    } catch (error) {
+      failure = isHttpError(error)
+        ? error.body.message
+        : "Couldn't reach goodbots. Send again once you're back online.";
+    }
+  })}
+  class="grid grid-cols-1 gap-2"
+>
+  <input {...form.fields.messageId.as("hidden", draft.messageId)} />
+  {@render children()}
+
+  <div
+    class={[
+      "rounded-xl border bg-background shadow-sm transition-colors focus-within:border-ring dark:bg-input/30",
+      !under && "flex items-end",
+    ]}
+  >
+    <Textarea
+      {...form.fields.text.as("text")}
+      aria-label={label}
+      {placeholder}
+      rows={1}
+      class={[
+        "max-h-80 min-w-0 resize-none border-0 bg-transparent px-4 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent",
+        under ? "pt-4 md:text-base" : "min-h-0 flex-1 py-3.5",
+      ]}
+      required
+      {autofocus}
+      onkeydown={(event) =>
+        sendOnEnter(event, {
+          form: event.currentTarget.form,
+          canSend: !isEmpty && form.pending === 0,
+        })}
+    />
+
+    <div class="flex items-center gap-1 p-2">
+      {@render under?.()}
+
+      <div class="ml-auto flex items-center gap-2">
+        {@render beside?.()}
+        <!-- Filled once there is something to send. It waits with `aria-disabled`: `disabled` would drop the focus a
+             failed send needs to try again. -->
+        <Button
+          type="submit"
+          size="icon"
+          variant={isEmpty ? "secondary" : "default"}
+          class="rounded-full aria-disabled:opacity-50 max-sm:size-11"
+          aria-label="Send"
+          aria-disabled={form.pending > 0}
+          onclick={(event) => {
+            if (form.pending > 0) {
+              event.preventDefault();
+            }
+          }}><ArrowUpIcon weight="bold" /></Button
+        >
+      </div>
+    </div>
+  </div>
+
+  {#each form.fields.allIssues() ?? [] as { message }, index (index)}
+    <p class="text-sm text-destructive">{message}</p>
+  {/each}
+  {#if failure !== undefined}
+    <p role="alert" class="text-sm text-destructive">{failure}</p>
+  {/if}
+</form>

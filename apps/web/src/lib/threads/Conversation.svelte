@@ -1,6 +1,5 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
-  import { isHttpError } from "@sveltejs/kit";
   import { Badge } from "@goodbots/ui/ui/badge";
   import { Bubble, BubbleContent } from "@goodbots/ui/ui/bubble";
   import { Button } from "@goodbots/ui/ui/button";
@@ -15,26 +14,21 @@
     MessageScrollerProvider,
     MessageScrollerViewport,
   } from "@goodbots/ui/ui/message-scroller";
-  import { Textarea } from "@goodbots/ui/ui/textarea";
   import { untrack } from "svelte";
   import CallLine from "#lib/tools/CallLine.svelte";
-  import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
   import {
     conversation,
     followInstall,
     renameThread,
     stopThread,
   } from "#lib/threads/threads.remote.ts";
+  import MessageBox from "#lib/threads/MessageBox.svelte";
   import { unsentReply } from "#lib/threads/drafts.svelte.ts";
 
   let { threadId }: { threadId: string } = $props();
 
   // Each thread keeps its own, so what you wrote here waits here. The page makes a new conversation for each thread.
   const { form: reply, unsent: draft } = untrack(() => unsentReply(threadId));
-
-  let failure = $state<string>();
-
-  const isEmpty = $derived((reply.fields.text.value() ?? "").trim() === "");
 
   let renaming = $state(false);
 
@@ -220,52 +214,19 @@
     </MessageScroller>
   </MessageScrollerProvider>
 
-  <form
-    {...reply.enhance(async (form) => {
-      if (isEmpty) {
-        return;
-      }
-
-      failure = undefined;
-
-      // The live conversation shows your message once it is stored. A send that fails stays here to send again,
-      // where Kit would otherwise replace the page with its error page.
-      try {
-        await draft.send(() => form.submit());
-      } catch (error) {
-        failure = isHttpError(error)
-          ? error.body.message
-          : "Couldn't reach goodbots. Send again once you're back online.";
-      }
-    })}
-    class="mx-auto grid w-full max-w-2xl grid-cols-1 gap-1 px-8 pb-8"
-  >
-    <div class="flex items-end gap-2">
+  <div class="mx-auto w-full max-w-2xl px-8 pb-8">
+    <MessageBox
+      form={reply}
+      {draft}
+      label="Message to {thread.agent}"
+      placeholder="Write to {thread.agent}"
+      beside={thread.working ? stop : undefined}
+    >
       <input {...reply.fields.threadId.as("hidden", threadId)} />
-      <input {...reply.fields.messageId.as("hidden", draft.messageId)} />
-      <Textarea
-        {...reply.fields.text.as("text")}
-        aria-label="Message to {thread.agent}"
-        placeholder="Write to {thread.agent}"
-        rows={2}
-        class="min-w-0"
-        required
-        onkeydown={(event) =>
-          sendOnEnter(event, {
-            form: event.currentTarget.form,
-            canSend: !isEmpty && reply.pending === 0,
-          })}
-      />
-      {#if thread.working}
-        <Button type="button" variant="outline" onclick={() => stopThread(threadId)}>Stop</Button>
-      {/if}
-      <Button type="submit" disabled={reply.pending > 0}>Send</Button>
-    </div>
-    {#each reply.fields.text.issues() ?? [] as issue (issue.message)}
-      <p class="text-sm text-destructive">{issue.message}</p>
-    {/each}
-    {#if failure !== undefined}
-      <p role="alert" class="text-sm text-destructive">{failure}</p>
-    {/if}
-  </form>
+    </MessageBox>
+  </div>
 </div>
+
+{#snippet stop()}
+  <Button type="button" variant="outline" onclick={() => stopThread(threadId)}>Stop</Button>
+{/snippet}
