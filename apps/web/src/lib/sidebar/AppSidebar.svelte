@@ -82,18 +82,19 @@
     </Button>
   </SidebarHeader>
 
-  <SidebarContent>
-    <SidebarGroup>
-      <SidebarMenu>
-        <SidebarLink href={resolve("/")} isActive={page.url.pathname === "/"}>
-          <HouseIcon />Home
-        </SidebarLink>
-        <SidebarLink href={resolve("/")} waiting={waiting.length}>
-          <TrayIcon />Needs you
-        </SidebarLink>
-      </SidebarMenu>
-    </SidebarGroup>
+  <SidebarGroup>
+    <SidebarMenu>
+      <SidebarLink href={resolve("/")} isActive={page.url.pathname === "/"}>
+        <HouseIcon />Home
+      </SidebarLink>
+      <SidebarLink href={resolve("/")} waiting={waiting.length}>
+        <TrayIcon />Needs you
+      </SidebarLink>
+    </SidebarMenu>
+  </SidebarGroup>
 
+  <!-- Only your projects and threads scroll: what needs you stays in sight. -->
+  <SidebarContent>
     <SidebarGroup>
       <SidebarGroupLabel class="text-muted-foreground">Projects</SidebarGroupLabel>
       <CreateProjectDialog />
