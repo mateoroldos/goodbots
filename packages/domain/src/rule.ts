@@ -76,8 +76,8 @@ export interface Ruling {
 
 /**
  * The line written for `tool`, if any: the agent's own, else the install's. But an install's `never` is a floor, which
- * no agent's line loosens; and while the install's rules can't be read, an agent's `allow` asks, as a `never` may be
- * among them.
+ * no agent's line loosens; and while the install's rules can't be read, all but an agent's `never` ask for that
+ * reason, as a `never` may be among them.
  */
 export const written = (
   { rules, install }: Pick<Policy, "rules" | "install">,
@@ -99,7 +99,7 @@ export const written = (
   const isFloor = ({ rule, by }: Ruling) =>
     rule === "never" ||
     (Predicate.isTagged(by, "InstallUnreadable") &&
-      Option.exists(own, (line) => line.rule === "allow"));
+      !Option.exists(own, (line) => line.rule === "never"));
 
   return Option.orElse(Option.filter(shared, isFloor), () => Option.orElse(own, () => shared));
 };

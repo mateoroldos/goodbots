@@ -98,6 +98,20 @@ const others = (
   }),
 ];
 
+/** Offers the search without running one. */
+const anySearch: Search.Interface = { name: "", search: () => Effect.succeed([]) };
+
+const noRules: Policy = { rules: undefined, install: {}, readOutside: false, webMark: true };
+
+/** The name of every tool a thread can have, whatever this install sets up. A rule for any other does nothing. */
+export const allNames: ReadonlySet<string> = new Set([
+  ResultTools.ReadResult.name,
+  ...Array.flatMap(
+    others(true, noRules, Option.some(anySearch), 1970, Held.nothing),
+    ({ toolkit }) => Record.keys(toolkit.tools),
+  ),
+]);
+
 /**
  * A thread's tools, run with `services` and searching with `searcher`. Every thread's tools come from one list:
  * goodbots' project tools when the thread is in a project, the memory tools, the web tools that are set up, and with any tool at all,

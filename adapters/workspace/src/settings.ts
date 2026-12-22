@@ -1,4 +1,5 @@
 import { Settings } from "@goodbots/core/settings";
+import { ThreadTools } from "@goodbots/core/thread-tools";
 import type { Settings as Install, Warning } from "@goodbots/domain/settings";
 import { Rule } from "@goodbots/domain/rule";
 import type { InstallRules } from "@goodbots/domain/rule";
@@ -170,8 +171,17 @@ const parse = (text: string) => {
       },
     );
 
-  const misread = Array.filterMap(ruleLines, ({ tool, rule, line }) => {
+  const faulty = Array.filterMap(ruleLines, ({ tool, rule, line }) => {
     const isOnly = Array.filter(ruleLines, (other) => other.tool === tool).length === 1;
+
+    // A later format may know more tools, and a block that isn't whole has a warning of its own.
+    if (isWhole && !isLater && !ThreadTools.allNames.has(tool)) {
+      return Result.succeed<Warning>({
+        field: `rules.${tool}`,
+        line,
+        message: WorkspaceAgents.noTool,
+      });
+    }
 
     if (Option.isSome(rule) && isOnly) {
       return Result.failVoid;
@@ -275,7 +285,7 @@ const parse = (text: string) => {
       Option.flatMap(firstOf("webMark"), ({ value }) => Option.flatMap(value, decodeSwitch)),
       { onNone: () => true, onSome: (word) => word === true || word === "on" },
     ),
-    warnings: [...warnings, ...unnamed, ...misread],
+    warnings: [...warnings, ...unnamed, ...faulty],
   };
 };
 

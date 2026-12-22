@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
 import { AgentId } from "@goodbots/domain/agent";
-import { Array, Effect, FileSystem, Layer, Path, Record } from "effect";
+import { Array, Effect, FileSystem, Layer, Logger, Path, Record } from "effect";
 import { WorkspaceAgents } from "./agents.ts";
 
 const files: Record<string, string> = {
@@ -76,3 +76,23 @@ it.effect("answers AgentNotFound for an id no file has", () =>
     assert.strictEqual(error._tag, "AgentNotFound");
   }).pipe(Effect.provide(workspace)),
 );
+
+it.effect("logs once that an agent's rule names no tool, however often its file is read", () => {
+  const logged: Array<unknown> = [];
+
+  const logger = Logger.make(({ message }) => {
+    logged.push(message);
+  });
+
+  return Effect.gen(function* () {
+    const agents = yield* Agents.Service;
+
+    yield* agents.list;
+    yield* agents.list;
+
+    assert.deepStrictEqual(
+      Array.filter(logged.flat(), (line) => `${line}`.includes("rules.")),
+      ["agents/careful.md, rules.SendEmail: no tool has this name, so it does nothing"],
+    );
+  }).pipe(Effect.provide(workspace), Effect.provide(Logger.layer([logger])));
+});

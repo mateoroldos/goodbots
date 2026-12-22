@@ -1,6 +1,20 @@
 import { Agents } from "@goodbots/core/agents";
+import { ThreadTools } from "@goodbots/core/thread-tools";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
-import { Array, Effect, FileSystem, Layer, Option, Path, Schema, String, Struct } from "effect";
+import {
+  Array,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Record,
+  Ref,
+  Result,
+  Schema,
+  String,
+  Struct,
+} from "effect";
 import { constants, open } from "node:fs/promises";
 
 export interface Options {
@@ -161,12 +175,16 @@ export const read = Effect.fnUntraced(function* (workspace: string) {
   return { agents, skipped };
 });
 
+/** What is wrong with a rule for a name that isn't a tool's. */
+export const noTool = "no tool has this name, so it does nothing";
+
 /**
  * Agents read from the workspace on every call, so an edit applies to the next turn. Without an
  * `agents/` folder there are none. They are also read once at start, so an unreadable folder stops goodbots there
  * instead of failing every page.
  * A file a version can't hold, that can't be read or that doesn't parse is skipped with a warning, and so is a whole
- * `agents/` that is a link, and a file whose name isn't an agent id.
+ * `agents/` that is a link, and a file whose name isn't an agent id. A rule for a name no tool has is a warning too,
+ * logged when those change.
  */
 export const layer = (options: Options) =>
   Layer.effect(
@@ -175,6 +193,7 @@ export const layer = (options: Options) =>
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const folder = path.join(options.folder, "agents");
+      const logged = yield* Ref.make("");
 
       const readAll = Effect.gen(function* () {
         const { agents, skipped } = yield* read(options.folder).pipe(
@@ -187,6 +206,21 @@ export const layer = (options: Options) =>
             ? Effect.logWarning(`Skipping ${file}: ${why}`)
             : Effect.logWarning(`Skipping ${file}: ${why}`, cause),
         );
+
+        const lines = Array.join(
+          Array.flatMap(agents, ({ agent, file }) =>
+            Array.filterMap(Record.keys(agent.rules ?? {}), (tool) =>
+              ThreadTools.allNames.has(tool)
+                ? Result.failVoid
+                : Result.succeed(`${file}, rules.${tool}: ${noTool}`),
+            ),
+          ),
+          "\n",
+        );
+
+        if (lines !== (yield* Ref.getAndSet(logged, lines)) && lines !== "") {
+          yield* Effect.logWarning(lines);
+        }
 
         return agents;
       });

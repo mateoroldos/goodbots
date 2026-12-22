@@ -5,6 +5,7 @@
   import type { Waiting } from "#lib/approvals/approvals.remote.ts";
   import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import type { Progress } from "#lib/approvals/progress.ts";
+  import { canDecide, failureOf } from "#lib/approvals/progress.ts";
 
   // Live: an agent's request appears here as it asks, and leaves once you decide it, from any tab.
   const waiting = $derived(await waitingOnYou());
@@ -28,25 +29,7 @@
     ),
   );
 
-  // While your decision is on its way, whatever the list says: it can hear of the decision before you do.
-  const canDecide = (approvalId: string) => {
-    const kind = progress[approvalId]?.kind;
-
-    return kind === "deciding" || (kind !== "decided" && isWaiting(approvalId));
-  };
-
-  /** Why your decision failed. One made since, or one whose answer got lost, leaves nothing to try again. */
-  const failureOf = (approvalId: string) => {
-    const state = progress[approvalId];
-
-    if (state?.kind !== "failed") {
-      return undefined;
-    }
-
-    return isWaiting(approvalId) ? state.message : "This is already decided.";
-  };
-
-  const first = $derived(rows.find(({ id }) => canDecide(id)));
+  const first = $derived(rows.find(({ id }) => canDecide(progress[id], isWaiting(id))));
 
   /** What sets a row's place: the rows above it, and the failures they say. */
   const placeOf = (index: number) =>
@@ -133,8 +116,8 @@
           isFirst={approval.id === first?.id}
           place={placeOf(index)}
           progress={progress[approval.id]}
-          failure={failureOf(approval.id)}
-          isWaiting={canDecide(approval.id)}
+          failure={failureOf(progress[approval.id], isWaiting(approval.id))}
+          isWaiting={canDecide(progress[approval.id], isWaiting(approval.id))}
           onopen={() => review(approval)}
           onapprove={() => approveOnRow(approval)}
         />
@@ -153,7 +136,7 @@
       open={isOpen}
       isGone={!isWaiting(id) && state?.kind !== "deciding" && state?.kind !== "decided"}
       deciding={state?.kind === "deciding" || state?.kind === "decided"}
-      failed={failureOf(id)}
+      failed={failureOf(state, isWaiting(id))}
       ondecide={(decision) => decideInSheet(id, decision)}
       onclose={() => (isOpen = false)}
       onrefocus={refocus}
