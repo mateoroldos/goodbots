@@ -28,7 +28,7 @@
 <SidebarProvider class="h-dvh">
   <AppSidebar />
 
-  <SidebarInset id="content" tabindex={-1} class="min-h-0 outline-none">
+  <SidebarInset id="content" tabindex={-1} class="min-h-0 min-w-0 outline-none">
     <PhoneHeader />
     <div class="min-h-0 flex-1 overflow-y-auto">
       {@render children()}
