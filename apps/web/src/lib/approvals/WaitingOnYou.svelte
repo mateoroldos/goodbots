@@ -4,8 +4,8 @@
   import ApprovalSheet from "#lib/approvals/ApprovalSheet.svelte";
   import type { Waiting } from "#lib/approvals/approvals.remote.ts";
   import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
-  import type { Progress } from "#lib/approvals/progress.ts";
-  import { canDecide, failureOf } from "#lib/approvals/progress.ts";
+  import type { Progress } from "#lib/approvals/standing.ts";
+  import { failureOf, isUndecided, standingOf } from "#lib/approvals/standing.ts";
 
   interface Props {
     /** You are writing, so the page's one filled button is Send. */
@@ -31,6 +31,8 @@
 
   const isWaiting = (approvalId: string) => waiting.some(({ id }) => id === approvalId);
 
+  const standing = (approvalId: string) => standingOf(progress[approvalId], isWaiting(approvalId));
+
   // Oldest first, as they wait: an id holds when it was made.
   const rows = $derived(
     [...waiting, ...kept.filter(({ id }) => !isWaiting(id))].toSorted((one, other) =>
@@ -38,13 +40,13 @@
     ),
   );
 
-  const first = $derived(rows.find(({ id }) => canDecide(progress[id], isWaiting(id))));
+  const first = $derived(rows.find(({ id }) => isUndecided(standing(id))));
 
   /** What sets a row's place: the rows above it, and the failures they say. */
   const placeOf = (index: number) =>
     rows
       .slice(0, index)
-      .map(({ id }) => `${id}${progress[id]?.kind === "failed" ? "!" : ""}`)
+      .map(({ id }) => `${id}${failureOf(standing(id)) !== undefined ? "!" : ""}`)
       .join();
 
   let heading = $state<HTMLElement>();
@@ -90,7 +92,7 @@
   /** To the row it opened from, or to the heading above once it is decided: never on to the next approval. */
   function refocus() {
     // The list can still hold a row just decided, which takes no focus, and leaves with it when it is the last.
-    const isDecided = shown !== undefined && progress[shown.id]?.kind === "decided";
+    const isDecided = shown !== undefined && standing(shown.id).kind === "decided";
     const isLast = rows.every(({ id }) => id === shown?.id);
 
     const row = list?.querySelector<HTMLElement>(`[data-approval="${shown?.id}"]`);
@@ -122,9 +124,7 @@
           {approval}
           isFirst={!isWriting && approval.id === first?.id}
           place={placeOf(index)}
-          progress={progress[approval.id]}
-          failure={failureOf(progress[approval.id], isWaiting(approval.id))}
-          canDecide={canDecide(progress[approval.id], isWaiting(approval.id))}
+          standing={standing(approval.id)}
           onopen={() => review(approval)}
           onapprove={() => approveOnRow(approval)}
         />
@@ -135,16 +135,12 @@
 
 {#if shown}
   {@const { id } = shown}
-  {@const state = progress[id]}
-  {@const deciding = state?.kind === "deciding" || state?.kind === "decided"}
   <!-- A new sheet for each approval, so none starts with the last one's half second or scroll. -->
   {#key id}
     <ApprovalSheet
       approval={shown}
       open={isOpen}
-      isGone={!deciding && !isWaiting(id)}
-      {deciding}
-      failed={failureOf(state, isWaiting(id))}
+      standing={standing(id)}
       ondecide={(decision) => decideInSheet(id, decision)}
       onclose={() => (isOpen = false)}
       onrefocus={refocus}

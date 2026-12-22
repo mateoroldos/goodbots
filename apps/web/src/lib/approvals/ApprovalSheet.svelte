@@ -4,6 +4,7 @@
   import { Sheet, SheetContent, SheetTitle } from "@goodbots/ui/ui/sheet";
   import ApprovalCard from "#lib/approvals/ApprovalCard.svelte";
   import type { Waiting } from "#lib/approvals/approvals.remote.ts";
+  import type { Standing } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import Age from "#lib/time/Age.svelte";
 
@@ -11,17 +12,14 @@
     /** The approval it shows, which stays as you opened it once it is decided. */
     approval: Waiting;
     open: boolean;
-    /** It was decided, but not here. */
-    isGone: boolean;
-    deciding: boolean;
-    failed: string | undefined;
+    standing: Standing;
     ondecide: (decision: "approved" | "denied") => void;
     onclose: () => void;
     /** Runs as it closes, to move focus back to the page. */
     onrefocus: () => void;
   }
 
-  let { approval, open, isGone, deciding, failed, ondecide, onclose, onrefocus }: Props = $props();
+  let { approval, open, standing, ondecide, onclose, onrefocus }: Props = $props();
 
   const isPhone = new IsMobile();
 
@@ -59,7 +57,7 @@
     <div class="min-h-0 overflow-y-auto overscroll-contain scroll-pb-24 px-5 pt-1.5 md:px-6">
       <SheetTitle bind:ref={title}>
         {#snippet child({ props })}
-          <ApprovalCard {approval} {isGone} {deciding} {failed} {ondecide} titleProps={props} />
+          <ApprovalCard {approval} {standing} {ondecide} titleProps={props} />
         {/snippet}
       </SheetTitle>
     </div>

@@ -1,35 +1,40 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, assert, beforeEach, it, vi } from "vitest";
+import type { Waiting } from "./approvals.remote.ts";
 import ApprovalRow from "./ApprovalRow.svelte";
-import type { Progress } from "./progress.ts";
+import { standingOf } from "./standing.ts";
 
 let approved = 0;
 
-const props = $state({
-  approval: {
-    id: "apr_1",
-    who: "Randal",
-    isOutside: false,
-    call: { title: "Remember this", rest: [], approve: "Remember", decline: "Don't remember" },
-    row: {
-      about: undefined,
-      beside: { on: undefined, project: undefined, who: "Randal" },
-      quick: { detail: "Sofi flies at noon", isAddress: false },
-    },
-    thread: undefined,
+const approval: Waiting = {
+  id: "apr_1",
+  who: "Randal",
+  isOutside: false,
+  call: { title: "Remember this", rest: [], approve: "Remember", decline: "Don't remember" },
+  row: {
+    kind: "approve",
+    detail: "Sofi flies at noon",
+    isAddress: false,
+    on: undefined,
     project: undefined,
-    exactCall: "{}",
-    reason: undefined,
-    why: undefined,
-    askedAt: "2026-12-22T12:00:00.000Z",
+    who: "Randal",
   },
+  thread: undefined,
+  project: undefined,
+  exactCall: "{}",
+  reason: undefined,
+  why: undefined,
+  askedAt: "2026-12-22T12:00:00.000Z",
+};
+
+const open = standingOf(undefined, true);
+
+const props = $state({
+  approval,
   isFirst: true,
   place: "second",
-  // SAFETY: the tests give it others.
-  progress: undefined as Progress | undefined,
-  failure: undefined,
-  canDecide: true,
+  standing: open,
   onopen: () => undefined,
   onapprove: () => void (approved += 1),
 });
@@ -53,7 +58,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   approved = 0;
   props.place = "second";
-  props.progress = undefined;
+  props.standing = open;
   row = mount(ApprovalRow, { target: document.body, props });
   flushSync();
 });
@@ -93,12 +98,12 @@ it("a key held since elsewhere doesn't press the button, and a fresh one does", 
 });
 
 it("a row says Approved only once you approved it, not while a call you denied is still listed", () => {
-  props.progress = { kind: "decided", decision: "denied" };
+  props.standing = { kind: "decided", decision: "denied" };
   flushSync();
 
   assert.isFalse(saysApproved());
 
-  props.progress = { kind: "decided", decision: "approved" };
+  props.standing = { kind: "decided", decision: "approved" };
   flushSync();
 
   assert.isTrue(saysApproved());

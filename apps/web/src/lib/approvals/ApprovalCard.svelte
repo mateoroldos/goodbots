@@ -7,29 +7,31 @@
   import CallTitle from "#lib/approvals/CallTitle.svelte";
   import { ignoreHeldKey, isMeant } from "#lib/approvals/press.ts";
   import ParamValue from "#lib/approvals/ParamValue.svelte";
+  import type { Standing } from "#lib/approvals/standing.ts";
+  import { failureOf } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
 
   interface Props {
     approval: Waiting;
-    /** It was decided, but not here: there is nothing left to decide. */
-    isGone: boolean;
-    /** Its decision is on its way, so its buttons wait. */
-    deciding: boolean;
-    /** Why the last decision didn't go through. */
-    failed: string | undefined;
+    standing: Standing;
     ondecide: (decision: "approved" | "denied") => void;
     /** What makes the title name the dialog around it. */
     titleProps?: HTMLAttributes<HTMLHeadingElement>;
   }
 
-  let { approval, isGone, deciding, failed, ondecide, titleProps }: Props = $props();
+  let { approval, standing, ondecide, titleProps }: Props = $props();
 
   const isPhone = new IsMobile();
+
+  const failure = $derived(failureOf(standing));
+
+  // Its decision is on its way, or made and about to close the sheet.
+  const isBusy = $derived(standing.kind !== "open");
 
   const openedAt = performance.now();
 
   function press(decision: "approved" | "denied") {
-    if (!deciding && isMeant(openedAt)) {
+    if (!isBusy && isMeant(openedAt)) {
       ondecide(decision);
     }
   }
@@ -43,27 +45,27 @@
 <!-- In reach of the thumb on a phone, so last there; right after what it decides where there is room. -->
 {#snippet decision()}
   <div class="sticky bottom-0 -mx-1 grid gap-2 bg-popover px-1 pt-3 pb-4 max-md:pb-6">
-    {#if failed !== undefined}
-      <p role="alert" class="wrap-anywhere text-destructive">{failed}</p>
+    {#if failure !== undefined}
+      <p role="alert" class="wrap-anywhere text-destructive">{failure}</p>
     {/if}
 
-    {#if !isGone}
+    {#if standing.kind !== "gone"}
       <div class="flex gap-2">
         <Button
           class={[button, "bg-brand text-brand-foreground hover:bg-brand/90"]}
-          aria-disabled={deciding}
+          aria-disabled={isBusy}
           onkeydown={ignoreHeldKey}
           onclick={() => press("approved")}>{approval.call.approve}</Button
         >
         <Button
           variant="outline"
           class={button}
-          aria-disabled={deciding}
+          aria-disabled={isBusy}
           onkeydown={ignoreHeldKey}
           onclick={() => press("denied")}>{approval.call.decline}</Button
         >
       </div>
-    {:else if failed === undefined}
+    {:else if failure === undefined}
       <p role="status">This was decided somewhere else.</p>
     {/if}
   </div>

@@ -80,13 +80,13 @@ it.prop(
 
     const asked = { isOutside, call: { name, params }, ruledBy: byRule };
 
-    const { beside, quick } = rowView(asked, inRio, "Randal");
+    const row = rowView(asked, inRio, "Randal");
 
-    if (quick === undefined) {
+    if (row.kind === "review") {
       return;
     }
 
-    const shown = [callView(asked, inRio).title, beside.on, quick.detail].join("\n");
+    const shown = [callView(asked, inRio).title, row.on, row.detail].join("\n");
 
     assert.isFalse(isOutside);
 
@@ -99,21 +99,27 @@ it.prop(
 
 it("a short call to a tool goodbots knows can be approved on its row", () => {
   assert.deepStrictEqual(rowOf("WebFetch", { url }), {
-    about: undefined,
-    beside: { on: undefined, project: "Trip to Rio", who: "Randal" },
-    quick: { detail: url, isAddress: true },
+    kind: "approve",
+    detail: url,
+    isAddress: true,
+    on: undefined,
+    project: "Trip to Rio",
+    who: "Randal",
   });
   assert.deepStrictEqual(rowOf("Remember", { text: "Sofi flies at noon", scope: "global" }), {
-    about: undefined,
-    beside: { on: "For every thread", project: "Trip to Rio", who: "Randal" },
-    quick: { detail: "Sofi flies at noon", isAddress: false },
+    kind: "approve",
+    detail: "Sofi flies at noon",
+    isAddress: false,
+    on: "For every thread",
+    project: "Trip to Rio",
+    who: "Randal",
   });
-  assert.strictEqual(rowOf("Forget", { id }).quick?.detail, "Sofi flies at noon");
-  assert.isDefined(rowOf("SetProjectStatus", { status: "Booked" }).quick);
+  assert.include(rowOf("Forget", { id }), { kind: "approve", detail: "Sofi flies at noon" });
+  assert.strictEqual(rowOf("SetProjectStatus", { status: "Booked" }).kind, "approve");
 });
 
 it("a rule that asks, and nothing to warn about, leaves the button on the row", () => {
-  assert.isDefined(rowOf("Remember", { text: "Sofi flies" }, ruledBy(asking)).quick);
+  assert.strictEqual(rowOf("Remember", { text: "Sofi flies" }, ruledBy(asking)).kind, "approve");
 });
 
 it.each([
@@ -139,8 +145,8 @@ it.each([
   ],
   ["capitals past two lines", rowOf("SetProjectStatus", { status: "W".repeat(140) })],
   ["one letter as wide as a line", rowOf("SetProjectStatus", { status: "\uFDFD".repeat(20) })],
-])("%s is opened first", (_, { quick }) => {
-  assert.isUndefined(quick);
+])("%s is opened first", (_, { kind }) => {
+  assert.strictEqual(kind, "review");
 });
 
 it.each([
@@ -174,5 +180,5 @@ it.each([
   ["what the agent says when that is all", "Ask", { description: "Tidy up" }, "Tidy up"],
   ["nothing when it holds no text", "Create", { count: 2, note: " " }, undefined],
 ] as const)("a row to open first names %s", (_, name, params, about) => {
-  assert.strictEqual(rowOf(name, params).about, about);
+  assert.include(rowOf(name, params), { kind: "review", about });
 });

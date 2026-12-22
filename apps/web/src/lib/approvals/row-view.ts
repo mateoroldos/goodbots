@@ -6,27 +6,29 @@ import { Array, Option, Order, Predicate } from "effect";
 import { readable } from "#lib/text/agent-text.ts";
 
 /** What an approval's row in the list shows besides the call's title. */
-export interface RowView {
-  /** What a row to open first acts on, in short, to tell it from the others of its tool. */
-  readonly about: string | undefined;
-  readonly beside: Beside;
-  /** What the row shows to be approved on its own. Without it, you open the approval first. */
-  readonly quick: Quick | undefined;
-}
+export type RowView = Approve | Review;
 
-/** What a row says after its title, in this order. */
-export interface Beside {
-  /** What the call acts on, when a row to approve doesn't say it elsewhere. */
-  readonly on: string | undefined;
+/** What a row says last. */
+interface Beside {
   readonly project: string | undefined;
   readonly who: string;
 }
 
-/** With the title and what is beside it, everything the approval would allow, in full. */
-export interface Quick {
+/** A row to approve on its own: with the title, it shows everything the approval would allow, in full. */
+export interface Approve extends Beside {
+  readonly kind: "approve";
   readonly detail: string;
   /** Whether `detail` is an address, rather than words to read. */
   readonly isAddress: boolean;
+  /** What the call acts on, when `detail` doesn't say it. */
+  readonly on: string | undefined;
+}
+
+/** A row to open first. */
+export interface Review extends Beside {
+  readonly kind: "review";
+  /** What it acts on, in short, to tell it from the others of its tool. */
+  readonly about: string | undefined;
 }
 
 /** About how many small letters fit on a desktop, in the line of the title and in the two of what follows. */
@@ -108,13 +110,13 @@ export const rowView = (asked: Asked, around: Around, who: string): RowView => {
   const { title, on, words, rest } = callView(asked, around);
   const { project } = around;
 
-  const by = {
+  const beside: Beside = {
     project: project && readable(project.title),
     who: asked.isOutside ? `${who}, outside goodbots` : who,
   };
 
   const detail = words ?? on;
-  const beside: Beside = { on: words && on, ...by };
+  const alsoOn = words && on;
 
   const canApprove =
     !asked.isOutside &&
@@ -122,20 +124,20 @@ export const rowView = (asked: Asked, around: Around, who: string): RowView => {
     isRoutine(asked.ruledBy) &&
     fits(
       most.heading,
-      Array.filter([title, beside.on, beside.project, beside.who], Predicate.isNotUndefined).join(
+      Array.filter([title, alsoOn, beside.project, beside.who], Predicate.isNotUndefined).join(
         " · ",
       ),
     );
 
   return canApprove && detail !== undefined && fits(most.detail, detail)
-    ? { about: undefined, beside, quick: { detail, isAddress: words === undefined } }
+    ? { kind: "approve", detail, isAddress: words === undefined, on: alsoOn, ...beside }
     : {
+        kind: "review",
         about: Option.getOrUndefined(
           Option.map(mainText(words ?? on ?? jsonOf(asked.call.params)), (text) =>
             readable(inShort(text)),
           ),
         ),
-        beside: { on: undefined, ...by },
-        quick: undefined,
+        ...beside,
       };
 };
