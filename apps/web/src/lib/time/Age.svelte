@@ -1,12 +1,10 @@
 <script lang="ts">
-  import { clock } from "#lib/time/clock.svelte.ts";
+  import { clock } from "#lib/time/clock.ts";
 
   let { at }: { at: string } = $props();
 
-  const time = clock();
-
   const age = $derived.by(() => {
-    const minutes = Math.floor((time.now - Date.parse(at)) / 60_000);
+    const minutes = Math.floor((clock.now - Date.parse(at)) / 60_000);
 
     if (minutes < 1) {
       return "now";

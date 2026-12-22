@@ -4,10 +4,9 @@
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { midnight } from "#lib/activity/days.ts";
   import { followInstall } from "#lib/threads/threads.remote.ts";
-  import { clock } from "#lib/time/clock.svelte.ts";
+  import { clock } from "#lib/time/clock.ts";
 
-  const time = clock();
-  const dayStart = $derived(midnight(time.now));
+  const dayStart = $derived(midnight(clock.now));
 
   // Before the read below, so a change while it loads reads it again.
   const followed = $derived(await followInstall());
