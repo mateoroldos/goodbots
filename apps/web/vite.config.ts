@@ -39,6 +39,8 @@ export default defineConfig({
         serverOptions: { hostname: "127.0.0.1", port: 4321 },
       }),
       experimental: { remoteFunctions: true },
+      // A form's redirect would otherwise be relative to the page that sent it, and you may be on another by then.
+      paths: { relative: false },
     }),
   ],
 });
