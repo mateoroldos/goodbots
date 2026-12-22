@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "1f7d3bf6-0faa-4b30-b963-5ab57ef234b3",
-  "prevIds": ["3fa37613-fd63-420e-9712-467b2dfc1ae8"],
+  "id": "bd5ba838-7fe2-4fc7-ae95-aba747bc0087",
+  "prevIds": ["e5dee469-ff5a-468a-aa31-ba9f4ecd081b"],
   "ddl": [
     {
       "name": "activity",
@@ -10,6 +10,14 @@
     },
     {
       "name": "approval",
+      "entityType": "tables"
+    },
+    {
+      "name": "memory",
+      "entityType": "tables"
+    },
+    {
+      "name": "memory_version",
       "entityType": "tables"
     },
     {
@@ -189,6 +197,126 @@
       "entityType": "columns"
     },
     {
+      "table": "memory",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory",
+      "name": "project_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory",
+      "name": "text",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory",
+      "name": "created_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory",
+      "name": "updated_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory_version",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory_version",
+      "name": "memory_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory_version",
+      "name": "project_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory_version",
+      "name": "text",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory_version",
+      "name": "author",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory_version",
+      "name": "source",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "memory_version",
+      "name": "created_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "message",
       "name": "id",
       "type": "text",
@@ -344,7 +472,7 @@
       "type": "text",
       "notNull": true,
       "autoincrement": false,
-      "default": "'you'",
+      "default": null,
       "generated": null,
       "entityType": "columns"
     },
@@ -523,6 +651,42 @@
       "entityType": "indexes"
     },
     {
+      "table": "memory",
+      "name": "memory_project",
+      "columns": [
+        {
+          "value": "project_id",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "memory_version",
+      "name": "memory_version_memory",
+      "columns": [
+        {
+          "value": "memory_id",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "message",
       "name": "message_thread",
       "columns": [
@@ -609,6 +773,39 @@
       "entityType": "fks"
     },
     {
+      "table": "memory",
+      "name": "fk_memory_project_id_project_id_fk",
+      "columns": ["project_id"],
+      "tableTo": "project",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "memory_version",
+      "name": "fk_memory_version_memory_id_memory_id_fk",
+      "columns": ["memory_id"],
+      "tableTo": "memory",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "memory_version",
+      "name": "fk_memory_version_project_id_project_id_fk",
+      "columns": ["project_id"],
+      "tableTo": "project",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "message",
       "name": "fk_message_thread_id_thread_id_fk",
       "columns": ["thread_id"],
@@ -662,6 +859,20 @@
     {
       "table": "approval",
       "name": "approval_pk",
+      "columns": ["id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "memory",
+      "name": "memory_pk",
+      "columns": ["id"],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "memory_version",
+      "name": "memory_version_pk",
       "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"

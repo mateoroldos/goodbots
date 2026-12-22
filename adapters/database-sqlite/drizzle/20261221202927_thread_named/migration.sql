@@ -1,1 +1,0 @@
-ALTER TABLE `thread` ADD `named` text DEFAULT 'you' NOT NULL;

@@ -1,0 +1,1 @@
+ALTER TABLE `thread` ADD `named` text NOT NULL;
