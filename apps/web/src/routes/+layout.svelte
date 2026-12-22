@@ -81,7 +81,7 @@
           <SidebarMenuItem>
             <SidebarMenuButton>
               {#snippet child({ props })}
-                <a href={resolve("/")} {...props}><TrayIcon />Waiting on you</a>
+                <a href={resolve("/")} {...props}><TrayIcon />Needs you</a>
               {/snippet}
             </SidebarMenuButton>
             {#if waiting > 0}
