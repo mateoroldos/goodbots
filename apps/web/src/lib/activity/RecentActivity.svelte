@@ -1,4 +1,6 @@
 <script lang="ts">
+  import CallLine from "#lib/approvals/CallLine.svelte";
+  import AgentText from "#lib/text/AgentText.svelte";
   import { recentActivity } from "#lib/activity/activity.remote.ts";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { followInstall } from "#lib/threads/threads.remote.ts";
@@ -31,9 +33,13 @@
     <ol class="grid gap-3 text-sm">
       {#each lines as line (line.id)}
         <li class="grid gap-0.5">
-          <p class="text-pretty wrap-anywhere">{line.text}</p>
+          <p class="text-pretty wrap-anywhere">
+            <AgentText text={line.text} />{#if line.call}: <CallLine call={line.call} />{/if}
+          </p>
           {#if line.why}
-            <p class="text-xs text-pretty wrap-anywhere text-muted-foreground">{line.why}</p>
+            <p class="text-xs text-pretty wrap-anywhere text-muted-foreground">
+              <AgentText text={line.why} />
+            </p>
           {/if}
           <time datetime={line.at} class="text-xs text-muted-foreground tabular-nums"
             >{whenOf(line.at)}</time

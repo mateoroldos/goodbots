@@ -20,14 +20,15 @@
 
   // The approval being decided: its buttons wait, so a second press can't land on the next one.
   let deciding = $state<string>();
-  let failed = $state<string>();
+
+  // Said under its own approval, which another may replace as the open one.
+  let failed = $state<{ id: string; message: string }>();
 
   // Set by a decision or a review, so the card that opens takes focus then, and not on load.
   let refocus = false;
 
   function review(approvalId: string) {
     chosen = approvalId;
-    failed = undefined;
     refocus = true;
   }
 
@@ -41,13 +42,23 @@
     } catch (error) {
       // This card stays, so whichever opens later isn't your doing.
       refocus = false;
-      failed = isHttpError(error)
-        ? error.body.message
-        : "Couldn't reach goodbots. Decide again once you're back online.";
+      failed = {
+        id: approvalId,
+        message: isHttpError(error)
+          ? error.body.message
+          : "Couldn't reach goodbots. Decide again once you're back online.",
+      };
     } finally {
       deciding = undefined;
     }
   }
+
+  // With nothing left to open, the next to arrive isn't your doing.
+  $effect(() => {
+    if (waiting.length === 0) {
+      refocus = false;
+    }
+  });
 
   /** Each approval opens as a new card with focus on its title, so a key still held can't decide it unseen. */
   function focusTitle(title: HTMLElement) {
@@ -92,8 +103,8 @@
       </div>
     {/key}
 
-    {#if failed !== undefined}
-      <p role="alert" class="text-sm text-destructive">{failed}</p>
+    {#if failed?.id === open.id}
+      <p role="alert" class="text-sm text-destructive">{failed.message}</p>
     {/if}
 
     {#if rest.length > 0}
@@ -107,8 +118,12 @@
                 >{approval.project.title}</span
               >
             {/if}
-            <Button variant="ghost" size="sm" class="-mr-2.5" onclick={() => review(approval.id)}
-              >Review</Button
+            <Button
+              variant="ghost"
+              size="sm"
+              class="-mr-2.5"
+              aria-label="Review: {approval.call.title} {approval.call.tool ?? ''}"
+              onclick={() => review(approval.id)}>Review</Button
             >
           </li>
         {/each}

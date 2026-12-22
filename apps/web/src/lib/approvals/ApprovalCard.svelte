@@ -29,14 +29,15 @@
    * press counts only once the card has been there half a second, the longest a double-click takes.
    */
   function press(decision: "approved" | "denied") {
-    if (performance.now() - openedAt >= 500) {
+    if (!deciding && performance.now() - openedAt >= 500) {
       ondecide(decision);
     }
   }
 
+  // The buttons wait with `aria-disabled`: `disabled` would drop the focus a failed decision needs to try again.
   // A name can be as long as a host's, so a label wraps instead of leaving the card.
   const button =
-    "h-auto min-h-11 min-w-0 flex-1 py-1.5 wrap-anywhere whitespace-normal sm:min-h-8 sm:flex-initial";
+    "h-auto min-h-11 min-w-0 flex-1 py-1.5 wrap-anywhere whitespace-normal sm:min-h-8 sm:flex-initial aria-disabled:opacity-50";
 </script>
 
 <article
@@ -69,6 +70,8 @@
 
   {#if approval.call.rest.length > 0}
     <ParamValue value={{ kind: "fields", fields: approval.call.rest }} />
+  {:else if approval.call.tool !== undefined}
+    <p class="text-muted-foreground">No params</p>
   {/if}
 
   {#if approval.reason}
@@ -101,13 +104,13 @@
   <div class="flex gap-2">
     <Button
       class={[button, "bg-brand text-brand-foreground hover:bg-brand/90"]}
-      disabled={deciding}
+      aria-disabled={deciding}
       onclick={() => press("approved")}>{approval.call.approve}</Button
     >
     <Button
       variant="outline"
       class={[button, "sm:shrink-0"]}
-      disabled={deciding}
+      aria-disabled={deciding}
       onclick={() => press("denied")}>{approval.call.decline}</Button
     >
   </div>

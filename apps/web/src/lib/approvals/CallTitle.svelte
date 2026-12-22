@@ -6,7 +6,7 @@
 </script>
 
 <!-- A tool's name is its agent's to choose, so it is set as code and never reads as goodbots' own words. -->
-<AgentText text={call.title} />
-{#if call.tool !== undefined}
-  <bdo dir="ltr" class="font-mono text-[0.95em] font-normal">{call.tool}</bdo>
-{/if}
+<AgentText text={call.title} />{#if call.tool !== undefined}&nbsp;<bdo
+    dir="ltr"
+    class="font-mono text-[0.95em] font-normal">{call.tool}</bdo
+  >{/if}

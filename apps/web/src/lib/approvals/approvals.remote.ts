@@ -69,15 +69,18 @@ const waitingOf = (
       Outside: ({ client }) => Effect.succeed(readable(client)),
     }),
     encodeCall(Struct.pick(approval.call, ["name", "params"])).pipe(Effect.orDie),
-    Schema.decodeUnknownEffect(Schema.Json)(approval.call.params).pipe(Effect.orDie),
     memoryOf(memories, approval),
   ]).pipe(
-    Effect.map(([who, exactCall, params, memory]): Waiting => ({
+    Effect.map(([who, exactCall, memory]): Waiting => ({
       id: approval.id,
       who,
       isOutside: Requester.guards.Outside(approval.requester),
       call: callView(
-        { ...approval, call: { name: approval.call.name, params } },
+        {
+          call: approval.call,
+          isOutside: Requester.guards.Outside(approval.requester),
+          ruledBy: approval.ruledBy,
+        },
         {
           project: projects.find(({ id }) => id === approval.projectId),
           memory: Option.getOrUndefined(memory),

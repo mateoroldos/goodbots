@@ -2,17 +2,20 @@ import { resolve } from "$app/paths";
 import { command, form, query } from "$app/server";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Agents } from "@goodbots/core/agents";
+import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import type { Message } from "@goodbots/domain/message";
 import { Author, contextOf, FirstMessage, MessageId, textOf } from "@goodbots/domain/message";
+import type { Project } from "@goodbots/domain/project";
 import type { Turn } from "@goodbots/domain/turn";
 import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
 import { ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
 import { Array, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
+import type { CallLine } from "#lib/approvals/call-view.ts";
+import { callLine } from "#lib/approvals/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
-import { labelOf } from "#lib/tools/labels.ts";
 
 /** Your threads, newest first, each with its agent's id and its project's, if it has one. */
 export const listThreads = query(() =>
@@ -38,7 +41,7 @@ export const listThreads = query(() =>
  */
 export interface ToolLine {
   readonly id: string;
-  readonly label: string;
+  readonly call: CallLine;
   readonly failed: boolean;
   /** Its turn waits on you to approve or deny it. */
   readonly waiting: boolean;
@@ -65,7 +68,11 @@ export interface Line {
 }
 
 /** The tools a turn's steps called, in order, each with whether its result was a failure. Takes the turn's messages. */
-const toolsOf = (turn: Turn, messages: ReadonlyArray<Message>): ReadonlyArray<ToolLine> =>
+const toolsOf = (
+  turn: Turn,
+  messages: ReadonlyArray<Message>,
+  project: Project | undefined,
+): ReadonlyArray<ToolLine> =>
   Array.flatMap(messages, (message) => {
     if (!Author.guards.Agent(message.author)) {
       return [];
@@ -87,7 +94,7 @@ const toolsOf = (turn: Turn, messages: ReadonlyArray<Message>): ReadonlyArray<To
       part.type === "tool-call"
         ? Result.succeed({
             id: `${message.id}/${part.id}`,
-            label: labelOf(part),
+            call: callLine({ call: part, isOutside: false }, { project, memory: undefined }),
             failed: failures.has(part.id),
             waiting: turn.status === "waiting" && !answered.has(part.id),
           })
@@ -135,8 +142,12 @@ const problemOf = ({ failure, failureDetail }: Turn) =>
  * Where a turn's reply goes: the reply, how the turn ended without one, or that it is running. Takes the turn's
  * messages.
  */
-const replyOf = (turn: Turn, messages: ReadonlyArray<Message>): Option.Option<Omit<Line, "id">> => {
-  const tools = toolsOf(turn, messages);
+const replyOf = (
+  turn: Turn,
+  messages: ReadonlyArray<Message>,
+  project: Project | undefined,
+): Option.Option<Omit<Line, "id">> => {
+  const tools = toolsOf(turn, messages, project);
 
   // A reply is its steps' text; a step that only called tools adds none.
   const text = Array.join(
@@ -203,7 +214,7 @@ const withSummaries = (lines: ReadonlyArray<Line>, messages: ReadonlyArray<Messa
  * keeps the turn's id from "working" to the reply, so the page changes one row in place: the scroller jumps to the
  * top when one row replaces another.
  */
-const linesOf = ({ messages, turns }: Threads.Conversation) => {
+const linesOf = ({ messages, turns }: Threads.Conversation, project: Project | undefined) => {
   // Each turn's messages, found once, so a long thread costs one pass rather than one per turn.
   const byTurn = Array.groupBy(messages, ({ turnId }) => turnId);
 
@@ -225,7 +236,7 @@ const linesOf = ({ messages, turns }: Threads.Conversation) => {
             ]
           : [],
       ),
-      ...Option.match(replyOf(turn, own), {
+      ...Option.match(replyOf(turn, own, project), {
         onSome: (reply) => [{ id: turn.id, ...reply }],
         onNone: () => [],
       }),
@@ -247,6 +258,8 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
       const agents = yield* Agents.Service;
 
       const current = yield* threads.conversation(threadId);
+      const all = yield* Projects.Service.use((projects) => projects.list);
+      const project = all.find(({ id }) => id === current.thread.projectId);
 
       const agent = yield* agents.get(current.thread.agentId).pipe(
         Effect.map(({ agent }) => ({ name: agent.name, isGone: false })),
@@ -259,7 +272,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
         agent: agent.name,
         agentId: current.thread.agentId,
         agentIsGone: agent.isGone,
-        lines: linesOf(current),
+        lines: linesOf(current, project),
         readOutside: current.readOutside,
         working: Array.some(current.turns, ({ status }) =>
           Array.contains(unfinishedStatuses, status),

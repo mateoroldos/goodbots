@@ -1,25 +1,18 @@
 import { assert, it } from "@effect/vitest";
-import { AgentId } from "@goodbots/domain/agent";
-import { Requester } from "@goodbots/domain/approval";
 import { MemoryId } from "@goodbots/domain/memory";
 import { RuledBy } from "@goodbots/domain/rule";
-import { ThreadId } from "@goodbots/domain/thread";
-import { TurnId } from "@goodbots/domain/turn";
 import { Schema } from "effect";
-import type { Around } from "./call-view.ts";
+import type { Around, Shown } from "./call-view.ts";
 import { callView } from "./call-view.ts";
 
 const uuid = "019b0000-0000-7000-8000-000000000000";
 
-const randal = Requester.cases.Agent.make({
-  agentId: AgentId.make("randal"),
-  threadId: ThreadId.fromUuid(uuid),
-  turnId: TurnId.fromUuid(uuid),
-});
-
-const outside = Requester.cases.Outside.make({ client: "claude-code" });
-
 const alone = { project: undefined, memory: undefined };
+
+const readersOf = (params: Schema.JsonObject, around: Around) =>
+  callView({ isOutside: false, call: { name: "Remember", params } }, around).on;
+
+const text = (value: string): Shown => ({ kind: "text", text: value });
 
 it.prop(
   "every param shows its name and value, however deep it is nested",
@@ -34,7 +27,7 @@ it.prop(
     );
 
     const shown = JSON.stringify(
-      callView({ requester: outside, call: { name: "Book", params } }, alone),
+      callView({ isOutside: true, call: { name: "Book", params } }, alone),
     );
 
     const written = nesting.flatMap((kind, depth) =>
@@ -49,7 +42,7 @@ it.prop(
 
 it("a param goodbots' own words don't cover is listed", () => {
   const { words, rest } = callView(
-    { requester: randal, call: { name: "WebSearch", params: { query: "flights", limit: 3 } } },
+    { isOutside: false, call: { name: "WebSearch", params: { query: "flights", limit: 3 } } },
     alone,
   );
 
@@ -59,7 +52,7 @@ it("a param goodbots' own words don't cover is listed", () => {
 
 it("a forget shows the memory's words, or its id once they can't be read", () => {
   const id = MemoryId.fromUuid(uuid);
-  const approval = { requester: randal, call: { name: "Forget", params: { id } } };
+  const approval = { isOutside: false, call: { name: "Forget", params: { id } } };
 
   assert.include(callView(approval, { ...alone, memory: { text: "Sofi flies at noon" } }), {
     words: "Sofi flies at noon",
@@ -71,7 +64,7 @@ it("a forget shows the memory's words, or its id once they can't be read", () =>
 
 it("an outside agent's tool never takes the words of goodbots' tool with the same name", () => {
   const { title, tool, rest } = callView(
-    { requester: outside, call: { name: "SetProjectStatus", params: { status: "Booked" } } },
+    { isOutside: true, call: { name: "SetProjectStatus", params: { status: "Booked" } } },
     alone,
   );
 
@@ -82,7 +75,7 @@ it("an outside agent's tool never takes the words of goodbots' tool with the sam
 
 it("what an approval allows beyond its call is on the card: a site for the thread, a memory's readers", () => {
   const link = {
-    requester: randal,
+    isOutside: false,
     call: { name: "WebFetch", params: { url: "https://docs.example.org/a" } },
   };
 
@@ -94,9 +87,6 @@ it("what an approval allows beyond its call is on the card: a site for the threa
     "Allow docs.example.org for this thread",
   );
 
-  const readersOf = (params: Schema.JsonObject, around: Around) =>
-    callView({ requester: randal, call: { name: "Remember", params } }, around).on;
-
   const inRio = { ...alone, project: { title: "Trip to Rio" } };
 
   assert.strictEqual(readersOf({ text: "Sofi flies" }, inRio), "For the threads in Trip to Rio");
@@ -104,9 +94,24 @@ it("what an approval allows beyond its call is on the card: a site for the threa
   assert.strictEqual(readersOf({ text: "Sofi flies", scope: "global" }, inRio), "For every thread");
 });
 
-it("a blank value or name shows in quotes", () => {
+it("a value or name that would read as another shows as it is written", () => {
   assert.deepStrictEqual(
-    callView({ requester: outside, call: { name: "Bash", params: { " ": "  " } } }, alone).rest,
-    [{ label: '" "', value: { kind: "text", text: '"  "' } }],
+    callView(
+      {
+        isOutside: true,
+        call: {
+          name: "Bash",
+          params: { " ": "  ", on: true, off: "true", filePath: "a", file_path: "b" },
+        },
+      },
+      alone,
+    ).rest,
+    [
+      { label: '" "', value: text('"  "') },
+      { label: "On", value: text("true") },
+      { label: "Off", value: text('"true"') },
+      { label: "filePath", value: text("a") },
+      { label: "file_path", value: text("b") },
+    ],
   );
 });
