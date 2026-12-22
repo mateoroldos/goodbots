@@ -43,10 +43,12 @@ export const listThreads = query(() =>
  */
 export interface ToolLine {
   readonly id: string;
+  /** The call's own id, which its approval holds. */
+  readonly callId: string;
   readonly name: string;
   readonly call: CallLine;
   /** `unanswered`: its turn ended before it answered, so it may have run. */
-  readonly state: "running" | "waiting" | "done" | "failed" | "unanswered";
+  readonly state: "running" | "waiting" | "done" | "failed" | "denied" | "unanswered";
 }
 
 /** What you wrote, what the agent was told with it, or a summary the agent reads in place of the rows before it. */
@@ -96,6 +98,10 @@ const toolsOf = (
       );
 
       if (result?.type === "tool-result") {
+        if (Threads.wasDenied(result)) {
+          return "denied";
+        }
+
         return result.isFailure ? "failed" : "done";
       }
 
@@ -110,6 +116,7 @@ const toolsOf = (
       part.type === "tool-call"
         ? Result.succeed({
             id: `${message.id}/${part.id}`,
+            callId: part.id,
             name: part.name,
             call: callLine({ call: part, isOutside: false }, { project, memory: undefined }),
             state: stateOf(part.id),

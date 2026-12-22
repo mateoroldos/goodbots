@@ -2696,6 +2696,12 @@ it.effect(
           },
         ],
       );
+      assert.deepStrictEqual(
+        Array.filterMap(step?.parts ?? [], (part) =>
+          part.type === "tool-result" ? Result.succeed(Threads.wasDenied(part)) : Result.failVoid,
+        ),
+        [false, true],
+      );
       assert.strictEqual(last === undefined ? "" : textOf(last), "Sofi is booked; Juli isn't.");
       assert.strictEqual((yield* model.prompts).length, 2);
     }).pipe(

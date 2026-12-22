@@ -3,7 +3,7 @@
   import { Button } from "@goodbots/ui/ui/button";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import CallTitle from "#lib/tools/CallTitle.svelte";
-  import { ignoreHeldKey, isMeant } from "#lib/approvals/press.ts";
+  import { ignoreHeldKey, pressGuard } from "#lib/approvals/press.svelte.ts";
   import type { Standing } from "#lib/approvals/standing.ts";
   import { failureOf, isUndecided } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
@@ -29,12 +29,7 @@
   const canDecide = $derived(isUndecided(standing));
   const isApproved = $derived(standing.kind === "decided" && standing.decision === "approved");
 
-  let since = performance.now();
-
-  $effect(() => {
-    void place;
-    since = performance.now();
-  });
+  const isMeant = pressGuard(() => place);
 
   let button = $state<HTMLElement | null>(null);
   let result = $state<HTMLElement>();
@@ -49,7 +44,7 @@
   });
 
   function approve() {
-    if (standing.kind === "open" && isMeant(since)) {
+    if (standing.kind === "open" && isMeant()) {
       onapprove();
     }
   }

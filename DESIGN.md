@@ -28,7 +28,7 @@ The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/sr
 
 ## Calm screens
 
-12. **One filled button per screen,** on its main action: the first approval on Home when its row can approve it, Send in a thread or once you write on Home. Navigation is the quietest part.
+12. **One filled button per screen,** on its main action: the first approval, in a thread or on Home when its row can approve it; Send once you write. Navigation is the quietest part.
 13. **The headline is the state,** not the page's name: "3 things happened today", not "Activity". Home leads with the work: where to write, then what needs you, then what you were doing. A part with nothing in it isn't there.
 14. **Leave it out** unless you decide or act on it here. Detail is one click away. No setting, filter or chart before a real use asks for it.
 15. **Space before lines, lines before boxes.** Never a card in a card. If removing a border changes nothing, remove it.
