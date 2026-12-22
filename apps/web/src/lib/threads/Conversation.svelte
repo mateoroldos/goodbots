@@ -16,6 +16,7 @@
     MessageScrollerViewport,
   } from "@goodbots/ui/ui/message-scroller";
   import { Textarea } from "@goodbots/ui/ui/textarea";
+  import CallLine from "#lib/approvals/CallLine.svelte";
   import { nextMessageId } from "#lib/threads/message-id.ts";
   import {
     conversation,
@@ -142,12 +143,9 @@
                 <!-- What the agent did on its way to the reply; a failed call reads as one. -->
                 <ul class="mb-2 grid gap-1 text-sm text-muted-foreground">
                   {#each line.tools as tool (tool.id)}
-                    <li class={tool.failed ? "text-destructive" : ""}>
-                      {tool.failed
-                        ? `Couldn't: ${tool.label}`
-                        : tool.waiting
-                          ? `Waiting on you: ${tool.label}`
-                          : tool.label}
+                    <li class={["wrap-anywhere", tool.failed && "text-destructive"]}>
+                      {#if tool.failed}Couldn't:{:else if tool.waiting}Needs you:{/if}
+                      <CallLine call={tool.call} />
                     </li>
                   {/each}
                 </ul>

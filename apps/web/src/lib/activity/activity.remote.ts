@@ -8,14 +8,20 @@ import type { Activity } from "@goodbots/domain/activity";
 import { Action, Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import type { ApprovalId } from "@goodbots/domain/approval";
+import { Requester } from "@goodbots/domain/approval";
 import { Array, DateTime, Effect, Option } from "effect";
+import type { CallLine } from "#lib/approvals/call-view.ts";
+import { callLine } from "#lib/approvals/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
-import { labelOf, whyAsked } from "#lib/tools/labels.ts";
+import { readable } from "#lib/text/agent-text.ts";
+import { whyAsked } from "#lib/tools/labels.ts";
 
 /** One entry of the activity, as a sentence. */
 export interface Line {
   readonly id: string;
   readonly text: string;
+  /** The call the sentence ends with, when it is about one. */
+  readonly call?: CallLine | undefined;
   /** What made a call ask you, when goodbots' rules did. */
   readonly why?: string | undefined;
   readonly at: string;
@@ -60,11 +66,14 @@ export const recentActivity = query(() =>
 
       const callOf = (approvalId: ApprovalId) =>
         approvals.get(approvalId).pipe(
-          Effect.map(({ call, ruledBy }) => ({
-            call: labelOf(call),
-            why: ruledBy && whyAsked(ruledBy),
+          Effect.map(({ call, requester, projectId, ruledBy }) => ({
+            call: callLine(
+              { call, isOutside: Requester.guards.Outside(requester), ruledBy },
+              { project: projects.find(({ id }) => id === projectId), memory: undefined },
+            ),
+            why: ruledBy && readable(whyAsked(ruledBy)),
           })),
-          Effect.orElseSucceed(() => ({ call: "a call", why: undefined })),
+          Effect.orElseSucceed(() => ({ call: undefined, why: undefined })),
         );
 
       const lineOf = (entry: Activity): Effect.Effect<Line> =>
@@ -84,12 +93,14 @@ export const recentActivity = query(() =>
               }),
             ApprovalRequested: ({ approvalId }) =>
               Effect.map(callOf(approvalId), ({ call, why }) => ({
-                text: `${who} asked you first: ${call}`,
+                text: `${who} asked you first`,
+                call,
                 why,
               })),
             ApprovalDecided: ({ approvalId, decision }) =>
               Effect.map(callOf(approvalId), ({ call }) => ({
-                text: `${who} ${decision}: ${call}`,
+                text: `${who} ${decision}`,
+                call,
               })),
             ThreadStarted: ({ threadId }) =>
               Effect.succeed({ text: `${who} started ${titleOf(threads, threadId)}.` }),
@@ -109,7 +120,12 @@ export const recentActivity = query(() =>
               Effect.succeed({ text: `${who} deleted a memory for good${where}.` }),
           });
 
-          return { id: entry.id, ...said, at: DateTime.formatIso(entry.createdAt) };
+          return {
+            id: entry.id,
+            ...said,
+            text: readable(said.text),
+            at: DateTime.formatIso(entry.createdAt),
+          };
         });
 
       return yield* Effect.forEach(entries, lineOf);
