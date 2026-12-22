@@ -117,6 +117,20 @@ const newerStarted = Activity.make(
   youDid(3, Action.cases.ThreadStarted.make({ threadId: newer.id })),
 );
 
+it.effect("lists the threads by when they started, whatever clock named them", () =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectStore.Service;
+    const threads = yield* ThreadStore.Service;
+    const last = Thread.make({ ...older, createdAt: DateTime.add(noon, { minutes: 1 }) });
+
+    yield* projects.add(project, byYou(1));
+    yield* threads.add(newer, byYou(2));
+    yield* threads.add(last, byYou(3));
+
+    assert.deepStrictEqual(yield* threads.list, [last, newer]);
+  }).pipe(Effect.provide(database)),
+);
+
 it.effect(
   "keeps projects and threads in order, each with the activity that created it, the newest first",
   () =>

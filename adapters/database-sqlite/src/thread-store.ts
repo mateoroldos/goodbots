@@ -147,7 +147,11 @@ export const layer = Layer.effect(
     });
 
     const list = Effect.gen(function* () {
-      const rows = yield* database.select().from(thread).orderBy(desc(thread.id));
+      // A thread takes its first message's id, which follows the page's clock; the server's time orders them.
+      const rows = yield* database
+        .select()
+        .from(thread)
+        .orderBy(desc(thread.createdAt), desc(thread.id));
 
       return yield* Effect.forEach(rows, (row) => threadFromRow(withoutNulls(row)));
     }).pipe(Effect.orDie, Effect.withSpan("ThreadStore.list"));

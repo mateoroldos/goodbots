@@ -219,6 +219,10 @@
 
   <form
     {...sendMessage.enhance(async (form) => {
+      if ((sendMessage.fields.text.value() ?? "").trim() === "") {
+        return;
+      }
+
       unsent = undefined;
 
       // The live conversation shows your message once it is stored. A send that fails stays here to send again,

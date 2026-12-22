@@ -1,5 +1,5 @@
 import { resolve } from "$app/paths";
-import { command, form, query } from "$app/server";
+import { command, form, getRequestEvent, query } from "$app/server";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Agents } from "@goodbots/core/agents";
 import { Projects } from "@goodbots/core/projects";
@@ -9,7 +9,6 @@ import { Author, contextOf, FirstMessage, MessageId, textOf } from "@goodbots/do
 import type { Project } from "@goodbots/domain/project";
 import type { Turn } from "@goodbots/domain/turn";
 import { unfinishedStatuses } from "@goodbots/domain/turn";
-import { Text } from "@goodbots/domain/text";
 import { ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
 import { Array, DateTime, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
@@ -314,28 +313,40 @@ export const followInstall = query.live(() =>
   ),
 );
 
-/** Starts a thread with your first message and opens it. */
-export const startThread = form(Schema.toStandardSchemaV1(FirstMessage), (input, issue) =>
-  CoreRuntime.run(
-    Threads.Service.use((threads) => threads.startWith(input)),
-    (failure) =>
-      Match.valueTags(failure, {
-        AgentNotFound: () =>
-          invalid(issue.agentId("That agent's file is gone from the workspace.")),
-        ProjectNotFound: () => error(404, "That project doesn't exist."),
-        MessageIdTaken: () => error(422, "This message's id belongs to another message."),
-      }),
-  ).then((thread) =>
-    listThreads()
-      .refresh()
-      .then(() => redirect(303, resolve("/threads/[threadId]", { threadId: thread.id }))),
-  ),
+/** What you wrote, without the spaces and line breaks around it. */
+const Written = Schema.Trim.check(Schema.isNonEmpty({ message: "Write a message." }));
+
+/**
+ * Starts a thread with your first message. The writing box opens it, if you are still there; without scripts, the
+ * answer does.
+ */
+export const startThread = form(
+  Schema.toStandardSchemaV1(Schema.Struct({ ...FirstMessage.fields, text: Written })),
+  (input, issue) =>
+    CoreRuntime.run(
+      Threads.Service.use((threads) => threads.startWith(input)),
+      (failure) =>
+        Match.valueTags(failure, {
+          AgentNotFound: () =>
+            invalid(issue.agentId("That agent's file is gone from the workspace.")),
+          ProjectNotFound: () => error(404, "That project doesn't exist."),
+          MessageIdTaken: () => error(422, "This message's id belongs to another message."),
+        }),
+    ).then(({ id: threadId }) =>
+      listThreads()
+        .refresh()
+        .then(() =>
+          getRequestEvent().isRemoteRequest
+            ? { threadId }
+            : redirect(303, resolve("/threads/[threadId]", { threadId })),
+        ),
+    ),
 );
 
 /** Sends your message, and shows it with the turn it starts. */
 export const sendMessage = form(
   Schema.toStandardSchemaV1(
-    Schema.Struct({ threadId: ThreadId, messageId: MessageId, text: Text }),
+    Schema.Struct({ threadId: ThreadId, messageId: MessageId, text: Written }),
   ),
   ({ threadId, messageId, text }, issue) =>
     CoreRuntime.run(
