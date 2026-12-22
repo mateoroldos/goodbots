@@ -140,8 +140,9 @@ it.effect(
       const log = yield* ActivityLog.Service;
 
       yield* projects.add(project, byYou(1));
-      yield* threads.add(newer, byYou(3));
+      // Both started at noon, so their ids order them.
       yield* threads.add(older, byYou(2));
+      yield* threads.add(newer, byYou(3));
 
       assert.deepStrictEqual(yield* projects.list, [project]);
       assert.deepStrictEqual(yield* threads.list, [newer, older]);

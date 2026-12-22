@@ -15,6 +15,7 @@ import { Array, DateTime, Effect, Match, Option, Result, Schema, Stream, absurd 
 import type { CallLine } from "#lib/tools/call-view.ts";
 import { callLine } from "#lib/tools/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
+import { Written } from "#lib/threads/written.ts";
 
 /** Your threads, newest first, each with its agent's id, its project's, if it has one, and when it started. */
 export const listThreads = query(() =>
@@ -312,9 +313,6 @@ export const followInstall = query.live(() =>
     absurd,
   ),
 );
-
-/** What you wrote, without the spaces and line breaks around it. */
-const Written = Schema.Trim.check(Schema.isNonEmpty({ message: "Write a message." }));
 
 /**
  * Starts a thread with your first message. The writing box opens it, if you are still there; without scripts, the

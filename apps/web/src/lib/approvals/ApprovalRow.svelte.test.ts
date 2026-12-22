@@ -17,8 +17,6 @@ const approval: WaitingApproval = {
     detail: "Sofi flies at noon",
     isAddress: false,
     on: undefined,
-    project: undefined,
-    who: "Randal",
   },
   thread: undefined,
   project: undefined,

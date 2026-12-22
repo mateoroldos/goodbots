@@ -1,5 +1,6 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
+  import { agentName } from "#lib/agents/agent-name.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
@@ -30,9 +31,7 @@
           >
             <span class="min-w-0 flex-1 truncate">
               <span class="font-medium underline-offset-4 group-hover:underline">{title}</span>
-              <span class="ml-1 text-muted-foreground"
-                >{agents.find((agent) => agent.id === agentId)?.name ?? agentId}</span
-              >
+              <span class="ml-1 text-muted-foreground">{agentName(agents, agentId)}</span>
             </span>
             <span class="flex items-baseline gap-4 text-xs text-muted-foreground">
               {#if waiting.some(({ thread }) => thread?.id === id)}

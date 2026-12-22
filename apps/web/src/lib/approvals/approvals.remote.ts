@@ -85,12 +85,19 @@ const waitingOf = (
         memory: Option.getOrUndefined(memory),
       };
 
+      const call = callView(asked, around);
+
+      const project = around.project && {
+        id: around.project.id,
+        title: readable(around.project.title),
+      };
+
       return {
         id: approval.id,
         who,
         isOutside: asked.isOutside,
-        call: callView(asked, around),
-        row: rowView(asked, around, who),
+        call,
+        row: rowView(asked, call, { project: project?.title, who }),
         thread: Requester.match(approval.requester, {
           Agent: ({ threadId }) =>
             Option.getOrUndefined(
@@ -101,10 +108,7 @@ const waitingOf = (
             ),
           Outside: () => undefined,
         }),
-        project: around.project && {
-          id: around.project.id,
-          title: readable(around.project.title),
-        },
+        project,
         exactCall: exact(exactCall),
         reason: approval.reason && readable(approval.reason),
         why: approval.ruledBy && readable(whyAsked(approval.ruledBy)),

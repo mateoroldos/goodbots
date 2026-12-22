@@ -93,9 +93,10 @@
         <!-- An age keeps one width, so a row never grows or shrinks as it ticks. -->
         <span class="text-muted-foreground max-sm:order-last"
           ><span id={besideId}
-            >{#if row.kind === "approve" && row.on}<AgentText text={row.on} /> ·&nbsp;{/if}{#if row.project}<span
-                class="text-foreground"><AgentText text={row.project} /></span
-              >,&nbsp;{/if}<AgentText text={row.who} /></span
+            >{#if row.kind === "approve" && row.on}<AgentText text={row.on} /> ·&nbsp;{/if}{#if approval.project}<span
+                class="text-foreground"><AgentText text={approval.project.title} /></span
+              >,&nbsp;{/if}<AgentText text={approval.who} />{#if approval.isOutside}, outside
+              goodbots{/if}</span
           ><span class="ml-1.5 inline-block w-8 text-xs sm:hidden"
             ><Age at={approval.askedAt} /></span
           ></span
