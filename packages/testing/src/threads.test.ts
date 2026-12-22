@@ -9,6 +9,7 @@ import { Steps } from "@goodbots/core/steps";
 import { Approvals } from "@goodbots/core/approvals";
 import { ToolRules } from "@goodbots/core/tool-rules";
 import { ActivityLog } from "@goodbots/core/activity-log";
+import { Memories } from "@goodbots/core/memories";
 import { MemoryStore } from "@goodbots/core/memory-store";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Projects } from "@goodbots/core/projects";
@@ -50,7 +51,12 @@ import { ScriptedModel } from "./scripted-model.ts";
 type StepsLayer = Layer.Layer<
   Steps.Service,
   never,
-  Projects.Service | ThreadStore.Service | WebSearch.Service | Web.Service | SecureRandom
+  | Projects.Service
+  | Memories.Service
+  | ThreadStore.Service
+  | WebSearch.Service
+  | Web.Service
+  | SecureRandom
 >;
 
 /** Everything Threads needs, with the model answering `replies` in order. */
@@ -59,7 +65,10 @@ const servicesWith = (
   steps: StepsLayer = Steps.layer,
   model?: Parameters<typeof ScriptedModel.layer>[1],
 ) =>
-  Layer.mergeAll(steps.pipe(Layer.provide(Projects.layer)), Approvals.layer).pipe(
+  Layer.mergeAll(
+    steps.pipe(Layer.provide(Layer.merge(Projects.layer, Memories.layer))),
+    Approvals.layer,
+  ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
@@ -1006,7 +1015,12 @@ const threadsAmong = (
   search: Layer.Layer<WebSearch.Service> = WebSearch.off,
 ) =>
   Threads.layer.pipe(
-    Layer.provideMerge(Layer.mergeAll(steps.pipe(Layer.provide(Projects.layer)), Approvals.layer)),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        steps.pipe(Layer.provide(Layer.merge(Projects.layer, Memories.layer))),
+        Approvals.layer,
+      ),
+    ),
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
@@ -1053,10 +1067,26 @@ it.effect(
       );
 
       assert.deepStrictEqual(listed, [
-        ["SetProjectStatus - projects", "WebSearch Exa anywhere", "WebFetch - anywhere"],
-        ["SetProjectStatus - projects", "WebFetch - anywhere"],
-        ["SetProjectStatus - projects", "WebFetch - anywhere"],
-        ["WebFetch - anywhere"],
+        [
+          "SetProjectStatus - projects",
+          "Remember - anywhere",
+          "Forget - anywhere",
+          "WebSearch Exa anywhere",
+          "WebFetch - anywhere",
+        ],
+        [
+          "SetProjectStatus - projects",
+          "Remember - anywhere",
+          "Forget - anywhere",
+          "WebFetch - anywhere",
+        ],
+        [
+          "SetProjectStatus - projects",
+          "Remember - anywhere",
+          "Forget - anywhere",
+          "WebFetch - anywhere",
+        ],
+        ["Remember - anywhere", "Forget - anywhere", "WebFetch - anywhere"],
       ]);
 
       const missing = yield* Threads.Service.use((threads) => threads.tools(lost.id)).pipe(
@@ -1502,8 +1532,8 @@ it.effect(
       );
       assert.isTrue(readOutside(steps, turnId));
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["ReadResult", "SetProjectStatus", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
       ]);
     }).pipe(
       Effect.provide(
@@ -1963,6 +1993,90 @@ it.effect(
 );
 
 it.effect(
+  "lets an agent remember in a turn, without asking: the next thread of the project is told the note, another project's is not, and the memory names the turn",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const projects = yield* ProjectStore.Service;
+      const memories = yield* MemoryStore.Service;
+      const lima = Project.make({ ...rio, id: ProjectId.fromUuid(uuid(2)), title: "Lima" });
+
+      yield* projects.add(rio, by(1));
+      yield* projects.add(lima, by(2));
+
+      const first = yield* threads.start({ agentId: randal.id, projectId: rio.id, title: "Rio" });
+      const second = yield* threads.start({ agentId: randal.id, projectId: rio.id, title: "Food" });
+      const other = yield* threads.start({ agentId: randal.id, projectId: lima.id, title: "Lima" });
+      const turn = yield* settled(first.id, "Sofi is vegetarian.");
+
+      yield* settled(second.id, "Hi");
+      yield* settled(other.id, "Hi");
+
+      const [memory] = yield* memories.list;
+      const [, , inRio, inLima] = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.isDefined(memory);
+      assert.strictEqual(outcome(turn), "done ");
+      assert.deepStrictEqual(yield* (yield* Approvals.Service).pending, []);
+      assert.deepStrictEqual(
+        Array.map(yield* memories.versions(memory.id), ({ text, author, source }) => [
+          text,
+          author,
+          source,
+        ]),
+        [
+          [
+            "Sofi is vegetarian.",
+            Actor.cases.Agent.make({ agentId: randal.id }),
+            { threadId: first.id, turnId: turn.id },
+          ],
+        ],
+      );
+      assert.include(said(inRio)[1]?.[1], `- ${memory.id}: Sofi is vegetarian.`);
+      assert.deepStrictEqual(said(inLima)[1], [
+        "user",
+        `${told("Project: Lima\nStatus: Flights booked for two of three.\nNo notes about the user are kept.")}\n\nHi`,
+      ]);
+    }).pipe(
+      Effect.provide(
+        threadsWith([
+          Effect.succeed({ tool: "Remember", params: { text: "Sofi is vegetarian." } }),
+          Effect.succeed("Kept."),
+          Effect.succeed("Ok."),
+          Effect.succeed("Ok."),
+        ]),
+      ),
+    ),
+);
+
+it.effect(
+  "holds a Remember call for you when a rule you wrote says ask, and keeps nothing meanwhile",
+  () =>
+    Effect.gen(function* () {
+      const thread = yield* startFlights;
+      const { turnId } = yield* post(thread.id, "Sofi is vegetarian.");
+
+      yield* reached(thread.id, turnId, (status) => status === "waiting");
+
+      assert.deepStrictEqual(
+        Array.map(yield* (yield* Approvals.Service).pending, ({ call }) => [
+          call.name,
+          call.params,
+        ]),
+        [["Remember", { text: "Sofi is vegetarian." }]],
+      );
+      assert.deepStrictEqual(yield* (yield* MemoryStore.Service).list, []);
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [Agent.make({ ...randal, rules: { Remember: "ask" } })],
+          [Effect.succeed({ tool: "Remember", params: { text: "Sofi is vegetarian." } })],
+        ),
+      ),
+    ),
+);
+
+it.effect(
   "lets an agent set its thread's project status, recorded as its activity, and returns a bad status to it; a thread outside a project doesn't get that tool",
   () =>
     Effect.gen(function* () {
@@ -2007,10 +2121,10 @@ it.effect(
         [true, false],
       );
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["ReadResult", "SetProjectStatus", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "WebFetch"],
-        ["ReadResult", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
+        ["ReadResult", "Remember", "Forget", "WebFetch"],
       ]);
     }).pipe(
       Effect.provide(
@@ -2050,7 +2164,17 @@ it.effect(
     }).pipe(
       Effect.provide(
         threadsAmong(
-          [Agent.make({ ...randal, rules: { SetProjectStatus: "never", WebFetch: "never" } })],
+          [
+            Agent.make({
+              ...randal,
+              rules: {
+                SetProjectStatus: "never",
+                Remember: "never",
+                Forget: "never",
+                WebFetch: "never",
+              },
+            }),
+          ],
           [
             Effect.succeed({ tool: "SetProjectStatus", params: { status: "All three booked." } }),
             Effect.succeed("I can't set the status."),
@@ -2089,7 +2213,12 @@ it.effect(
     }).pipe(
       Effect.provide(
         threadsAmong(
-          [Agent.make({ ...randal, rules: { WebFetch: "never" } })],
+          [
+            Agent.make({
+              ...randal,
+              rules: { Remember: "never", Forget: "never", WebFetch: "never" },
+            }),
+          ],
           [
             Effect.succeed({ tool: "ReadResult", params: { result: "msg/call-1", from: 0 } }),
             Effect.succeed("I can't read it."),

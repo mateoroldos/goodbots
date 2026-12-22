@@ -544,6 +544,7 @@ export const layer = Layer.effect(
             last,
             // From the thread as stored: an address the model's cut left out is held all the same.
             yield* heldIn(thread, stored),
+            turnId,
           )
           .pipe(
             Stream.mapError(
@@ -779,7 +780,7 @@ export const layer = Layer.effect(
                   : Option.isSome(never)
                     ? { isFailure: true, result: ToolRules.refusal(never.value) }
                     : yield* steps
-                        .call(thread, call, yield* heldIn(thread, stored))
+                        .call(thread, call, yield* heldIn(thread, stored), turnId)
                         .pipe(
                           Effect.catch((error) =>
                             Effect.succeed({ isFailure: true, result: error.message }),

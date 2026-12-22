@@ -14,9 +14,9 @@ export type MemoryId = typeof MemoryId.Type;
 export const MemoryText = Text.check(Schema.isMaxLength(500));
 
 /**
- * Where a memory was made or changed: the turn of a thread. `fromWeb` is there when that turn had read web text
- * before it made the memory, so that text may have asked for it: the addresses of the pages it read, empty when it
- * only searched.
+ * Where a memory was made or changed: the turn of a thread. `fromWeb` is there when that turn's prompt held web
+ * text read since its first message, by it or by a turn that ran while it waited, so that text may have asked for
+ * the memory: the addresses of the pages read, empty when no page read answered, as after a search alone.
  */
 export const MemorySource = Schema.Struct({
   threadId: ThreadId,
