@@ -1,5 +1,9 @@
-import { Array, Option } from "effect";
+import { Array, Effect, Option, Stream } from "effect";
 import { Prompt } from "effect/ai";
+import type { Response } from "effect/ai";
+
+/** A part of a model's answer, whatever tools it had. */
+type Part = Response.StreamPart<Record<string, never>>;
 
 /** The most characters of a first message a model reads to name its thread. */
 const read = 1000;
@@ -27,6 +31,21 @@ export const prompt = (text: string): Prompt.Prompt =>
 
 /** The most of a model's answer read for a title: a name is in its start, and the rest only costs time. */
 const answer = 500;
+
+/**
+ * The start of what a model writes in `parts`, as far as a title is read. The stream ends there, so a model that
+ * answers at length is neither waited on nor asked for the rest.
+ */
+export const written = <E, R>(parts: Stream.Stream<Response.StreamPartEncoded | Part, E, R>) =>
+  parts.pipe(
+    Stream.scan(
+      () => "",
+      (text, part) => (part.type === "text-delta" ? text + part.delta : text),
+    ),
+    Stream.takeUntil((text) => text.length >= answer),
+    Stream.runLast,
+    Effect.map(Option.getOrElse(() => "")),
+  );
 
 /** What wraps a title or ends it without being part of it. */
 const wrapping = /^["'“”‘’«»`*_#\s]+|["'“”‘’«»`*_\s.!?:;,…]+$/g;

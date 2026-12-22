@@ -336,12 +336,12 @@ export const layer = Layer.effect(
       const names = install.titleModel ?? modelsOf(agent, install);
 
       const title = yield* LanguageModel.streamText({ prompt: Title.prompt(text) }).pipe(
-        Stream.runCollect,
+        Title.written,
         Effect.withExecutionPlan(
           ExecutionPlan.make(...Array.map(models.chain(names), (provide) => ({ provide }))),
         ),
         Effect.timeoutOption("30 seconds"),
-        Effect.map(Option.flatMap((parts) => Title.cleaned(Summary.writtenOf(parts).text))),
+        Effect.map(Option.flatMap(Title.cleaned)),
         Effect.catch(() => Effect.succeedNone),
       );
 
