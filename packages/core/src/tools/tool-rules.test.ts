@@ -15,7 +15,7 @@ it.prop(
       .annotate(Tool.Idempotent, idempotent);
 
     assert.deepStrictEqual(
-      ToolRules.ruleOf(tool, { rules: undefined, install: {}, readOutside: false }),
+      ToolRules.ruleOf(tool, { rules: undefined, install: {}, readOutside: false, webMark: true }),
       {
         rule: openWorld && !readonly ? "ask" : "allow",
         by: RuledBy.cases.Default.make({}),

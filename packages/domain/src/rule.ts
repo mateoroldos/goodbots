@@ -33,6 +33,8 @@ export interface Policy {
   readonly install: InstallRules;
   /** Whether the turn has read text from outside goodbots, which can carry someone else's instructions. */
   readonly readOutside: boolean;
+  /** Whether such a turn asks before it changes anything there, even when a rule allows it. */
+  readonly webMark: boolean;
 }
 
 /** What decided a tool's rule. */
@@ -45,13 +47,16 @@ export const RuledBy = Schema.TaggedUnion({
   InstallFile: { key: Schema.String, rule: Rule },
   /** `goodbots.yaml`'s rules can't be read, so a tool asks unless the agent's file is stricter. */
   InstallUnreadable: {},
-  /** The turn holds text from outside goodbots, so it asks although a rule allows the tool. */
+  /**
+   * The turn holds text from outside goodbots, which may be what asks for this call. It comes before the line that
+   * asks, if one does, and asks where a rule allows the tool.
+   */
   ReadOutside: {},
-  /** The address a call would read isn't in the thread, so it asks although a rule allows the tool. */
+  /** The address a call would read isn't in the thread, so it asks whatever rule there is, but a `never`. */
   NotInThread: {},
   /**
-   * A page gave the address a call would read, on a site new to the thread, so it asks although a rule allows the
-   * tool. Approving it allows `site` for the thread. `foundOn` is the page, when goodbots knows it; or
+   * A page gave the address a call would read, on a site new to the thread, so it asks whatever rule
+   * there is, but a `never`. Approving it allows `site` for the thread. `foundOn` is the page, when goodbots knows it; or
    * `redirectedFrom` the link that redirects there.
    */
   NewSite: {
@@ -101,17 +106,18 @@ export const written = (
 
 /**
  * The rule for one tool: the agent's own line, else the install's, else the default for what the tool touches. A
- * turn that read outside asks before it changes anything there, even when a rule allows it.
+ * turn that read outside asks before it changes anything there, even when a rule allows it, unless the web mark is off;
+ * and whatever makes a call ask then, the ruling says that the turn read outside, as that is what you should know before you approve it.
  */
 export const ruleFor = (policy: Policy, tool: string, reach: Reach): Ruling => {
-  const { readOutside } = policy;
+  const { readOutside, webMark } = policy;
 
   const usual = Option.getOrElse(written(policy, tool), (): Ruling => ({
     rule: defaults[reach],
     by: RuledBy.cases.Default.make({}),
   }));
 
-  return readOutside && reach === "writes" && usual.rule === "allow"
-    ? { rule: "ask", by: RuledBy.cases.ReadOutside.make({}) }
-    : usual;
+  const asks = usual.rule === "ask" || (webMark && usual.rule === "allow" && reach === "writes");
+
+  return readOutside && asks ? { rule: "ask", by: RuledBy.cases.ReadOutside.make({}) } : usual;
 };

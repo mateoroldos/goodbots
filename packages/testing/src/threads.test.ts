@@ -3006,7 +3006,8 @@ it.effect(
         Array.map([...first, ...second], ({ call, ruledBy }) => [call.name, ruledBy]),
         [
           ["Search", RuledBy.cases.InstallUnreadable.make({})],
-          ["Book", RuledBy.cases.InstallUnreadable.make({})],
+          // The mark is off, so it asks for the rules alone; what it read is still what you should know first.
+          ["Book", RuledBy.cases.ReadOutside.make({})],
         ],
       );
       assert.isFalse(marked);

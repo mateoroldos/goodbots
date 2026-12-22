@@ -13,7 +13,7 @@ it.prop(
 
     assert.deepStrictEqual(
       ruleFor(
-        { rules, install: { Book: install, Search: "never" }, readOutside: false },
+        { rules, install: { Book: install, Search: "never" }, readOutside: false, webMark: true },
         "Book",
         reach,
       ),
@@ -29,7 +29,7 @@ it.prop(
   [Schema.UndefinedOr(Schema.Literals(["ask", "never"])), reaches],
   ([own, reach]) => {
     const unreadable: Ruling = { rule: "ask", by: RuledBy.cases.InstallUnreadable.make({}) };
-    const policy = { install: InstallRules.make("unreadable"), readOutside: false };
+    const policy = { install: InstallRules.make("unreadable"), readOutside: false, webMark: true };
 
     assert.deepStrictEqual(
       ruleFor({ ...policy, rules: { Book: "allow" } }, "Book", reach),
@@ -45,15 +45,15 @@ it.prop(
 );
 
 it.prop(
-  "a turn that read outside never changes anything there without asking, and keeps every other rule",
-  [Schema.UndefinedOr(Rule), reaches],
-  ([rule, reach]) => {
+  "in a turn that read outside, every call that asks says so, whatever rule asks, and none changes anything there without asking, unless the web mark is off",
+  [Schema.UndefinedOr(Rule), reaches, Schema.Boolean],
+  ([rule, reach, webMark]) => {
     const rules = rule === undefined ? undefined : { Book: rule };
-    const usual = ruleFor({ rules, install: {}, readOutside: false }, "Book", reach);
+    const usual = ruleFor({ rules, install: {}, readOutside: false, webMark }, "Book", reach);
 
     assert.deepStrictEqual(
-      ruleFor({ rules, install: {}, readOutside: true }, "Book", reach),
-      reach === "writes" && usual.rule === "allow"
+      ruleFor({ rules, install: {}, readOutside: true, webMark }, "Book", reach),
+      usual.rule === "ask" || (webMark && usual.rule === "allow" && reach === "writes")
         ? { rule: "ask", by: RuledBy.cases.ReadOutside.make({}) }
         : usual,
     );

@@ -180,7 +180,7 @@ export const make = (
       turnId: TurnId,
     ) =>
       Effect.gen(function* () {
-        const unruled = { rules: undefined, install: {}, readOutside: false };
+        const unruled = { rules: undefined, install: {}, readOutside: false, webMark: true };
 
         return yield* toolsOf(
           thread,
