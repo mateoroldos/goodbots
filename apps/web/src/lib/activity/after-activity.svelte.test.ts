@@ -1,0 +1,83 @@
+// @vitest-environment happy-dom
+import { flushSync } from "svelte";
+import { assert, it } from "vitest";
+import { afterActivity } from "./after-activity.svelte.ts";
+
+/** Follows a count that starts at 1, over a read that is `ready` when the page still has it, and gives how often it refreshed. */
+const following = (ready = false) => {
+  const install = $state({ run: "one", activity: 1 });
+  let refreshes = 0;
+
+  const stop = $effect.root(() =>
+    afterActivity(
+      () => install,
+      () => [
+        {
+          ready,
+          refresh: async () => {
+            refreshes += 1;
+          },
+        },
+      ],
+    ),
+  );
+
+  return { install, stop, refreshes: () => refreshes };
+};
+
+it("reads again after each change, and not before one", () => {
+  const { install, stop, refreshes } = following();
+
+  flushSync();
+  assert.strictEqual(refreshes(), 0);
+
+  flushSync(() => (install.activity = 2));
+  assert.strictEqual(refreshes(), 1);
+
+  // After a restart, the count can be the one it had.
+  flushSync(() => (install.run = "two"));
+  assert.strictEqual(refreshes(), 2);
+
+  stop();
+});
+
+it("reads again after a change that lands while the page still loads", () => {
+  const { install, stop, refreshes } = following();
+
+  install.activity = 2;
+  flushSync();
+  assert.strictEqual(refreshes(), 1);
+
+  stop();
+});
+
+it("reads again at once what is left of an earlier visit", () => {
+  const { stop, refreshes } = following(true);
+
+  flushSync();
+  assert.strictEqual(refreshes(), 1);
+
+  stop();
+});
+
+it("reads again what is left of an earlier visit when the page turns to it", () => {
+  const visited = $state({ project: "rio" });
+  const refreshed: Array<string> = [];
+
+  const stop = $effect.root(() =>
+    afterActivity(
+      () => ({ run: "one", activity: 1 }),
+      () => {
+        const { project } = visited;
+
+        return [{ ready: project === "lima", refresh: async () => void refreshed.push(project) }];
+      },
+    ),
+  );
+
+  flushSync();
+  flushSync(() => (visited.project = "lima"));
+  assert.deepStrictEqual(refreshed, ["lima"]);
+
+  stop();
+});

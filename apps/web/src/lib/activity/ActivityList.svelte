@@ -1,0 +1,96 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import { page } from "$app/state";
+  import { Button } from "@goodbots/ui/ui/button";
+  import { activity } from "#lib/activity/activity.remote.ts";
+  import ActivityLine from "#lib/activity/ActivityLine.svelte";
+  import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
+  import { byDay } from "#lib/activity/pages.ts";
+  import { showMore } from "#lib/page/show-more.ts";
+  import { followInstall } from "#lib/threads/threads.remote.ts";
+  import { clock } from "#lib/time/clock.svelte.ts";
+
+  const time = clock();
+
+  const step = 50;
+
+  const count = $derived(page.state.shown ?? step);
+
+  let isReading = $state(false);
+
+  // Before the read below, so a change while it loads reads it again.
+  const followed = $derived(await followInstall());
+
+  afterActivity(
+    () => followed,
+    // The longer list on its way would miss a change. Untracked, as "Show earlier" reads that list itself.
+    () => untrack(() => [activity(count), ...(isReading ? [activity(count + step)] : [])]),
+  );
+
+  // One list, read whole, so an older line changes too, such as a request decided elsewhere.
+  const shown = $derived(await activity(count));
+
+  let hasFailed = $state(false);
+  let end = $state<HTMLElement>();
+
+  // The button goes with the last page, so the keyboard stays with what replaced it.
+  $effect(() => end?.focus({ preventScroll: true }));
+
+  async function showEarlier() {
+    if (isReading) {
+      return;
+    }
+
+    isReading = true;
+    hasFailed = false;
+
+    try {
+      // Read before it shows, so a failure leaves the page as it is. Kit keeps a read that failed: each press reads again.
+      const longer = activity(count + step);
+      await longer.refresh();
+      await longer;
+
+      await showMore(count + step);
+    } catch {
+      hasFailed = true;
+    } finally {
+      isReading = false;
+    }
+  }
+</script>
+
+{#if shown.lines.length === 0}
+  <p class="text-muted-foreground">What you and your agents change shows here.</p>
+{/if}
+
+{#each byDay(shown.lines, time.now) as [day, lines] (day)}
+  <section class="grid gap-1 text-sm">
+    <h2 class="text-xs font-medium text-muted-foreground">{day}</h2>
+    <ol class="divide-y">
+      {#each lines as line (line.id)}
+        <ActivityLine {line} />
+      {/each}
+    </ol>
+  </section>
+{/each}
+
+{#if shown.hasMore}
+  <div class="grid justify-items-start gap-2">
+    <Button
+      variant="ghost"
+      size="sm"
+      class="-ml-2.5 text-muted-foreground aria-disabled:opacity-50 max-sm:h-11"
+      aria-disabled={isReading}
+      onclick={showEarlier}>Show earlier</Button
+    >
+    {#if hasFailed}
+      <p role="alert" class="text-sm text-destructive">
+        Couldn't read what happened before. Try again.
+      </p>
+    {/if}
+  </div>
+{:else if count > step}
+  <p bind:this={end} tabindex="-1" class="text-xs text-muted-foreground outline-none">
+    Nothing happened before that.
+  </p>
+{/if}

@@ -5,11 +5,13 @@
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import HouseIcon from "phosphor-svelte/lib/HouseIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
+  import PulseIcon from "phosphor-svelte/lib/PulseIcon";
   import TrayIcon from "phosphor-svelte/lib/TrayIcon";
   import { Button } from "@goodbots/ui/ui/button";
   import {
     Sidebar,
     SidebarContent,
+    SidebarFooter,
     SidebarGroup,
     SidebarGroupContent,
     SidebarGroupLabel,
@@ -148,4 +150,12 @@
       </SidebarGroup>
     {/if}
   </SidebarContent>
+
+  <SidebarFooter>
+    <SidebarMenu>
+      <SidebarLink href={resolve("/activity")} isActive={page.url.pathname === "/activity"}>
+        <PulseIcon />Activity
+      </SidebarLink>
+    </SidebarMenu>
+  </SidebarFooter>
 </Sidebar>

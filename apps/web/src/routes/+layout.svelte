@@ -20,10 +20,7 @@
 
   afterActivity(
     () => followed,
-    () => {
-      void listProjects().refresh();
-      void listThreads().refresh();
-    },
+    () => [listProjects(), listThreads()],
   );
 </script>
 

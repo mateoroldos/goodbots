@@ -6,15 +6,16 @@
   import { Button } from "@goodbots/ui/ui/button";
   import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
 
-  const project = $derived(await getProject(page.params.projectId ?? ""));
-
-  // The layout refreshes the threads; the project's status changes over MCP and by its agents.
+  // The layout refreshes the threads; the project's status changes over MCP and by its agents. Before the read below,
+  // so a change while it loads reads it again.
   const followed = $derived(await followInstall());
 
   afterActivity(
     () => followed,
-    () => void getProject(page.params.projectId ?? "").refresh(),
+    () => [getProject(page.params.projectId ?? "")],
   );
+
+  const project = $derived(await getProject(page.params.projectId ?? ""));
 
   const threads = $derived(
     (await listThreads()).filter(({ projectId }) => projectId === project.id),
