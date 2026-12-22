@@ -18,6 +18,7 @@
   import { Textarea } from "@goodbots/ui/ui/textarea";
   import { untrack } from "svelte";
   import CallLine from "#lib/tools/CallLine.svelte";
+  import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
   import {
     conversation,
     followInstall,
@@ -32,6 +33,8 @@
   const { form: reply, unsent: draft } = untrack(() => unsentReply(threadId));
 
   let failure = $state<string>();
+
+  const isEmpty = $derived((reply.fields.text.value() ?? "").trim() === "");
 
   let renaming = $state(false);
 
@@ -219,7 +222,7 @@
 
   <form
     {...reply.enhance(async (form) => {
-      if ((reply.fields.text.value() ?? "").trim() === "") {
+      if (isEmpty) {
         return;
       }
 
@@ -246,6 +249,11 @@
         placeholder="Write to {thread.agent}"
         rows={2}
         required
+        onkeydown={(event) =>
+          sendOnEnter(event, {
+            form: event.currentTarget.form,
+            canSend: !isEmpty && reply.pending === 0,
+          })}
       />
       {#if thread.working}
         <Button type="button" variant="outline" onclick={() => stopThread(threadId)}>Stop</Button>

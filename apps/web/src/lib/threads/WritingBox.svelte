@@ -10,8 +10,9 @@
   import { untrack } from "svelte";
   import { agentFolder, listAgents } from "#lib/agents/agents.remote.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
+  import { unsentFirst, unsentReply } from "#lib/threads/drafts.svelte.ts";
+  import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
   import { startThread } from "#lib/threads/threads.remote.ts";
-  import { unsentFirst } from "#lib/threads/drafts.svelte.ts";
 
   interface Props {
     /** The project the thread starts in, until you choose another or none. */
@@ -81,6 +82,9 @@
           // Not once you left for another page: a thread that starts doesn't take you from it.
           if (threadId !== undefined && form.element.isConnected && navigating.to === null) {
             await goto(resolve("/threads/[threadId]", { threadId }));
+
+            // You go on writing there. A thread you only open leaves the focus, as it would raise a phone's keyboard.
+            unsentReply(threadId).form.element?.querySelector("textarea")?.focus();
           }
         }
       } catch (error) {
@@ -107,6 +111,11 @@
         class="max-h-80 resize-none border-0 bg-transparent px-4 pt-4 focus-visible:ring-0 md:text-base dark:bg-transparent"
         required
         {autofocus}
+        onkeydown={(event) =>
+          sendOnEnter(event, {
+            form: event.currentTarget.form,
+            canSend: !isEmpty && startThread.pending === 0,
+          })}
       />
 
       <div class="flex items-center gap-1 p-2">
