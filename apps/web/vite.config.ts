@@ -5,14 +5,10 @@ import { String } from "effect";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  // Vitest would load Svelte's server build, which mounts nothing.
+  ...(process.env["VITEST"] !== undefined && { resolve: { conditions: ["browser"] } }),
   plugins: [
     tailwindcss(),
-    {
-      // Vitest would load Svelte's server build, which mounts nothing.
-      name: "goodbots:mount-in-tests",
-      config: () =>
-        process.env["VITEST"] === undefined ? undefined : { resolve: { conditions: ["browser"] } },
-    },
     {
       // A worker runs from a file of its own, which the server build wouldn't otherwise make: `@goodbots/web-http`
       // converts pages in one, and looks for it beside the built code.
