@@ -73,7 +73,7 @@
 </script>
 
 <div class="flex h-full flex-col">
-  <header class="flex items-baseline gap-2 border-b px-8 py-4">
+  <header class="flex flex-wrap items-baseline gap-2 border-b px-8 py-4">
     {#if renaming}
       <form
         {...renameThread.enhance(async (form) => {
@@ -105,7 +105,7 @@
         {/each}
       </form>
     {:else}
-      <h1 class="text-lg font-semibold tracking-tight">
+      <h1 class="min-w-0 text-lg font-semibold tracking-tight wrap-anywhere">
         <button
           type="button"
           title="Rename"
@@ -121,7 +121,7 @@
         >
       </h1>
     {/if}
-    <span class="text-sm text-muted-foreground"
+    <span class="min-w-0 text-sm text-muted-foreground wrap-anywhere"
       >with <a
         href={resolve("/agents/[agentId]", { agentId: thread.agentId })}
         class="underline underline-offset-4">{thread.agent}</a
@@ -238,7 +238,7 @@
           : "Couldn't reach goodbots. Send again once you're back online.";
       }
     })}
-    class="mx-auto grid w-full max-w-2xl gap-1 px-8 pb-8"
+    class="mx-auto grid w-full max-w-2xl grid-cols-1 gap-1 px-8 pb-8"
   >
     <div class="flex items-end gap-2">
       <input {...reply.fields.threadId.as("hidden", threadId)} />
@@ -248,6 +248,7 @@
         aria-label="Message to {thread.agent}"
         placeholder="Write to {thread.agent}"
         rows={2}
+        class="min-w-0"
         required
         onkeydown={(event) =>
           sendOnEnter(event, {
