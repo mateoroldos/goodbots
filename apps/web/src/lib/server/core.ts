@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Approvals } from "@goodbots/core/approvals";
 import { History } from "@goodbots/core/history";
+import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import { Steps } from "@goodbots/core/steps";
@@ -29,6 +30,7 @@ export const layer = Threads.layer.pipe(
   Layer.provide(Steps.layer),
   Layer.provideMerge(Approvals.layer),
   Layer.provideMerge(Projects.layer),
+  Layer.provideMerge(Memories.layer),
   Layer.provideMerge(History.layer),
   Layer.provideMerge(Workspace),
   Layer.provideMerge(Activity),

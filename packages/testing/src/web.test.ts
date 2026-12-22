@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { Approvals } from "@goodbots/core/approvals";
 import { ProjectStore } from "@goodbots/core/project-store";
+import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
@@ -68,7 +69,10 @@ const threadsWith = (
 ) =>
   Threads.layer.pipe(
     Layer.provideMerge(
-      Layer.mergeAll(Steps.layer.pipe(Layer.provide(Projects.layer)), Approvals.layer),
+      Layer.mergeAll(
+        Steps.layer.pipe(Layer.provide(Layer.merge(Projects.layer, Memories.layer))),
+        Approvals.layer,
+      ),
     ),
     Layer.provideMerge(
       Layer.mergeAll(
@@ -174,12 +178,12 @@ it.effect(
       );
 
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["ReadResult", "SetProjectStatus", "WebSearch", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "WebSearch", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "WebSearch", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "WebSearch", "WebFetch"],
-        ["ReadResult", "WebSearch", "WebFetch"],
-        ["ReadResult", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebSearch", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebSearch", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebSearch", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebSearch", "WebFetch"],
+        ["ReadResult", "Remember", "Forget", "WebSearch", "WebFetch"],
+        ["ReadResult", "Remember", "Forget", "WebFetch"],
       ]);
       assert.deepStrictEqual(asked, [
         ["rio flights", 5],

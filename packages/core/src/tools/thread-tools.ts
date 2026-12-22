@@ -1,16 +1,19 @@
 import type { ToolCallPart } from "@goodbots/domain/message";
 import type { Policy, Ruling } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
+import type { TurnId } from "@goodbots/domain/turn";
 import type { Context, Schema } from "effect";
 import { Array, DateTime, Effect, Layer, Option, Record } from "effect";
 import type { Tool } from "effect/ai";
 import { Toolkit } from "effect/ai";
 import type { SecureRandom } from "effect/crypto/SecureRandom";
+import type { Memories } from "../memory/memories.ts";
 import type { Projects } from "../projects/projects.ts";
 import type { ThreadStore } from "../threads/thread-store.ts";
 import { Held } from "../web/held.ts";
 import type { Search } from "../web/search.ts";
 import type { Web } from "../web/web.ts";
+import { MemoryTools } from "./memory-tools.ts";
 import { ProjectTools } from "./project-tools.ts";
 import { ResultTools } from "./result-tools.ts";
 import { ToolRules } from "./tool-rules.ts";
@@ -28,7 +31,12 @@ const reading = (policy: Policy, toolkits: ReadonlyArray<Toolkit.Any>): Policy =
     : { ...policy, rules: { ...policy.rules, [ResultTools.ReadResult.name]: "never" } };
 
 /** What the tools' handlers need. */
-export type Services = Projects.Service | ThreadStore.Service | Web.Service | SecureRandom;
+export type Services =
+  | Projects.Service
+  | Memories.Service
+  | ThreadStore.Service
+  | Web.Service
+  | SecureRandom;
 
 /** Any of goodbots' tools: its schemas and its handler need nothing more than the kit's handlers give. */
 export type Own = Tool.Tool<
@@ -44,7 +52,7 @@ export type Own = Tool.Tool<
 /** A toolkit and what runs its tools. Build one with `kit`, which checks that the handlers are the toolkit's. */
 interface Kit {
   readonly toolkit: Toolkit.Any;
-  readonly handlers: (thread: Thread) => Layer.Layer<never, never, Services>;
+  readonly handlers: (thread: Thread, turnId: TurnId) => Layer.Layer<never, never, Services>;
   readonly service: string | undefined;
   readonly rulings: Rulings;
 }
@@ -52,13 +60,13 @@ interface Kit {
 /** Pairs them while their types still say the handlers are this toolkit's: a list of kits forgets which is whose. */
 const kit = <T extends Record<string, Own>>(
   toolkit: Toolkit.Toolkit<T>,
-  handlers: (thread: Thread) => Layer.Layer<Tool.HandlersFor<T>, never, Services>,
+  handlers: (thread: Thread, turnId: TurnId) => Layer.Layer<Tool.HandlersFor<T>, never, Services>,
   { service, rulings = {} }: { readonly service?: string; readonly rulings?: Rulings } = {},
 ): Kit => ({ toolkit, handlers, service, rulings });
 
 /**
- * A thread's tools besides the reader: its project's when it is in one, the page tool, and the search when one is set
- * up. The page tool reads the addresses the thread holds, `held`.
+ * A thread's tools besides the reader: its project's when it is in one, the memory tools, the page tool, and the
+ * search when one is set up. The page tool reads the addresses the thread holds, `held`.
  */
 const others = (
   inProject: boolean,
@@ -79,6 +87,7 @@ const others = (
         ),
       ]
     : []),
+  kit(MemoryTools.toolkit(policy), MemoryTools.handlers),
   ...Array.map(Option.toArray(searcher), (service) =>
     kit(WebTools.toolkit(policy, year), () => WebTools.handlers(service, year), {
       service: service.name,
@@ -91,7 +100,7 @@ const others = (
 
 /**
  * A thread's tools, run with `services` and searching with `searcher`. Every thread's tools come from one list:
- * goodbots' project tools when the thread is in a project, the web tools that are set up, and with any tool at all,
+ * goodbots' project tools when the thread is in a project, the memory tools, the web tools that are set up, and with any tool at all,
  * the one that reads long results again, from the first step, as a tool added later would cost the provider's cache.
  * A thread whose list is empty sends no tools, so a model that takes no tools still holds it.
  */
@@ -119,7 +128,13 @@ export const make = (
   };
 
   /** The thread's tools as its agent may use them under `policy`, and that policy with the reader's rule. */
-  const toolsOf = (thread: Thread, policy: Policy, year: number, held: Held.Addresses) => {
+  const toolsOf = (
+    thread: Thread,
+    policy: Policy,
+    year: number,
+    held: Held.Addresses,
+    turnId: TurnId,
+  ) => {
     const { all, allowed } = kitsOf(thread.projectId !== undefined, policy, year, held);
 
     const rulings: Rulings = Record.fromEntries(
@@ -129,7 +144,7 @@ export const make = (
     // SAFETY: `kit` took each toolkit with its own handlers, so the merged toolkit finds every one it asks for.
     const ready = Toolkit.merge(...Array.map(all, ({ toolkit }) => toolkit)).pipe(
       Effect.provide(
-        Layer.mergeAll(Layer.empty, ...Array.map(all, ({ handlers }) => handlers(thread))),
+        Layer.mergeAll(Layer.empty, ...Array.map(all, ({ handlers }) => handlers(thread, turnId))),
       ),
       Effect.provide(services),
     ) as Effect.Effect<Toolkit.WithHandler<Record<string, Own>>>;
@@ -151,19 +166,29 @@ export const make = (
      * The thread's tools as its agent may use them under `policy`, that policy with the reader's rule, and the rules
      * of single calls.
      */
-    offer: (thread: Thread, policy: Policy, held: Held.Addresses) =>
+    offer: (thread: Thread, policy: Policy, held: Held.Addresses, turnId: TurnId) =>
       Effect.gen(function* () {
-        const { ready, allowed, rulings } = toolsOf(thread, policy, yield* thisYear, held);
+        const { ready, allowed, rulings } = toolsOf(thread, policy, yield* thisYear, held, turnId);
 
         return { toolkit: yield* ready, policy: allowed, rulings };
       }),
     /** The thread's tools for running `call`, which you approved: no rule holds it back, and it holds its address. */
-    forCall: (thread: Thread, call: Pick<ToolCallPart, "name" | "params">, held: Held.Addresses) =>
+    forCall: (
+      thread: Thread,
+      call: Pick<ToolCallPart, "name" | "params">,
+      held: Held.Addresses,
+      turnId: TurnId,
+    ) =>
       Effect.gen(function* () {
         const unruled = { rules: undefined, install: {}, readOutside: false };
 
-        return yield* toolsOf(thread, unruled, yield* thisYear, WebTools.approving(held, call))
-          .ready;
+        return yield* toolsOf(
+          thread,
+          unruled,
+          yield* thisYear,
+          WebTools.approving(held, call),
+          turnId,
+        ).ready;
       }),
     /** What a thread offers an agent under `policy`, but for the reader, and whether only in a project. */
     names: (policy: Policy) =>

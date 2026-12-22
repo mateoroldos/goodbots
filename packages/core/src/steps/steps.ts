@@ -1,5 +1,6 @@
 import type { Policy, Ruling } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
+import type { TurnId } from "@goodbots/domain/turn";
 import { Context, Effect, Layer, Schema, Stream } from "effect";
 import type { AiError, Prompt, Response, Tool, Toolkit } from "effect/ai";
 import { LanguageModel } from "effect/ai";
@@ -31,6 +32,7 @@ export interface Interface {
    * last step: its calls come back without results. A call `policy` doesn't allow outright doesn't run
    * either: it comes back with an approval request. A tool its rules never allow isn't offered. `held` is the
    * addresses the thread holds, as `Held.of` gives them: WebFetch reads those on its own, and asks for any other.
+   * `turnId` is the turn the step is in, which a memory it makes names as its source.
    */
   readonly stream: (
     thread: Thread,
@@ -38,15 +40,17 @@ export interface Interface {
     prompt: Prompt.Prompt,
     last: boolean,
     held: Held.Addresses,
+    turnId: TurnId,
   ) => Stream.Stream<Part, AiError.AiError, LanguageModel.LanguageModel>;
   /**
    * Runs one call a step's model made, once, with the thread's tools: one you approved after the step ended. `held`
-   * is as for `stream`.
+   * and `turnId` are as for `stream`.
    */
   readonly call: (
     thread: Thread,
     call: Call,
     held: Held.Addresses,
+    turnId: TurnId,
   ) => Effect.Effect<Answer, AiError.AiError>;
   /**
    * The tools a thread offers an agent under `policy`, picked as a step picks them, without the one that reads a
@@ -172,14 +176,18 @@ export const layer = Layer.effect(
 
     return Service.of({
       offered: tools.names,
-      stream: (thread, policy, prompt, last, held) =>
+      stream: (thread, policy, prompt, last, held, turnId) =>
         Stream.unwrap(
-          Effect.map(tools.offer(thread, policy, held), ({ toolkit, policy: allowed, rulings }) =>
-            streamWith(toolkit, allowed, rulings)(prompt, last),
+          Effect.map(
+            tools.offer(thread, policy, held, turnId),
+            ({ toolkit, policy: allowed, rulings }) =>
+              streamWith(toolkit, allowed, rulings)(prompt, last),
           ),
         ),
-      call: (thread, call, held) =>
-        Effect.flatMap(tools.forCall(thread, call, held), (toolkit) => callWith(toolkit)(call)),
+      call: (thread, call, held, turnId) =>
+        Effect.flatMap(tools.forCall(thread, call, held, turnId), (toolkit) =>
+          callWith(toolkit)(call),
+        ),
     });
   }),
 );

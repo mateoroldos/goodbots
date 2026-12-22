@@ -6,12 +6,14 @@ import { MemoryTools } from "@goodbots/core/memory-tools";
 import { Projects } from "@goodbots/core/projects";
 import { Steps } from "@goodbots/core/steps";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
-import { Actor } from "@goodbots/domain/activity";
+import { ThreadStore } from "@goodbots/core/thread-store";
+import { ActivityId, Actor } from "@goodbots/domain/activity";
+import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { AgentId } from "@goodbots/domain/agent";
 import type { ProjectId } from "@goodbots/domain/project";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { WebUrl } from "@goodbots/domain/web";
-import { TurnId } from "@goodbots/domain/turn";
+import { Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import { Array, DateTime, Effect, Layer, Option } from "effect";
 import { Toolkit } from "effect/ai";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
@@ -26,8 +28,13 @@ const uuid = (n: number) => `0193b2c4-5d6e-7f80-9a1b-00000000000${n}`;
 
 const turnId = TurnId.fromUuid(uuid(1));
 
-/** The page the turn had read before it called the tools. */
-const fromWeb = [WebUrl.make("https://travel.example/sofi")];
+const noon = DateTime.makeUnsafe("2026-12-11T12:00:00Z");
+
+/** The pages the turn in Rio had read before it called the tools: one itself, one by reading on in an earlier turn's long result. */
+const fromWeb = [
+  WebUrl.make("https://travel.example/sofi"),
+  WebUrl.make("https://old.example/"),
+] as const;
 
 /** Randal's nth thread, in `projectId` or in none. */
 const threadIn = (n: number, projectId?: ProjectId) => {
@@ -36,7 +43,7 @@ const threadIn = (n: number, projectId?: ProjectId) => {
     agentId: AgentId.make("randal"),
     title: "Flights",
     named: "you" as const,
-    createdAt: DateTime.makeUnsafe("2026-12-11T12:00:00Z"),
+    createdAt: noon,
   };
 
   return Thread.make(projectId === undefined ? outside : { ...outside, projectId });
@@ -53,7 +60,7 @@ const call = (
     const { isFailure, result } = yield* Steps.callWith(toolkit)({ id: "call", name, params });
 
     return { failed: isFailure, result };
-  }).pipe(Effect.provide(MemoryTools.handlers(thread, { threadId: thread.id, turnId, fromWeb })));
+  }).pipe(Effect.provide(MemoryTools.handlers(thread, turnId)));
 
 it.effect(
   "remembers in the thread's project unless told global, keeps a repeated text once, and forgets only what the thread reads, in a way you can undo",
@@ -65,6 +72,109 @@ it.effect(
       const rio = yield* projects.create({ title: "Trip to Rio" });
       const lima = yield* projects.create({ title: "Lima" });
       const inRio = threadIn(1, rio.id);
+      const threads = yield* ThreadStore.Service;
+
+      yield* Effect.forEach([inRio, threadIn(2), threadIn(3, lima.id)], (thread, n) =>
+        threads.add(thread, {
+          // Older than any activity the test makes.
+          activityId: ActivityId.fromUuid(`00000000-0000-7000-8000-00000000000${n}`),
+          actor: Actor.cases.You.make({}),
+        }),
+      );
+      // An earlier turn in Rio read a page too: this turn's only once it reads on in that result.
+      yield* threads.queue(
+        Turn.make({
+          id: TurnId.fromUuid(uuid(6)),
+          threadId: inRio.id,
+          trigger: Trigger.cases.You.make({}),
+          status: "queued",
+          createdAt: noon,
+          updatedAt: noon,
+        }),
+        Message.make({
+          id: MessageId.fromUuid(uuid(7)),
+          threadId: inRio.id,
+          turnId: TurnId.fromUuid(uuid(6)),
+          author: Author.cases.Agent.make({ agentId: inRio.agentId }),
+          parts: [
+            {
+              type: "tool-call",
+              id: "a",
+              name: "WebFetch",
+              params: { url: "https://old.example/" },
+            },
+            {
+              type: "tool-result",
+              id: "a",
+              name: "WebFetch",
+              isFailure: false,
+              result: "",
+              readOutside: true,
+            },
+          ],
+          createdAt: noon,
+        }),
+      );
+
+      // The turn in Rio read one page before it called the tools. A step before failed to read another, under a
+      // call id the model used again.
+      const stepOf = (n: number, url: string, isFailure: boolean) =>
+        Message.make({
+          id: MessageId.fromUuid(uuid(n)),
+          threadId: inRio.id,
+          turnId,
+          author: Author.cases.Agent.make({ agentId: inRio.agentId }),
+          parts: [
+            { type: "tool-call", id: "a", name: "WebFetch", params: { url } },
+            {
+              type: "tool-result",
+              id: "a",
+              name: "WebFetch",
+              isFailure,
+              result: "",
+              readOutside: true,
+            },
+          ],
+          createdAt: noon,
+        });
+
+      yield* threads.queue(
+        Turn.make({
+          id: turnId,
+          threadId: inRio.id,
+          trigger: Trigger.cases.You.make({}),
+          status: "queued",
+          createdAt: noon,
+          updatedAt: noon,
+        }),
+        stepOf(8, "https://gone.example/", true),
+      );
+      yield* threads.append(stepOf(9, fromWeb[0], false));
+      yield* threads.append(
+        Message.make({
+          id: MessageId.make("msg_0193b2c4-5d6e-7f80-9a1b-00000000000a"),
+          threadId: inRio.id,
+          turnId,
+          author: Author.cases.Agent.make({ agentId: inRio.agentId }),
+          parts: [
+            {
+              type: "tool-call",
+              id: "a",
+              name: "ReadResult",
+              params: { result: `${MessageId.fromUuid(uuid(7))}/a`, from: 0 },
+            },
+            {
+              type: "tool-result",
+              id: "a",
+              name: "ReadResult",
+              isFailure: false,
+              result: "",
+              readOutside: true,
+            },
+          ],
+          createdAt: noon,
+        }),
+      );
 
       const said = [
         yield* call(inRio, "Remember", { text: "Sofi flies from Lima." }),
@@ -166,8 +276,9 @@ it.effect(
         ],
       );
       assert.deepStrictEqual(
-        Array.map(yield* store.versions(anew.id), ({ source }) => source?.fromWeb),
-        [fromWeb],
+        Array.map(yield* store.versions(anew.id), ({ source }) => source),
+        // Lima's turn read no page.
+        [{ threadId: ThreadId.fromUuid(uuid(3)), turnId }],
       );
     }).pipe(Effect.provide(services)),
 );
