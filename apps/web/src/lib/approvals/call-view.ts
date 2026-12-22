@@ -59,9 +59,10 @@ const labelOf = (key: string) =>
 /** How many levels of lists and objects are laid out: more leave no room for the words on a phone. */
 const levels = 3;
 
-const isItems = (value: Schema.Json): value is Schema.JsonArray => Array.isArray(value);
+export const isItems = (value: Schema.Json): value is Schema.JsonArray => Array.isArray(value);
 
-const isFields = (value: Schema.Json): value is Schema.JsonObject => Predicate.isObject(value);
+export const isFields = (value: Schema.Json): value is Schema.JsonObject =>
+  Predicate.isObject(value);
 
 const shownOf = (value: Schema.Json, level = 0): Shown => {
   if (value === null) {
@@ -122,7 +123,7 @@ export interface Asked {
 }
 
 /** Params as the JSON they arrived as, so one that isn't is a defect. */
-const jsonOf = Schema.decodeUnknownSync(Schema.Json);
+export const jsonOf = Schema.decodeUnknownSync(Schema.Json);
 
 /** What the words need besides the call: its project, and the memory a Forget names. */
 export interface Around {

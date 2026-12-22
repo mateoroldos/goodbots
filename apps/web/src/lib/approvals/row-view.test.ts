@@ -7,6 +7,7 @@ import { WebTools } from "@goodbots/core/web-tools";
 import type { Policy } from "@goodbots/domain/rule";
 import { RuledBy } from "@goodbots/domain/rule";
 import { Schema } from "effect";
+import { callView } from "./call-view.ts";
 import { rowView } from "./row-view.ts";
 import { readable } from "#lib/text/agent-text.ts";
 
@@ -77,17 +78,15 @@ it.prop(
   ([name, text, scope, extra, isOutside]) => {
     const params = { ...paramsOf(name, text, scope), ...extra };
 
-    const { title, beside, quick } = rowView(
-      { isOutside, call: { name, params }, ruledBy: byRule },
-      inRio,
-      "Randal",
-    );
+    const asked = { isOutside, call: { name, params }, ruledBy: byRule };
+
+    const { beside, quick } = rowView(asked, inRio, "Randal");
 
     if (quick === undefined) {
       return;
     }
 
-    const shown = [title, beside, quick.detail].join("\n");
+    const shown = [callView(asked, inRio).title, beside, quick.detail].join("\n");
 
     assert.isFalse(isOutside);
 
@@ -100,19 +99,17 @@ it.prop(
 
 it("a short call to a tool goodbots knows can be approved on its row", () => {
   assert.deepStrictEqual(rowOf("WebFetch", { url }), {
-    title: "Read a page on booking.example.com",
-    tool: undefined,
+    about: undefined,
     beside: "Randal, in Trip to Rio",
-    quick: { detail: url, isAddress: true, approve: "Read page" },
+    quick: { detail: url, isAddress: true },
   });
   assert.deepStrictEqual(rowOf("Remember", { text: "Sofi flies at noon", scope: "global" }), {
-    title: "Remember this",
-    tool: undefined,
+    about: undefined,
     beside: "For every thread · Randal, in Trip to Rio",
-    quick: { detail: "Sofi flies at noon", isAddress: false, approve: "Remember" },
+    quick: { detail: "Sofi flies at noon", isAddress: false },
   });
   assert.strictEqual(rowOf("Forget", { id }).quick?.detail, "Sofi flies at noon");
-  assert.strictEqual(rowOf("SetProjectStatus", { status: "Booked" }).quick?.approve, "Set status");
+  assert.isDefined(rowOf("SetProjectStatus", { status: "Booked" }).quick);
 });
 
 it("a rule that asks, and nothing to warn about, leaves the button on the row", () => {
@@ -144,4 +141,38 @@ it.each([
   ["one letter as wide as a line", rowOf("SetProjectStatus", { status: "\uFDFD".repeat(20) })],
 ])("%s is opened first", (_, { quick }) => {
   assert.isUndefined(quick);
+});
+
+it.each([
+  [
+    "its file",
+    "Edit",
+    { replace_all: true, file_path: "/notes/rio.md", old: "a" },
+    "/notes/rio.md",
+  ],
+  [
+    "the ends of a long path",
+    "Edit",
+    { file_path: "/home/sofi/projects/goodbots/apps/web/src/lib/threads/threads.remote.ts" },
+    "/home/sofi/proje…reads/threads.remote.ts",
+  ],
+  ["a text further in", "Create", { count: 2, event: { title: "Dinner" } }, "Dinner"],
+  ["one line of many", "Bash", { command: "ls\n\n  -la" }, "ls -la"],
+  ["what goodbots' own tool says", "WebSearch", { query: "flights", limit: 3 }, "flights"],
+  [
+    "what will run, not what the agent says of it",
+    "Bash",
+    { description: "List files", cwd: "/tmp", command: "rm -rf rio" },
+    "rm -rf rio",
+  ],
+  [
+    "a command and its arguments",
+    "shell",
+    { reason: "Tidy up", command: ["bash", "-lc", "rm -rf rio"] },
+    "bash -lc rm -rf rio",
+  ],
+  ["what the agent says when that is all", "Ask", { description: "Tidy up" }, "Tidy up"],
+  ["nothing when it holds no text", "Create", { count: 2, note: " " }, undefined],
+] as const)("a row to open first names %s", (_, name, params, about) => {
+  assert.strictEqual(rowOf(name, params).about, about);
 });

@@ -13,10 +13,9 @@ const props = $state({
     isOutside: false,
     call: { title: "Remember this", rest: [], approve: "Remember", decline: "Don't remember" },
     row: {
-      title: "Remember this",
-      tool: undefined,
+      about: undefined,
       beside: "Randal",
-      quick: { detail: "Sofi flies at noon", isAddress: false, approve: "Remember" },
+      quick: { detail: "Sofi flies at noon", isAddress: false },
     },
     thread: undefined,
     project: undefined,
@@ -30,7 +29,7 @@ const props = $state({
   // SAFETY: the tests give it others.
   progress: undefined as Progress | undefined,
   failure: undefined,
-  isWaiting: true,
+  canDecide: true,
   onopen: () => undefined,
   onapprove: () => void (approved += 1),
 });

@@ -103,12 +103,10 @@ const waitingOf = (
             ),
           Outside: () => undefined,
         }),
-        project: Option.getOrUndefined(
-          Option.map(
-            Array.findFirst(projects, ({ id }) => id === approval.projectId),
-            ({ id, title }) => ({ id, title: readable(title) }),
-          ),
-        ),
+        project: around.project && {
+          id: around.project.id,
+          title: readable(around.project.title),
+        },
         exactCall: exact(exactCall),
         reason: approval.reason && readable(approval.reason),
         why: approval.ruledBy && readable(whyAsked(approval.ruledBy)),
