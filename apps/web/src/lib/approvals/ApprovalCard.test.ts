@@ -20,9 +20,10 @@ it("a card that just opened takes no decision, and takes one half a second later
         isOutside: true,
         call: { title: "Run", tool: "Bash", rest: [], approve: "Run", decline: "Don't run" },
         row: {
+          kind: "review",
           about: undefined,
-          beside: { on: undefined, project: undefined, who: "claude-code, outside goodbots" },
-          quick: undefined,
+          project: undefined,
+          who: "claude-code, outside goodbots",
         },
         thread: undefined,
         project: undefined,
@@ -31,9 +32,7 @@ it("a card that just opened takes no decision, and takes one half a second later
         why: undefined,
         askedAt: "2026-12-22T12:00:00.000Z",
       },
-      isGone: false,
-      deciding: false,
-      failed: undefined,
+      standing: { kind: "open", failure: undefined },
       ondecide: (decision) => void decided.push(decision),
     },
   });

@@ -4,7 +4,8 @@
   import type { Waiting } from "#lib/approvals/approvals.remote.ts";
   import CallTitle from "#lib/approvals/CallTitle.svelte";
   import { ignoreHeldKey, isMeant } from "#lib/approvals/press.ts";
-  import type { Progress } from "#lib/approvals/progress.ts";
+  import type { Standing } from "#lib/approvals/standing.ts";
+  import { failureOf, isUndecided } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import Age from "#lib/time/Age.svelte";
 
@@ -14,23 +15,19 @@
     isFirst: boolean;
     /** Changes when the row moves, so a press meant for another row doesn't approve this one. */
     place: string;
-    progress: Progress | undefined;
-    /** Why your last decision didn't go through. */
-    failure: string | undefined;
-    /** You can decide it, or your decision is on its way. */
-    canDecide: boolean;
+    standing: Standing;
     onopen: () => void;
     onapprove: () => void;
   }
 
   const besideId = $props.id();
 
-  let { approval, isFirst, place, progress, failure, canDecide, onopen, onapprove }: Props =
-    $props();
+  let { approval, isFirst, place, standing, onopen, onapprove }: Props = $props();
 
-  const { call } = $derived(approval);
-  const { about, beside, quick } = $derived(approval.row);
-  const isApproved = $derived(progress?.kind === "decided" && progress.decision === "approved");
+  const { call, row } = $derived(approval);
+  const failure = $derived(failureOf(standing));
+  const canDecide = $derived(isUndecided(standing));
+  const isApproved = $derived(standing.kind === "decided" && standing.decision === "approved");
 
   let since = performance.now();
 
@@ -52,7 +49,7 @@
   });
 
   function approve() {
-    if (progress?.kind !== "deciding" && isMeant(since)) {
+    if (standing.kind === "open" && isMeant(since)) {
       onapprove();
     }
   }
@@ -82,33 +79,35 @@
           !canDecide && "invisible",
         ]}
       ></span>
-      <span class={["min-w-0 flex-1 wrap-anywhere max-sm:grid", !quick && "sm:truncate"]}>
+      <span
+        class={["min-w-0 flex-1 wrap-anywhere max-sm:grid", row.kind === "review" && "sm:truncate"]}
+      >
         <span class={canDecide ? "font-medium" : undefined}><CallTitle {call} /></span>
-        {#if about}<span><AgentText text={about} /></span>{/if}
+        {#if row.kind === "review" && row.about}<span><AgentText text={row.about} /></span>{/if}
         <!-- An age keeps one width, so a row never grows or shrinks as it ticks. -->
         <span class="text-muted-foreground max-sm:order-last"
           ><span id={besideId}
-            >{#if beside.on}<AgentText text={beside.on} /> ·&nbsp;{/if}{#if beside.project}<span
-                class="text-foreground"><AgentText text={beside.project} /></span
-              >,&nbsp;{/if}<AgentText text={beside.who} /></span
+            >{#if row.kind === "approve" && row.on}<AgentText text={row.on} /> ·&nbsp;{/if}{#if row.project}<span
+                class="text-foreground"><AgentText text={row.project} /></span
+              >,&nbsp;{/if}<AgentText text={row.who} /></span
           ><span class="ml-1.5 inline-block w-8 text-xs sm:hidden"
             ><Age at={approval.askedAt} /></span
           ></span
         >
-        {#if quick}
+        {#if row.kind === "approve"}
           <span
             class={[
               "mt-0.5 block",
-              quick.isAddress ? "font-mono text-xs leading-5" : "font-serif text-base leading-snug",
+              row.isAddress ? "font-mono text-xs leading-5" : "font-serif text-base leading-snug",
               !canDecide && "text-muted-foreground",
-            ]}><AgentText text={quick.detail} /></span
+            ]}><AgentText text={row.detail} /></span
           >
         {/if}
       </span>
       <span class="w-8 shrink-0 text-right text-xs text-muted-foreground max-sm:hidden"
         ><Age at={approval.askedAt} /></span
       >
-      {#if !quick}
+      {#if row.kind === "review"}
         <span
           class="text-right font-medium text-muted-foreground group-hover:text-foreground sm:w-21"
           >Review</span
@@ -116,7 +115,7 @@
       {/if}
     </button>
 
-    {#if quick}
+    {#if row.kind === "approve"}
       <!-- The button and its result share one cell, as wide and tall as the larger, so no row ever moves. -->
       <div class="grid shrink-0 py-1.5 pr-3 *:col-start-1 *:row-start-1">
         <Button
@@ -126,9 +125,9 @@
             "min-h-11 min-w-21 sm:min-h-7 sm:text-xs aria-disabled:opacity-50",
             !canDecide && "invisible",
           ]}
-          aria-label="{call.approve}: {quick.detail}"
+          aria-label="{call.approve}: {row.detail}"
           aria-describedby={besideId}
-          aria-disabled={progress?.kind === "deciding"}
+          aria-disabled={standing.kind === "deciding"}
           onkeydown={ignoreHeldKey}
           onclick={approve}>{call.approve}</Button
         >
