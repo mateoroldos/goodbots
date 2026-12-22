@@ -35,6 +35,7 @@ const threadIn = (n: number, projectId?: ProjectId) => {
     id: ThreadId.fromUuid(uuid(n)),
     agentId: AgentId.make("randal"),
     title: "Flights",
+    named: "you" as const,
     createdAt: DateTime.makeUnsafe("2026-12-11T12:00:00Z"),
   };
 
