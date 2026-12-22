@@ -917,6 +917,48 @@ it.effect(
     }).pipe(Effect.provide(threadsWith([Effect.succeed("Yes.")]))),
 );
 
+it.effect("says a thread is at work while its turn runs, and not while the turn waits on you", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const approvals = yield* Approvals.Service;
+    const thread = yield* startFlights;
+    const watching = yield* Latch.make();
+
+    const seen = yield* Effect.forkChild(
+      threads.follow.pipe(
+        Stream.map(({ working }) => working.has(thread.id)),
+        Stream.changes,
+        Stream.tap(() => watching.open),
+        Stream.take(5),
+        Stream.runCollect,
+      ),
+    );
+
+    yield* watching.await;
+
+    const { turnId } = yield* post(thread.id, "Sofi is vegetarian.");
+
+    yield* reached(thread.id, turnId, (status) => status === "waiting");
+
+    const [asked] = yield* approvals.pending;
+
+    assert.isDefined(asked);
+    yield* approvals.decide(asked.id, "approved", Actor.cases.You.make({}));
+
+    assert.deepStrictEqual(yield* Fiber.join(seen), [false, true, false, true, false]);
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [Agent.make({ ...randal, rules: { Remember: "ask" } })],
+        [
+          Effect.succeed({ tool: "Remember", params: { text: "Sofi is vegetarian." } }),
+          Effect.succeed("Kept."),
+        ],
+      ),
+    ),
+  ),
+);
+
 /** The thread's draft as `follow` gives it: now, then each time it changes. */
 const draftOf = (threads: Threads.Interface, threadId: ThreadId) =>
   threads.follow.pipe(

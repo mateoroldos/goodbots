@@ -12,23 +12,24 @@ import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { Text } from "@goodbots/domain/text";
 import { ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
-import { Array, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
+import { Array, DateTime, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
 import type { CallLine } from "#lib/approvals/call-view.ts";
 import { callLine } from "#lib/approvals/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 
-/** Your threads, newest first, each with its agent's id and its project's, if it has one. */
+/** Your threads, newest first, each with its agent's id, its project's, if it has one, and when it started. */
 export const listThreads = query(() =>
   CoreRuntime.run(
     Threads.Service.use((threads) => threads.list).pipe(
       Effect.map(
-        Array.map(({ id, title, named, agentId, projectId }) => ({
+        Array.map(({ id, title, named, agentId, projectId, createdAt }) => ({
           id,
           title,
           // Its first message, cut: not a name anyone gave it yet.
           isUnnamed: named === "message",
           agentId,
           projectId,
+          startedAt: DateTime.formatIso(createdAt),
         })),
       ),
     ),
@@ -286,7 +287,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
 
 /**
  * What changed in this run of goodbots, kept current while a page is open: every thread's revision, the reply each
- * agent is writing, and how many changes with activity were written. It takes no argument, so a tab holds one
+ * agent is writing, the threads whose agent is at work, and how many changes with activity were written. It takes no argument, so a tab holds one
  * connection for it, opened by the layout: Kit closes a live query's connection only once the browser collects it,
  * and the browser allows six per address. Sent at most every 100ms.
  */
@@ -301,10 +302,11 @@ export const followInstall = query.live(() =>
       Stream.unwrap,
       Stream.buffer({ capacity: 1, strategy: "sliding" }),
       Stream.throttle({ cost: () => 1, units: 1, duration: "100 millis" }),
-      Stream.map(([{ run, revisions, drafts }, activity]) => ({
+      Stream.map(([{ run, revisions, drafts, working }, activity]) => ({
         run,
         revisions: Object.fromEntries(revisions),
         drafts: Object.fromEntries(drafts),
+        working: Array.fromIterable(working),
         activity,
       })),
     ),
