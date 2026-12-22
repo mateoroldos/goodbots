@@ -59,12 +59,17 @@
           class="mx-auto w-full max-w-176 gap-6.5 px-8 py-7 max-md:gap-5 max-md:px-5 max-md:py-3"
         >
           {#each thread.lines as line (line.id)}
-            <!-- Your message anchors its turn at the reading line; the reply grows below it. -->
-            <MessageScrollerItem messageId={line.id} scrollAnchor={line.kind === "yours"}>
+            <!-- Your message anchors its turn at the reading line; the reply grows below it.
+              An item cuts what reaches past it, so it leaves room for a focus ring. -->
+            <MessageScrollerItem
+              messageId={line.id}
+              scrollAnchor={line.kind === "yours"}
+              class="-m-1 p-1"
+            >
               <ThreadLine
                 {line}
                 agent={thread.agent}
-                draft={shown?.turnId === line.id ? shown.text : undefined}
+                draft={shown?.turnId === line.id ? shown : undefined}
               />
             </MessageScrollerItem>
           {:else}

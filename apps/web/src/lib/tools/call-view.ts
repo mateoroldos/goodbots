@@ -14,6 +14,8 @@ import { jsonOf, restOf } from "#lib/tools/params.ts";
 /** A call in words. Every param is in `on`, `words` or `rest`. */
 export interface CallView {
   readonly title: string;
+  /** What the agent is doing while it runs: "Searching the web". */
+  readonly doing: string;
   /** The exact name of the tool the title ends with, when goodbots has no words for it. */
   readonly tool?: string | undefined;
   /** What it acts on, when the title doesn't say it whole. */
@@ -53,6 +55,7 @@ export const forgets = ({ call }: Pick<Approval, "call">) =>
 /** A tool goodbots has no words for, by its exact name: another spelling could pass for another tool. */
 const unknown = (name: string, params: Schema.Json): CallView => ({
   title: "Run",
+  doing: `Running ${exact(name)}`,
   tool: exact(name),
   rest: restOf(params),
   approve: "Run",
@@ -64,6 +67,7 @@ const readPage = (
   ruledBy: RuledBy | undefined,
 ): Omit<CallView, "rest"> => ({
   title: `Read a page on ${new URL(params.url).host}`,
+  doing: `Reading a page on ${new URL(params.url).host}`,
   // The whole address, never shortened: it is what you approve.
   on: readable(params.url),
   // A page's link on a new site allows the site, not only this page.
@@ -79,6 +83,8 @@ const own = (
   ruledBy: RuledBy | undefined,
   { project, memory }: Around,
 ): Option.Option<CallView> => {
+  const theProject = project === undefined ? "the project" : readable(project.title);
+
   const readers =
     project === undefined ? "For every thread" : `For the threads in ${readable(project.title)}`;
 
@@ -87,7 +93,8 @@ const own = (
       Option.map(
         Schema.decodeUnknownOption(ProjectTools.SetProjectStatus.parametersSchema)(params),
         ({ status }): CallView => ({
-          title: `Set ${project === undefined ? "the project" : readable(project.title)}'s status`,
+          title: `Set ${theProject}'s status`,
+          doing: `Setting ${theProject}'s status`,
           words: readable(status),
           rest: restOf(params, ["status"]),
           approve: "Set status",
@@ -107,6 +114,7 @@ const own = (
         Schema.decodeUnknownOption(Schema.Struct({ query: Schema.NonEmptyString }))(params),
         ({ query }): CallView => ({
           title: "Search the web",
+          doing: "Searching the web",
           words: readable(query),
           rest: restOf(params, ["query"]),
           approve: "Search",
@@ -117,6 +125,7 @@ const own = (
     Match.when(ResultTools.ReadResult.name, () =>
       Option.some<CallView>({
         title: "Read more of a long result",
+        doing: "Reading more of a long result",
         rest: restOf(params),
         approve: "Read more",
         decline: "Don't read",
@@ -127,6 +136,7 @@ const own = (
         Schema.decodeUnknownOption(MemoryTools.Remember.parametersSchema)(params),
         ({ text, scope }): CallView => ({
           title: "Remember this",
+          doing: "Remembering something",
           on: scope === "global" ? "For every thread" : readers,
           words: readable(text),
           rest: restOf(params, ["text", "scope"]),
@@ -138,6 +148,7 @@ const own = (
     Match.when(MemoryTools.Forget.name, () =>
       Option.some<CallView>({
         title: "Forget a memory",
+        doing: "Forgetting a memory",
         words: memory && readable(memory.text),
         // Its id says nothing beside its words; without them it is all there is.
         rest: restOf(params, memory === undefined ? [] : ["id"]),
@@ -158,6 +169,10 @@ export const callView = ({ call, isOutside, ruledBy }: Asked, around: Around): C
     unknown(call.name, params),
   );
 };
+
+/** What an agent goodbots runs is doing while `call` runs. It knows no project and no memory. */
+export const callDoing = (call: Asked["call"]) =>
+  callView({ call, isOutside: false }, { project: undefined, memory: undefined }).doing;
 
 /** A call in one line, for a list of what happened. */
 export interface CallLine extends Pick<CallView, "title" | "tool"> {

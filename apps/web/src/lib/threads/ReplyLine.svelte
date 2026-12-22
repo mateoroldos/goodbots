@@ -1,0 +1,92 @@
+<script lang="ts">
+  import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import { resolve } from "$app/paths";
+  import type { Draft, Reply, ToolLine } from "#lib/threads/threads.remote.ts";
+  import Elapsed from "#lib/time/Elapsed.svelte";
+  import CallLine from "#lib/tools/CallLine.svelte";
+
+  interface Props {
+    reply: Reply;
+    agent: string;
+    draft: Draft | undefined;
+  }
+
+  let { reply, agent, draft }: Props = $props();
+
+  // A reply that works holds only its stored steps' text: the draft goes on from it.
+  const text = $derived(
+    reply.kind === "working" ? (draft?.text ?? reply.text).trimEnd() : reply.text,
+  );
+
+  const done = $derived(reply.tools.filter(({ state }) => state === "done"));
+
+  /** What a call that isn't in the fold says first. One that runs is named below, as what the agent does. */
+  const open = $derived(
+    reply.tools.flatMap((tool) =>
+      tool.state === "done" || tool.state === "running"
+        ? []
+        : [{ ...tool, says: says[tool.state] }],
+    ),
+  );
+
+  const says = {
+    waiting: "Needs you:",
+    failed: "Couldn't:",
+    unanswered: "No result:",
+  } satisfies Partial<Record<ToolLine["state"], string>>;
+</script>
+
+<div class="grid grid-cols-1 gap-2.5 text-sm">
+  {#if done.length > 0}
+    <details class="group text-muted-foreground">
+      <summary
+        class="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 [&::-webkit-details-marker]:hidden"
+        >{reply.done}<CaretDownIcon
+          aria-hidden="true"
+          class="size-3 shrink-0 group-open:rotate-180"
+        /></summary
+      >
+      <ul class="mt-1 grid gap-1">
+        {#each done as { id, call } (id)}
+          <li class="wrap-anywhere"><CallLine {call} /></li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+
+  {#each open as { id, call, state, says } (id)}
+    <p class={["wrap-anywhere", state === "failed" ? "text-destructive" : "text-muted-foreground"]}>
+      {says}
+      <CallLine {call} />
+    </p>
+  {/each}
+
+  {#if reply.kind === "problem"}
+    <p class="wrap-anywhere text-destructive">{text}</p>
+  {:else if reply.kind === "stopped"}
+    <p class="text-muted-foreground">{text}</p>
+  {:else if text !== ""}
+    <p
+      class="font-serif text-[1.0625rem] leading-normal text-pretty wrap-anywhere whitespace-pre-wrap max-md:text-lg"
+    >
+      {text}
+    </p>
+  {/if}
+
+  {#if reply.kind === "working"}
+    <p class="flex items-baseline gap-2">
+      <span aria-hidden="true" class="size-1.5 shrink-0 -translate-y-0.5 rounded-full bg-success"
+      ></span>
+      <span role="status" class="wrap-anywhere"
+        >{draft?.doing ?? (text === "" ? `${agent} is working` : `${agent} is writing`)}</span
+      >
+      <Elapsed since={reply.since} />
+    </p>
+  {:else if reply.kind === "waiting"}
+    <p role="status" class="wrap-anywhere text-muted-foreground">
+      {agent} is waiting on you.
+      <a href={resolve("/")} class="underline underline-offset-4">Approve or deny</a>; what you send
+      meanwhile goes with it.
+    </p>
+  {/if}
+</div>

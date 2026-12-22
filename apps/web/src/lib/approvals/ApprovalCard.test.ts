@@ -18,7 +18,14 @@ it("a card that just opened takes no decision, and takes one half a second later
         id: "apr_1",
         who: "claude-code",
         isOutside: true,
-        call: { title: "Run", tool: "Bash", rest: [], approve: "Run", decline: "Don't run" },
+        call: {
+          title: "Run",
+          doing: "Running Bash",
+          tool: "Bash",
+          rest: [],
+          approve: "Run",
+          decline: "Don't run",
+        },
         row: {
           kind: "review",
           about: undefined,
