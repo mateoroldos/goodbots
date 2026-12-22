@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
 import { ProjectId } from "./project.ts";
@@ -32,6 +32,40 @@ export const ToolCall = Schema.Struct({
 });
 
 export type ToolCall = typeof ToolCall.Type;
+
+/** The most levels of lists and objects, and characters of JSON, that an outside agent's call may have. */
+const most = { levels: 16, characters: 100_000 };
+
+/** Whether a call's params nest deeper than `levels`. Goes a level at a time, as calling itself could run out of stack. */
+const isDeeperThan = (levels: number, { params }: ToolCall) => {
+  let level = [params];
+
+  for (let depth = 0; depth <= levels && level.length > 0; depth += 1) {
+    level = level.flatMap((value) =>
+      Predicate.isObjectOrArray(value) ? Object.values(value) : [],
+    );
+  }
+
+  return level.length > 0;
+};
+
+/**
+ * A call small enough to show whole. An approval never expires and Home shows every param, so one it can't show
+ * would break the page until it is decided, which takes the page.
+ */
+export const ShowableCall = ToolCall.check(
+  Schema.makeFilter((call) => {
+    if (isDeeperThan(most.levels, call)) {
+      return `params nests deeper than ${most.levels} levels, too deep to show the user. Ask with flatter params.`;
+    }
+
+    const { length } = JSON.stringify(call);
+
+    return length > most.characters
+      ? `The call is ${length} characters of JSON, too long to show the user: the most is ${most.characters}. Save the long part to a file and ask with its path, or split the call.`
+      : undefined;
+  }),
+);
 
 export const Decision = Schema.Literals(["approved", "denied"]);
 
