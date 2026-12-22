@@ -2,7 +2,7 @@
   import { isHttpError } from "@sveltejs/kit";
   import ApprovalRow from "#lib/approvals/ApprovalRow.svelte";
   import ApprovalSheet from "#lib/approvals/ApprovalSheet.svelte";
-  import type { Waiting } from "#lib/approvals/approvals.remote.ts";
+  import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import type { Progress } from "#lib/approvals/standing.ts";
   import { failureOf, isUndecided, standingOf } from "#lib/approvals/standing.ts";
@@ -20,14 +20,14 @@
   const waiting = $derived(await waitingOnYou());
 
   // The approval in the sheet, as you opened it: it stays there to read while another tab decides it.
-  let shown = $state.raw<Waiting>();
+  let shown = $state.raw<WaitingApproval>();
   let isOpen = $state(false);
 
   let progress = $state.raw<Readonly<Record<string, Progress>>>({});
 
   // Those you approved from their row. Each keeps its place until you leave the page, as the next one moving up
   // would come under the pointer that approved it.
-  let kept = $state.raw<ReadonlyArray<Waiting>>([]);
+  let kept = $state.raw<ReadonlyArray<WaitingApproval>>([]);
 
   const isWaiting = (approvalId: string) => waiting.some(({ id }) => id === approvalId);
 
@@ -52,7 +52,7 @@
   let heading = $state<HTMLElement>();
   let list = $state<HTMLElement>();
 
-  function review(approval: Waiting) {
+  function review(approval: WaitingApproval) {
     shown = approval;
     isOpen = true;
   }
@@ -78,7 +78,7 @@
     }
   }
 
-  function approveOnRow(approval: Waiting) {
+  function approveOnRow(approval: WaitingApproval) {
     kept = [...kept.filter(({ id }) => id !== approval.id), approval];
     void decideOn(approval.id, "approved");
   }

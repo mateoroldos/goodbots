@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, assert, beforeEach, it, vi } from "vitest";
-import type { Waiting } from "./approvals.remote.ts";
+import type { WaitingApproval } from "./approvals.remote.ts";
 import ApprovalRow from "./ApprovalRow.svelte";
 import { standingOf } from "./standing.ts";
 
 let approved = 0;
 
-const approval: Waiting = {
+const approval: WaitingApproval = {
   id: "apr_1",
   who: "Randal",
   isOutside: false,
