@@ -3,7 +3,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import { IsMobile } from "@goodbots/ui/hooks/is-mobile.svelte.js";
   import { Button } from "@goodbots/ui/ui/button";
-  import type { Waiting } from "#lib/approvals/approvals.remote.ts";
+  import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import CallTitle from "#lib/tools/CallTitle.svelte";
   import { ignoreHeldKey, isMeant } from "#lib/approvals/press.ts";
   import ParamValue from "#lib/tools/ParamValue.svelte";
@@ -12,7 +12,7 @@
   import AgentText from "#lib/text/AgentText.svelte";
 
   interface Props {
-    approval: Waiting;
+    approval: WaitingApproval;
     standing: Standing;
     ondecide: (decision: "approved" | "denied") => void;
     /** What makes the title name the dialog around it. */

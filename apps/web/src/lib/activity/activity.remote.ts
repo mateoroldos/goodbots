@@ -14,10 +14,10 @@ import type { CallLine } from "#lib/tools/call-view.ts";
 import { callLine } from "#lib/tools/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
-import { whyAsked } from "#lib/tools/labels.ts";
+import { whyAsked } from "#lib/tools/why-asked.ts";
 
 /** One entry of the activity, as a sentence: who, and what they did. */
-export interface Line {
+export interface ActivityLine {
   readonly id: string;
   readonly who: string;
   readonly did: string;
@@ -75,7 +75,7 @@ export const activity = query(
             Effect.orElseSucceed(() => ({ call: undefined, why: undefined, needsYou: false })),
           );
 
-        const lineOf = (entry: Activity): Effect.Effect<Line> =>
+        const lineOf = (entry: Activity): Effect.Effect<ActivityLine> =>
           Effect.gen(function* () {
             const said = yield* Action.match(entry.action, {
               ProjectCreated: ({ projectId }) =>
@@ -125,6 +125,6 @@ export const activity = query(
 );
 
 /** How many things changed at a time or after it. */
-export const changesSince = query(Schema.toStandardSchemaV1(Schema.DateTimeUtcFromString), (time) =>
+export const countSince = query(Schema.toStandardSchemaV1(Schema.DateTimeUtcFromString), (time) =>
   CoreRuntime.run(ActivityLog.Service.use((log) => log.countSince(time))),
 );

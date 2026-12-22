@@ -19,10 +19,10 @@ import type { RowView } from "#lib/approvals/row-view.ts";
 import { rowView } from "#lib/approvals/row-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { exact, readable } from "#lib/text/agent-text.ts";
-import { whyAsked } from "#lib/tools/labels.ts";
+import { whyAsked } from "#lib/tools/why-asked.ts";
 
 /** One approval waiting on you, as the page shows it. */
-export interface Waiting {
+export interface WaitingApproval {
   readonly id: string;
   /** Who asks: your agent's name, or the outside agent's, such as claude-code. */
   readonly who: string;
@@ -68,7 +68,7 @@ const waitingOf = (
     encodeCall(Struct.pick(approval.call, ["name", "params"])).pipe(Effect.orDie),
     memoryOf(memories, approval),
   ]).pipe(
-    Effect.map(([exactCall, memory]): Waiting => {
+    Effect.map(([exactCall, memory]): WaitingApproval => {
       const who = Requester.match(approval.requester, {
         Agent: ({ agentId }) => agentName(agents, agentId),
         Outside: ({ client }) => readable(client),

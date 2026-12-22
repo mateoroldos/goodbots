@@ -3,14 +3,14 @@
   import { IsMobile } from "@goodbots/ui/hooks/is-mobile.svelte.js";
   import { Sheet, SheetContent, SheetTitle } from "@goodbots/ui/ui/sheet";
   import ApprovalCard from "#lib/approvals/ApprovalCard.svelte";
-  import type { Waiting } from "#lib/approvals/approvals.remote.ts";
+  import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import type { Standing } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import Age from "#lib/time/Age.svelte";
 
   interface Props {
     /** The approval it shows, which stays as you opened it once it is decided. */
-    approval: Waiting;
+    approval: WaitingApproval;
     open: boolean;
     standing: Standing;
     ondecide: (decision: "approved" | "denied") => void;
