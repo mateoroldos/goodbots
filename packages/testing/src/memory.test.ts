@@ -12,7 +12,7 @@ import type { ProjectId } from "@goodbots/domain/project";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { WebUrl } from "@goodbots/domain/web";
 import { TurnId } from "@goodbots/domain/turn";
-import { Array, DateTime, Effect, Layer } from "effect";
+import { Array, DateTime, Effect, Layer, Option } from "effect";
 import { Toolkit } from "effect/ai";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
@@ -56,7 +56,7 @@ const call = (
   }).pipe(Effect.provide(MemoryTools.handlers(thread, { threadId: thread.id, turnId, fromWeb })));
 
 it.effect(
-  "remembers in the thread's project unless told global, keeps a repeated text once, and forgets only what the thread reads",
+  "remembers in the thread's project unless told global, keeps a repeated text once, and forgets only what the thread reads, in a way you can undo",
   () =>
     Effect.gen(function* () {
       const projects = yield* Projects.Service;
@@ -137,6 +137,37 @@ it.effect(
           ["Agent", "MemoryForgotten"],
           ["Agent", "MemoryForgotten"],
         ],
+      );
+
+      // Forgotten is not deleted: both are kept, and Undo brings one back. The other's text, remembered again,
+      // is a memory of its own in the scope asked for, and the forgotten one stays forgotten.
+      const back = yield* memories.unforget(flies.id, Actor.cases.You.make({}));
+      const again = yield* call(threadIn(3, lima.id), "Remember", { text: "Sofi is vegetarian." });
+      const all = yield* store.list;
+      const anew = Array.last(all).pipe(Option.getOrThrow);
+
+      assert.strictEqual(back.forgottenAt, undefined);
+      assert.deepStrictEqual(again, {
+        failed: false,
+        result: `Remembered for this project, as ${anew.id}.`,
+      });
+      assert.deepStrictEqual(
+        Array.map(all, ({ text, projectId, forgottenAt }) => [
+          text,
+          projectId,
+          forgottenAt !== undefined,
+        ]),
+        [
+          ["Sofi flies from Lima.", rio.id, false],
+          ["Sofi is vegetarian.", undefined, true],
+          ["Juli pays.", undefined, false],
+          ["The office closes at five.", lima.id, false],
+          ["Sofi is vegetarian.", lima.id, false],
+        ],
+      );
+      assert.deepStrictEqual(
+        Array.map(yield* store.versions(anew.id), ({ source }) => source?.fromWeb),
+        [fromWeb],
       );
     }).pipe(Effect.provide(services)),
 );

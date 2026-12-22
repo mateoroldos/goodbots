@@ -12,6 +12,7 @@ export interface Interface {
    * Keeps `text` for the threads of `projectId`, or for every thread without one, recorded as `actor`'s activity.
    * `source` is the turn it was said in, when it was said in one. A text that project, or the global memories, holds
    * word for word is kept once: the memory that holds it answers, which may be a global one for a project's text.
+   * A forgotten memory doesn't count: its text is kept again, as a memory of its own with this source.
    */
   readonly remember: (
     text: Memory["text"],
@@ -21,6 +22,8 @@ export interface Interface {
   ) => Effect.Effect<Memory, ProjectNotFound>;
   /** Marks a memory forgotten, so no thread reads it, recorded as `actor`'s activity. Answers it. */
   readonly forget: (memoryId: MemoryId, actor: Actor) => Effect.Effect<Memory, MemoryNotFound>;
+  /** Brings a forgotten memory back, which undoes a forget, recorded as `actor`'s activity. Answers it. */
+  readonly unforget: (memoryId: MemoryId, actor: Actor) => Effect.Effect<Memory, MemoryNotFound>;
   /** What a thread reads: the memories of its project, when it is in one, and the global ones, without the forgotten. Oldest first. */
   readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
 }
@@ -73,7 +76,11 @@ export const layer = Layer.effect(
       return yield* store.forget(memoryId, yield* attributed(actor));
     });
 
-    return Service.of({ remember, forget, readableIn: store.readableIn });
+    const unforget = Effect.fn("Memories.unforget")(function* (memoryId: MemoryId, actor: Actor) {
+      return yield* store.unforget(memoryId, yield* attributed(actor));
+    });
+
+    return Service.of({ remember, forget, unforget, readableIn: store.readableIn });
   }),
 );
 
