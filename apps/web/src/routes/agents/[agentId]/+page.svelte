@@ -9,7 +9,7 @@
 </script>
 
 <div class="grid max-w-2xl gap-10 p-8">
-  <hgroup class="grid gap-2">
+  <hgroup class="grid gap-2 wrap-anywhere">
     <h1 class="text-2xl font-semibold tracking-tight">{agent?.name ?? agentId}</h1>
     {#if !agent}
       <p class="text-muted-foreground">

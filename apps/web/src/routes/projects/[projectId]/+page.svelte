@@ -23,7 +23,7 @@
 </script>
 
 <div class="grid max-w-2xl gap-10 p-8">
-  <hgroup class="grid gap-2">
+  <hgroup class="grid gap-2 wrap-anywhere">
     <h1 class="text-2xl font-semibold tracking-tight">{project.title}</h1>
     <p class="font-serif text-xl text-foreground/80">{project.status}</p>
   </hgroup>
@@ -33,7 +33,7 @@
     {#if threads.length === 0}
       <p class="text-muted-foreground">No thread yet. Start one below.</p>
     {:else}
-      <ul class="grid gap-1">
+      <ul class="grid gap-1 wrap-anywhere">
         {#each threads as thread (thread.id)}
           <li>
             <a
