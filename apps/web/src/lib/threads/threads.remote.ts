@@ -13,7 +13,8 @@ import { ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
 import { Array, DateTime, Effect, Match, Option, Result, Schema, Stream, absurd } from "effect";
 import type { CallLine } from "#lib/tools/call-view.ts";
-import { callLine } from "#lib/tools/call-view.ts";
+import { callDoing, callLine } from "#lib/tools/call-view.ts";
+import { callsDone } from "#lib/tools/calls-done.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { Written } from "#lib/threads/written.ts";
 
@@ -37,38 +38,47 @@ export const listThreads = query(() =>
 );
 
 /**
- * A tool the agent called in a reply: what it did, said the way you would, and whether it failed. Its id joins the
- * step's message id to the call's, as some providers reuse call ids across steps.
+ * A tool the agent called in a reply: what it does, said the way you would, and how far it is. Its id joins the step's
+ * message id to the call's, as some providers reuse call ids across steps.
  */
 export interface ToolLine {
   readonly id: string;
+  readonly name: string;
   readonly call: CallLine;
-  readonly failed: boolean;
-  /** Its turn waits on you to approve or deny it. */
-  readonly waiting: boolean;
+  /** `unanswered`: its turn ended before it answered, so it may have run. */
+  readonly state: "running" | "waiting" | "done" | "failed" | "unanswered";
 }
 
-/**
- * One row of the conversation as the page shows it: your message, what a turn has answered so far, or a summary
- * the agent reads in place of the rows before it. A reply's tool calls ride in its row, so the row stays one item
- * while the turn runs.
- */
-export interface Line {
+/** What you wrote, what the agent was told with it, or a summary the agent reads in place of the rows before it. */
+export interface Note {
   readonly id: string;
-  readonly kind:
-    | "sees"
-    | "yours"
-    | "summary"
-    | "working"
-    | "waiting"
-    | "agent"
-    | "problem"
-    | "stopped";
+  readonly kind: "yours" | "sees" | "summary";
+  readonly text: string;
+}
+
+/** What a turn answered so far. It stays one row while the turn runs, with the tools it called. */
+export interface Reply {
+  readonly id: string;
+  readonly kind: "working" | "waiting" | "agent" | "problem" | "stopped";
   readonly text: string;
   readonly tools: ReadonlyArray<ToolLine>;
+  /** What its finished tools did, in one line. */
+  readonly done: string;
+  /** When the turn started or, after waiting on you, went on. */
+  readonly since: string;
 }
 
-/** The tools a turn's steps called, in order, each with whether its result was a failure. Takes the turn's messages. */
+/** What an agent is writing: the turn it answers, the reply so far, and what it does meanwhile, when a tool runs. */
+export interface Draft {
+  readonly turnId: string;
+  readonly text: string;
+  readonly doing: string | undefined;
+}
+
+/** One row of the conversation as the page shows it. */
+export type Line = Note | Reply;
+
+/** The tools a turn's steps called, in order, each with how far it is. Takes the turn's messages. */
 const toolsOf = (
   turn: Turn,
   messages: ReadonlyArray<Message>,
@@ -79,25 +89,30 @@ const toolsOf = (
       return [];
     }
 
-    const failures = new Set(
-      Array.filterMap(message.parts, (part) =>
-        part.type === "tool-result" && part.isFailure ? Result.succeed(part.id) : Result.failVoid,
-      ),
-    );
+    /** How far a call is: its result says, or its turn while it has none. */
+    const stateOf = (callId: string): ToolLine["state"] => {
+      const result = message.parts.find(
+        (part) => part.type === "tool-result" && part.id === callId,
+      );
 
-    const answered = new Set(
-      Array.filterMap(message.parts, (part) =>
-        part.type === "tool-result" ? Result.succeed(part.id) : Result.failVoid,
-      ),
-    );
+      if (result?.type === "tool-result") {
+        return result.isFailure ? "failed" : "done";
+      }
+
+      return Match.value(turn.status).pipe(
+        Match.when("waiting", () => "waiting" as const),
+        Match.when("running", () => "running" as const),
+        Match.orElse(() => "unanswered" as const),
+      );
+    };
 
     return Array.filterMap(message.parts, (part) =>
       part.type === "tool-call"
         ? Result.succeed({
             id: `${message.id}/${part.id}`,
+            name: part.name,
             call: callLine({ call: part, isOutside: false }, { project, memory: undefined }),
-            failed: failures.has(part.id),
-            waiting: turn.status === "waiting" && !answered.has(part.id),
+            state: stateOf(part.id),
           })
         : Result.failVoid,
     );
@@ -147,8 +162,19 @@ const replyOf = (
   turn: Turn,
   messages: ReadonlyArray<Message>,
   project: Project | undefined,
-): Option.Option<Omit<Line, "id">> => {
+): Option.Option<Reply> => {
   const tools = toolsOf(turn, messages, project);
+
+  const work = {
+    id: turn.id,
+    tools,
+    done: callsDone(
+      Array.filterMap(tools, ({ name, state }) =>
+        state === "done" ? Result.succeed(name) : Result.failVoid,
+      ),
+    ),
+    since: DateTime.formatIso(turn.updatedAt),
+  };
 
   // A reply is its steps' text; a step that only called tools adds none.
   const text = Array.join(
@@ -163,17 +189,17 @@ const replyOf = (
 
   // How the turn ended comes first: a turn stopped or failed after some steps is not a finished reply.
   return Match.value(turn.status).pipe(
-    Match.when("running", () => Option.some({ kind: "working" as const, text: "", tools })),
-    Match.when("waiting", () => Option.some({ kind: "waiting" as const, text, tools })),
+    Match.when("running", () => Option.some({ kind: "working" as const, text, ...work })),
+    Match.when("waiting", () => Option.some({ kind: "waiting" as const, text, ...work })),
     Match.when("failed", () =>
-      Option.some({ kind: "problem" as const, text: problemOf(turn), tools }),
+      Option.some({ kind: "problem" as const, text: problemOf(turn), ...work }),
     ),
     Match.when("interrupted", () =>
-      Option.some({ kind: "stopped" as const, text: "Stopped.", tools }),
+      Option.some({ kind: "stopped" as const, text: "Stopped.", ...work }),
     ),
     Match.when(
       () => text !== "" || Array.isReadonlyArrayNonEmpty(tools),
-      () => Option.some({ kind: "agent" as const, text, tools }),
+      () => Option.some({ kind: "agent" as const, text, ...work }),
     ),
     Match.orElse(() => Option.none()),
   );
@@ -204,7 +230,7 @@ const withSummaries = (lines: ReadonlyArray<Line>, messages: ReadonlyArray<Messa
         () => placed.length,
       );
 
-      const row = { id: message.id, kind: "summary" as const, text: part.text, tools: [] };
+      const row = { id: message.id, kind: "summary" as const, text: part.text };
 
       return [...Array.take(placed, at), row, ...Array.drop(placed, at)];
     }),
@@ -231,16 +257,12 @@ const linesOf = ({ messages, turns }: Threads.Conversation, project: Project | u
                 id: `${message.id}/sees`,
                 kind: "sees" as const,
                 text,
-                tools: [],
               })),
-              { id: message.id, kind: "yours", text: textOf(message), tools: [] },
+              { id: message.id, kind: "yours", text: textOf(message) },
             ]
           : [],
       ),
-      ...Option.match(replyOf(turn, own, project), {
-        onSome: (reply) => [{ id: turn.id, ...reply }],
-        onNone: () => [],
-      }),
+      ...Option.toArray(replyOf(turn, own, project)),
     ];
   });
 
@@ -288,7 +310,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
 
 /**
  * What changed in this run of goodbots, kept current while a page is open: every thread's revision, the reply each
- * agent is writing, the threads whose agent is at work, and how many changes with activity were written. It takes no argument, so a tab holds one
+ * agent is writing with what it does meanwhile, the threads whose agent is at work, and how many changes with activity were written. It takes no argument, so a tab holds one
  * connection for it, opened by the layout: Kit closes a live query's connection only once the browser collects it,
  * and the browser allows six per address. Sent at most every 100ms.
  */
@@ -306,7 +328,20 @@ export const followInstall = query.live(() =>
       Stream.map(([{ run, revisions, drafts, working }, activity]) => ({
         run,
         revisions: Object.fromEntries(revisions),
-        drafts: Object.fromEntries(drafts),
+        // The first call running names what the agent does.
+        drafts: Object.fromEntries(
+          Array.map(
+            [...drafts],
+            ([
+              threadId,
+              {
+                turnId,
+                text,
+                calls: [first],
+              },
+            ]): [string, Draft] => [threadId, { turnId, text, doing: first && callDoing(first) }],
+          ),
+        ),
         working: Array.fromIterable(working),
         activity,
       })),

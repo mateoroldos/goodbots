@@ -11,7 +11,13 @@ const approval: WaitingApproval = {
   id: "apr_1",
   who: "Randal",
   isOutside: false,
-  call: { title: "Remember this", rest: [], approve: "Remember", decline: "Don't remember" },
+  call: {
+    title: "Remember this",
+    doing: "Remembering something",
+    rest: [],
+    approve: "Remember",
+    decline: "Don't remember",
+  },
   row: {
     kind: "approve",
     detail: "Sofi flies at noon",
