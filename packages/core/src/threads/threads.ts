@@ -91,6 +91,8 @@ export interface Followed {
   readonly run: string;
   readonly revisions: ReadonlyMap<ThreadId, number>;
   readonly drafts: ReadonlyMap<ThreadId, Draft>;
+  /** The threads whose agent is at work: a turn runs or is about to. One that waits on you is not. */
+  readonly working: ReadonlySet<ThreadId>;
 }
 
 /** Conversations between you and an agent. Each thread runs one turn at a time, whoever sends. */
@@ -132,7 +134,7 @@ export interface Interface {
   /** The thread as stored now. */
   readonly conversation: (threadId: ThreadId) => Effect.Effect<Conversation, ThreadNotFound>;
   /**
-   * Every thread's revision and draft now, then again after each change: one stream for all threads, so a reader
+   * Every thread's revision and draft, and which are at work, now, then again after each change: one stream for all threads, so a reader
    * follows any of them at once, and reads a conversation again when its revision moves past it. A draft is the
    * reply a running turn has written so far, held in memory only: the turn stores the finished reply as a message,
    * and a turn that ends early drops it.
@@ -266,6 +268,16 @@ export const layer = Layer.effect(
       SubscriptionRef.update(revisions, (current) =>
         new Map(current).set(threadId, (current.get(threadId) ?? 0) + 1),
       );
+
+    const working = Effect.map(
+      store.unfinished,
+      (turns) =>
+        new Set(
+          Array.filterMap(turns, ({ threadId, status }) =>
+            status === "waiting" ? Result.failVoid : Result.succeed(threadId),
+          ),
+        ),
+    );
 
     const advance = (turnId: TurnId, event: Event) =>
       Effect.tap(store.advance(turnId, event), ({ threadId }) => changed(threadId));
@@ -1100,9 +1112,14 @@ export const layer = Layer.effect(
       history: store.history,
       conversation: read,
       follow: Stream.zipLatestWith(
-        SubscriptionRef.changes(revisions),
+        // A turn's status moves its thread's revision, so what works is read once for each change, not for each draft.
+        SubscriptionRef.changes(revisions).pipe(
+          Stream.mapEffect((revisions) =>
+            Effect.map(working, (working) => ({ revisions, working })),
+          ),
+        ),
         SubscriptionRef.changes(drafts),
-        (revisions, drafts) => ({ run: thisRun, revisions, drafts }),
+        (changed, drafts) => ({ run: thisRun, ...changed, drafts }),
       ),
     });
   }),

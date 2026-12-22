@@ -1,0 +1,150 @@
+<script lang="ts">
+  import { afterNavigate, goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
+  import FolderIcon from "phosphor-svelte/lib/FolderIcon";
+  import HouseIcon from "phosphor-svelte/lib/HouseIcon";
+  import PlusIcon from "phosphor-svelte/lib/PlusIcon";
+  import TrayIcon from "phosphor-svelte/lib/TrayIcon";
+  import { Button } from "@goodbots/ui/ui/button";
+  import {
+    Sidebar,
+    SidebarContent,
+    SidebarGroup,
+    SidebarGroupContent,
+    SidebarGroupLabel,
+    SidebarHeader,
+    SidebarMenu,
+    useSidebar,
+  } from "@goodbots/ui/ui/sidebar";
+  import { listAgents } from "#lib/agents/agents.remote.ts";
+  import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import CreateProjectDialog from "#lib/projects/CreateProjectDialog.svelte";
+  import { listProjects } from "#lib/projects/projects.remote.ts";
+  import { isNewThreadKey, newThreadHref } from "#lib/sidebar/new-thread.ts";
+  import SidebarLink from "#lib/sidebar/SidebarLink.svelte";
+  import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
+  import Age from "#lib/time/Age.svelte";
+
+  const sidebar = useSidebar();
+
+  // Live: the counts change as your agents ask and as you decide, from any tab.
+  const waiting = $derived(await waitingOnYou());
+  const working = $derived((await followInstall()).working);
+  const agents = $derived(await listAgents());
+  const projects = $derived(await listProjects());
+  const threads = $derived(await listThreads());
+
+  const waitingIn = (projectId: string) =>
+    waiting.filter(({ project }) => project?.id === projectId).length;
+
+  const waitingInThread = (threadId: string) =>
+    waiting.filter(({ thread }) => thread?.id === threadId).length;
+
+  const letters = new Intl.Segmenter();
+
+  /** The first letter of the thread's agent, or its emoji, standing in for its face. */
+  function initialOf(agentId: string) {
+    const [first] = letters.segment(agents.find(({ id }) => id === agentId)?.name ?? "?");
+
+    return first?.segment.toUpperCase();
+  }
+
+  // On a phone it is a sheet over the page: it goes once you chose where to go.
+  afterNavigate(() => sidebar.setOpenMobile(false));
+</script>
+
+<svelte:window
+  onkeydown={(event) => {
+    if (isNewThreadKey(event)) {
+      event.preventDefault();
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- `newThreadHref` resolves it
+      void goto(newThreadHref(page, threads));
+    }
+  }}
+/>
+
+<Sidebar>
+  <SidebarHeader class="gap-4 p-2 pt-4">
+    <a href={resolve("/")} class="w-fit px-2 font-serif text-xl font-medium tracking-tight"
+      >goodbots</a
+    >
+    <Button
+      href={newThreadHref(page, threads)}
+      variant="outline"
+      class="justify-start gap-2 px-2 max-md:h-11"
+      aria-keyshortcuts="c"
+    >
+      <PlusIcon />New thread
+      <kbd aria-hidden="true" class="ml-auto font-sans text-xs text-muted-foreground max-md:hidden"
+        >C</kbd
+      >
+    </Button>
+  </SidebarHeader>
+
+  <SidebarContent>
+    <SidebarGroup>
+      <SidebarMenu>
+        <SidebarLink href={resolve("/")} isActive={page.url.pathname === "/"}>
+          <HouseIcon />Home
+        </SidebarLink>
+        <SidebarLink href={resolve("/")} waiting={waiting.length}>
+          <TrayIcon />Needs you
+        </SidebarLink>
+      </SidebarMenu>
+    </SidebarGroup>
+
+    <SidebarGroup>
+      <SidebarGroupLabel class="text-muted-foreground">Projects</SidebarGroupLabel>
+      <CreateProjectDialog />
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {#each projects as project (project.id)}
+            <SidebarLink
+              href={resolve("/projects/[projectId]", { projectId: project.id })}
+              isActive={page.params.projectId === project.id}
+              waiting={waitingIn(project.id)}
+            >
+              <FolderIcon /><span class="truncate">{project.title}</span>
+            </SidebarLink>
+          {/each}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+
+    {#if threads.length > 0}
+      <SidebarGroup>
+        <SidebarGroupLabel class="text-muted-foreground">Threads</SidebarGroupLabel>
+        <SidebarGroupContent>
+          <SidebarMenu>
+            {#each threads as thread (thread.id)}
+              <SidebarLink
+                href={resolve("/threads/[threadId]", { threadId: thread.id })}
+                isActive={page.params.threadId === thread.id}
+                waiting={waitingInThread(thread.id)}
+              >
+                <span class="relative shrink-0">
+                  <span
+                    aria-hidden="true"
+                    class="grid size-4 place-items-center rounded-[4px] bg-foreground/75 text-[9px] font-semibold text-background"
+                    >{initialOf(thread.agentId)}</span
+                  >
+                  {#if working.includes(thread.id)}
+                    <span
+                      class="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-success ring-2 ring-sidebar"
+                      ><span class="sr-only">Working:</span></span
+                    >
+                  {/if}
+                </span>
+                <span class="truncate">{thread.title}</span>
+                {#snippet end()}
+                  <span class="text-xs text-muted-foreground"><Age at={thread.startedAt} /></span>
+                {/snippet}
+              </SidebarLink>
+            {/each}
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    {/if}
+  </SidebarContent>
+</Sidebar>
