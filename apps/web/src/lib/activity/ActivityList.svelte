@@ -8,9 +8,7 @@
   import { byDay } from "#lib/activity/days.ts";
   import { showMore } from "#lib/page/show-more.ts";
   import { followInstall } from "#lib/threads/threads.remote.ts";
-  import { clock } from "#lib/time/clock.svelte.ts";
-
-  const time = clock();
+  import { clock } from "#lib/time/clock.ts";
 
   const step = 50;
 
@@ -63,7 +61,7 @@
   <p class="text-muted-foreground">What you and your agents change shows here.</p>
 {/if}
 
-{#each byDay(shown.lines, time.now) as [day, lines] (day)}
+{#each byDay(shown.lines, clock.now) as [day, lines] (day)}
   <section class="grid gap-1 text-sm">
     <h2 class="text-xs font-medium text-muted-foreground">{day}</h2>
     <ol class="divide-y">
