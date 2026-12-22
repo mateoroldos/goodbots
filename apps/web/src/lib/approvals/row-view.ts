@@ -9,10 +9,17 @@ import { readable } from "#lib/text/agent-text.ts";
 export interface RowView {
   /** What a row to open first acts on, in short, to tell it from the others of its tool. */
   readonly about: string | undefined;
-  /** Who asks and in which project, after what it acts on when a row to approve doesn't say that elsewhere. */
-  readonly beside: string;
+  readonly beside: Beside;
   /** What the row shows to be approved on its own. Without it, you open the approval first. */
   readonly quick: Quick | undefined;
+}
+
+/** What a row says after its title, in this order. */
+export interface Beside {
+  /** What the call acts on, when a row to approve doesn't say it elsewhere. */
+  readonly on: string | undefined;
+  readonly project: string | undefined;
+  readonly who: string;
 }
 
 /** With the title and what is beside it, everything the approval would allow, in full. */
@@ -101,20 +108,24 @@ export const rowView = (asked: Asked, around: Around, who: string): RowView => {
   const { title, on, words, rest } = callView(asked, around);
   const { project } = around;
 
-  const by = [
-    who,
-    ...(asked.isOutside ? ["outside goodbots"] : []),
-    ...(project === undefined ? [] : [`in ${readable(project.title)}`]),
-  ].join(", ");
+  const by = {
+    project: project && readable(project.title),
+    who: asked.isOutside ? `${who}, outside goodbots` : who,
+  };
 
   const detail = words ?? on;
-  const beside = words === undefined || on === undefined ? by : `${on} · ${by}`;
+  const beside: Beside = { on: words && on, ...by };
 
   const canApprove =
     !asked.isOutside &&
     rest.length === 0 &&
     isRoutine(asked.ruledBy) &&
-    fits(most.heading, `${title} ${beside}`);
+    fits(
+      most.heading,
+      Array.filter([title, beside.on, beside.project, beside.who], Predicate.isNotUndefined).join(
+        " · ",
+      ),
+    );
 
   return canApprove && detail !== undefined && fits(most.detail, detail)
     ? { about: undefined, beside, quick: { detail, isAddress: words === undefined } }
@@ -124,7 +135,7 @@ export const rowView = (asked: Asked, around: Around, who: string): RowView => {
             readable(inShort(text)),
           ),
         ),
-        beside: by,
+        beside: { on: undefined, ...by },
         quick: undefined,
       };
 };

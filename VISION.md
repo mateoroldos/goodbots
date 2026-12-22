@@ -35,7 +35,7 @@ When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights s
 - Agents are text files you write. They learn by proposing a diff; they never edit themselves.
 - Every action lands in the project's activity, with the rule that allowed it.
 - The core knows no provider. WhatsApp, Gmail and Claude Code are connections like any other.
-- Each screen answers "what needs me?" first. Clarity beats features.
+- Home starts with writing, and what needs you is always in sight. Clarity beats features.
 - Self-hosted first: your data, agents and keys stay with you. The source is public under the FSL; each release becomes Apache 2.0 after two years.
 
 ## Order

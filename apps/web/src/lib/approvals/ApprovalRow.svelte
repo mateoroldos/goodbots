@@ -10,7 +10,7 @@
 
   interface Props {
     approval: Waiting;
-    /** The first that still waits: the page's one filled button. */
+    /** The first that still waits, when its button is the page's one filled button. */
     isFirst: boolean;
     /** Changes when the row moves, so a press meant for another row doesn't approve this one. */
     place: string;
@@ -87,8 +87,12 @@
         {#if about}<span><AgentText text={about} /></span>{/if}
         <!-- An age keeps one width, so a row never grows or shrinks as it ticks. -->
         <span class="text-muted-foreground max-sm:order-last"
-          ><span id={besideId}><AgentText text={beside} /></span><span
-            class="ml-1.5 inline-block w-8 text-xs sm:hidden"><Age at={approval.askedAt} /></span
+          ><span id={besideId}
+            >{#if beside.on}<AgentText text={beside.on} /> ·&nbsp;{/if}{#if beside.project}<span
+                class="text-foreground"><AgentText text={beside.project} /></span
+              >,&nbsp;{/if}<AgentText text={beside.who} /></span
+          ><span class="ml-1.5 inline-block w-8 text-xs sm:hidden"
+            ><Age at={approval.askedAt} /></span
           ></span
         >
         {#if quick}
