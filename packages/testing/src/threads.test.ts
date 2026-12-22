@@ -1006,6 +1006,7 @@ it.effect("drafts the reply as it streams, then drops the draft once the reply i
 
     assert.deepStrictEqual(drafts, [
       Option.none(),
+      Option.some(""),
       Option.some("Yes, "),
       Option.some("Yes, she's "),
       Option.some("Yes, she's booked."),
@@ -1770,7 +1771,7 @@ it.effect(
     ),
 );
 
-it.effect("drafts a turn's steps as one reply, each step's text a new paragraph", () =>
+it.effect("drafts a turn's steps as one reply, a paragraph each, and the call that runs", () =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;
     const thread = yield* startFlights;
@@ -1796,9 +1797,15 @@ it.effect("drafts a turn's steps as one reply, each step's text a new paragraph"
     yield* watching.await;
     yield* settled(thread.id, "Book Sofi");
 
+    const drafts = Array.getSomes(yield* Fiber.join(seen));
+
     assert.deepStrictEqual(
-      Option.map(Array.last(Array.getSomes(yield* Fiber.join(seen))), ({ text }) => text),
-      Option.some("Booking Sofi.\n\nDone, Sofi is booked."),
+      Option.map(Array.last(drafts), ({ text, calls }) => ({ text, calls })),
+      Option.some({ text: "Booking Sofi.\n\nDone, Sofi is booked.", calls: [] }),
+    );
+
+    assert.isTrue(
+      Array.some(drafts, ({ calls }) => Array.some(calls, ({ name }) => name === "Book")),
     );
   }).pipe(
     Effect.provide(
@@ -2710,6 +2717,84 @@ it.effect(
   },
 );
 
+it.effect("drafts each approved call as it runs, after what the agent said before it asked", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const approvals = yield* Approvals.Service;
+    const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
+    const watching = yield* Latch.make();
+
+    // Until the draft goes for the second time: once the turn waits, and once it is done.
+    const seen = yield* Effect.forkChild(
+      draftOf(threads, thread.id).pipe(
+        Stream.tap(() => watching.open),
+        Stream.drop(1),
+        Stream.mapAccum(
+          () => 0,
+          (gone, draft) => {
+            const now = Option.isNone(draft) ? gone + 1 : gone;
+
+            return [now, [{ draft, now }]];
+          },
+        ),
+        Stream.takeUntil(({ now }) => now === 2),
+        Stream.map(({ draft }) =>
+          Option.match(draft, {
+            onNone: () => "gone",
+            onSome: ({ text, calls }) => [text, ...Array.map(calls, ({ id }) => id)],
+          }),
+        ),
+        Stream.runCollect,
+      ),
+    );
+
+    yield* watching.await;
+
+    const { turnId } = yield* post(thread.id, "Book Sofi");
+
+    yield* reached(thread.id, turnId, (status) => status === "waiting");
+    yield* Effect.forEach(yield* approvals.pending, ({ id }) =>
+      approvals.decide(id, "approved", Actor.cases.You.make({})),
+    );
+
+    assert.deepStrictEqual(yield* Fiber.join(seen), [
+      [""],
+      ["May "],
+      ["May I "],
+      ["May I book?"],
+      ["May I book?", "call-1-1"],
+      ["May I book?", "call-1-1", "call-1-2"],
+      ["May I book?", "call-1-2"],
+      ["May I book?"],
+      "gone",
+      ["May I book?\n\n"],
+      ["May I book?\n\n", "call-1-1"],
+      ["May I book?\n\n"],
+      ["May I book?\n\n", "call-1-2"],
+      ["May I book?\n\n"],
+      ["May I book?\n\nBooked."],
+      "gone",
+    ]);
+  }).pipe(
+    Effect.provide(
+      Threads.layer.pipe(
+        Layer.provideMerge(
+          carefulWith([
+            Effect.succeed({
+              text: "May I book?",
+              calls: [
+                { tool: "Book", params: { name: "Sofi" } },
+                { tool: "Book", params: { name: "Juli" } },
+              ],
+            }),
+            Effect.succeed("Booked."),
+          ]),
+        ),
+      ),
+    ),
+  ),
+);
+
 it.effect("keeps each approved call's result when a later one fails, and goes on", () =>
   Effect.gen(function* () {
     const store = yield* ThreadStore.Service;
@@ -2775,6 +2860,11 @@ it.effect(
       yield* threads.stop(thread.id);
 
       const turn = yield* ended(thread.id, turnId);
+
+      assert.deepStrictEqual(
+        yield* Stream.runHead(draftOf(threads, thread.id)),
+        Option.some(Option.none()),
+      );
 
       yield* settled(thread.id, "Never mind");
 

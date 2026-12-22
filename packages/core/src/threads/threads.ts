@@ -1,6 +1,13 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
-import { Author, Message, MessageId, MessageIdTaken, readOutside } from "@goodbots/domain/message";
+import {
+  Author,
+  Message,
+  MessageId,
+  MessageIdTaken,
+  readOutside,
+  textOf,
+} from "@goodbots/domain/message";
 import type { FirstMessage, Usage } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Settings as Install } from "@goodbots/domain/settings";
@@ -22,6 +29,7 @@ import {
   Fiber,
   FiberMap,
   Layer,
+  Match,
   Option,
   RcMap,
   Ref,
@@ -81,6 +89,8 @@ export interface Conversation {
 export interface Draft {
   readonly turnId: TurnId;
   readonly text: string;
+  /** The calls running now, the first to start first. */
+  readonly calls: ReadonlyArray<Steps.Call>;
 }
 
 /**
@@ -511,13 +521,59 @@ export const layer = Layer.effect(
       return true;
     });
 
-    /** Adds `delta` to the draft of the turn's reply. */
-    const write = ({ thread, turnId }: Snapshot, delta: string) =>
-      SubscriptionRef.update(drafts, (current) =>
-        new Map(current).set(thread.id, {
+    /** Changes the draft of the turn's reply. */
+    const redraft = (
+      { thread, turnId }: Snapshot,
+      change: (draft: Draft) => Partial<Pick<Draft, "text" | "calls">>,
+    ) =>
+      SubscriptionRef.update(drafts, (current) => {
+        const draft = current.get(thread.id) ?? { turnId, text: "", calls: [] };
+
+        return new Map(current).set(thread.id, { ...draft, ...change(draft) });
+      });
+
+    /** Starts the draft over from the text of the turn's steps in `stored`, as what it said before stays said. */
+    const startOver = (
+      { thread, turnId }: Pick<Snapshot, "thread" | "turnId">,
+      stored: ReadonlyArray<Message>,
+    ) =>
+      SubscriptionRef.update(drafts, (current) => {
+        const said = Array.filter(
+          Array.map(stepsIn(stored, turnId), textOf),
+          (text) => text !== "",
+        );
+
+        return new Map(current).set(thread.id, {
           turnId,
-          text: (current.get(thread.id)?.text ?? "") + delta,
-        }),
+          text: Array.join(
+            Array.map(said, (text) => `${text}\n\n`),
+            "",
+          ),
+          calls: [],
+        });
+      });
+
+    /** Adds `delta` to the draft. */
+    const write = (snapshot: Snapshot, delta: string) =>
+      redraft(snapshot, ({ text }) => ({ text: text + delta }));
+
+    const starts = (snapshot: Snapshot, { id, name, params }: Steps.Call) =>
+      redraft(snapshot, ({ calls }) => ({ calls: [...calls, { id, name, params }] }));
+
+    const ends = (snapshot: Snapshot, callId: string) =>
+      redraft(snapshot, ({ calls }) => ({ calls: Array.filter(calls, ({ id }) => id !== callId) }));
+
+    /** Follows a step's calls in the draft: each from its start to its result, or until it asks you. */
+    const followCall = (snapshot: Snapshot, part: Steps.Part) =>
+      Match.value(part).pipe(
+        Match.when({ type: "tool-call" }, (call) => starts(snapshot, call)),
+        Match.when({ type: "tool-result" }, ({ id, preliminary }) =>
+          preliminary ? Effect.void : ends(snapshot, id),
+        ),
+        Match.when({ type: "tool-approval-request" }, ({ toolCallId }) =>
+          ends(snapshot, toolCallId),
+        ),
+        Match.orElse(() => Effect.void),
       );
 
     /**
@@ -579,6 +635,7 @@ export const layer = Layer.effect(
           Stream.tap((part) =>
             StepParts.tellsCalls(part) ? Ref.update(ran, Array.append(part)) : Effect.void,
           ),
+          Stream.tap((part) => followCall(snapshot, part)),
           Stream.runCollect,
           Effect.onError(() =>
             Effect.flatMap(Ref.get(ran), (seen) => keepRan(thread, turnId, last, seen)),
@@ -659,12 +716,12 @@ export const layer = Layer.effect(
     const answer = Effect.fn("Threads.answer")(function* (snapshot: Snapshot) {
       const { thread, turnId } = snapshot;
 
-      // A model that answers after another failed starts the draft over, and goes on from the steps stored.
-      yield* forget(thread.id);
+      const stored = yield* store.history(thread.id);
 
-      const earlier = stepsIn(yield* store.history(thread.id), turnId).length;
+      // A model that answers after another failed drops what that one wrote, and goes on from the steps stored.
+      yield* startOver(snapshot, stored);
 
-      return yield* step(snapshot, earlier + 1);
+      return yield* step(snapshot, stepsIn(stored, turnId).length + 1);
     });
 
     /** Every turn ends: done, failed with a short reason, or interrupted. */
@@ -756,6 +813,8 @@ export const layer = Layer.effect(
 
           const stored = yield* store.history(thread.id);
 
+          yield* startOver(snapshot, stored);
+
           const last = yield* Effect.fromOption(Array.last(stepsIn(stored, turnId))).pipe(
             Effect.orDie,
           );
@@ -792,13 +851,15 @@ export const layer = Layer.effect(
                   ? { isFailure: true, result: denied }
                   : Option.isSome(never)
                     ? { isFailure: true, result: ToolRules.refusal(never.value) }
-                    : yield* steps
-                        .call(thread, call, yield* heldIn(thread, stored), turnId)
-                        .pipe(
-                          Effect.catch((error) =>
-                            Effect.succeed({ isFailure: true, result: error.message }),
-                          ),
-                        );
+                    : yield* starts(snapshot, call).pipe(
+                        Effect.andThen(
+                          steps.call(thread, call, yield* heldIn(thread, stored), turnId),
+                        ),
+                        Effect.catch((error) =>
+                          Effect.succeed({ isFailure: true, result: error.message }),
+                        ),
+                        Effect.ensuring(ends(snapshot, call.id)),
+                      );
 
                 // Stored as each call ends, so one that ran keeps its result whatever the next one does.
                 yield* store.answer(last.id, [
@@ -811,7 +872,7 @@ export const layer = Layer.effect(
           return yield* reply(snapshot);
         });
 
-        return yield* lock.withPermit(resuming);
+        return yield* lock.withPermit(Effect.ensuring(resuming, forget(thread.id)));
       }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
 
     /** Resumes a waiting turn once you decided every call it asked about; until then it waits. */
