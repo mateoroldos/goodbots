@@ -5,7 +5,7 @@
   import { activity } from "#lib/activity/activity.remote.ts";
   import ActivityLine from "#lib/activity/ActivityLine.svelte";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
-  import { byDay } from "#lib/activity/pages.ts";
+  import { byDay } from "#lib/activity/days.ts";
   import { showMore } from "#lib/page/show-more.ts";
   import { followInstall } from "#lib/threads/threads.remote.ts";
   import { clock } from "#lib/time/clock.svelte.ts";

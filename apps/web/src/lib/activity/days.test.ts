@@ -1,5 +1,5 @@
 import { afterEach, assert, it, vi } from "vitest";
-import { byDay, midnight } from "./pages.ts";
+import { byDay, midnight } from "./days.ts";
 
 afterEach(() => void vi.unstubAllEnvs());
 

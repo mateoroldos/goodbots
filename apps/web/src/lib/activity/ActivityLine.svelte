@@ -1,10 +1,10 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
-  import type { Line } from "#lib/activity/activity.remote.ts";
+  import type { ActivityLine } from "#lib/activity/activity.remote.ts";
   import CallLine from "#lib/tools/CallLine.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
 
-  let { line }: { line: Line } = $props();
+  let { line }: { line: ActivityLine } = $props();
 
   const hour = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 </script>
