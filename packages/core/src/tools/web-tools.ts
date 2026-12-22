@@ -45,7 +45,7 @@ const titleChars = 200;
  * `text` on one line, without control tokens or characters that hide or reorder text: text from the web, safe to set
  * in a result.
  */
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text
     .replaceAll(/\p{Cf}/gu, "")
     .replaceAll(/\p{Cc}/gu, " ")

@@ -51,6 +51,7 @@ import { StepParts } from "./step-parts.ts";
 import { StepPrompt } from "./step-prompt.ts";
 import { Summary } from "./summary.ts";
 import { Title } from "./title.ts";
+import { MemoryStore } from "../memory/memory-store.ts";
 import { ProjectStore } from "../projects/project-store.ts";
 import { ThreadStore } from "./thread-store.ts";
 
@@ -214,6 +215,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* ThreadStore.Service;
     const projects = yield* ProjectStore.Service;
+    const memories = yield* MemoryStore.Service;
     const agents = yield* Agents.Service;
     const versions = yield* Versions.Service;
     const models = yield* Models.Service;
@@ -845,17 +847,17 @@ export const layer = Layer.effect(
       const turnId = TurnId.fromUuid(yield* random.uuidV7());
       const now = yield* DateTime.now;
 
-      // A project thread's agent reads where the project stands with your first message, then once it changed.
-      const context = yield* Option.match(Option.fromNullishOr(thread.projectId), {
-        onNone: () => Effect.succeed(Option.none<string>()),
-        onSome: (projectId) =>
-          Effect.gen(function* () {
-            const told = ProjectContext.latest(yield* store.history(threadId));
-            const current = ProjectContext.of(yield* projects.get(projectId).pipe(Effect.orDie));
+      // The agent reads where the project stands and what is remembered with your first message, then once
+      // either changed.
+      const project =
+        thread.projectId === undefined
+          ? Option.none()
+          : Option.some(yield* projects.get(thread.projectId).pipe(Effect.orDie));
 
-            return Option.contains(told, current) ? Option.none<string>() : Option.some(current);
-          }),
-      });
+      const context = ProjectContext.next(
+        ProjectContext.latest(yield* store.history(threadId)),
+        ProjectContext.of(project, yield* memories.readableIn(thread.projectId)),
+      );
 
       const yours = Message.make({
         id: messageId,
