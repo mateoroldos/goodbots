@@ -1,5 +1,6 @@
 <script lang="ts">
   import "../app.css";
+  import { page } from "$app/state";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
@@ -29,7 +30,10 @@
   <AppSidebar />
 
   <SidebarInset id="content" tabindex={-1} class="min-h-0 min-w-0 outline-none">
-    <PhoneHeader />
+    <!-- A thread has its own, with a way back, unless it couldn't be read. -->
+    {#if page.params.threadId === undefined || page.error}
+      <PhoneHeader />
+    {/if}
     <div class="min-h-0 flex-1 overflow-y-auto">
       {@render children()}
     </div>
