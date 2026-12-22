@@ -248,9 +248,9 @@ const linesOf = ({ messages, turns }: Threads.Conversation, project: Project | u
 };
 
 /**
- * A thread's title, its agent's name, or its id once no file has it, its lines, whether its turn read outside goodbots, whether a turn is
- * unfinished, which you can stop, and the revision it was read at. A page reads it again once `followInstall` shows a
- * later revision.
+ * A thread's title, its project, its agent's name, or its id once no file has it, its lines, whether its turn read
+ * outside goodbots, whether a turn is unfinished, which you can stop, and the revision it was read at. A page reads it
+ * again once `followInstall` shows a later revision.
  */
 export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
   CoreRuntime.run(
@@ -270,6 +270,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
       return {
         title: current.thread.title,
         isUnnamed: current.thread.named === "message",
+        project: project && { id: project.id, title: project.title },
         agent: agent.name,
         agentId: current.thread.agentId,
         agentIsGone: agent.isGone,

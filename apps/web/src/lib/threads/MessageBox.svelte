@@ -3,9 +3,9 @@
   import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
   import type { RemoteForm } from "$app/server";
   import { navigating } from "$app/state";
-  import { isHttpError } from "@sveltejs/kit";
   import { Button } from "@goodbots/ui/ui/button";
   import { Textarea } from "@goodbots/ui/ui/textarea";
+  import { attempt } from "#lib/attempt.ts";
   import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
   import type { Unsent } from "#lib/threads/unsent.svelte.ts";
 
@@ -21,7 +21,7 @@
     children: Snippet;
     /** What you choose for it, under the text. Without it, the box is one line. */
     under?: Snippet;
-    /** What stands beside Send. */
+    /** What takes Send's place until you write, then stands beside it. */
     beside?: Snippet | undefined;
     /** Runs once it is sent, unless you left meanwhile. */
     onsent?: () => Promise<void>;
@@ -53,17 +53,15 @@
     failure = undefined;
 
     // A send that fails stays here to send again, where Kit would otherwise replace the page with its error page.
-    try {
+    failure = await attempt(async () => {
       const isSent = await draft.send(() => sending.submit());
 
       if (isSent && sending.element.isConnected && navigating.to === null) {
+        // Send can go with the words it sent.
+        sending.element.querySelector("textarea")?.focus();
         await onsent?.();
       }
-    } catch (error) {
-      failure = isHttpError(error)
-        ? error.body.message
-        : "Couldn't reach goodbots. Send again once you're back online.";
-    }
+    }, "Send again");
   })}
   class="grid grid-cols-1 gap-2"
 >
@@ -82,7 +80,7 @@
       {placeholder}
       rows={1}
       class={[
-        "max-h-80 min-w-0 resize-none border-0 bg-transparent px-4 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent",
+        "max-h-80 min-w-0 resize-none border-0 bg-transparent px-4 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent placeholder:truncate",
         under ? "pt-4 md:text-base" : "min-h-0 flex-1 py-3.5",
       ]}
       required
@@ -99,21 +97,23 @@
 
       <div class="ml-auto flex items-center gap-2">
         {@render beside?.()}
-        <!-- Filled once there is something to send. It waits with `aria-disabled`: `disabled` would drop the focus a
+        {#if !beside || !isEmpty}
+          <!-- Filled once there is something to send. It waits with `aria-disabled`: `disabled` would drop the focus a
              failed send needs to try again. -->
-        <Button
-          type="submit"
-          size="icon"
-          variant={isEmpty ? "secondary" : "default"}
-          class="rounded-full aria-disabled:opacity-50 max-sm:size-11"
-          aria-label="Send"
-          aria-disabled={form.pending > 0}
-          onclick={(event) => {
-            if (form.pending > 0) {
-              event.preventDefault();
-            }
-          }}><ArrowUpIcon weight="bold" /></Button
-        >
+          <Button
+            type="submit"
+            size="icon"
+            variant={isEmpty ? "secondary" : "default"}
+            class="rounded-full aria-disabled:opacity-50 max-md:size-11"
+            aria-label="Send"
+            aria-disabled={form.pending > 0}
+            onclick={(event) => {
+              if (form.pending > 0) {
+                event.preventDefault();
+              }
+            }}><ArrowUpIcon weight="bold" /></Button
+          >
+        {/if}
       </div>
     </div>
   </div>
