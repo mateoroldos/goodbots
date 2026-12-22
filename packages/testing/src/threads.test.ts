@@ -513,6 +513,9 @@ it.effect.prop(
         );
       }).pipe(Effect.provide(threadsWith(Array.map(answers, tracked))));
     }),
+  // A hundred threads, each on its own database with a turn per answer: two seconds alone, and several times that
+  // while every package's tests run at once.
+  { timeout: 30_000 },
 );
 
 it.effect(
