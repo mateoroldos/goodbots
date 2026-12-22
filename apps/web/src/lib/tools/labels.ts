@@ -29,12 +29,6 @@ export const labelOf = ({ name, params }: Pick<ToolCallPart, "name" | "params">)
     Match.orElse(() => name),
   );
 
-/** What approving a call does, on its button: a page's link on a new site allows the site. */
-export const approveLabel = (ruledBy: RuledBy | undefined) =>
-  ruledBy !== undefined && RuledBy.guards.NewSite(ruledBy)
-    ? `Allow ${ruledBy.site} for this thread`
-    : "Approve";
-
 /** What made a call ask you first, as a sentence. */
 export const whyAsked = (ruledBy: RuledBy) =>
   RuledBy.match(ruledBy, {

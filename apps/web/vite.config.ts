@@ -8,6 +8,12 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     {
+      // Vitest would load Svelte's server build, which mounts nothing.
+      name: "goodbots:mount-in-tests",
+      config: () =>
+        process.env["VITEST"] === undefined ? undefined : { resolve: { conditions: ["browser"] } },
+    },
+    {
       // A worker runs from a file of its own, which the server build wouldn't otherwise make: `@goodbots/web-http`
       // converts pages in one, and looks for it beside the built code.
       name: "goodbots:conversion-worker",

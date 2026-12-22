@@ -3,7 +3,11 @@
   import { isHttpError } from "@sveltejs/kit";
   import HandIcon from "phosphor-svelte/lib/HandIcon";
   import { Button } from "@goodbots/ui/ui/button";
+  import ApprovalCard from "#lib/approvals/ApprovalCard.svelte";
+  import CallTitle from "#lib/approvals/CallTitle.svelte";
   import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import AgentText from "#lib/text/AgentText.svelte";
+  import Age from "#lib/time/Age.svelte";
 
   // Live: an agent's request appears here as it asks, and leaves once you decide it, from any tab.
   const waiting = $derived(await waitingOnYou());
@@ -18,8 +22,14 @@
   let deciding = $state<string>();
   let failed = $state<string>();
 
-  // Set by a decision, so the next card takes focus then, and not on load.
+  // Set by a decision or a review, so the card that opens takes focus then, and not on load.
   let refocus = false;
+
+  function review(approvalId: string) {
+    chosen = approvalId;
+    failed = undefined;
+    refocus = true;
+  }
 
   async function decideOpen(approvalId: string, decision: "approved" | "denied") {
     deciding = approvalId;
@@ -29,6 +39,8 @@
     try {
       await decide({ approvalId, decision });
     } catch (error) {
+      // This card stays, so whichever opens later isn't your doing.
+      refocus = false;
       failed = isHttpError(error)
         ? error.body.message
         : "Couldn't reach goodbots. Decide again once you're back online.";
@@ -47,62 +59,37 @@
 </script>
 
 {#if open}
-  <section aria-label="Waiting on you" class="grid grid-cols-1 gap-1">
+  <section aria-label="Needs you" class="grid grid-cols-1 gap-1">
     {#key open.id}
-      <article class="grid gap-3 rounded-xl bg-muted p-4">
-        <header class="flex items-baseline gap-2.5">
-          <HandIcon class="size-4 shrink-0 translate-y-0.5 text-brand" aria-hidden="true" />
-          <h2
-            tabindex="-1"
-            {@attach focusTitle}
-            class="min-w-0 flex-1 font-medium break-words outline-none"
-          >
-            {open.what}
-          </h2>
-          {#if open.project}
-            <a
-              href={resolve("/projects/[projectId]", { projectId: open.project.id })}
-              class="text-xs text-muted-foreground hover:underline">{open.project.title}</a
-            >
-          {/if}
-        </header>
-
-        {#if open.reason}
-          <p class="font-serif text-lg leading-snug text-pretty">{open.reason}</p>
-        {/if}
-
-        <!-- The exact call it runs, so you approve what happens, not a summary of it. -->
-        <div class="grid gap-1 text-xs text-muted-foreground">
-          <p>
-            {#if open.thread}
-              {open.who} asks in
-              <a
-                href={resolve("/threads/[threadId]", { threadId: open.thread.id })}
-                class="underline underline-offset-4">{open.thread.title}</a
-              >, to run <code>{open.name}</code> with:
-            {:else}
-              {open.who} asks to run <code>{open.name}</code> with:
-            {/if}
-          </p>
-          <pre class="overflow-x-auto rounded-md bg-background p-3">{open.params}</pre>
-          {#if open.why}
-            <p>{open.why}</p>
-          {/if}
-        </div>
-
-        <div class="flex gap-1">
-          <Button
-            class="bg-brand text-brand-foreground hover:bg-brand/90"
-            disabled={deciding === open.id}
-            onclick={() => decideOpen(open.id, "approved")}>{open.approve}</Button
-          >
-          <Button
-            variant="ghost"
-            disabled={deciding === open.id}
-            onclick={() => decideOpen(open.id, "denied")}>Deny</Button
-          >
-        </div>
-      </article>
+      <!-- Level with the page's text: the card's own padding hangs outside the column. -->
+      <div class="-mx-4">
+        <ApprovalCard
+          approval={open}
+          deciding={deciding === open.id}
+          ondecide={(decision) => decideOpen(open.id, decision)}
+          onopen={focusTitle}
+        >
+          {#snippet header()}
+            <header class="flex items-baseline gap-4 text-xs text-muted-foreground">
+              <p class="min-w-0 flex-1 wrap-anywhere">
+                <AgentText text={open.who} />{#if open.isOutside}, outside goodbots{/if}{#if open.thread},
+                  in
+                  <a
+                    href={resolve("/threads/[threadId]", { threadId: open.thread.id })}
+                    class="underline underline-offset-4 hover:text-foreground"
+                    ><AgentText text={open.thread.title} /></a
+                  >{/if}{#if open.project}&nbsp;·
+                  <a
+                    href={resolve("/projects/[projectId]", { projectId: open.project.id })}
+                    class="underline underline-offset-4 hover:text-foreground"
+                    ><AgentText text={open.project.title} /></a
+                  >{/if}
+              </p>
+              <Age at={open.askedAt} />
+            </header>
+          {/snippet}
+        </ApprovalCard>
+      </div>
     {/key}
 
     {#if failed !== undefined}
@@ -112,15 +99,17 @@
     {#if rest.length > 0}
       <ul class="grid grid-cols-1">
         {#each rest as approval (approval.id)}
-          <li class="flex items-center gap-2.5 rounded-md px-4 py-1.5 text-sm">
+          <li class="flex items-center gap-2.5 py-1.5 text-sm">
             <HandIcon class="size-4 shrink-0 text-brand" aria-hidden="true" />
-            <span class="flex-1 truncate">{approval.what}</span>
+            <span class="flex-1 truncate"><CallTitle call={approval.call} /></span>
             {#if approval.project}
               <span class="hidden text-xs text-muted-foreground sm:inline"
                 >{approval.project.title}</span
               >
             {/if}
-            <Button variant="ghost" size="sm" onclick={() => (chosen = approval.id)}>Review</Button>
+            <Button variant="ghost" size="sm" class="-mr-2.5" onclick={() => review(approval.id)}
+              >Review</Button
+            >
           </li>
         {/each}
       </ul>

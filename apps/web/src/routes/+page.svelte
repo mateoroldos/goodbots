@@ -18,11 +18,11 @@
         <hgroup class="grid gap-1.5">
           <h1 class="font-serif text-3xl tracking-tight text-balance">
             {#if waiting === 0}
-              Nothing is waiting on you.
+              Nothing needs you.
             {:else if waiting === 1}
-              One thing is waiting on you.
+              One thing needs you.
             {:else}
-              {waiting} things are waiting on you.
+              {waiting} things need you.
             {/if}
           </h1>
           <p class="text-muted-foreground">Everything else is moving on its own.</p>

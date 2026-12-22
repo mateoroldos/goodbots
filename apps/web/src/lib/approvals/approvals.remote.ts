@@ -1,6 +1,7 @@
 import { command, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
+import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import { Actor } from "@goodbots/domain/activity";
@@ -9,39 +10,51 @@ import { ApprovalId, Decision, Requester } from "@goodbots/domain/approval";
 import { error } from "@sveltejs/kit";
 import type { Project } from "@goodbots/domain/project";
 import type { Thread } from "@goodbots/domain/thread";
-import { Array, DateTime, Effect, Match, Option, Schema, Stream, absurd } from "effect";
+import { Array, DateTime, Effect, Match, Option, Schema, Stream, Struct, absurd } from "effect";
 import { recentActivity } from "#lib/activity/activity.remote.ts";
+import type { CallView } from "#lib/approvals/call-view.ts";
+import { callView, forgets } from "#lib/approvals/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
-import { approveLabel, labelOf, whyAsked } from "#lib/tools/labels.ts";
+import { exact, readable } from "#lib/text/agent-text.ts";
+import { whyAsked } from "#lib/tools/labels.ts";
 
 /** One approval waiting on you, as the page shows it. */
 export interface Waiting {
   readonly id: string;
   /** Who asks: your agent's name, or the outside agent's, such as claude-code. */
   readonly who: string;
-  /** What the call does, as you'd say it. */
-  readonly what: string;
-  /** The tool's name. */
-  readonly name: string;
+  /** It isn't one of your agents: it chose its own name, which may be one of theirs. */
+  readonly isOutside: boolean;
+  /** What the call does, in words. */
+  readonly call: CallView;
   /** Your agent's thread the call waits in. */
   readonly thread: { readonly id: string; readonly title: string } | undefined;
   /** The project the call acts in. */
   readonly project: { readonly id: string; readonly title: string } | undefined;
-  /** The call's exact params, as indented JSON. */
-  readonly params: string;
+  /** The exact call, its tool's name and params, as indented JSON. */
+  readonly exactCall: string;
   readonly reason: string | undefined;
   /** What made the call ask, when goodbots' rules did. */
   readonly why: string | undefined;
-  /** What the button that approves says. */
-  readonly approve: string;
   readonly askedAt: string;
 }
 
 /** Indented, for reading. Params arrived as JSON, so they encode back; a failure is a defect. */
-const encodeParams = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
+const encodeCall = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
+
+/** The memory a Forget names, while its thread can still read it. */
+const memoryOf = (memories: Memories.Interface, approval: Approval) =>
+  Option.match(forgets(approval), {
+    onNone: () => Effect.succeedNone,
+    onSome: (memoryId) =>
+      Effect.map(memories.readableIn(approval.projectId), (all) =>
+        Array.findFirst(all, ({ id }) => id === memoryId),
+      ),
+  });
 
 const waitingOf = (
   agents: Agents.Interface,
+  memories: Memories.Interface,
   threads: ReadonlyArray<Thread>,
   projects: ReadonlyArray<Project>,
   approval: Approval,
@@ -53,24 +66,29 @@ const waitingOf = (
           Effect.map(({ agent }) => agent.name),
           Effect.orElseSucceed(() => `${agentId} (renamed or removed)`),
         ),
-      Outside: ({ client }) => Effect.succeed(client),
+      Outside: ({ client }) => Effect.succeed(readable(client)),
     }),
-    encodeParams(approval.call.params).pipe(Effect.orDie),
+    encodeCall(Struct.pick(approval.call, ["name", "params"])).pipe(Effect.orDie),
+    Schema.decodeUnknownEffect(Schema.Json)(approval.call.params).pipe(Effect.orDie),
+    memoryOf(memories, approval),
   ]).pipe(
-    Effect.map(([who, params]): Waiting => ({
+    Effect.map(([who, exactCall, params, memory]): Waiting => ({
       id: approval.id,
       who,
-      what: labelOf(approval.call),
-      name: approval.call.name,
+      isOutside: Requester.guards.Outside(approval.requester),
+      call: callView(
+        { ...approval, call: { name: approval.call.name, params } },
+        {
+          project: projects.find(({ id }) => id === approval.projectId),
+          memory: Option.getOrUndefined(memory),
+        },
+      ),
       thread: Requester.match(approval.requester, {
         Agent: ({ threadId }) =>
           Option.getOrUndefined(
             Option.map(
               Array.findFirst(threads, ({ id }) => id === threadId),
-              ({ id, title }) => ({
-                id,
-                title,
-              }),
+              ({ id, title }) => ({ id, title: readable(title) }),
             ),
           ),
         Outside: () => undefined,
@@ -78,13 +96,12 @@ const waitingOf = (
       project: Option.getOrUndefined(
         Option.map(
           Array.findFirst(projects, ({ id }) => id === approval.projectId),
-          ({ id, title }) => ({ id, title }),
+          ({ id, title }) => ({ id, title: readable(title) }),
         ),
       ),
-      params,
-      reason: approval.reason,
-      why: approval.ruledBy && whyAsked(approval.ruledBy),
-      approve: approveLabel(approval.ruledBy),
+      exactCall: exact(exactCall),
+      reason: approval.reason && readable(approval.reason),
+      why: approval.ruledBy && readable(whyAsked(approval.ruledBy)),
       askedAt: DateTime.formatIso(approval.createdAt),
     })),
   );
@@ -95,6 +112,7 @@ export const waitingOnYou = query.live(() =>
     Effect.gen(function* () {
       const approvals = yield* Approvals.Service;
       const agents = yield* Agents.Service;
+      const memories = yield* Memories.Service;
       const threads = yield* Threads.Service;
       const projects = yield* Projects.Service;
 
@@ -102,7 +120,7 @@ export const waitingOnYou = query.live(() =>
         Stream.mapEffect((pending) =>
           Effect.flatMap(Effect.all([threads.list, projects.list]), ([allThreads, allProjects]) =>
             Effect.forEach(pending, (approval) =>
-              waitingOf(agents, allThreads, allProjects, approval),
+              waitingOf(agents, memories, allThreads, allProjects, approval),
             ),
           ),
         ),

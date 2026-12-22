@@ -31,9 +31,9 @@
     <ol class="grid gap-3 text-sm">
       {#each lines as line (line.id)}
         <li class="grid gap-0.5">
-          <p class="text-pretty">{line.text}</p>
+          <p class="text-pretty wrap-anywhere">{line.text}</p>
           {#if line.why}
-            <p class="text-xs text-pretty text-muted-foreground">{line.why}</p>
+            <p class="text-xs text-pretty wrap-anywhere text-muted-foreground">{line.why}</p>
           {/if}
           <time datetime={line.at} class="text-xs text-muted-foreground tabular-nums"
             >{whenOf(line.at)}</time
