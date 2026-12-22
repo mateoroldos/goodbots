@@ -5,7 +5,7 @@ goodbots is where you work with your agents. You come for two things, and each s
 - **Decide:** see what needs you, understand it, answer it. It takes seconds.
 - **Work:** start a thread, think with an agent, hand over a project, read what came back. It can take the afternoon.
 
-What needs you comes first and never gets in the way of the work.
+What needs you is always in sight and never gets in the way of the work.
 
 The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/src/theme.css). The home screen on the website (`apps/website/src/components/HomeScreen.astro`) is the direction, as a picture: build it from `@goodbots/ui`, don't copy its markup.
 
@@ -28,8 +28,8 @@ The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/sr
 
 ## Calm screens
 
-12. **One filled button per screen,** on its main action: the first approval on Home when its row can approve it, Send in a thread. Navigation is the quietest part.
-13. **The headline is the state:** "3 things need you", not "Dashboard". With nothing waiting, Home leads with the work: where to write, and what you were doing.
+12. **One filled button per screen,** on its main action: the first approval on Home when its row can approve it, Send in a thread or once you write on Home. Navigation is the quietest part.
+13. **The headline is the state,** not the page's name: "3 things happened today", not "Activity". Home leads with the work: where to write, then what needs you, then what you were doing. A part with nothing in it isn't there.
 14. **Leave it out** unless you decide or act on it here. Detail is one click away. No setting, filter or chart before a real use asks for it.
 15. **Space before lines, lines before boxes.** Never a card in a card. If removing a border changes nothing, remove it.
 16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`; only a row that approves wraps, to show it all. Prose stays under 75 characters a line.

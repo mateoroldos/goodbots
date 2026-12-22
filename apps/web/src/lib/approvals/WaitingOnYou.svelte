@@ -6,12 +6,18 @@
   import { decide, waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import type { Progress } from "#lib/approvals/progress.ts";
   import { canDecide, failureOf } from "#lib/approvals/progress.ts";
-  import { followInstall } from "#lib/threads/threads.remote.ts";
+
+  interface Props {
+    /** You are writing, so the page's one filled button is Send. */
+    isWriting: boolean;
+    /** The page's own headline, which takes the focus once nothing is left here. */
+    headline: HTMLElement | undefined;
+  }
+
+  let { isWriting, headline }: Props = $props();
 
   // Live: an agent's request appears here as it asks, and leaves once you decide it, from any tab.
   const waiting = $derived(await waitingOnYou());
-
-  const isWorking = $derived((await followInstall()).working.length > 0);
 
   // The approval in the sheet, as you opened it: it stays there to read while another tab decides it.
   let shown = $state.raw<Waiting>();
@@ -41,7 +47,7 @@
       .map(({ id }) => `${id}${progress[id]?.kind === "failed" ? "!" : ""}`)
       .join();
 
-  let headline = $state<HTMLElement>();
+  let heading = $state<HTMLElement>();
   let list = $state<HTMLElement>();
 
   function review(approval: Waiting) {
@@ -81,45 +87,40 @@
     void decideOn(approvalId, decision);
   }
 
-  /** To the row it opened from, or to the headline once it is decided: never on to the next approval. */
+  /** To the row it opened from, or to the heading above once it is decided: never on to the next approval. */
   function refocus() {
-    // The list can still hold a row just decided, which takes no focus.
+    // The list can still hold a row just decided, which takes no focus, and leaves with it when it is the last.
     const isDecided = shown !== undefined && progress[shown.id]?.kind === "decided";
+    const isLast = rows.every(({ id }) => id === shown?.id);
 
     const row = list?.querySelector<HTMLElement>(`[data-approval="${shown?.id}"]`);
 
-    (isDecided ? headline : (row ?? headline))?.focus();
+    ((!isDecided && row) || (isLast ? headline : heading))?.focus();
   }
 </script>
 
-<div class="grid grid-cols-1 gap-6">
-  <hgroup class="grid gap-1.5">
-    <h1
-      bind:this={headline}
+{#if rows.length > 0}
+  <section aria-labelledby="needs-you" class="grid grid-cols-1 gap-1">
+    <h2
+      bind:this={heading}
+      id="needs-you"
       tabindex="-1"
-      class="font-serif text-3xl tracking-tight text-balance outline-none"
+      class="justify-self-start rounded-sm text-xs font-medium text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {#if waiting.length === 0}
-        Nothing needs you.
+        Nothing else needs you
       {:else if waiting.length === 1}
-        One thing needs you.
+        One thing needs you
       {:else}
-        {waiting.length} things need you.
+        {waiting.length} things need you
       {/if}
-    </h1>
-    <!-- It keeps its place when nothing works, so no row moves as an agent starts or ends. -->
-    <p class={["text-muted-foreground", !isWorking && "invisible"]}>
-      Everything else is moving on its own.
-    </p>
-  </hgroup>
-
-  {#if rows.length > 0}
+    </h2>
     <!-- Level with the page's text: a row's own padding hangs outside the column. -->
-    <ul bind:this={list} aria-label="Needs you" class="-mx-3 grid grid-cols-1 text-sm">
+    <ul bind:this={list} aria-labelledby="needs-you" class="-mx-3 grid grid-cols-1 text-sm">
       {#each rows as approval, index (approval.id)}
         <ApprovalRow
           {approval}
-          isFirst={approval.id === first?.id}
+          isFirst={!isWriting && approval.id === first?.id}
           place={placeOf(index)}
           progress={progress[approval.id]}
           failure={failureOf(progress[approval.id], isWaiting(approval.id))}
@@ -129,8 +130,8 @@
         />
       {/each}
     </ul>
-  {/if}
-</div>
+  </section>
+{/if}
 
 {#if shown}
   {@const { id } = shown}

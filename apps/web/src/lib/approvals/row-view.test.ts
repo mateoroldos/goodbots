@@ -86,7 +86,7 @@ it.prop(
       return;
     }
 
-    const shown = [callView(asked, inRio).title, beside, quick.detail].join("\n");
+    const shown = [callView(asked, inRio).title, beside.on, quick.detail].join("\n");
 
     assert.isFalse(isOutside);
 
@@ -100,12 +100,12 @@ it.prop(
 it("a short call to a tool goodbots knows can be approved on its row", () => {
   assert.deepStrictEqual(rowOf("WebFetch", { url }), {
     about: undefined,
-    beside: "Randal, in Trip to Rio",
+    beside: { on: undefined, project: "Trip to Rio", who: "Randal" },
     quick: { detail: url, isAddress: true },
   });
   assert.deepStrictEqual(rowOf("Remember", { text: "Sofi flies at noon", scope: "global" }), {
     about: undefined,
-    beside: "For every thread · Randal, in Trip to Rio",
+    beside: { on: "For every thread", project: "Trip to Rio", who: "Randal" },
     quick: { detail: "Sofi flies at noon", isAddress: false },
   });
   assert.strictEqual(rowOf("Forget", { id }).quick?.detail, "Sofi flies at noon");

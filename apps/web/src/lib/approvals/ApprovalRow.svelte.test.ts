@@ -14,7 +14,7 @@ const props = $state({
     call: { title: "Remember this", rest: [], approve: "Remember", decline: "Don't remember" },
     row: {
       about: undefined,
-      beside: "Randal",
+      beside: { on: undefined, project: undefined, who: "Randal" },
       quick: { detail: "Sofi flies at noon", isAddress: false },
     },
     thread: undefined,

@@ -1,28 +1,28 @@
 <script lang="ts">
-  import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
-  import { resolve } from "$app/paths";
-  import { Button } from "@goodbots/ui/ui/button";
+  import RecentThreads from "#lib/threads/RecentThreads.svelte";
+  import { startThread } from "#lib/threads/threads.remote.ts";
+  import WritingBox from "#lib/threads/WritingBox.svelte";
 
-  const waiting = $derived((await waitingOnYou()).length);
+  let headline = $state<HTMLElement>();
+
+  const isWriting = $derived((startThread.fields.text.value() ?? "").trim() !== "");
 </script>
 
-<div class="grid max-w-2xl grid-cols-1 gap-10 p-8">
-  <WaitingOnYou />
-
-  <section aria-labelledby="start" class="grid max-w-md gap-4">
-    <hgroup class="grid gap-1">
-      <h2 id="start" class="text-lg font-semibold tracking-tight">Start a thread</h2>
-      <p class="text-muted-foreground">
-        Talk to an agent about one thing. It keeps the conversation.
-      </p>
-    </hgroup>
-
-    <!-- Filled only when nothing waits: then writing is what the page is for. -->
-    <Button
-      href={resolve("/threads/new")}
-      variant={waiting > 0 ? "outline" : "default"}
-      class="justify-self-start">New thread</Button
+<div
+  class="mx-auto grid max-w-2xl grid-cols-1 gap-10 px-8 py-16 max-sm:gap-8 max-sm:px-5 max-sm:py-6"
+>
+  <div class="grid grid-cols-1 gap-8 max-sm:gap-6">
+    <h1
+      bind:this={headline}
+      tabindex="-1"
+      class="justify-self-start rounded-sm font-serif text-3xl tracking-tight text-balance outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-  </section>
+      What should we work on?
+    </h1>
+    <WritingBox />
+  </div>
+
+  <WaitingOnYou {isWriting} {headline} />
+  <RecentThreads />
 </div>
