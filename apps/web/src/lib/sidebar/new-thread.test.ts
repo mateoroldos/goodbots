@@ -39,3 +39,8 @@ it.each([
 
   document.body.replaceChildren();
 });
+
+it("a press of C starts a new thread, and a held C starts no more", () => {
+  assert.isTrue(press());
+  assert.isFalse(isNewThreadKey(new KeyboardEvent("keydown", { key: "c", repeat: true })));
+});

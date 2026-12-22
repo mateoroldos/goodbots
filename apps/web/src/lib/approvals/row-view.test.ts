@@ -137,12 +137,8 @@ it.each([
     rowOf("Remember", { text: "Sofi flies" }, ruledBy({ ...asking, readOutside: true })),
   ],
   [
-    "a call while goodbots.yaml's rules can't be read",
-    rowOf(
-      "Remember",
-      { text: "Sofi flies" },
-      ruledBy({ ...asking, rules: undefined, install: "unreadable" }),
-    ),
+    "a call while goodbots.yaml's rules can't be read, under an agent's rule that asks",
+    rowOf("Remember", { text: "Sofi flies" }, ruledBy({ ...asking, install: "unreadable" })),
   ],
   ["capitals past two lines", rowOf("SetProjectStatus", { status: "W".repeat(140) })],
   ["one letter as wide as a line", rowOf("SetProjectStatus", { status: "\uFDFD".repeat(20) })],

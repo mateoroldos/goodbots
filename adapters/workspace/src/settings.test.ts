@@ -140,19 +140,19 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
   it.effect.each([
     {
       case: "a rule per tool",
-      text: "rules:\n  SendEmail: never\n  Book: allow\n",
-      rules: { SendEmail: "never", Book: "allow" },
+      text: "rules:\n  WebFetch: never\n  Remember: allow\n",
+      rules: { WebFetch: "never", Remember: "allow" },
       webMark: true,
       warnings: [],
     },
     {
       case: "a rule it can't read as one that asks",
-      text: "rules:\n  # Not this one.\n  SendEmail: nver\n  Book: allow\n  Pay:\n",
-      rules: { SendEmail: "ask", Book: "allow", Pay: "ask" },
+      text: "rules:\n  # Not this one.\n  WebFetch: nver\n  Remember: allow\n  Forget:\n",
+      rules: { WebFetch: "ask", Remember: "allow", Forget: "ask" },
       webMark: true,
       warnings: [
-        ["rules.SendEmail", 3],
-        ["rules.Pay", 5],
+        ["rules.WebFetch", 3],
+        ["rules.Forget", 5],
       ],
     },
     {
@@ -164,7 +164,7 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
     },
     {
       case: "rules that point at another block as unreadable",
-      text: "base: &usual\n  SendEmail: never\nrules: *usual\n",
+      text: "base: &usual\n  WebFetch: never\nrules: *usual\n",
       rules: "unreadable",
       webMark: true,
       warnings: [
@@ -174,26 +174,26 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
     },
     {
       case: "a tool with two rules as its strictest",
-      text: "rules:\n  SendEmail: never\n  SendEmail: allow\n  Book: allow\n  Book: ask\n",
-      rules: { SendEmail: "never", Book: "ask" },
+      text: "rules:\n  WebFetch: never\n  WebFetch: allow\n  Remember: allow\n  Remember: ask\n",
+      rules: { WebFetch: "never", Remember: "ask" },
       webMark: true,
       warnings: [
-        ["rules.SendEmail", 2],
-        ["rules.SendEmail", 3],
-        ["rules.Book", 4],
-        ["rules.Book", 5],
+        ["rules.WebFetch", 2],
+        ["rules.WebFetch", 3],
+        ["rules.Remember", 4],
+        ["rules.Remember", 5],
       ],
     },
     {
       case: "rules as a list as unreadable",
-      text: "rules:\n  - SendEmail: never\n",
+      text: "rules:\n  - WebFetch: never\n",
       rules: "unreadable",
       webMark: true,
       warnings: [["rules", 1]],
     },
     {
       case: "rules written twice as unreadable",
-      text: "rules:\n  Book: allow\nrules:\n  SendEmail: never\n",
+      text: "rules:\n  Remember: allow\nrules:\n  WebFetch: never\n",
       rules: "unreadable",
       webMark: true,
       warnings: [
@@ -203,7 +203,7 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
     },
     {
       case: "rules with a tool named by a pointer as unreadable",
-      text: "name: &tool SendEmail\nrules:\n  *tool : never\n",
+      text: "name: &tool WebFetch\nrules:\n  *tool : never\n",
       rules: "unreadable",
       webMark: true,
       warnings: [
@@ -213,7 +213,7 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
     },
     {
       case: "rules that merge another block as unreadable",
-      text: "base: &usual\n  SendEmail: never\nrules:\n  <<: *usual\n",
+      text: "base: &usual\n  WebFetch: never\nrules:\n  <<: *usual\n",
       rules: "unreadable",
       webMark: true,
       warnings: [
@@ -231,14 +231,14 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
     },
     {
       case: "the rules of text that isn't YAML as unreadable",
-      text: "rules:\n  SendEmail: never\nnote: [unclosed\n",
+      text: "rules:\n  WebFetch: never\nnote: [unclosed\n",
       rules: "unreadable",
       webMark: true,
       warnings: [[undefined, 4]],
     },
     {
       case: "the rules of a file too large for History as unreadable",
-      text: `rules:\n  SendEmail: never\n#${String.repeat(1024 * 1024)("a")}\n`,
+      text: `rules:\n  WebFetch: never\n#${String.repeat(1024 * 1024)("a")}\n`,
       rules: "unreadable",
       webMark: true,
       warnings: [[undefined, undefined]],
@@ -251,6 +251,16 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       warnings: [
         ["name", 1],
         [undefined, 2],
+      ],
+    },
+    {
+      case: "a rule for a name no tool has, with a warning as it does nothing",
+      text: 'rules:\n  "*": ask\n  WebSearch: never\n  webfetch: never\n',
+      rules: { "*": "ask", WebSearch: "never", webfetch: "never" },
+      webMark: true,
+      warnings: [
+        ["rules.*", 2],
+        ["rules.webfetch", 4],
       ],
     },
     { case: "no rules yet", text: "rules:\n", rules: {}, webMark: true, warnings: [] },

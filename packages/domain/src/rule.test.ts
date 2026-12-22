@@ -25,21 +25,17 @@ it.prop(
 );
 
 it.prop(
-  "while the install's rules can't be read, a tool asks unless its agent's rule is stricter",
-  [Schema.UndefinedOr(Schema.Literals(["ask", "never"])), reaches],
+  "while the install's rules can't be read, a tool asks for that reason, unless its agent never may use it",
+  [Schema.UndefinedOr(Rule), reaches],
   ([own, reach]) => {
     const unreadable: Ruling = { rule: "ask", by: RuledBy.cases.InstallUnreadable.make({}) };
     const policy = { install: InstallRules.make("unreadable"), readOutside: false, webMark: true };
 
     assert.deepStrictEqual(
-      ruleFor({ ...policy, rules: { Book: "allow" } }, "Book", reach),
-      unreadable,
-    );
-    assert.deepStrictEqual(
       ruleFor({ ...policy, rules: own === undefined ? undefined : { Book: own } }, "Book", reach),
-      own === undefined
-        ? unreadable
-        : { rule: own, by: RuledBy.cases.AgentFile.make({ key: "Book", rule: own }) },
+      own === "never"
+        ? { rule: own, by: RuledBy.cases.AgentFile.make({ key: "Book", rule: own }) }
+        : unreadable,
     );
   },
 );
