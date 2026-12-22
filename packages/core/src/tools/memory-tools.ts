@@ -26,7 +26,7 @@ export const Remember = Tool.make("Remember", {
 
 export const Forget = Tool.make("Forget", {
   description:
-    "Forgets one memory, by its id: when the user asks you to forget it, or it is no longer true.",
+    "Forgets one memory, by its id: when the user asks you to forget it, or it is no longer true. No thread reads it after, and the user can bring it back.",
   parameters: Schema.Struct({ id: MemoryId }),
   success: Text,
   failure: MemoryNotFound,
