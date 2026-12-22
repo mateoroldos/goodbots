@@ -148,6 +148,8 @@ it.effect(
       assert.deepStrictEqual(yield* threads.get(older.id), older);
       assert.deepStrictEqual(yield* log.latest(10), [newerStarted, olderStarted, projectCreated]);
       assert.deepStrictEqual(yield* log.latest(2), [newerStarted, olderStarted]);
+      assert.strictEqual(yield* log.countSince(noon), 3);
+      assert.strictEqual(yield* log.countSince(DateTime.add(noon, { milliseconds: 1 })), 0);
     }).pipe(Effect.provide(database)),
 );
 
