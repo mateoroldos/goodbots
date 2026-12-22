@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { Option } from "effect";
+import { Effect, Option, Stream } from "effect";
 import { Title } from "./title.ts";
 
 it("takes the title out of what a model wrote, and none from an answer", () => {
@@ -41,3 +41,16 @@ it("cuts the message it sends at a whole character", () => {
 
   assert.isFalse(/\\ud83d/i.test(sent));
 });
+
+it.effect("stops reading a model's answer once it holds more than a title is read from", () =>
+  Effect.gen(function* () {
+    // A model that never stops writing.
+    const endless = Stream.forever(
+      Stream.make({ type: "text-delta" as const, id: "reply", delta: "and then " }),
+    );
+
+    const read = yield* Title.written(endless);
+
+    assert.deepStrictEqual([read.length, Title.cleaned(read)], [504, Option.none()]);
+  }),
+);

@@ -563,8 +563,6 @@ it.effect(
         ["You", first],
         ["Agent", "Yes."],
       ]);
-      // With `titleModel: off`, no model is asked for a name.
-      assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 1);
     }).pipe(
       Effect.provide(
         threadsAmong(
@@ -659,6 +657,33 @@ it.effect(
     );
   },
 );
+
+it.effect("asks no model to name a thread, and logs nothing, with titleModel off", () => {
+  const lines: Array<string> = [];
+
+  return Effect.gen(function* () {
+    const started = yield* startedWith("Is Sofi booked?");
+
+    // Time for a title to be asked for, were one asked for.
+    yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+
+    const thread = yield* (yield* ThreadStore.Service).get(started.id);
+    const prompts = yield* (yield* ScriptedModel.Service).prompts;
+
+    assert.deepStrictEqual([lines, prompts.length, thread.named], [[], 1, "message"]);
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [randal],
+        [Effect.succeed("Yes.")],
+        undefined,
+        undefined,
+        install({ titleModel: "off" }),
+      ),
+    ),
+    Effect.provide(logging(lines)),
+  );
+});
 
 it.effect("answers the first message though the title model fails, and keeps its title", () => {
   const lines: Array<string> = [];
