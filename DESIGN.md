@@ -40,7 +40,7 @@ The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/sr
 ## Fast and reachable
 
 20. **Every press shows something within 100 ms.** Past one second, say what is happening. Past ten, show the step and the time. What you can undo shows at once; what leaves goodbots says "Sent" only once it is.
-21. **All of it works from the keyboard,** with visible focus and the shortcut beside the action. Enter on an approval's row opens it. Only its button approves, and never by a held key.
+21. **All of it works from the keyboard,** with visible focus and the shortcut beside the action. Enter sends what you write, and Shift and Enter make a new line; on a touch keyboard, Enter is a new line. Enter on an approval's row opens it. Only its button approves, and never by a held key.
 22. **Motion explains a change or isn't there.** None on keyboard actions, navigation or lists. Otherwise ease-out, 200 ms, 300 ms for a dialog, and reduced motion is respected.
 23. **You can decide an approval on a phone,** one-handed, with all of it readable. WCAG 2.2 AA everywhere.
 
