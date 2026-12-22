@@ -16,22 +16,22 @@
     MessageScrollerViewport,
   } from "@goodbots/ui/ui/message-scroller";
   import { Textarea } from "@goodbots/ui/ui/textarea";
+  import { untrack } from "svelte";
   import CallLine from "#lib/tools/CallLine.svelte";
-  import { nextMessageId } from "#lib/threads/message-id.ts";
   import {
     conversation,
     followInstall,
     renameThread,
-    sendMessage,
     stopThread,
   } from "#lib/threads/threads.remote.ts";
+  import { unsentReply } from "#lib/threads/drafts.svelte.ts";
 
   let { threadId }: { threadId: string } = $props();
 
-  // Kept with your text until the send succeeds, so sending again after a failure can't store your message twice.
-  let messageId = $state(nextMessageId());
+  // Each thread keeps its own, so what you wrote here waits here. The page makes a new conversation for each thread.
+  const { form: reply, unsent: draft } = untrack(() => unsentReply(threadId));
 
-  let unsent = $state<string>();
+  let failure = $state<string>();
 
   let renaming = $state(false);
 
@@ -218,33 +218,30 @@
   </MessageScrollerProvider>
 
   <form
-    {...sendMessage.enhance(async (form) => {
-      if ((sendMessage.fields.text.value() ?? "").trim() === "") {
+    {...reply.enhance(async (form) => {
+      if ((reply.fields.text.value() ?? "").trim() === "") {
         return;
       }
 
-      unsent = undefined;
+      failure = undefined;
 
       // The live conversation shows your message once it is stored. A send that fails stays here to send again,
       // where Kit would otherwise replace the page with its error page.
       try {
-        if (await form.submit()) {
-          form.element.reset();
-          messageId = nextMessageId();
-        }
-      } catch (failure) {
-        unsent = isHttpError(failure)
-          ? failure.body.message
+        await draft.send(() => form.submit());
+      } catch (error) {
+        failure = isHttpError(error)
+          ? error.body.message
           : "Couldn't reach goodbots. Send again once you're back online.";
       }
     })}
     class="mx-auto grid w-full max-w-2xl gap-1 px-8 pb-8"
   >
     <div class="flex items-end gap-2">
-      <input {...sendMessage.fields.threadId.as("hidden", threadId)} />
-      <input {...sendMessage.fields.messageId.as("hidden", messageId)} />
+      <input {...reply.fields.threadId.as("hidden", threadId)} />
+      <input {...reply.fields.messageId.as("hidden", draft.messageId)} />
       <Textarea
-        {...sendMessage.fields.text.as("text")}
+        {...reply.fields.text.as("text")}
         aria-label="Message to {thread.agent}"
         placeholder="Write to {thread.agent}"
         rows={2}
@@ -253,13 +250,13 @@
       {#if thread.working}
         <Button type="button" variant="outline" onclick={() => stopThread(threadId)}>Stop</Button>
       {/if}
-      <Button type="submit" disabled={sendMessage.pending > 0}>Send</Button>
+      <Button type="submit" disabled={reply.pending > 0}>Send</Button>
     </div>
-    {#each sendMessage.fields.text.issues() ?? [] as issue (issue.message)}
+    {#each reply.fields.text.issues() ?? [] as issue (issue.message)}
       <p class="text-sm text-destructive">{issue.message}</p>
     {/each}
-    {#if unsent !== undefined}
-      <p role="alert" class="text-sm text-destructive">{unsent}</p>
+    {#if failure !== undefined}
+      <p role="alert" class="text-sm text-destructive">{failure}</p>
     {/if}
   </form>
 </div>

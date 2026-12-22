@@ -1,0 +1,57 @@
+// @vitest-environment happy-dom
+import { Schema } from "effect";
+import { tick } from "svelte";
+import { assert, it } from "vitest";
+import { unsentReply } from "./drafts.svelte.ts";
+
+const Reply = Schema.toStandardSchemaV1(
+  Schema.Struct({
+    threadId: Schema.String,
+    messageId: Schema.String,
+    text: Schema.String.check(Schema.isNonEmpty({ message: "Write a message." })),
+  }),
+);
+
+/** Writes `words` on a visit to a thread, has them checked, and gives what the page says is wrong before you leave. */
+const visit = async (words: string) => {
+  const element = document.createElement("form");
+  let said: ReadonlyArray<string> = [];
+  let check: (() => Promise<void>) | undefined;
+
+  const leave = $effect.root(() => {
+    const { form } = unsentReply("thr_1");
+
+    for (const [name, value] of [
+      [form.fields.threadId.as("hidden", "thr_1").name, "thr_1"],
+      [form.fields.messageId.as("hidden", "msg_1").name, "msg_1"],
+      [form.fields.text.as("text").name, words],
+    ] as const) {
+      element.append(Object.assign(document.createElement("input"), { name, value }));
+    }
+
+    check = () => form.validate({ all: true, preflightOnly: true });
+
+    $effect(() => {
+      const [attachment] = Object.getOwnPropertySymbols(form);
+
+      return attachment && form.preflight(Reply)[attachment]?.(element);
+    });
+
+    $effect(() => {
+      said = (form.fields.text.issues() ?? []).map(({ message }) => message);
+    });
+  });
+
+  await tick();
+  await check?.();
+  await tick();
+  leave();
+
+  return said;
+};
+
+it("a reply says what is wrong with it on each visit to its thread", async () => {
+  assert.deepStrictEqual(await visit("Book it"), []);
+  assert.deepStrictEqual(await visit(""), ["Write a message."]);
+  assert.deepStrictEqual(await visit("Book it"), []);
+});
