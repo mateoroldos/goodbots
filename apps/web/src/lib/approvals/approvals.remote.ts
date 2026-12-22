@@ -14,6 +14,8 @@ import { Array, DateTime, Effect, Match, Option, Schema, Stream, Struct, absurd 
 import { recentActivity } from "#lib/activity/activity.remote.ts";
 import type { CallView } from "#lib/approvals/call-view.ts";
 import { callView, forgets } from "#lib/approvals/call-view.ts";
+import type { RowView } from "#lib/approvals/row-view.ts";
+import { rowView } from "#lib/approvals/row-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { exact, readable } from "#lib/text/agent-text.ts";
 import { whyAsked } from "#lib/tools/labels.ts";
@@ -27,6 +29,8 @@ export interface Waiting {
   readonly isOutside: boolean;
   /** What the call does, in words. */
   readonly call: CallView;
+  /** What its row says, and whether you can approve it there. */
+  readonly row: RowView;
   /** Your agent's thread the call waits in. */
   readonly thread: { readonly id: string; readonly title: string } | undefined;
   /** The project the call acts in. */
@@ -71,42 +75,46 @@ const waitingOf = (
     encodeCall(Struct.pick(approval.call, ["name", "params"])).pipe(Effect.orDie),
     memoryOf(memories, approval),
   ]).pipe(
-    Effect.map(([who, exactCall, memory]): Waiting => ({
-      id: approval.id,
-      who,
-      isOutside: Requester.guards.Outside(approval.requester),
-      call: callView(
-        {
-          call: approval.call,
-          isOutside: Requester.guards.Outside(approval.requester),
-          ruledBy: approval.ruledBy,
-        },
-        {
-          project: projects.find(({ id }) => id === approval.projectId),
-          memory: Option.getOrUndefined(memory),
-        },
-      ),
-      thread: Requester.match(approval.requester, {
-        Agent: ({ threadId }) =>
-          Option.getOrUndefined(
-            Option.map(
-              Array.findFirst(threads, ({ id }) => id === threadId),
-              ({ id, title }) => ({ id, title: readable(title) }),
+    Effect.map(([who, exactCall, memory]): Waiting => {
+      const asked = {
+        call: approval.call,
+        isOutside: Requester.guards.Outside(approval.requester),
+        ruledBy: approval.ruledBy,
+      };
+
+      const around = {
+        project: projects.find(({ id }) => id === approval.projectId),
+        memory: Option.getOrUndefined(memory),
+      };
+
+      return {
+        id: approval.id,
+        who,
+        isOutside: asked.isOutside,
+        call: callView(asked, around),
+        row: rowView(asked, around, who),
+        thread: Requester.match(approval.requester, {
+          Agent: ({ threadId }) =>
+            Option.getOrUndefined(
+              Option.map(
+                Array.findFirst(threads, ({ id }) => id === threadId),
+                ({ id, title }) => ({ id, title: readable(title) }),
+              ),
             ),
+          Outside: () => undefined,
+        }),
+        project: Option.getOrUndefined(
+          Option.map(
+            Array.findFirst(projects, ({ id }) => id === approval.projectId),
+            ({ id, title }) => ({ id, title: readable(title) }),
           ),
-        Outside: () => undefined,
-      }),
-      project: Option.getOrUndefined(
-        Option.map(
-          Array.findFirst(projects, ({ id }) => id === approval.projectId),
-          ({ id, title }) => ({ id, title: readable(title) }),
         ),
-      ),
-      exactCall: exact(exactCall),
-      reason: approval.reason && readable(approval.reason),
-      why: approval.ruledBy && readable(whyAsked(approval.ruledBy)),
-      askedAt: DateTime.formatIso(approval.createdAt),
-    })),
+        exactCall: exact(exactCall),
+        reason: approval.reason && readable(approval.reason),
+        why: approval.ruledBy && readable(whyAsked(approval.ruledBy)),
+        askedAt: DateTime.formatIso(approval.createdAt),
+      };
+    }),
   );
 
 /** What waits on you, oldest first, kept current while the page is open. */

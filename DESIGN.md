@@ -11,7 +11,7 @@ The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/sr
 
 ## Agents you can trust
 
-1. **An approval shows exactly what will happen.** Without expanding: the action in words, who it reaches, everything that leaves, who asks, and the rule that made it ask. A message looks the way its reader will see it. The raw call is one click away, and a field the preview can't show is listed, never dropped.
+1. **An approval shows exactly what will happen.** Without expanding: the action in words, who it reaches, everything that leaves, who asks, and the rule that made it ask. A message looks the way its reader will see it. The raw call is one click away, and a field the preview can't show is listed, never dropped. A row in a list approves only what it shows whole, in what takes about two lines on a desktop: the action, who asks and every field. Why it asks is one click away, unless that is a warning or allows more than the call: then it says Review.
 2. **Ask rarely.** Identical requests are one decision that lists every item. What stays inside goodbots and can be undone never asks unless your rule says so.
 3. **Undo where it happened.** An inside change leaves a line in place that names it, with Undo, and is still there after a reload. Deleting for good is a separate action that confirms.
 4. **A run is always in one state, in words:** working, waiting on you, done, failed or stopped. Working names the step ("Reading the flights sheet"), not "thinking". Stop is on screen the whole time.
@@ -28,11 +28,11 @@ The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/sr
 
 ## Calm screens
 
-12. **One filled button per screen,** on its main action: the most urgent approval on Home, Send in a thread. Navigation is the quietest part.
+12. **One filled button per screen,** on its main action: the first approval on Home when its row can approve it, Send in a thread. Navigation is the quietest part.
 13. **The headline is the state:** "3 things need you", not "Dashboard". With nothing waiting, Home leads with the work: where to write, and what you were doing.
 14. **Leave it out** unless you decide or act on it here. Detail is one click away. No setting, filter or chart before a real use asks for it.
 15. **Space before lines, lines before boxes.** Never a card in a card. If removing a border changes nothing, remove it.
-16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`. Prose stays under 75 characters a line.
+16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`; only a row that approves wraps, to show it all. Prose stays under 75 characters a line.
 17. **Weight and colour before size.** Two weights, two text colours, and at most three sizes besides the title.
 18. **Three voices.** Geist is the interface. Newsreader is the headline and what an agent or a person wrote. Geist Mono is files, commands and exact calls, never a label.
 19. **Colour is a signal.** Blue waits on you, green is working or done, red failed or destroys. Everything else is neutral, and a word or icon always says it too.
@@ -40,7 +40,7 @@ The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/sr
 ## Fast and reachable
 
 20. **Every press shows something within 100 ms.** Past one second, say what is happening. Past ten, show the step and the time. What you can undo shows at once; what leaves goodbots says "Sent" only once it is.
-21. **All of it works from the keyboard,** with visible focus and the shortcut beside the action. Enter opens an approval and never approves one, and neither does a held key.
+21. **All of it works from the keyboard,** with visible focus and the shortcut beside the action. Enter on an approval's row opens it. Only its button approves, and never by a held key.
 22. **Motion explains a change or isn't there.** None on keyboard actions, navigation or lists. Otherwise ease-out, 200 ms, 300 ms for a dialog, and reduced motion is respected.
 23. **You can decide an approval on a phone,** one-handed, with all of it readable. WCAG 2.2 AA everywhere.
 

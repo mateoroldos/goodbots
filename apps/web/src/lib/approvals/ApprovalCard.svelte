@@ -5,6 +5,7 @@
   import { Button } from "@goodbots/ui/ui/button";
   import type { Waiting } from "#lib/approvals/approvals.remote.ts";
   import CallTitle from "#lib/approvals/CallTitle.svelte";
+  import { ignoreHeldKey, isMeant } from "#lib/approvals/press.ts";
   import ParamValue from "#lib/approvals/ParamValue.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
 
@@ -27,12 +28,8 @@
 
   const openedAt = performance.now();
 
-  /**
-   * A card can open under a pointer or a key already on its way down, as when you double-click what opened it. So a
-   * press counts only once the card has been there half a second, the longest a double-click takes.
-   */
   function press(decision: "approved" | "denied") {
-    if (!deciding && performance.now() - openedAt >= 500) {
+    if (!deciding && isMeant(openedAt)) {
       ondecide(decision);
     }
   }
@@ -55,12 +52,14 @@
         <Button
           class={[button, "bg-brand text-brand-foreground hover:bg-brand/90"]}
           aria-disabled={deciding}
+          onkeydown={ignoreHeldKey}
           onclick={() => press("approved")}>{approval.call.approve}</Button
         >
         <Button
           variant="outline"
           class={button}
           aria-disabled={deciding}
+          onkeydown={ignoreHeldKey}
           onclick={() => press("denied")}>{approval.call.decline}</Button
         >
       </div>
