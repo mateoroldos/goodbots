@@ -1,5 +1,6 @@
 <script lang="ts">
   import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
+  import PlusIcon from "phosphor-svelte/lib/PlusIcon";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { navigating } from "$app/state";
@@ -131,17 +132,29 @@
         {/if}
 
         {#if projects.length > 0}
-          <NativeSelect
-            size="sm"
-            class={menu}
-            aria-label="Project"
-            bind:value={() => chosen ?? "", (id) => (draft.projectId = id === "" ? undefined : id)}
-          >
-            <NativeSelectOption value="">No project</NativeSelectOption>
-            {#each projects as { id, title } (id)}
-              <NativeSelectOption value={id}>{title}</NativeSelectOption>
-            {/each}
-          </NativeSelect>
+          <div class="relative min-w-0">
+            {#if chosen === undefined}
+              <PlusIcon
+                aria-hidden="true"
+                class="pointer-events-none absolute top-1/2 left-2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground"
+              />
+            {/if}
+            <NativeSelect
+              size="sm"
+              class={[menu, chosen === undefined && "[&_select]:pl-7"]}
+              aria-label="Project"
+              bind:value={
+                () => chosen ?? "", (id) => (draft.projectId = id === "" ? undefined : id)
+              }
+            >
+              <NativeSelectOption value=""
+                >{chosen === undefined ? "Project" : "No project"}</NativeSelectOption
+              >
+              {#each projects as { id, title } (id)}
+                <NativeSelectOption value={id}>{title}</NativeSelectOption>
+              {/each}
+            </NativeSelect>
+          </div>
         {/if}
 
         <!-- Filled once there is something to send. It waits with `aria-disabled`: `disabled` would drop the focus a
