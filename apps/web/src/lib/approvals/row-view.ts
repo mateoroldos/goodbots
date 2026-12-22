@@ -1,6 +1,7 @@
 import { RuledBy } from "@goodbots/domain/rule";
-import type { Around, Asked } from "#lib/approvals/call-view.ts";
-import { callView, isFields, isItems, jsonOf } from "#lib/approvals/call-view.ts";
+import type { Around, Asked } from "#lib/tools/call-view.ts";
+import { callView } from "#lib/tools/call-view.ts";
+import { isFields, isItems, jsonOf } from "#lib/tools/params.ts";
 import type { Schema } from "effect";
 import { Array, Option, Order, Predicate } from "effect";
 import { readable } from "#lib/text/agent-text.ts";

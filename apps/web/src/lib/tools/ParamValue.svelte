@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { Shown } from "#lib/approvals/call-view.ts";
+  import type { Shown } from "#lib/tools/params.ts";
   import AgentText from "#lib/text/AgentText.svelte";
-  import ParamValue from "#lib/approvals/ParamValue.svelte";
+  import ParamValue from "#lib/tools/ParamValue.svelte";
 
   interface Props {
     value: Shown;

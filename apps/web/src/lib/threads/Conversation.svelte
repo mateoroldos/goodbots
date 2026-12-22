@@ -16,7 +16,7 @@
     MessageScrollerViewport,
   } from "@goodbots/ui/ui/message-scroller";
   import { Textarea } from "@goodbots/ui/ui/textarea";
-  import CallLine from "#lib/approvals/CallLine.svelte";
+  import CallLine from "#lib/tools/CallLine.svelte";
   import { nextMessageId } from "#lib/threads/message-id.ts";
   import {
     conversation,

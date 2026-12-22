@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { CallLine } from "#lib/approvals/call-view.ts";
-  import CallTitle from "#lib/approvals/CallTitle.svelte";
+  import type { CallLine } from "#lib/tools/call-view.ts";
+  import CallTitle from "#lib/tools/CallTitle.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
 
   let { call }: { call: CallLine } = $props();

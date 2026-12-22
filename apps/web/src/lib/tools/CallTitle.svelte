@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CallView } from "#lib/approvals/call-view.ts";
+  import type { CallView } from "#lib/tools/call-view.ts";
   import AgentText from "#lib/text/AgentText.svelte";
 
   let { call }: { call: Pick<CallView, "title" | "tool"> } = $props();
