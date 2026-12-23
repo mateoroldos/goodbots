@@ -9,6 +9,8 @@ export class TooDeep extends Schema.TaggedError<TooDeep, { readonly brand: uniqu
 
 /** What the main thread asks of the worker that converts pages. */
 export const group = RpcGroup.make(
+  /** Answered once the worker has started, which on a busy machine takes longer than most pages. */
+  Rpc.make("Ready"),
   Rpc.make("Convert", {
     payload: { html: Schema.String, url: Schema.String },
     /** Markdown of the page's main content and its title; both empty when the page gave nothing. */

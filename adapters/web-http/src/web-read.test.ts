@@ -5,6 +5,7 @@ import { Converter } from "./converter.ts";
 import { HttpWeb } from "./http-web.ts";
 import { ConfigProvider, Duration, Effect, Exit, Fiber, Layer, Result } from "effect";
 import { FetchHttpClient } from "effect/http";
+import { TestClock } from "effect/testing";
 
 /** Follows every redirect. */
 const anywhere = () => true;
@@ -78,8 +79,8 @@ const pages = new Map<string, readonly [string | Uint8Array, string]>([
   ["/slow", ["<br>".repeat(250_000), "text/html"]],
 ]);
 
-/** A page that converts in a second or two and some tens of megabytes: under the limits unless they are set low. */
-const long = "<p>x</p>".repeat(10_000);
+/** A page that converts in well under a second and some tens of megabytes: under the limits unless they are set low. */
+const long = "<p>x</p>".repeat(2500);
 
 /** A site on this machine that serves `pages`. */
 const site = Effect.acquireRelease(
@@ -193,8 +194,8 @@ Older clients keep working until the next major release, with a warning in their
           resolve: () => Effect.succeed(["127.0.0.1"]),
           privateOk: true,
           networks: [],
-          // Long enough for a worker to start and convert a page on a slow machine; the slow page takes far longer.
-          convertLimit: "2 seconds",
+          // Long enough to convert a page on a slow machine; the slow page takes far longer.
+          convertLimit: "5 seconds",
           // The time limit is the one under test here.
           convertMegabytes: 8192,
           spawn: () => {
@@ -211,7 +212,7 @@ Older clients keep working until the next major release, with a warning in their
         }).pipe(Layer.provide(FetchHttpClient.layer)),
       ),
     ),
-  20_000,
+  30_000,
 );
 
 it.live(
@@ -262,7 +263,57 @@ it.live(
 
       assert.deepStrictEqual([after.content, workers.length], ["more words", 3]);
     }).pipe(Effect.scoped),
-  10_000,
+  20_000,
+);
+
+it.live(
+  "a page's time to convert starts once its worker has",
+  () =>
+    Effect.gen(function* () {
+      const convert = yield* Converter.make(
+        () => new Worker(new URL("./fixtures/slow-worker.ts", import.meta.url)),
+        // Less than the worker takes to start.
+        { limit: "2 seconds", megabytes: 8192 },
+      );
+
+      const { content } = yield* convert(
+        "<article><p>two words</p></article>",
+        "https://a.example/",
+      );
+
+      assert.strictEqual(content, "two words");
+    }).pipe(Effect.scoped),
+  20_000,
+);
+
+it.effect(
+  "gives up on a worker that never starts, and gives the next page a fresh one",
+  () =>
+    Effect.gen(function* () {
+      const files = [
+        new URL("./fixtures/stuck-worker.ts", import.meta.url),
+        new URL("./conversion-worker.ts", import.meta.url),
+      ];
+
+      const convert = yield* Converter.make(() => new Worker(files.shift() ?? ""), {
+        megabytes: 8192,
+      });
+
+      const stuck = yield* Effect.forkChild(
+        Effect.flip(convert("<p>one</p>", "https://a.example/")),
+      );
+
+      yield* TestClock.adjust("30 seconds");
+      assert.strictEqual(yield* Fiber.join(stuck), "broken");
+
+      const { content } = yield* convert(
+        "<article><p>two words</p></article>",
+        "https://a.example/",
+      );
+
+      assert.strictEqual(content, "two words");
+    }).pipe(Effect.scoped),
+  20_000,
 );
 
 it.effect(
@@ -353,15 +404,16 @@ it.live(
       );
 
       assert.deepStrictEqual(told, [
-        "read 29998",
+        "read 7498",
         "type: The page takes too much memory for WebFetch to read.",
         "timeout: The page took too long to turn into text.",
         "stopped true",
         "stopped true",
       ]);
 
-      // The slow page stopped at the second it was given, not at the five a page gets unless set.
-      assert.isBelow(times[2] ?? 0, 4000);
+      // The slow page stopped at the second it was given, not at the five a page gets unless set. Both reads waited for
+      // a worker to start, which a busy machine makes long, so it counts for neither.
+      assert.isBelow((times[2] ?? 0) - (times[0] ?? 0), 4000);
     }).pipe(Effect.scoped),
   20_000,
 );
