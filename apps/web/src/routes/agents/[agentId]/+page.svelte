@@ -1,38 +1,57 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
+  import AgentInitial from "#lib/agents/AgentInitial.svelte";
+  import AgentInstructions from "#lib/agents/AgentInstructions.svelte";
+  import AgentThreads from "#lib/agents/AgentThreads.svelte";
+  import AgentTools from "#lib/agents/AgentTools.svelte";
   import AgentVersions from "#lib/agents/AgentVersions.svelte";
-  import { agentTools, listAgents } from "#lib/agents/agents.remote.ts";
+  import { agentInstructions, agentTools, listAgents } from "#lib/agents/agents.remote.ts";
+  import Dock from "#lib/page/Dock.svelte";
+  import Headline from "#lib/page/Headline.svelte";
+  import PageColumn from "#lib/page/PageColumn.svelte";
+  import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
+  import { followInstall } from "#lib/threads/threads.remote.ts";
 
   const agentId = $derived(page.params.agentId ?? "");
+
+  // The layout refreshes the agents; a version restored in another tab changes these too. Before the reads below, so a
+  // change while they load counts.
+  const followed = $derived(await followInstall());
+
+  afterActivity(
+    () => followed,
+    () => [agentInstructions(agentId), agentTools(agentId)],
+  );
+
   const agent = $derived((await listAgents()).find(({ id }) => id === agentId));
-  const tools = $derived(await agentTools(agentId));
 </script>
 
-<div class="grid max-w-2xl gap-10 p-8">
-  <hgroup class="grid gap-2 wrap-anywhere">
-    <h1 class="text-2xl font-semibold tracking-tight">{agent?.name ?? agentId}</h1>
-    {#if !agent}
-      <p class="text-muted-foreground">
-        No file in the workspace has this name: renamed or removed.
-      </p>
-    {:else if tools}
-      <p class="text-muted-foreground">
-        {#if tools.length === 0}
-          {agent.name} has no tools to use.
-        {:else}
-          {agent.name} can use:
-          {tools
-            .map(
-              ({ name, service, inProjectsOnly }) =>
-                `${name}${service ? ` with ${service}` : ""}${inProjectsOnly ? " in projects" : ""}`,
-            )
-            .join(", ")}.
+<!-- Another agent starts afresh: its box, and how much of its instructions you read. -->
+{#key agentId}
+  <PageColumn>
+    <header class="flex items-center gap-4 max-sm:gap-3.5">
+      <AgentInitial
+        name={agent?.name ?? agentId}
+        class="size-14 rounded-lg font-serif text-3xl font-normal"
+      />
+      <hgroup class="grid min-w-0 flex-1 gap-1">
+        <Headline>{agent?.name ?? agentId}</Headline>
+        {#if !agent}
+          <p class="text-sm text-muted-foreground">
+            No file in the workspace has this name: renamed or removed.
+          </p>
         {/if}
-      </p>
-    {/if}
-  </hgroup>
+      </hgroup>
+      <AgentVersions {agentId} name={agent?.name ?? agentId} />
+    </header>
 
-  {#key agentId}
-    <div><AgentVersions {agentId} name={agent?.name ?? agentId} /></div>
-  {/key}
-</div>
+    {#if agent}
+      <Dock><NewThreadBox {agentId} /></Dock>
+      <AgentInstructions {agentId} />
+      <AgentTools {agent} />
+    {/if}
+
+    <AgentThreads {agentId} />
+  </PageColumn>
+{/key}
