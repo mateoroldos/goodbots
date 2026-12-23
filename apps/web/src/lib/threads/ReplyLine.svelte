@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
-  import type { Draft, Reply, ToolLine } from "#lib/threads/threads.remote.ts";
+  import type { Reply, ToolLine } from "#lib/threads/lines.ts";
+  import type { Draft } from "#lib/threads/threads.remote.ts";
   import Elapsed from "#lib/time/Elapsed.svelte";
   import CallLine from "#lib/tools/CallLine.svelte";
 
