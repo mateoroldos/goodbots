@@ -90,7 +90,11 @@
       <SidebarLink href={resolve("/")} isActive={page.url.pathname === "/"}>
         <HouseIcon />Home
       </SidebarLink>
-      <SidebarLink href={resolve("/")} waiting={waiting.length}>
+      <SidebarLink
+        href={resolve("/needs-you")}
+        isActive={page.url.pathname === "/needs-you"}
+        waiting={waiting.length}
+      >
         <TrayIcon />Needs you
       </SidebarLink>
     </SidebarMenu>

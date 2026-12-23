@@ -21,7 +21,9 @@
   </div>
   <div class="flex items-baseline gap-4 text-xs text-muted-foreground">
     {#if line.needsYou}
-      <a href={resolve("/")} class="shrink-0 font-medium text-brand hover:underline">Needs you</a>
+      <a href={resolve("/needs-you")} class="shrink-0 font-medium text-brand hover:underline"
+        >Needs you</a
+      >
     {/if}
     {#if line.project !== undefined}
       <span class="max-w-40 truncate"><AgentText text={line.project} /></span>
