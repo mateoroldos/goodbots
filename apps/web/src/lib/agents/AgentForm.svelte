@@ -1,7 +1,8 @@
 <script lang="ts">
   import { Schema } from "effect";
   import type { Snippet } from "svelte";
-  import { hydratable } from "svelte";
+  import { hydratable, untrack } from "svelte";
+  import { beforeNavigate } from "$app/navigation";
   import type { AgentDraft } from "@goodbots/domain/agent";
   import { Face } from "@goodbots/domain/face";
   import { Button } from "@goodbots/ui/ui/button";
@@ -10,6 +11,7 @@
   import { Textarea } from "@goodbots/ui/ui/textarea";
   import type { createAgent, editAgent } from "#lib/agents/agents.remote.ts";
   import FaceMaker from "#lib/agents/FaceMaker.svelte";
+  import { isChanged } from "#lib/agents/is-changed.ts";
   import { attempt } from "#lib/attempt.ts";
 
   interface Props {
@@ -49,6 +51,27 @@
   );
 
   const name = $derived((fields.name.value() ?? start.name).trim());
+
+  const firstFace = untrack(() => face);
+
+  const isUnsaved = $derived(
+    isChanged(
+      { ...start, face: firstFace },
+      { name, instructions: fields.instructions.value() ?? start.instructions, face },
+    ),
+  );
+
+  beforeNavigate(({ type, cancel }) => {
+    // Sending it leaves too, once it is saved.
+    if (!isUnsaved || isSending) {
+      return;
+    }
+
+    // Closing the tab: the browser asks in its own words.
+    if (type === "leave" || !confirm("Leave without saving? What you changed here will be lost.")) {
+      cancel();
+    }
+  });
 </script>
 
 {#snippet issues(of: string, found: ReadonlyArray<{ message: string }> | undefined)}
