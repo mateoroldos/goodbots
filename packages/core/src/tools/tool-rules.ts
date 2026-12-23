@@ -9,9 +9,9 @@ interface Annotated {
   readonly annotations: Context.Context<never>;
 }
 
-/** Whether `tool` only reads outside goodbots, so its results can hold text anyone wrote. */
-export const readsOutside = ({ annotations }: Annotated) =>
-  Context.get(annotations, Tool.OpenWorld) && Context.get(annotations, Tool.Readonly);
+/** Whether `tool` reaches outside goodbots, to read or to change something, so its results can hold text anyone wrote. */
+export const reachesOutside = ({ annotations }: Annotated) =>
+  Context.get(annotations, Tool.OpenWorld);
 
 /** Set on a tool that only serves the others, so a `default` line doesn't cover it. */
 export const ServesOthers = Context.Reference<boolean>("@goodbots/core/ToolRules/ServesOthers", {

@@ -28,7 +28,8 @@
     "./result-tools": "./src/tools/result-tools.ts",
     "./thread-tools": "./src/tools/thread-tools.ts",
     "./web-tools": "./src/tools/web-tools.ts",
-    "./tool-rules": "./src/tools/tool-rules.ts"
+    "./tool-rules": "./src/tools/tool-rules.ts",
+    "./tool-source": "./src/tools/tool-source.ts"
   },
   "scripts": {
     "check-types": "tsrs --noEmit",

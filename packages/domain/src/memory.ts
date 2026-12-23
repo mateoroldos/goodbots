@@ -14,14 +14,14 @@ export type MemoryId = typeof MemoryId.Type;
 export const MemoryText = Text.check(Schema.isMaxLength(500));
 
 /**
- * Where a memory was made or changed: the turn of a thread. `fromWeb` is there when that turn's prompt held web
- * text read since its first message, by it or by a turn that ran while it waited, so that text may have asked for
- * the memory: the addresses of the pages read, empty when no page read answered, as after a search alone.
+ * Where a memory was made or changed: the turn of a thread. `afterOutside` is there when that turn's prompt held
+ * outside text read since its first message, by it or by a turn that ran while it waited, so that text may have asked for
+ * the memory: the addresses of the pages read, empty when no page read answered, as after a search or a mail alone.
  */
 export const MemorySource = Schema.Struct({
   threadId: ThreadId,
   turnId: TurnId,
-  fromWeb: Schema.optionalKey(Schema.Array(WebUrl)),
+  afterOutside: Schema.optionalKey(Schema.Array(WebUrl)),
 });
 
 export type MemorySource = typeof MemorySource.Type;

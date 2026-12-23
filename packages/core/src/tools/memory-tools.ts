@@ -121,7 +121,7 @@ export const handlers = (thread: Thread, turnId: TurnId) =>
 
         return Option.match(pagesRead(history, turnId), {
           onNone: (): MemorySource => turn,
-          onSome: (fromWeb): MemorySource => ({ ...turn, fromWeb }),
+          onSome: (afterOutside): MemorySource => ({ ...turn, afterOutside }),
         });
       });
 

@@ -35,6 +35,7 @@ import {
   Ref,
   Scope,
   Result,
+  Schema,
   Semaphore,
   Stream,
   String,
@@ -49,7 +50,9 @@ import { Models } from "../models/models.ts";
 import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
 import { ResultTools } from "../tools/result-tools.ts";
+import { ThreadTools } from "../tools/thread-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
+import { ToolSource } from "../tools/tool-source.ts";
 import { Held } from "../web/held.ts";
 import { Results } from "./results.ts";
 import { Versions } from "../versions/versions.ts";
@@ -160,8 +163,20 @@ export class Service extends Context.Service<Service, Interface>()("@goodbots/co
 const denied =
   "Denied by the user. It did not run. Don't retry it or reach the same result another way; ask the user.";
 
+/** What a call you approved answers when no tool has its name any more, and when a source that may have it is out of reach. */
+const gone = "This tool is gone since the user was asked about it. It did not run.";
+
+const unreached =
+  "The service this tool comes from didn't answer, so the call the user approved did not run. The tool isn't available for the rest of this turn: tell the user.";
+
 /** Whether a call has this result because you denied it. */
 export const wasDenied = ({ result }: typeof ToolResultPart.Type) => result === denied;
+
+const isUnknown = Schema.is(Schema.toEncoded(ToolSource.OutcomeUnknown));
+
+/** Whether a call has this result because goodbots can't tell what it did: it may have run. */
+export const mayHaveRun = ({ result }: typeof ToolResultPart.Type) =>
+  result === StepPrompt.stopped || isUnknown(result);
 
 /** The field that records `version`, left out when there is none. */
 const startedOn = Option.match({
@@ -186,8 +201,8 @@ interface AgentRead {
 }
 
 /**
- * What a turn runs on: its thread, and the agent and the install's settings as read once when it starts or
- * resumes. Every step takes the same one.
+ * What a turn runs on: its thread, and the agent, the install's settings and the tools from outside goodbots, as read
+ * once when it starts or resumes. Every step takes the same one.
  */
 interface Snapshot {
   readonly thread: Thread;
@@ -195,21 +210,10 @@ interface Snapshot {
   readonly agent: Agent;
   readonly instructions: string;
   readonly install: Install;
+  readonly listed: ReadonlyArray<ToolSource.Listed>;
   /** What a model cut short had written, until a step is stored: the next model may write its own reply instead. */
   readonly unkept: Ref.Ref<string>;
 }
-
-/** What the turn runs on, which fails when the agent's file is gone. */
-const snapshotOf = (
-  thread: Thread,
-  turnId: TurnId,
-  { found, install }: AgentRead,
-): Effect.Effect<Snapshot, AgentNotFound> =>
-  Effect.gen(function* () {
-    const { agent, instructions } = yield* Effect.fromResult(found);
-
-    return { thread, turnId, agent, instructions, install, unkept: yield* Ref.make("") };
-  });
 
 /** The agent's steps in a turn, oldest first, summaries left out. */
 const stepsIn = (history: ReadonlyArray<Message>, turnId: TurnId) =>
@@ -220,6 +224,19 @@ const stepsIn = (history: ReadonlyArray<Message>, turnId: TurnId) =>
       Author.guards.Agent(message.author) &&
       !Summary.summarises(message),
   );
+
+/** The calls of a stored step that have no result yet. */
+const unansweredIn = ({ parts }: Message) => {
+  const answered = new Set(
+    Array.filterMap(parts, (part) =>
+      part.type === "tool-result" ? Result.succeed(part.id) : Result.failVoid,
+    ),
+  );
+
+  return Array.filterMap(parts, (part) =>
+    part.type === "tool-call" && !answered.has(part.id) ? Result.succeed(part) : Result.failVoid,
+  );
+};
 
 /** The agent, as who asks for a turn's approvals. */
 const requesterOf = (thread: Thread, turnId: TurnId) =>
@@ -250,6 +267,8 @@ export const layer = Layer.effect(
         `Web search: never used, as goodbots.yaml's rules say ${search.by.key}: never`,
       );
     }
+
+    const sources = yield* ToolSource.Sources;
 
     // Stop and resume settle a waiting turn one at a time: each sees the other's write, and its fiber.
     const control = yield* Semaphore.make(1);
@@ -319,6 +338,28 @@ export const layer = Layer.effect(
 
       return { found, install, version: isSettled ? version : Option.none() };
     });
+
+    /** What the turn runs on, which fails when the agent's file is gone. */
+    const snapshotOf = (
+      thread: Thread,
+      turnId: TurnId,
+      { found, install }: AgentRead,
+      awaited: ReadonlyArray<string> = [],
+    ): Effect.Effect<Snapshot, AgentNotFound> =>
+      Effect.gen(function* () {
+        const { agent, instructions } = yield* Effect.fromResult(found);
+        const listed = yield* ToolSource.listed(sources, ThreadTools.allNames, awaited);
+
+        return {
+          thread,
+          turnId,
+          agent,
+          instructions,
+          install,
+          listed,
+          unkept: yield* Ref.make(""),
+        };
+      });
 
     /** Stores the thread `input` describes under `id`. */
     const started = Effect.fnUntraced(function* (
@@ -586,7 +627,7 @@ export const layer = Layer.effect(
       ThreadNotFound | TurnFailed | EmptyReply,
       LanguageModel.LanguageModel
     > = Effect.fnUntraced(function* (snapshot: Snapshot, n: number) {
-      const { thread, agent, instructions, turnId, install } = snapshot;
+      const { thread, agent, instructions, turnId, install, listed } = snapshot;
       const last = agent.steps !== undefined && n >= agent.steps;
 
       yield* compact(snapshot, false);
@@ -610,6 +651,7 @@ export const layer = Layer.effect(
             last,
             // From the thread as stored: an address the model's cut left out is held all the same.
             held: yield* heldIn(thread, stored),
+            listed,
           })
           .pipe(
             Stream.mapError(
@@ -835,70 +877,72 @@ export const layer = Layer.effect(
         const lock = yield* RcMap.get(locks, thread.id);
 
         const resuming = Effect.gen(function* () {
-          const snapshot = yield* snapshotOf(thread, turnId, agentRead);
-          const { agent, install } = snapshot;
-
           const stored = yield* store.history(thread.id);
-
-          yield* startOver(snapshot, stored);
 
           const last = yield* Effect.fromOption(Array.last(stepsIn(stored, turnId))).pipe(
             Effect.orDie,
           );
 
-          const asked = Array.filter(
-            last.parts,
-            (part) =>
-              part.type === "tool-call" &&
-              !Array.some(
-                last.parts,
-                (other) => other.type === "tool-result" && other.id === part.id,
-              ),
-          );
+          const asked = unansweredIn(last);
 
-          yield* Effect.forEach(
-            Array.filterMap(asked, (part) =>
-              part.type === "tool-call" ? Result.succeed(part) : Result.failVoid,
-            ),
-            (call) =>
-              Effect.gen(function* () {
-                const approved = Array.some(
-                  decided,
-                  ({ call: { callId }, status }) => callId === call.id && status === "approved",
-                );
+          const isApproved = ({ id }: (typeof asked)[number]) =>
+            Array.some(
+              decided,
+              ({ call: { callId }, status }) => callId === id && status === "approved",
+            );
 
-                // The rules as they are written by the time you approved: a step asked only what they allowed then.
-                // Only a `never` matters here, and one covers a tool whatever it changes.
-                const ruled = ruleFor(
-                  { rules: agent.rules, install: install.rules },
-                  {
-                    name: call.name,
-                    changes: true,
-                    serves: call.name === ResultTools.ReadResult.name,
-                  },
-                );
+          const awaited = Array.map(Array.filter(asked, isApproved), ({ name }) => name);
 
-                // A call that fails answers the model with why, like a failure inside a step.
-                const answered = !approved
-                  ? { isFailure: true, result: denied }
-                  : ruled.rule === "never"
-                    ? { isFailure: true, result: ToolRules.refusal(ruled) }
-                    : yield* starts(snapshot, call).pipe(
-                        Effect.andThen(
-                          steps.call(thread, call, yield* heldIn(thread, stored), turnId),
+          const snapshot = yield* snapshotOf(thread, turnId, agentRead, awaited);
+          const { agent, install, listed } = snapshot;
+
+          yield* startOver(snapshot, stored);
+
+          yield* Effect.forEach(asked, (call) =>
+            Effect.gen(function* () {
+              // The rules as they are written by the time you approved: a step asked only what they allowed then.
+              // Only a `never` matters here, and one covers a tool whatever it changes.
+              const ruled = ruleFor(
+                { rules: agent.rules, install: install.rules },
+                {
+                  name: call.name,
+                  changes: true,
+                  serves: call.name === ResultTools.ReadResult.name,
+                },
+              );
+
+              // A call that fails answers the model with why, like a failure inside a step.
+              const answered = !isApproved(call)
+                ? { isFailure: true, result: denied }
+                : ruled.rule === "never"
+                  ? { isFailure: true, result: ToolRules.refusal(ruled) }
+                  : yield* starts(snapshot, call).pipe(
+                      Effect.andThen(
+                        steps.call(
+                          { thread, turnId, listed, held: yield* heldIn(thread, stored) },
+                          call,
                         ),
-                        Effect.catch((error) =>
-                          Effect.succeed({ isFailure: true, result: error.message }),
-                        ),
-                        Effect.ensuring(ends(snapshot, call.id)),
-                      );
+                      ),
+                      Effect.catchReason("AiError", "ToolNotFoundError", () =>
+                        Effect.succeed({
+                          isFailure: true,
+                          result: Array.every(listed, ({ isReached }) => isReached)
+                            ? gone
+                            : unreached,
+                        }),
+                      ),
+                      Effect.catch((error) =>
+                        Effect.succeed({ isFailure: true, result: error.message }),
+                      ),
+                      Effect.ensuring(ends(snapshot, call.id)),
+                    );
 
-                // Stored as each call ends, so one that ran keeps its result whatever the next one does.
-                yield* store.answer(last.id, [
-                  { type: "tool-result", id: call.id, name: call.name, ...answered },
-                ]);
-                yield* changed(thread.id);
-              }),
+              // Stored as each call ends, so one that ran keeps its result whatever the next one does.
+              yield* store.answer(last.id, [
+                { type: "tool-result", id: call.id, name: call.name, ...answered },
+              ]);
+              yield* changed(thread.id);
+            }),
           );
 
           return yield* reply(snapshot);
@@ -1188,11 +1232,10 @@ export const layer = Layer.effect(
         const { agent } = yield* agents.get(agentId);
         const install = yield* settings.current;
 
-        return yield* steps.tools({
-          rules: agent.rules,
-          install: install.rules,
-          outside: false,
-        });
+        return yield* steps.tools(
+          { rules: agent.rules, install: install.rules, outside: false },
+          yield* ToolSource.listed(sources, ThreadTools.allNames),
+        );
       }),
       history: store.history,
       conversation: read,

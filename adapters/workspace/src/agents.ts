@@ -291,15 +291,16 @@ export const read = Effect.fnUntraced(function* (workspace: string) {
   return { agents, skipped };
 });
 
-/** What is wrong with a rule for a name that isn't a tool's. */
-export const noTool = "no tool has this name, so it does nothing";
+/** What to know of a rule for a name none of goodbots' own tools has: the reader can't tell what a source gives. */
+export const noTool =
+  "goodbots has no tool of its own with this name, so it does nothing unless a tool from outside has it";
 
 /**
  * Agents read from the workspace on every call, so an edit applies to the next turn. Without an
  * `agents/` folder there are none. They are also read once at start, so an unreadable folder stops goodbots there
  * instead of failing every page.
  * A file a version can't hold, that can't be read or that doesn't parse is skipped with a warning, and so is a whole
- * `agents/` that is a link, and a file whose name isn't an agent id. A rule for a name no tool has, and a part of a face
+ * `agents/` that is a link, and a file whose name isn't an agent id. A rule for a name no tool of goodbots' own has, and a part of a face
  * goodbots can't draw, are warnings too, logged when those change.
  */
 export const layer = (options: Options) =>
