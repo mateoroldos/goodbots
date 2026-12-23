@@ -8,6 +8,7 @@
   ],
   "exports": {
     "./theme.css": "./src/theme.css",
+    "./brand/*.svg": "./src/brand/*.svg",
     "./fonts": "./src/fonts.ts",
     "./fonts.js": "./src/fonts.ts",
     "./utils": "./src/utils.ts",

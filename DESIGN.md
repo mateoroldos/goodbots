@@ -9,6 +9,8 @@ What needs you is always in sight and never gets in the way of the work.
 
 The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/src/theme.css). The website draws the app as pictures (`apps/website/src/pictures/`): when a screen they show changes, change them too.
 
+The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, for a square place such as a browser tab, and the wordmark, for everywhere else. These SVGs are the only drawings; make a PNG from them, never by hand. The wordmark's letters take the text's colour. A pixel of the art is one unit, so draw either at a whole multiple of its own size.
+
 ## Agents you can trust
 
 1. **An approval shows exactly what will happen.** Without expanding: the action in words, who it reaches, everything that leaves, who asks, and the rule that made it ask. A message looks the way its reader will see it. The raw call is one click away, and a field the preview can't show is listed, never dropped. A row in a list approves only what it shows whole, in what takes about two lines on a desktop: the action, who asks and every field. Why it asks is one click away, unless that is a warning or allows more than the call: then it says Review.
