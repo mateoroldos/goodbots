@@ -111,7 +111,7 @@
               if (form.pending > 0) {
                 event.preventDefault();
               }
-            }}><ArrowUpIcon weight="bold" /></Button
+            }}><ArrowUpIcon aria-hidden="true" weight="bold" /></Button
           >
         {/if}
       </div>
