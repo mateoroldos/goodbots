@@ -135,8 +135,10 @@ export interface Interface {
   readonly rename: (threadId: ThreadId, title: string) => Effect.Effect<Thread, ThreadNotFound>;
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
-  /** The tools a thread offers this agent now, each with its rule. */
-  readonly tools: (agentId: AgentId) => Effect.Effect<ReadonlyArray<Steps.Offered>, AgentNotFound>;
+  /** The tools a thread in a project has for this agent now, each with its rule: also those it never allows. */
+  readonly tools: (
+    agentId: AgentId,
+  ) => Effect.Effect<ReadonlyArray<Steps.ShownTool>, AgentNotFound>;
   /** Oldest first. */
   readonly history: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Message>, ThreadNotFound>;
   /** The thread as stored now. */
@@ -1186,7 +1188,7 @@ export const layer = Layer.effect(
         const { agent } = yield* agents.get(agentId);
         const install = yield* settings.current;
 
-        return yield* steps.offered({
+        return yield* steps.tools({
           rules: agent.rules,
           install: install.rules,
           outside: false,

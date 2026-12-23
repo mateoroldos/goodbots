@@ -1,4 +1,4 @@
-import type { Policy, Rule, Ruling } from "@goodbots/domain/rule";
+import type { Policy, Ruling, ToolRule } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
 import type { TurnId } from "@goodbots/domain/turn";
 import { Context, Effect, Layer, Schema, Stream } from "effect";
@@ -46,10 +46,10 @@ export interface Interface {
     turnId: TurnId,
   ) => Effect.Effect<Answer, AiError.AiError>;
   /**
-   * The tools a thread offers an agent under `policy`, picked as a step picks them, without the one that reads a
-   * long result again.
+   * The tools a thread has for an agent, picked as a step picks them, each with its rule under `policy`: also those it
+   * never allows, but not the one that reads a long result again.
    */
-  readonly offered: (policy: Policy) => Effect.Effect<ReadonlyArray<Offered>>;
+  readonly tools: (policy: Policy) => Effect.Effect<ReadonlyArray<ShownTool>>;
 }
 
 /** What a step runs on. */
@@ -67,15 +67,11 @@ export interface Step {
   readonly held: Held.Addresses;
 }
 
-/** A tool an agent can use, for telling you. */
-export interface Offered {
+/** A tool and its rule, for telling you. A call can still ask for its own reasons, as a page on a new site does. */
+export interface ShownTool extends ToolRule {
   readonly name: string;
-  /** When it asks first. A call can still ask for its own reasons, as a page on a new site does. */
-  readonly rule: Exclude<Rule, "never">;
   /** The service that runs it, when it is one you set up: "Exa". */
   readonly service: string | undefined;
-  /** Whether only a thread in a project offers it. */
-  readonly inProjectsOnly: boolean;
 }
 
 /** A tool call as a step's message stores it. */
@@ -185,7 +181,7 @@ export const layer = Layer.effect(
     );
 
     return Service.of({
-      offered: tools.names,
+      tools: tools.shown,
       stream: ({ thread, turnId, policy, prompt, last, held }) =>
         Stream.unwrap(
           Effect.map(

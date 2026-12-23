@@ -4,7 +4,7 @@
   import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
   import WrenchIcon from "phosphor-svelte/lib/WrenchIcon";
   import { agentTools } from "#lib/agents/agents.remote.ts";
-  import { toolGroups } from "#lib/agents/tool-groups.ts";
+  import { ruleWords, toolGroups } from "#lib/agents/tool-groups.ts";
   import PageSection from "#lib/page/PageSection.svelte";
 
   let { agent }: { agent: { readonly id: string; readonly name: string } } = $props();
@@ -21,14 +21,23 @@
 
 <PageSection title="What {agent.name} can use">
   <ul class="divide-y text-sm">
-    {#each groups as { kind, title, does, rule } (title)}
+    {#each groups as { kind, title, tools } (kind)}
       {@const Icon = icons[kind]}
       <li class="flex items-baseline gap-3 py-2.5">
         <Icon aria-hidden="true" class="size-4 shrink-0 translate-y-0.5" />
         <div class="min-w-0 flex-1 gap-x-4 wrap-anywhere sm:flex sm:items-baseline">
-          <p class="font-medium sm:min-w-20">{title}</p>
-          <p class="text-muted-foreground sm:flex-1">{does}</p>
-          <p class="sm:text-right">{rule}</p>
+          <h3 class="font-medium sm:w-20">{title}</h3>
+          <ul class="grid min-w-0 flex-1 gap-1.5">
+            {#each tools as { name, does, note, rule } (name)}
+              <li class="flex items-baseline justify-between gap-x-4">
+                <div class="min-w-0">
+                  <p class="text-muted-foreground">{does}</p>
+                  {#if note}<p class="text-xs text-muted-foreground">{note}</p>{/if}
+                </div>
+                <p class="shrink-0">{ruleWords[rule]}</p>
+              </li>
+            {/each}
+          </ul>
         </div>
       </li>
     {:else}
