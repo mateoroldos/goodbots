@@ -182,6 +182,25 @@ export interface CallLine extends Pick<CallView, "title" | "tool"> {
   readonly detail: string | undefined;
 }
 
+/** The most characters of a call's params that one line shows. */
+const paramChars = 200;
+
+/** A call that went ahead without asking in one line, with its params as they were sent: you didn't see them before. */
+export const unaskedLine = (call: Asked["call"]): CallLine => {
+  const { title, tool } = callView(
+    { call, isOutside: false },
+    { project: undefined, memory: undefined },
+  );
+
+  const params = exact(JSON.stringify(jsonOf(call.params)));
+
+  return {
+    title,
+    tool,
+    detail: params.length > paramChars ? `${params.slice(0, paramChars)}…` : params,
+  };
+};
+
 export const callLine = (asked: Asked, around: Around): CallLine => {
   const { title, tool, words, on } = callView(asked, around);
 

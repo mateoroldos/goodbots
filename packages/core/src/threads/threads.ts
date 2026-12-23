@@ -1,4 +1,4 @@
-import { ActivityId, Actor } from "@goodbots/domain/activity";
+import { Action, ActivityId, Actor, changeStartedUnasked } from "@goodbots/domain/activity";
 import type { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import {
   Author,
@@ -44,6 +44,7 @@ import {
 import type { Types } from "effect";
 import { LanguageModel } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
+import { ActivityLog } from "../activity/activity-log.ts";
 import { Agents } from "../agents/agents.ts";
 import { Approvals } from "../approvals/approvals.ts";
 import { Models } from "../models/models.ts";
@@ -269,6 +270,7 @@ export const layer = Layer.effect(
     }
 
     const sources = yield* ToolSource.Sources;
+    const log = yield* ActivityLog.Service;
 
     // Stop and resume settle a waiting turn one at a time: each sees the other's write, and its fiber.
     const control = yield* Semaphore.make(1);
@@ -652,6 +654,16 @@ export const layer = Layer.effect(
             // From the thread as stored: an address the model's cut left out is held all the same.
             held: yield* heldIn(thread, stored),
             listed,
+            beforeChange: Effect.fnUntraced(function* ({ id, name, params }, by) {
+              yield* log.record(
+                changeStartedUnasked(
+                  thread,
+                  { turnId, call: { name, params, callId: id }, by },
+                  yield* DateTime.now,
+                  ActivityId.fromUuid(yield* random.uuidV7()),
+                ),
+              );
+            }),
           })
           .pipe(
             Stream.mapError(
@@ -1127,6 +1139,34 @@ export const layer = Layer.effect(
       ),
     );
 
+    /**
+     * Stores the calls that changed something in the step `turn` was in when goodbots stopped: a step is stored when
+     * it ends, so only activity has them. Without a result, each reads as one that may have run.
+     */
+    const keepLost = Effect.fnUntraced(function* ({ id, threadId }: Turn) {
+      const thread = yield* store.get(threadId);
+      const last = Array.last(stepsIn(yield* store.history(threadId), id));
+
+      const calls = Array.filterMap(yield* log.unaskedIn(id), ({ action, createdAt }) =>
+        Action.guards.ChangeStartedUnasked(action) &&
+        Option.match(last, {
+          onNone: () => true,
+          onSome: (step) => DateTime.isGreaterThan(createdAt, step.createdAt),
+        })
+          ? Result.succeed({
+              type: "tool-call" as const,
+              id: action.call.callId ?? "",
+              name: action.call.name,
+              params: action.call.params,
+            })
+          : Result.failVoid,
+      );
+
+      if (Array.isReadonlyArrayNonEmpty(calls)) {
+        yield* store.append(yield* agentStep(thread, id, calls, Option.none()));
+      }
+    });
+
     // A turn left running by the last process ends interrupted, never replayed: the model call or a tool may have
     // half happened. Queued turns run, oldest first, each behind its thread's lock. A waiting turn goes on if you
     // decided its calls but goodbots stopped before it went on.
@@ -1134,7 +1174,13 @@ export const layer = Layer.effect(
 
     yield* Effect.forEach(
       Array.filter(unfinished, ({ status }) => status === "running"),
-      ({ id }) => advance(id, Event.cases.Interrupt.make({})).pipe(Effect.orDie),
+      (turn) =>
+        // A row it can't read is logged, not fatal: the turn ends all the same, and the server starts.
+        keepLost(turn).pipe(
+          Effect.catchCause(Effect.logError),
+          Effect.andThen(advance(turn.id, Event.cases.Interrupt.make({}))),
+          Effect.orDie,
+        ),
     );
 
     yield* Effect.forEach(

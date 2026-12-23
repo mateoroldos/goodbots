@@ -25,6 +25,13 @@
         >Needs you</a
       >
     {/if}
+    {#if line.thread}
+      <a
+        href={resolve("/threads/[threadId]", { threadId: line.thread.id })}
+        class="max-w-40 truncate hover:underline max-sm:py-1.5"
+        ><AgentText text={line.thread.title} /></a
+      >
+    {/if}
     {#if line.project !== undefined}
       <span class="max-w-40 truncate"><AgentText text={line.project} /></span>
     {/if}

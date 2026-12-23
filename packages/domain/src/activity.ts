@@ -2,15 +2,17 @@ import type { DateTime } from "effect";
 import { Option, Schema, Struct } from "effect";
 import { AgentId } from "./agent.ts";
 import type { Approval } from "./approval.ts";
-import { ApprovalId, Decision, Requester } from "./approval.ts";
+import { ApprovalId, Decision, Requester, ToolCall } from "./approval.ts";
 import { PrefixedId } from "./id.ts";
 import type { Memory } from "./memory.ts";
 import { MemoryId } from "./memory.ts";
 import type { Project } from "./project.ts";
 import { ProjectId } from "./project.ts";
+import { RuledBy } from "./rule.ts";
 import { Text } from "./text.ts";
 import type { Thread } from "./thread.ts";
 import { CommitId, ThreadId } from "./thread.ts";
+import { TurnId } from "./turn.ts";
 
 export const ActivityId = PrefixedId("act", "ActivityId");
 
@@ -35,6 +37,11 @@ export const Action = Schema.TaggedUnion({
   ApprovalRequested: { approvalId: ApprovalId },
   ApprovalDecided: { approvalId: ApprovalId, decision: Decision },
   ThreadStarted: { threadId: ThreadId },
+  /**
+   * A call that changes something outside goodbots and went ahead without asking you, as `by` lets it. Written before it
+   * runs: whether it did what it says is in the thread. A call you approved has an `ApprovalDecided` instead.
+   */
+  ChangeStartedUnasked: { threadId: ThreadId, turnId: TurnId, call: ToolCall, by: RuledBy },
   /** A thread given the title `title`. */
   ThreadNamed: { threadId: ThreadId, title: Text },
   /** An agent's file written as the version `restored` left it, which made the version `version`. */
@@ -124,6 +131,21 @@ export const approvalDecided = (
     actor: by.actor,
     action: Action.cases.ApprovalDecided.make({ approvalId: approval.id, decision }),
     ...Struct.pick(approval, ["projectId"]),
+    createdAt: at,
+  });
+
+/** The entry for a call in `thread` that is about to go ahead without asking you, at `at`. */
+export const changeStartedUnasked = (
+  thread: Thread,
+  ran: Pick<typeof Action.cases.ChangeStartedUnasked.Type, "turnId" | "call" | "by">,
+  at: DateTime.Utc,
+  activityId: ActivityId,
+) =>
+  Activity.make({
+    id: activityId,
+    actor: Actor.cases.Agent.make({ agentId: thread.agentId }),
+    action: Action.cases.ChangeStartedUnasked.make({ threadId: thread.id, ...ran }),
+    ...Struct.pick(thread, ["projectId"]),
     createdAt: at,
   });
 

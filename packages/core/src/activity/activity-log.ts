@@ -1,4 +1,5 @@
 import type { Activity } from "@goodbots/domain/activity";
+import type { TurnId } from "@goodbots/domain/turn";
 import type { DateTime, Effect, Stream } from "effect";
 import { Context } from "effect";
 
@@ -15,9 +16,12 @@ export interface Interface {
   readonly follow: Stream.Stream<number>;
   /**
    * Writes the entry of a change the database doesn't hold, once the change is made: a workspace change makes its
-   * version first, then records it here with the version's id. An entry already written stays as it is.
+   * version first, then records it here with the version's id. A call that changes something outside is recorded
+   * before it runs instead, as nothing here can take it back. An entry already written stays as it is.
    */
   readonly record: (entry: Activity) => Effect.Effect<void>;
+  /** The changes a turn started without asking you, `ChangeStartedUnasked` entries, oldest first. */
+  readonly unaskedIn: (turnId: TurnId) => Effect.Effect<ReadonlyArray<Activity>>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/ActivityLog") {}
