@@ -1,7 +1,7 @@
 import { Settings } from "@goodbots/core/settings";
 import { ThreadTools } from "@goodbots/core/thread-tools";
 import type { Settings as Install, Warning } from "@goodbots/domain/settings";
-import { Rule } from "@goodbots/domain/rule";
+import { defaultKey, Rule } from "@goodbots/domain/rule";
 import type { InstallRules } from "@goodbots/domain/rule";
 import { defaultModel, Model } from "@goodbots/domain/settings";
 import {
@@ -167,11 +167,16 @@ const parse = (text: string) => {
       },
     );
 
+  // A default goodbots can't read may have been a `never` for every tool, and one that asks covers only some.
+  const isDefaultRead =
+    strictest(defaultKey) === "never" ||
+    !Array.some(ruleLines, ({ tool, rule }) => tool === defaultKey && Option.isNone(rule));
+
   const faulty = Array.filterMap(ruleLines, ({ tool, rule, line }) => {
     const isOnly = Array.filter(ruleLines, (other) => other.tool === tool).length === 1;
 
     // A later format may know more tools, and a block that isn't whole has a warning of its own.
-    if (isWhole && !isLater && !ThreadTools.allNames.has(tool)) {
+    if (isWhole && !isLater && tool !== defaultKey && !ThreadTools.allNames.has(tool)) {
       return Result.succeed<Warning>({
         field: `rules.${tool}`,
         line,
@@ -183,12 +188,21 @@ const parse = (text: string) => {
       return Result.failVoid;
     }
 
+    if (tool === defaultKey && !isDefaultRead) {
+      return Result.succeed<Warning>({
+        field: `rules.${tool}`,
+        line,
+        message:
+          "a `default` line can't be read, so every tool asks: it must be allow, ask-after-outside, ask or never",
+      });
+    }
+
     return Result.succeed<Warning>({
       field: `rules.${tool}`,
       line,
       message: Option.isSome(rule)
         ? "it is written twice, so the strictest line applies"
-        : "it must be allow, ask-after-outside, ask or never, so the tool asks",
+        : "it must be allow, ask-after-outside, ask or never, so it counts as ask",
     });
   });
 
@@ -234,7 +248,9 @@ const parse = (text: string) => {
     if (name === "rules") {
       return isWhole
         ? Option.none()
-        : Option.some("it must hold one plain `Tool: rule` line per tool, so every tool asks");
+        : Option.some(
+            "it must hold one plain `Tool: rule` line per tool, and may hold a `default`, so every tool asks",
+          );
     }
 
     return isLater ? Option.none() : Option.some("goodbots doesn't know this setting");
@@ -262,9 +278,10 @@ const parse = (text: string) => {
       }),
     }),
     model: Option.map(model, (names) => (String.isString(names) ? Array.of(names) : names)),
-    rules: isWhole
-      ? Record.fromEntries(Array.map(ruleLines, ({ tool }) => [tool, strictest(tool)]))
-      : unreadable,
+    rules:
+      isWhole && isDefaultRead
+        ? Record.fromEntries(Array.map(ruleLines, ({ tool }) => [tool, strictest(tool)]))
+        : unreadable,
     warnings: [...warnings, ...unnamed, ...faulty],
   };
 };

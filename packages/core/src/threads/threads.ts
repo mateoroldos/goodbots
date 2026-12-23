@@ -48,6 +48,7 @@ import { Approvals } from "../approvals/approvals.ts";
 import { Models } from "../models/models.ts";
 import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
+import { ResultTools } from "../tools/result-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
 import { Held } from "../web/held.ts";
 import { Results } from "./results.ts";
@@ -237,12 +238,14 @@ export const layer = Layer.effect(
     const scope = yield* Scope.Scope;
 
     // Said at the start, beside which search is set up: the install's rule is the way to turn search off.
-    if (
-      ruleFor({ rules: undefined, install: (yield* settings.current).rules }, "WebSearch").rule ===
-      "never"
-    ) {
+    const search = ruleFor(
+      { rules: undefined, install: (yield* settings.current).rules },
+      { name: "WebSearch", changes: false, serves: false },
+    );
+
+    if (search.rule === "never" && "key" in search.by) {
       yield* Effect.logInfo(
-        "Web search: never used, as goodbots.yaml's rules say WebSearch: never",
+        `Web search: never used, as goodbots.yaml's rules say ${search.by.key}: never`,
       );
     }
 
@@ -863,7 +866,15 @@ export const layer = Layer.effect(
                 );
 
                 // The rules as they are written by the time you approved: a step asked only what they allowed then.
-                const ruled = ruleFor({ rules: agent.rules, install: install.rules }, call.name);
+                // Only a `never` matters here, and one covers a tool whatever it changes.
+                const ruled = ruleFor(
+                  { rules: agent.rules, install: install.rules },
+                  {
+                    name: call.name,
+                    changes: true,
+                    serves: call.name === ResultTools.ReadResult.name,
+                  },
+                );
 
                 // A call that fails answers the model with why, like a failure inside a step.
                 const answered = !approved

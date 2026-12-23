@@ -22,7 +22,9 @@ export const ReadResult = Tool.make("ReadResult", {
   failure: ResultNotFound,
   failureMode: "return",
   // It opens only its own thread, but what it reads may have come from outside, so it counts as reading there.
-}).annotate(Tool.Readonly, true);
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(ToolRules.ServesOthers, true);
 
 /** The tools for reading a thread's stored results, as its agent may use them under `policy`. */
 export const toolkit = (policy: Policy) => Toolkit.make(ToolRules.apply(ReadResult, policy));

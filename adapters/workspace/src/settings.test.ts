@@ -269,6 +269,36 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
     },
     { case: "no rules yet", text: "rules:\n", rules: {}, warnings: [] },
     {
+      case: "a default for the tools without a line",
+      text: "rules:\n  default: never\n  Remember: allow\n",
+      rules: { default: "never", Remember: "allow" },
+      warnings: [],
+    },
+    {
+      case: "the strictest of two defaults, where nothing is stricter than never",
+      text: "rules:\n  default: never\n  default: nevr\n",
+      rules: { default: "never" },
+      warnings: [
+        ["rules.default", 2],
+        ["rules.default", 3],
+      ],
+    },
+    {
+      case: "rules with a default it can read and one it can't as unreadable",
+      text: "rules:\n  default: allow\n  default: nevr\n",
+      rules: "unreadable",
+      warnings: [
+        ["rules.default", 2],
+        ["rules.default", 3],
+      ],
+    },
+    {
+      case: "rules whose default it can't read as unreadable, as it may have been a never",
+      text: "rules:\n  default: nevr\n  Remember: allow\n",
+      rules: "unreadable",
+      warnings: [["rules.default", 2]],
+    },
+    {
       case: "a rule that asks after outside text as stricter than allow, and looser than ask",
       text: "rules:\n  Remember: ask-after-outside\n  Remember: allow\n  Forget: ask-after-outside\n  Forget: ask\n",
       rules: { Remember: "ask-after-outside", Forget: "ask" },
