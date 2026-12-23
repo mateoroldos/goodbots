@@ -14,7 +14,7 @@
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { Decisions } from "#lib/approvals/decisions.svelte.ts";
   import { isUndecided, placeUnder } from "#lib/approvals/standing.ts";
-  import type { ToolLine } from "#lib/threads/threads.remote.ts";
+  import type { ToolLine } from "#lib/threads/lines.ts";
   import { conversation, followInstall } from "#lib/threads/threads.remote.ts";
   import InView from "#lib/threads/InView.svelte";
   import ReplyBox from "#lib/threads/ReplyBox.svelte";

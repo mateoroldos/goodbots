@@ -1,0 +1,101 @@
+import { AgentId } from "@goodbots/domain/agent";
+import type { Part } from "@goodbots/domain/message";
+import { Author, Message, MessageId } from "@goodbots/domain/message";
+import { ThreadId } from "@goodbots/domain/thread";
+import type { Status } from "@goodbots/domain/turn";
+import { Trigger, Turn, TurnId } from "@goodbots/domain/turn";
+import { DateTime } from "effect";
+import { assert, it } from "vitest";
+import { linesOf } from "./lines.ts";
+
+const uuid = (n: number) => `0193a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const threadId = ThreadId.fromUuid(uuid(1));
+const at = DateTime.makeUnsafe("2026-12-23T12:00:00Z");
+const agent = Author.cases.Agent.make({ agentId: AgentId.make("randal") });
+const you = Author.cases.You.make({});
+const turnId = (n: number) => TurnId.fromUuid(uuid(n));
+const messageId = (n: number) => MessageId.fromUuid(uuid(n));
+
+const turn = (n: number, status: Status) =>
+  Turn.make({
+    id: turnId(n),
+    threadId,
+    trigger: Trigger.cases.You.make({}),
+    status,
+    ...(status === "failed" && { failure: "emptyReply" as const }),
+    createdAt: at,
+    updatedAt: at,
+  });
+
+const message = (n: number, of: number, author: Author, ...parts: ReadonlyArray<Part>) =>
+  Message.make({ id: messageId(n), threadId, turnId: turnId(of), author, parts, createdAt: at });
+
+const text = (words: string): Part => ({ type: "text", text: words });
+
+const call: Part = {
+  type: "tool-call",
+  id: "c1",
+  name: "Remember",
+  params: { text: "Sofi flies" },
+};
+
+const answer = (isFailure: boolean): Part => ({
+  type: "tool-result",
+  id: "c1",
+  name: "Remember",
+  isFailure,
+  result: "Remembered.",
+});
+
+const lines = (turns: ReadonlyArray<Turn>, messages: ReadonlyArray<Message>) =>
+  linesOf({ turns, messages }, undefined);
+
+it.each([
+  ["running", "working", "running"],
+  ["waiting", "waiting", "waiting"],
+  ["done", "agent", "unanswered"],
+  ["failed", "problem", "unanswered"],
+  ["interrupted", "stopped", "unanswered"],
+] as const)("a %s turn's reply is %s, and its call without a result %s", (status, kind, state) => {
+  const [, reply] = lines(
+    [turn(1, status)],
+    [message(1, 1, you, text("Go")), message(2, 1, agent, text("On it"), call)],
+  );
+
+  assert.strictEqual(reply?.kind, kind);
+  assert.deepInclude(reply, { id: turnId(1), text: "On it" });
+  assert.strictEqual(reply !== undefined && "tools" in reply ? reply.tools[0]?.state : "", state);
+});
+
+it.each([
+  [false, "done"],
+  [true, "failed"],
+] as const)(
+  "a result whose isFailure is %s makes its call %s, also once its turn stopped",
+  (isFailure, state) => {
+    const [reply] = lines(
+      [turn(1, "interrupted")],
+      [message(2, 1, agent, call, answer(isFailure))],
+    );
+
+    assert.strictEqual(reply !== undefined && "tools" in reply ? reply.tools[0]?.state : "", state);
+  },
+);
+
+it("a summary stands before the first message the agent still reads", () => {
+  const rows = lines(
+    [turn(1, "done"), turn(2, "done")],
+    [
+      message(1, 1, you, text("First")),
+      message(2, 1, agent, text("One")),
+      message(3, 2, you, text("Second")),
+      message(4, 2, agent, { type: "summary", text: "Short", keptFrom: messageId(3) }),
+      message(5, 2, agent, text("Two")),
+    ],
+  );
+
+  assert.deepStrictEqual(
+    rows.map(({ kind }) => kind),
+    ["yours", "agent", "summary", "yours", "agent"],
+  );
+});
