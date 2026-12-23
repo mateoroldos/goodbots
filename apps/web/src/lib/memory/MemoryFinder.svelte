@@ -27,7 +27,7 @@
 
 <header class="flex items-start justify-between gap-x-6 gap-y-4 max-sm:flex-col">
   <div class="grid min-w-0 grid-cols-1 gap-3 max-sm:max-w-full">{@render headline()}</div>
-  {#if memories.length > 0}
+  {#if memories.length > 0 || words !== ""}
     <div class="relative w-full shrink-0 sm:mt-1 sm:w-50">
       <MagnifyingGlassIcon
         aria-hidden="true"
@@ -51,6 +51,9 @@
     <p role="status" class="text-xs font-medium wrap-anywhere text-muted-foreground">
       {found.length === 0 ? "Nothing remembered has" : `${found.length} with`} “{words.trim()}”
     </p>
-    <MemoryList memories={found} {showsPlace} label="Found" />
+    <!-- Other words find afresh: what you forgot stays only while you look for the same. -->
+    {#key words}
+      <MemoryList memories={found} {showsPlace} label="Found" />
+    {/key}
   </section>
 {/if}
