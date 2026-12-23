@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
-  import AgentInitial from "#lib/agents/AgentInitial.svelte";
+  import AgentFace from "#lib/agents/AgentFace.svelte";
   import AgentInstructions from "#lib/agents/AgentInstructions.svelte";
   import AgentThreads from "#lib/agents/AgentThreads.svelte";
   import AgentTools from "#lib/agents/AgentTools.svelte";
@@ -28,9 +28,10 @@
 {#key agentId}
   <PageColumn>
     <header class="flex items-center gap-4 max-sm:gap-3.5">
-      <AgentInitial
-        name={agent?.name ?? agentId}
-        class="size-14 rounded-lg font-serif text-3xl font-normal"
+      <AgentFace
+        agent={agent ?? { name: agentId }}
+        class="size-14 rounded-lg"
+        letter="font-serif text-3xl font-normal"
       />
       <hgroup class="grid min-w-0 flex-1 gap-1">
         <Headline>{agent?.name ?? agentId}</Headline>

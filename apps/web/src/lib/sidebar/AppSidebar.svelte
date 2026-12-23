@@ -21,8 +21,7 @@
     SidebarMenu,
     useSidebar,
   } from "@goodbots/ui/ui/sidebar";
-  import AgentInitial from "#lib/agents/AgentInitial.svelte";
-  import { agentName } from "#lib/agents/agent-name.ts";
+  import AgentFace from "#lib/agents/AgentFace.svelte";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import CreateProjectDialog from "#lib/projects/CreateProjectDialog.svelte";
@@ -129,7 +128,11 @@
                   waiting={waitingInThread(thread.id)}
                 >
                   <span class="relative shrink-0">
-                    <AgentInitial name={agentName(agents, thread.agentId)} />
+                    <AgentFace
+                      agent={agents.find(({ id }) => id === thread.agentId) ?? {
+                        name: thread.agentId,
+                      }}
+                    />
                     {#if working.includes(thread.id)}
                       <span
                         class="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-success ring-2 ring-sidebar"

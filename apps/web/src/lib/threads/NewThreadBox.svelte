@@ -4,6 +4,7 @@
   import { resolve } from "$app/paths";
   import { NativeSelect, NativeSelectOption } from "@goodbots/ui/ui/native-select";
   import { untrack } from "svelte";
+  import AgentFace from "#lib/agents/AgentFace.svelte";
   import FirstAgent from "#lib/agents/FirstAgent.svelte";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
@@ -53,7 +54,7 @@
     }
   });
 
-  const name = $derived(agents.find(({ id }) => id === agentId.value())?.name);
+  const agent = $derived(agents.find(({ id }) => id === agentId.value()));
 
   /** The project chosen, if it exists: an address can name any. */
   const chosen = $derived(projects.find(({ id }) => id === draft.projectId)?.id);
@@ -85,7 +86,9 @@
     form={startThread}
     {draft}
     label="First message"
-    placeholder={startsWith === undefined ? "Ask something, or hand it over" : `Write to ${name}`}
+    placeholder={startsWith === undefined
+      ? "Ask something, or hand it over"
+      : `Write to ${agent?.name}`}
     {autofocus}
     onsent={open}
   >
@@ -95,14 +98,31 @@
 
     {#snippet under()}
       {#if agents.length > 1}
-        <NativeSelect size="sm" class={[width, menu]} aria-label="Agent" {...agentId.as("select")}>
-          {#each agents as agent (agent.id)}
-            <NativeSelectOption value={agent.id}>{agent.name}</NativeSelectOption>
-          {/each}
-        </NativeSelect>
+        <div class={["relative", width]}>
+          {#if agent}
+            <AgentFace
+              {agent}
+              class="pointer-events-none absolute top-1/2 left-2 z-10 -translate-y-1/2"
+            />
+          {/if}
+          <NativeSelect
+            size="sm"
+            class={["max-w-full [&_select]:pl-7.5", menu]}
+            aria-label="Agent"
+            {...agentId.as("select")}
+          >
+            {#each agents as { id, name } (id)}
+              <NativeSelectOption value={id}>{name}</NativeSelectOption>
+            {/each}
+          </NativeSelect>
+        </div>
       {:else}
         <input {...agentId.as("hidden", agents[0]?.id ?? "")} />
-        <span class="truncate px-2 text-sm text-muted-foreground">{agents[0]?.name}</span>
+        {#if agents[0]}
+          <span class="flex min-w-0 items-center gap-1.5 px-2 text-sm text-muted-foreground">
+            <AgentFace agent={agents[0]} /><span class="truncate">{agents[0].name}</span>
+          </span>
+        {/if}
       {/if}
 
       {#if projects.length > 0}

@@ -11,11 +11,11 @@ import { Array, DateTime, Effect, Match, Schema } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 
-/** The agents you can start a thread with. */
+/** The agents you can start a thread with, each with its face, if its file has one. */
 export const listAgents = query(() =>
   CoreRuntime.run(
     Agents.Service.use((agents) => agents.list).pipe(
-      Effect.map(Array.map(({ id, name }) => ({ id, name }))),
+      Effect.map(Array.map(({ id, name, face }) => ({ id, name, face }))),
     ),
   ),
 );
