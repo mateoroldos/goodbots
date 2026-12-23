@@ -58,13 +58,16 @@ export const activity = query(
 
         const callOf = (approvalId: ApprovalId) =>
           approvals.get(approvalId).pipe(
-            Effect.map(({ call, requester, projectId, ruledBy, status }) => ({
+            Effect.map((approval) => ({
               call: callLine(
-                { call, isOutside: Requester.guards.Outside(requester), ruledBy },
-                { project: projects.find(({ id }) => id === projectId), memory: undefined },
+                { ...approval, isOutside: Requester.guards.Outside(approval.requester) },
+                {
+                  project: projects.find(({ id }) => id === approval.projectId),
+                  memory: undefined,
+                },
               ),
-              why: ruledBy && readable(whyAsked(ruledBy)),
-              needsYou: status === "pending",
+              why: whyAsked(approval),
+              needsYou: approval.status === "pending",
             })),
             Effect.orElseSucceed(() => ({ call: undefined, why: undefined, needsYou: false })),
           );

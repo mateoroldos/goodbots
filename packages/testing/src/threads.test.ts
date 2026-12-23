@@ -3363,7 +3363,42 @@ it.effect(
 );
 
 it.effect(
-  "asks for every tool while the install's rules can't be read, though the agent's file allows one",
+  "doesn't say a thread had read outside text for a call its agent wrote beside the search",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
+
+      yield* post(thread.id, "Find a flight and book Sofi");
+
+      const waiting = yield* waitingOn("Book");
+      const { readOutside: marked } = yield* threads.conversation(thread.id);
+
+      assert.deepStrictEqual(
+        Array.map(waiting, ({ call, readOutside }) => [call.name, readOutside]),
+        [["Book", undefined]],
+      );
+      assert.isTrue(marked);
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [careful],
+          [
+            Effect.succeed({
+              calls: [
+                { tool: "Search", params: {} },
+                { tool: "Book", params: { name: "Sofi" } },
+              ],
+            }),
+          ],
+          searching,
+        ),
+      ),
+    ),
+);
+
+it.effect(
+  "asks for every tool while the install's rules can't be read, though the agent's file allows one, and says when the thread had read outside text",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
@@ -3381,10 +3416,15 @@ it.effect(
       const turn = yield* ended(thread.id, turnId);
 
       assert.deepStrictEqual(
-        Array.map([...first, ...second], ({ call, ruledBy }) => [call.name, ruledBy]),
+        Array.map([...first, ...second], ({ call, ruledBy, readOutside }) => [
+          call.name,
+          ruledBy,
+          readOutside,
+        ]),
         [
-          ["Search", RuledBy.cases.InstallUnreadable.make({})],
-          ["Book", RuledBy.cases.InstallUnreadable.make({})],
+          ["Search", RuledBy.cases.InstallUnreadable.make({}), undefined],
+          // The search it ran in between is what you should know of before you approve.
+          ["Book", RuledBy.cases.InstallUnreadable.make({}), true],
         ],
       );
       assert.strictEqual(outcome(turn), "done ");

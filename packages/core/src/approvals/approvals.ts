@@ -17,13 +17,17 @@ import type { Scope } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ApprovalStore } from "./approval-store.ts";
 
-/** What a requester asks for: the exact call, and optionally the project it acts in, why, and what made it ask. */
+/**
+ * What a requester asks for: the exact call, and optionally the project it acts in, why, what made it ask, and that
+ * its thread had read outside text.
+ */
 export interface Request {
   readonly requester: Requester;
   readonly call: ToolCall;
   readonly projectId?: ProjectId;
   readonly reason?: string;
   readonly ruledBy?: RuledBy;
+  readonly readOutside?: true;
 }
 
 /** Actions waiting on you, from your agents or any other. One never expires, and is decided once. */

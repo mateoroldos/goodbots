@@ -21,8 +21,13 @@ const url = "https://booking.example.com/ipanema";
 
 const besideIt = { project: "Trip to Rio", who: "Randal" };
 
-const rowOf = (name: string, params: Schema.JsonObject, ruledBy: RuledBy = byRule) => {
-  const asked = { isOutside: false, call: { name, params }, ruledBy };
+const rowOf = (
+  name: string,
+  params: Schema.JsonObject,
+  ruledBy: RuledBy = byRule,
+  readOutside?: true,
+) => {
+  const asked = { isOutside: false, call: { name, params }, ruledBy, readOutside };
 
   return rowView(asked, callView(asked, inRio), besideIt);
 };
@@ -143,6 +148,10 @@ it.each([
       { text: "Sofi flies" },
       ruledBy({ rules: { Remember: "ask-after-outside" }, install: {}, outside: true }),
     ),
+  ],
+  [
+    "a call outside text may have asked for, under a rule that asks",
+    rowOf("Remember", { text: "Sofi flies" }, ruledBy(asking), true),
   ],
   [
     "a call while goodbots.yaml's rules can't be read, under an agent's rule that asks",

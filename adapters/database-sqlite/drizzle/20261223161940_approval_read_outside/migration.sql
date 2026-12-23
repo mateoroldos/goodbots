@@ -1,0 +1,1 @@
+ALTER TABLE `approval` ADD `read_outside` integer;

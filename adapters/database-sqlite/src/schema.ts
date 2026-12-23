@@ -1,4 +1,4 @@
-import { index, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const project = sqliteTable("project", {
   id: text("id").primaryKey(),
@@ -93,6 +93,7 @@ export const approval = sqliteTable(
     projectId: text("project_id").references(() => project.id),
     reason: text("reason"),
     ruledBy: text("ruled_by"),
+    readOutside: integer("read_outside", { mode: "boolean" }),
     status: text("status").notNull(),
     createdAt: text("created_at").notNull(),
     decidedAt: text("decided_at"),
