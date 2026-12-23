@@ -85,7 +85,8 @@
   const isWriting = $derived((reply.fields.text.value() ?? "").trim() !== "");
 </script>
 
-<div class="flex h-full flex-col">
+<!-- Its messages scroll between its header and its box. -->
+<div class="flex h-dvh flex-col">
   <ThreadHeader {threadId} />
 
   <!-- Following the end would push the first card out of sight. -->
