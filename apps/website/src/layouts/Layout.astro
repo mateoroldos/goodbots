@@ -21,7 +21,9 @@ const { title, description } = Astro.props;
     <slot name="head" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#090b0c" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- Runs before first paint: the stored choice wins, otherwise the theme follows the system. -->
     <script is:inline>
       const system = matchMedia("(prefers-color-scheme: dark)");

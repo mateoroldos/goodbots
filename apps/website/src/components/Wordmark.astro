@@ -1,0 +1,62 @@
+---
+import Drawing from "@goodbots/ui/brand/wordmark.svg";
+
+interface Props {
+  class?: string;
+}
+
+const { class: className = "h-[39px]" } = Astro.props;
+---
+
+<span class="sr-only">goodbots</span>
+<Drawing aria-hidden="true" data-wordmark class:list={["w-auto shrink-0", className]} />
+
+<script>
+  // The bots look at the pointer, and one of them blinks now and then.
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const eyes = [...document.querySelectorAll<SVGGElement>("[data-wordmark] [data-eyes]")];
+
+  let isQueued = false;
+
+  // One pixel of the art towards the pointer, or none when it is close.
+  const step = (distance: number) => (Math.abs(distance) < 12 ? 0 : Math.sign(distance));
+
+  const look = (pointer: PointerEvent) => {
+    isQueued = false;
+
+    for (const pair of eyes) {
+      // The whole bot, as its eyes move.
+      const bot = pair.parentElement?.getBoundingClientRect();
+
+      if (bot === undefined) {
+        continue;
+      }
+
+      const x = step(pointer.clientX - bot.x - bot.width / 2);
+      const y = step(pointer.clientY - bot.y - bot.height / 2);
+
+      pair.setAttribute("transform", `translate(${x} ${y})`);
+    }
+  };
+
+  addEventListener("pointermove", (pointer) => {
+    if (isQueued || calm.matches) {
+      return;
+    }
+
+    isQueued = true;
+    requestAnimationFrame(() => look(pointer));
+  });
+
+  setInterval(() => {
+    const pair = eyes[Math.floor(Math.random() * eyes.length)];
+
+    if (pair === undefined || calm.matches || document.hidden) {
+      return;
+    }
+
+    pair.style.visibility = "hidden";
+    setTimeout(() => (pair.style.visibility = ""), 130);
+  }, 1400);
+</script>
