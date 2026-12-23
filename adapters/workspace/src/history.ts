@@ -25,7 +25,7 @@ import type { Attribution } from "@goodbots/domain/activity";
 import { Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
-import { RestoreRefused, VersionNotFound } from "@goodbots/domain/version";
+import { SaveRefused, VersionNotFound } from "@goodbots/domain/version";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 export interface Options {
@@ -586,6 +586,62 @@ const authorOf = Actor.match({
 });
 
 /**
+ * Makes the workspace ready for goodbots to change `file`: saves the edits made outside goodbots, as a version of
+ * their own, and fails when a commit can't follow.
+ */
+const prepare = Effect.fnUntraced(function* (folder: string, git: Git, file: string) {
+  // A file History can't hold stops a change only when it is the one to change: the others it leaves alone.
+  yield* saveOutside(folder, git).pipe(
+    Effect.catchTags({
+      "WorkspaceHistory.GitLeftOut": (error) =>
+        error.files.includes(file) ? Effect.fail(error) : Effect.void,
+      "WorkspaceHistory.GitCaseOnly": (error) =>
+        error.file === file ? Effect.fail(error) : Effect.void,
+    }),
+  );
+
+  const found = yield* unsettled(folder, git);
+
+  if (Array.isReadonlyArrayNonEmpty(found)) {
+    return yield* new GitUnfinished({ folder, found: Array.join(found, ", ") });
+  }
+});
+
+/**
+ * Commits `file` alone, in the name of `by`'s actor, with `trailer` and one that names `by`'s activity. Answers the
+ * version, or none when the file reads as the last one left it.
+ */
+const commit = Effect.fnUntraced(function* (
+  git: Git,
+  file: string,
+  message: string,
+  trailer: string,
+  by: Attribution,
+) {
+  const made = yield* git(
+    [
+      "commit",
+      "--quiet",
+      "--only",
+      `--author=${authorOf(by.actor)}`,
+      `--message=${message}`,
+      `--message=${trailer}\nActivity: ${by.activityId}`,
+      ...named,
+    ],
+    file,
+  ).pipe(
+    Effect.as(true),
+    Effect.catchIf(isUnchanged, () => Effect.succeed(false)),
+  );
+
+  if (!made) {
+    return Option.none<CommitId>();
+  }
+
+  return Option.some(yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"]))));
+});
+
+/**
  * Writes `agentId`'s file as the version `versionId` left it and commits it in the actor's name, with trailers that
  * name that version and the activity. The edits made outside goodbots are saved first, as a version of their own.
  */
@@ -601,21 +657,7 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
   const file = WorkspaceLog.fileOf(agentId);
   const target = path.join(folder, file);
 
-  // A file History can't hold stops the restore only when it is the one to restore: the others it leaves alone.
-  yield* saveOutside(folder, git).pipe(
-    Effect.catchTags({
-      "WorkspaceHistory.GitLeftOut": (error) =>
-        error.files.includes(file) ? Effect.fail(error) : Effect.void,
-      "WorkspaceHistory.GitCaseOnly": (error) =>
-        error.file === file ? Effect.fail(error) : Effect.void,
-    }),
-  );
-
-  const found = yield* unsettled(folder, git);
-
-  if (Array.isReadonlyArrayNonEmpty(found)) {
-    return yield* new GitUnfinished({ folder, found: Array.join(found, ", ") });
-  }
+  yield* prepare(folder, git, file);
 
   // The versions History lists for the file, and one that still holds it: a version that removed the file holds
   // nothing to write.
@@ -668,27 +710,13 @@ const restore = Effect.fn("WorkspaceHistory.restore")(function* (
     Effect.onError(() => Effect.ignore(git(["reset", "--quiet", "--", file]))),
   );
 
-  const made = yield* git(
-    [
-      "commit",
-      "--quiet",
-      "--only",
-      `--author=${authorOf(by.actor)}`,
-      `--message=Restored version ${versionId.slice(0, 7)}`,
-      `--message=Restores: ${versionId}\nActivity: ${by.activityId}`,
-      ...named,
-    ],
+  return yield* commit(
+    git,
     file,
-  ).pipe(
-    Effect.as(true),
-    Effect.catchIf(isUnchanged, () => Effect.succeed(false)),
+    `Restored version ${versionId.slice(0, 7)}`,
+    `Restores: ${versionId}`,
+    by,
   );
-
-  if (!made) {
-    return Option.none<CommitId>();
-  }
-
-  return Option.some(yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"]))));
 }, Effect.scoped);
 
 /** Where goodbots keeps the latest version it answered, so git never deletes one a thread or turn recorded. */
@@ -756,13 +784,13 @@ export const layer = ({ folder }: Options) =>
               ),
             }),
             Effect.provideContext(context),
-            Effect.catch((error): Effect.Effect<never, VersionNotFound | RestoreRefused> => {
+            Effect.catch((error): Effect.Effect<never, VersionNotFound | SaveRefused> => {
               if (Schema.is(VersionNotFound)(error)) {
                 return Effect.fail(error);
               }
 
               return isYours(error)
-                ? Effect.fail(new RestoreRefused({ reason: error.message }))
+                ? Effect.fail(new SaveRefused({ reason: error.message }))
                 : Effect.die(error);
             }),
             Effect.uninterruptible,

@@ -2,7 +2,7 @@ import type { Activity, Attribution } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { VersionDiff, VersionPage } from "@goodbots/domain/version";
-import type { RestoreRefused } from "@goodbots/domain/version";
+import type { SaveRefused } from "@goodbots/domain/version";
 import { VersionNotFound } from "@goodbots/domain/version";
 import type { Option } from "effect";
 import { Context, Effect } from "effect";
@@ -30,7 +30,7 @@ export interface Interface {
     agentId: AgentId,
     versionId: CommitId,
     by: Attribution,
-  ) => Effect.Effect<Option.Option<CommitId>, VersionNotFound | RestoreRefused>;
+  ) => Effect.Effect<Option.Option<CommitId>, VersionNotFound | SaveRefused>;
   /**
    * The activity of the latest changes goodbots made to the workspace, as their versions name it, newest first: what
    * the activity log should hold, so a change whose entry was never written gets it.

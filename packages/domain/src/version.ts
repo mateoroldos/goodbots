@@ -39,7 +39,7 @@ export class VersionNotFound extends Schema.TaggedError<
 >()("VersionNotFound", { versionId: CommitId }, { httpApiStatus: 404 }) {}
 
 /** History can't save a version as the workspace stands: `reason` says what to do about it. */
-export class RestoreRefused extends Schema.TaggedError<
-  RestoreRefused,
+export class SaveRefused extends Schema.TaggedError<
+  SaveRefused,
   { readonly brand: unique symbol }
->()("RestoreRefused", { reason: Schema.String }, { httpApiStatus: 409 }) {}
+>()("SaveRefused", { reason: Schema.String }, { httpApiStatus: 409 }) {}

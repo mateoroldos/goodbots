@@ -95,7 +95,7 @@ export const restoreVersion = command(
       (failure) =>
         Match.valueTags(failure, {
           VersionNotFound: () => error(404, "This version isn't in the history."),
-          RestoreRefused: ({ reason }) => error(409, reason),
+          SaveRefused: ({ reason }) => error(409, reason),
         }),
     ).then(async (made) => {
       // The key the page asks its first page of versions with.

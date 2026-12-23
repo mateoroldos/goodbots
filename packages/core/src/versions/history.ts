@@ -2,7 +2,7 @@ import { ActivityId, agentRestored } from "@goodbots/domain/activity";
 import type { Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import type { CommitId } from "@goodbots/domain/thread";
-import type { RestoreRefused, VersionNotFound } from "@goodbots/domain/version";
+import type { SaveRefused, VersionNotFound } from "@goodbots/domain/version";
 import { Context, DateTime, Effect, Layer, Option } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ActivityLog } from "../activity/activity-log.ts";
@@ -18,7 +18,7 @@ export interface Interface {
     agentId: AgentId,
     versionId: CommitId,
     actor: Actor,
-  ) => Effect.Effect<boolean, VersionNotFound | RestoreRefused>;
+  ) => Effect.Effect<boolean, VersionNotFound | SaveRefused>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/History") {}
