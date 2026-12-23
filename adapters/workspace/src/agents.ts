@@ -23,7 +23,8 @@ import {
 } from "effect";
 import { hash } from "node:crypto";
 import { constants, open } from "node:fs/promises";
-import { isMap, isScalar, parseDocument, stringify } from "yaml";
+import { isAlias, isMap, isScalar, parse as parseYaml, parseDocument, stringify } from "yaml";
+import type { ParsedNode } from "yaml";
 import { WorkspaceFace } from "./face.ts";
 
 export interface Options {
@@ -99,6 +100,15 @@ const readPlain = (target: string) =>
 
 const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
+/** A value as YAML gives it, whatever it is. */
+const decodeValue = Schema.decodeUnknownSync(Schema.Unknown);
+
+/** Whether two names in the front matter may be one: read, `1` and `"1"` are, and a pointer can stand for any other. */
+const isSameKey = (one: ParsedNode, other: ParsedNode) =>
+  isAlias(one) ||
+  isAlias(other) ||
+  (isScalar(one) && isScalar(other) && `${one.value}` === `${other.value}`);
+
 /** The file names the agent, so its front matter holds the rest. A face is read on its own, as far as it can be. */
 const decodeFields = Schema.decodeUnknownEffect(Agent.mapFields(Struct.omit(["id", "face"])));
 
@@ -116,7 +126,11 @@ const parse = (file: string, id: AgentId, content: string) =>
       Option.fromNullishOr(frontMatter.exec(content)),
     );
 
-    const fields = yield* Effect.try(() => Bun.YAML.parse(header));
+    // Fails on a line written twice: reading only the last could drop a `never` without a word.
+    const fields = yield* Effect.try(() =>
+      decodeValue(parseYaml(header, { merge: true, uniqueKeys: isSameKey })),
+    );
+
     const { face, faults } = WorkspaceFace.parse((yield* decodeFace(fields)).face);
     const agent: Agent = { id, ...(yield* decodeFields(fields)), ...(face && { face }) };
 
