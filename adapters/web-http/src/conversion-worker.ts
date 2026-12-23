@@ -92,6 +92,7 @@ const parsed = (html: string, url: string): Parsed => {
  * The converter never asks a third party about a page, which it would for some sites if left to.
  */
 const handlers = Conversion.group.toLayer({
+  Ready: () => Effect.void,
   Convert: ({ html, url }) =>
     Effect.gen(function* () {
       const page = parsed(html, url);

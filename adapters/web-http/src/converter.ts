@@ -13,6 +13,9 @@ export type Convert = (
   url: string,
 ) => Effect.Effect<{ readonly content: string; readonly title: string }, Failure>;
 
+/** How long a worker may take to start: about half a second on an idle machine, many times that on a busy one. */
+const startLimit = Duration.seconds(30);
+
 /** How often the memory in use is read while a page converts. */
 const glance = "20 millis";
 
@@ -39,7 +42,7 @@ const grown = (megabytes: number) =>
 /**
  * Converts pages in a worker `spawn` starts, one at a time. A page that takes longer than `limit` or more than
  * `megabytes` of memory, or whose caller stops waiting, ends that worker, not just the wait for it, and the next
- * page gets a fresh one. So does a page whose worker dies under it, or died before it.
+ * page gets a fresh one. So does the page after one whose worker died. A worker's start counts toward neither limit.
  */
 export const make = (
   spawn: () => Worker,
@@ -52,7 +55,7 @@ export const make = (
     // The worker in use, and who waits to hear that it ended.
     let latest: Worker | undefined;
     const waiting = new Set<() => void>();
-    // Whether it ended with no page in it, so the next page starts another.
+    // Whether it ended and none has taken its place, so the next page starts another.
     let dead = false;
 
     /** Ends once the worker in use ends on its own: a crash, or the system ending it. */
@@ -69,9 +72,12 @@ export const make = (
       const gone = () => {
         // One goodbots replaced ends too, after the next has started.
         if (started === latest) {
-          dead = waiting.size === 0;
-          waiting.forEach((tell) => tell());
+          dead = true;
+
+          // Telling one can start the next page at once, which waits on the next worker, not this one.
+          const told = [...waiting];
           waiting.clear();
+          told.forEach((tell) => tell());
         }
       };
 
@@ -95,18 +101,47 @@ export const make = (
     const current = yield* ScopedRef.fromAcquire(worker);
     const one = yield* Semaphore.make(1);
 
+    const replace = Effect.suspend(() => {
+      // From here on, the end of the worker being replaced is no page's news.
+      latest = undefined;
+
+      return ScopedRef.set(current, worker);
+    });
+
     return (html, url) =>
-      Effect.suspend(() => (dead ? ScopedRef.set(current, worker) : Effect.void)).pipe(
+      Effect.suspend(() => (dead ? replace : Effect.void)).pipe(
         Effect.andThen(ScopedRef.get(current)),
-        Effect.flatMap((client) => client.Convert({ html, url })),
-        // Stopped by the limit or by a caller that no longer waits, the worker is still in its page, so it goes.
-        Effect.onInterrupt(() => ScopedRef.set(current, worker)),
-        Effect.raceFirst(
-          Effect.andThen(
-            grown(megabytes),
-            Effect.logWarning(
-              "A page took too much memory to convert, so its worker was replaced",
-            ).pipe(Effect.andThen(Effect.fail("heavy" as const))),
+        // A caller that stops waiting here leaves the worker to start for the next page.
+        Effect.tap((client) =>
+          client.Ready().pipe(
+            Effect.timeoutOrElse({
+              duration: startLimit,
+              orElse: () =>
+                Effect.logWarning(
+                  "The worker that converts pages didn't start, so it was replaced",
+                ).pipe(Effect.andThen(replace), Effect.andThen(Effect.fail("broken" as const))),
+            }),
+          ),
+        ),
+        Effect.flatMap((client) =>
+          client.Convert({ html, url }).pipe(
+            // Stopped by a limit or by a caller that no longer waits, the worker is still in its page, so it goes.
+            Effect.onInterrupt(() => replace),
+            Effect.raceFirst(
+              Effect.andThen(
+                grown(megabytes),
+                Effect.logWarning(
+                  "A page took too much memory to convert, so its worker was replaced",
+                ).pipe(Effect.andThen(Effect.fail("heavy" as const))),
+              ),
+            ),
+            Effect.timeoutOrElse({
+              duration: limit,
+              orElse: () =>
+                Effect.logWarning(
+                  "A page took too long to convert, so its worker was replaced",
+                ).pipe(Effect.andThen(Effect.fail("slow" as const))),
+            }),
           ),
         ),
         // A worker that died answers nothing, so its end is heard, not waited out.
@@ -118,13 +153,6 @@ export const make = (
             ),
           ),
         ),
-        Effect.timeoutOrElse({
-          duration: limit,
-          orElse: () =>
-            Effect.logWarning("A page took too long to convert, so its worker was replaced").pipe(
-              Effect.andThen(Effect.fail("slow" as const)),
-            ),
-        }),
         Effect.catchTags({
           TooDeep: () => Effect.fail("deep" as const),
           RpcClientError: (error) =>
