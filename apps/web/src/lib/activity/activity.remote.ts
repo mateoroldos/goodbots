@@ -12,10 +12,10 @@ import { Array, DateTime, Effect, Option, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
 import { agentName } from "#lib/agents/agent-name.ts";
 import type { CallLine } from "#lib/tools/call-view.ts";
-import { callLine } from "#lib/tools/call-view.ts";
+import { callLine, unaskedLine } from "#lib/tools/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
-import { whyAsked } from "#lib/tools/why-asked.ts";
+import { whyAsked, whyUnasked } from "#lib/tools/why-asked.ts";
 
 /** One entry of the activity, as a sentence: who, and what they did. */
 export interface ActivityLine {
@@ -24,8 +24,10 @@ export interface ActivityLine {
   readonly did: string;
   /** The call the sentence ends with, when it is about one. */
   readonly call?: CallLine | undefined;
-  /** What made a call ask you, when goodbots' rules did. */
+  /** What made a call ask you, or let it run without. */
   readonly why?: string | undefined;
+  /** The thread it happened in, when the sentence doesn't show the whole of it. */
+  readonly thread?: { readonly id: string; readonly title: string };
   /** It asked you, and still waits. */
   readonly needsYou?: boolean;
   /** The project it happened in. */
@@ -85,6 +87,13 @@ export const activity = query(
                 Effect.map(callOf(approvalId), ({ call }) => ({ did: decision, call })),
               ThreadStarted: ({ threadId }) =>
                 Effect.succeed({ did: `started ${titleOf(threads, threadId)}` }),
+              ChangeStartedUnasked: ({ threadId, call, by }) =>
+                Effect.succeed({
+                  did: "went ahead without asking",
+                  call: unaskedLine(call),
+                  why: whyUnasked(by),
+                  thread: { id: threadId, title: readable(titleOf(threads, threadId)) },
+                }),
               ThreadNamed: ({ title }) => Effect.succeed({ did: `named a thread "${title}"` }),
               AgentRestored: ({ agentId, restored }) =>
                 Effect.succeed({

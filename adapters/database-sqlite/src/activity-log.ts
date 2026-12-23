@@ -1,7 +1,8 @@
 import { ActivityLog } from "@goodbots/core/activity-log";
 import type { Activity as ActivityType } from "@goodbots/domain/activity";
 import { Action, Activity, Actor } from "@goodbots/domain/activity";
-import { desc, gte } from "drizzle-orm";
+import type { TurnId } from "@goodbots/domain/turn";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { Context, DateTime, Effect, Layer, Schema, SubscriptionRef } from "effect";
 import { Drizzle } from "./drizzle.ts";
 import { withoutNulls } from "./rows.ts";
@@ -102,11 +103,27 @@ export const layer = Layer.effect(
       Effect.uninterruptible,
     );
 
+    const unaskedIn = Effect.fn("ActivityLog.unaskedIn")(function* (turnId: TurnId) {
+      const rows = yield* database
+        .select()
+        .from(table)
+        .where(
+          and(
+            eq(table.kind, "ChangeStartedUnasked"),
+            eq(sql`json_extract(${table.action}, '$.turnId')`, turnId),
+          ),
+        )
+        .orderBy(asc(table.id));
+
+      return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
+    }, Effect.orDie);
+
     return ActivityLog.Service.of({
       latest,
       countSince,
       follow: SubscriptionRef.changes(written),
       record,
+      unaskedIn,
     });
   }),
 );

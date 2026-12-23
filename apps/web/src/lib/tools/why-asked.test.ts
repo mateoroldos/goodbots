@@ -1,8 +1,8 @@
 import { RuledBy } from "@goodbots/domain/rule";
 import { expect, it } from "vitest";
-import { whyAsked } from "#lib/tools/why-asked.ts";
+import { whyAsked, whyUnasked } from "#lib/tools/why-asked.ts";
 
-const { AgentFile, InstallFile, NewSite } = RuledBy.cases;
+const { AgentFile, Default, InstallFile, NewSite } = RuledBy.cases;
 
 it.each([
   {
@@ -34,4 +34,18 @@ it.each([
   },
 ])("doesn't say it twice when the reason does: $said", ({ ruledBy, said }) => {
   expect(whyAsked({ ruledBy, readOutside: true })).toBe(said);
+});
+
+it.each([
+  { ruledBy: Default.make({}), said: "Allowed by default: no rule covers this tool." },
+  {
+    ruledBy: AgentFile.make({ key: "send-mail", rule: "allow" }),
+    said: "Allowed because the agent's file says send-mail: allow.",
+  },
+  {
+    ruledBy: InstallFile.make({ key: "default", rule: "ask-after-outside" }),
+    said: "Allowed because goodbots.yaml says default: ask-after-outside, and this thread had read no outside text.",
+  },
+])("says what let a call go ahead: $said", ({ ruledBy, said }) => {
+  expect(whyUnasked(ruledBy)).toBe(said);
 });

@@ -1,4 +1,4 @@
-import type { Policy, Ruling, ToolRule } from "@goodbots/domain/rule";
+import type { Policy, RuledBy, Ruling, ToolRule } from "@goodbots/domain/rule";
 import { Context, Effect, Layer, Option, Record, Schema, Stream } from "effect";
 import type { AiError, Prompt, Response, Tool, Toolkit } from "effect/ai";
 import { LanguageModel } from "effect/ai";
@@ -51,6 +51,8 @@ export interface Step extends ThreadTools.On {
   readonly prompt: Prompt.Prompt;
   /** Whether it is the turn's last step. */
   readonly last: boolean;
+  /** Runs before each call that changes something outside goodbots and that `by` lets run without asking. */
+  readonly beforeChange: (call: Call, by: RuledBy) => Effect.Effect<void>;
 }
 
 /** A tool and its rule, for telling you. A call can still ask for its own reasons, as a page on a new site does. */
@@ -84,6 +86,22 @@ const markOf = (
     ? { readOutside: true }
     : {};
 };
+
+/** `toolkit`, running `before` ahead of each call that changes something outside goodbots. */
+const noting = <T extends Record<string, Tool.Any>>(
+  toolkit: Toolkit.WithHandler<T>,
+  before: (call: Call) => Effect.Effect<void>,
+): Toolkit.WithHandler<T> => ({
+  ...toolkit,
+  handle: (name, params, id = "", options) => {
+    const tool = toolkit.tools[name];
+    const run = toolkit.handle(name, params, id, options);
+
+    return tool !== undefined && ToolRules.changesOutside(tool)
+      ? Effect.andThen(before({ id, name: String(name), params }), run)
+      : run;
+  },
+});
 
 /** The rule of a call of the tool named `name` under `policy`: `rulings` says, for a tool it names. */
 const ruled = (
@@ -167,11 +185,17 @@ export const layer = Layer.effect(
 
     return Service.of({
       tools: tools.shown,
-      stream: ({ policy, prompt, last, ...on }) =>
+      stream: ({ policy, prompt, last, beforeChange, ...on }) =>
         Stream.unwrap(
-          Effect.map(tools.offer(on, policy), ({ toolkit, policy: allowed, rulings }) =>
-            streamWith(toolkit, allowed, rulings)(prompt, last),
-          ),
+          Effect.map(tools.offer(on, policy), ({ toolkit, policy: allowed, rulings }) => {
+            const noted = noting(toolkit, (call) => {
+              const { ruling } = ruled(toolkit, call, allowed, rulings);
+
+              return ruling === undefined ? Effect.void : beforeChange(call, ruling.by);
+            });
+
+            return streamWith(noted, allowed, rulings)(prompt, last);
+          }),
         ),
       call: (on, call) =>
         Effect.flatMap(tools.forCall(on, call), (toolkit) => callWith(toolkit)(call)),

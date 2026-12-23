@@ -13,16 +13,20 @@ interface Annotated {
 export const reachesOutside = ({ annotations }: Annotated) =>
   Context.get(annotations, Tool.OpenWorld);
 
+/** Whether `tool` changes something outside goodbots. One that says nothing of what it touches does. */
+export const changesOutside = ({ annotations }: Annotated) =>
+  Context.get(annotations, Tool.OpenWorld) && !Context.get(annotations, Tool.Readonly);
+
 /** Set on a tool that only serves the others, so a `default` line doesn't cover it. */
 export const ServesOthers = Context.Reference<boolean>("@goodbots/core/ToolRules/ServesOthers", {
   defaultValue: () => false,
 });
 
-/** `tool` as a rule sees it. One that says nothing of what it touches changes something outside. */
-const subjectOf = ({ name, annotations }: Annotated): Subject => ({
-  name,
-  changes: Context.get(annotations, Tool.OpenWorld) && !Context.get(annotations, Tool.Readonly),
-  serves: Context.get(annotations, ServesOthers),
+/** `tool` as a rule sees it. */
+const subjectOf = (tool: Annotated): Subject => ({
+  name: tool.name,
+  changes: changesOutside(tool),
+  serves: Context.get(tool.annotations, ServesOthers),
 });
 
 /** What a call of `tool` does under `policy`, and what decided it. */

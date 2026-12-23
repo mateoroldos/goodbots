@@ -3,6 +3,14 @@ import type { Rule } from "@goodbots/domain/rule";
 import { RuledBy } from "@goodbots/domain/rule";
 import { readable } from "#lib/text/agent-text.ts";
 
+/** The line of a file that decided: "goodbots.yaml says Forget: ask". */
+const lineIn = (file: string, { key, rule }: { readonly key: string; readonly rule: Rule }) =>
+  `${file} says ${key}: ${rule}`;
+
+/** What a line that asks after outside text adds to why a call went ahead: it hadn't come to that yet. */
+const until = (rule: Rule) =>
+  rule === "ask-after-outside" ? ", and this thread had read no outside text" : "";
+
 /** What a line that asks after outside text adds: it asks only then. */
 const after = (rule: Rule) =>
   rule === "ask-after-outside" ? ", and this thread has read outside text" : "";
@@ -14,10 +22,8 @@ const tells = "Following it can tell that site what the agent read.";
 const reasonOf = (ruledBy: RuledBy) =>
   RuledBy.match(ruledBy, {
     Default: () => "Asks by default.",
-    AgentFile: ({ key, rule }) =>
-      `Asks because the agent's file says ${key}: ${rule}${after(rule)}.`,
-    InstallFile: ({ key, rule }) =>
-      `Asks because goodbots.yaml says ${key}: ${rule}${after(rule)}.`,
+    AgentFile: (line) => `Asks because ${lineIn("the agent's file", line)}${after(line.rule)}.`,
+    InstallFile: (line) => `Asks because ${lineIn("goodbots.yaml", line)}${after(line.rule)}.`,
     InstallUnreadable: () => "Asks because goodbots.yaml's rules can't be read.",
     NewSite: ({ site, foundOn, redirectedFrom }) =>
       redirectedFrom === undefined
@@ -26,6 +32,20 @@ const reasonOf = (ruledBy: RuledBy) =>
     NotInThread: () =>
       "Asks because this address isn't in the thread yet: no message from you or page it read gave it.",
   });
+
+/** What let a call go ahead without asking you, as a sentence. None for what only ever makes a call ask. */
+export const whyUnasked = (ruledBy: RuledBy) => {
+  const said = RuledBy.match(ruledBy, {
+    Default: () => "Allowed by default: no rule covers this tool.",
+    AgentFile: (line) => `Allowed because ${lineIn("the agent's file", line)}${until(line.rule)}.`,
+    InstallFile: (line) => `Allowed because ${lineIn("goodbots.yaml", line)}${until(line.rule)}.`,
+    InstallUnreadable: () => undefined,
+    NewSite: () => undefined,
+    NotInThread: () => undefined,
+  });
+
+  return said && readable(said);
+};
 
 /** Whether the reason itself says that the thread has read outside text. */
 const saysOutside = (ruledBy: RuledBy) =>
