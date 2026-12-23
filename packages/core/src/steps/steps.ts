@@ -1,4 +1,4 @@
-import type { Policy, Ruling } from "@goodbots/domain/rule";
+import type { Policy, Rule, Ruling } from "@goodbots/domain/rule";
 import type { Thread } from "@goodbots/domain/thread";
 import type { TurnId } from "@goodbots/domain/turn";
 import { Context, Effect, Layer, Schema, Stream } from "effect";
@@ -62,6 +62,8 @@ export interface Interface {
 /** A tool an agent can use, for telling you. */
 export interface Offered {
   readonly name: string;
+  /** Whether it runs on its own or asks first. A call can still ask for its own reasons, as a page on a new site does. */
+  readonly rule: Exclude<Rule, "never">;
   /** The service that runs it, when it is one you set up: "Exa". */
   readonly service: string | undefined;
   /** Whether only a thread in a project offers it. */
