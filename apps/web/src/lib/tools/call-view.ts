@@ -35,6 +35,8 @@ export interface Asked {
   readonly isOutside: boolean;
   /** What made it ask, when it did. */
   readonly ruledBy?: RuledBy | undefined;
+  /** Whether its thread had read outside text before the call. */
+  readonly readOutside?: true | undefined;
 }
 
 /** What the words need besides the call: its project, and the memory a Forget names. */

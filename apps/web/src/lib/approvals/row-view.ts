@@ -102,6 +102,7 @@ export const rowView = (
   const canApprove =
     !asked.isOutside &&
     rest.length === 0 &&
+    asked.readOutside !== true &&
     isRoutine(asked.ruledBy) &&
     fits(
       most.heading,

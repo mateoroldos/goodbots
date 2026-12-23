@@ -96,6 +96,8 @@ export const Approval = Schema.Struct({
   reason: Schema.optionalKey(Text),
   /** What made the call ask, as it was then: your agent's file or `goodbots.yaml` may say otherwise since. An outside agent's has none. */
   ruledBy: Schema.optionalKey(RuledBy),
+  /** Present when its thread had read text from outside goodbots before the call, as that may be what asked for it. */
+  readOutside: Schema.optionalKey(Schema.Literal(true)),
   status: ApprovalStatus,
   createdAt: Schema.DateTimeUtcFromString,
   decidedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),

@@ -666,6 +666,10 @@ export const layer = Layer.effect(
         return yield* new EmptyReply({ threadId: thread.id });
       }
 
+      // Read before the step is stored: its own results came after the model wrote the calls that ask.
+      const marked =
+        Array.isReadonlyArrayNonEmpty(asked) && readOutside(yield* store.history(thread.id));
+
       yield* store.append(
         yield* agentStep(
           thread,
@@ -694,6 +698,10 @@ export const layer = Layer.effect(
 
         if (ruling !== undefined) {
           request.ruledBy = ruling.by;
+        }
+
+        if (marked) {
+          request.readOutside = true;
         }
 
         return approvals.request(request).pipe(Effect.orDie);

@@ -80,6 +80,7 @@ const waitingOf = (
         call: approval.call,
         isOutside: Requester.guards.Outside(approval.requester),
         ruledBy: approval.ruledBy,
+        readOutside: approval.readOutside,
       };
 
       const around = {
@@ -114,7 +115,7 @@ const waitingOf = (
         project,
         exactCall: exact(exactCall),
         reason: approval.reason && readable(approval.reason),
-        why: approval.ruledBy && readable(whyAsked(approval.ruledBy)),
+        why: whyAsked(approval),
         askedAt: DateTime.formatIso(approval.createdAt),
       };
     }),
