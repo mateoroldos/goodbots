@@ -7,11 +7,11 @@ const threads = [{ agentId: "gone" }, { agentId: "randal" }, { agentId: "mila" }
 it.each([
   { is: "the one you are writing to", writingTo: "mila", threads, starts: "mila" },
   {
-    is: "the one you are writing to, on another's page",
+    is: "the one whose page you are on, though you were writing to another",
     writingTo: "mila",
     pageOf: "alan",
     threads,
-    starts: "mila",
+    starts: "alan",
   },
   {
     is: "the one whose page you are on",
