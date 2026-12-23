@@ -3,6 +3,8 @@
   import ActivityList from "#lib/activity/ActivityList.svelte";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { midnight } from "#lib/activity/days.ts";
+  import Headline from "#lib/page/Headline.svelte";
+  import PageColumn from "#lib/page/PageColumn.svelte";
   import { followInstall } from "#lib/threads/threads.remote.ts";
   import { clock } from "#lib/time/clock.ts";
 
@@ -19,8 +21,8 @@
   const today = $derived(await countSince(dayStart));
 </script>
 
-<div class="mx-auto grid max-w-2xl grid-cols-1 gap-8 px-8 py-16 max-sm:px-5 max-sm:py-6">
-  <h1 class="font-serif text-3xl tracking-tight text-balance">
+<PageColumn>
+  <Headline>
     {#if today === 0}
       Nothing happened today
     {:else if today === 1}
@@ -28,7 +30,7 @@
     {:else}
       {today} things happened today
     {/if}
-  </h1>
+  </Headline>
 
   <ActivityList />
-</div>
+</PageColumn>
