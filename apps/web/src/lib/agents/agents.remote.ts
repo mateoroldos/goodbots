@@ -6,7 +6,7 @@ import { History } from "@goodbots/core/history";
 import { Threads } from "@goodbots/core/threads";
 import { Versions } from "@goodbots/core/versions";
 import { Actor } from "@goodbots/domain/activity";
-import { AgentDraft, AgentId } from "@goodbots/domain/agent";
+import { AgentDraft, AgentId, visible } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Schema, SchemaGetter } from "effect";
 import { isFirstRun } from "#lib/first-run/is-first-run.ts";
@@ -55,7 +55,7 @@ export const agentInstructions = query(Schema.toStandardSchemaV1(AgentId), (agen
 /** What you write in an agent's form. */
 const Written = Schema.Struct({
   ...AgentDraft.fields,
-  name: Schema.Trim.check(Schema.isNonEmpty({ message: "Give your agent a name." })),
+  name: Schema.Trim.check(Schema.isPattern(visible, { message: "Give your agent a name." })),
   // A form sends its lines as Windows ends them.
   instructions: Schema.Trim.pipe(
     Schema.decode({
@@ -87,10 +87,6 @@ export const createAgent = form(Schema.toStandardSchemaV1(Written), (draft, issu
     }),
     (failure) =>
       Match.valueTags(failure, {
-        AgentIdMissing: () =>
-          invalid(
-            issue.name("Use at least one letter from a to z, or a digit: its file takes the name."),
-          ),
         AgentIdTaken: ({ agentId }) =>
           invalid(
             issue.name(`The file agents/${agentId}.md is there already. Choose another name.`),

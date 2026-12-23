@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { Option, Schema, String } from "effect";
-import { AgentId, agentIdOf } from "./agent.ts";
+import { AgentDraft, AgentId, agentIdOf } from "./agent.ts";
 
 const Word = Schema.NonEmptyArray(
   Schema.Literals(String.split("abcdefghijklmnopqrstuvwxyz0123456789", "")),
@@ -51,3 +51,25 @@ it.each([
 it("a name without a letter of a to z or a digit gives no id", () => {
   assert.deepStrictEqual(agentIdOf("旅行 🧳"), Option.none());
 });
+
+const isDraft = Schema.is(AgentDraft);
+const isName = (name: string) => isDraft({ name, instructions: "" });
+
+it.each([
+  ["a zero-width space", "\u200B"],
+  ["a right-to-left mark", "\u200F"],
+  ["a joiner", "\u200D"],
+  ["a soft hyphen", "\u00AD"],
+  ["a Hangul filler", "\u3164"],
+  ["a blank in braille", "\u2800"],
+  ["a lost character", "\uFFFD"],
+])("%s alone is no name", (_, name) => {
+  assert.isFalse(isName(name));
+});
+
+it.each(["李雷", "मीरा", "סוכן 2", "مريم", "🧳", "👨\u200D👩\u200D👧", "1️⃣", "Zoë"])(
+  "%s is a name",
+  (name) => {
+    assert.isTrue(isName(name));
+  },
+);

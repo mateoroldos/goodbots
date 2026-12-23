@@ -8,7 +8,7 @@ import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Web } from "@goodbots/core/web";
 import { noon, randal, uuid } from "@goodbots/database-sqlite/test-fixtures";
 import type { Agent } from "@goodbots/domain/agent";
-import { AgentNotFound } from "@goodbots/domain/agent";
+import { AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
 import { Array, Effect, Layer, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
@@ -41,7 +41,10 @@ export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
             Effect.map((agent) => ({ agent, instructions: "You plan trips." })),
             Effect.mapError(() => new AgentNotFound({ agentId })),
           ),
-        create: () => Effect.void,
+        create: (agentId) =>
+          Array.some(agents, ({ id }) => id === agentId)
+            ? Effect.fail(new AgentIdTaken({ agentId }))
+            : Effect.void,
         open: (agentId) =>
           Effect.fromOption(Array.findFirst(agents, ({ id }) => id === agentId)).pipe(
             Effect.map((agent) => ({ agent, instructions: "You plan trips.", digest: "now" })),

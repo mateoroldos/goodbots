@@ -1,7 +1,7 @@
 import { ActivityId, agentRestored, agentSaved } from "@goodbots/domain/activity";
 import type { Actor } from "@goodbots/domain/activity";
-import type { AgentDraft, AgentId, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
-import { AgentChanged, AgentIdMissing, agentIdOf } from "@goodbots/domain/agent";
+import type { AgentDraft, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
+import { AgentChanged, AgentId, agentIdOf } from "@goodbots/domain/agent";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { SaveRefused, VersionNotFound } from "@goodbots/domain/version";
 import { Context, DateTime, Effect, Equal, Layer, Option } from "effect";
@@ -12,11 +12,14 @@ import { Versions } from "./versions.ts";
 
 /** Changes to the workspace, each a version with its activity; with History off, the activity alone. */
 export interface Interface {
-  /** Writes a new agent's file, named after the agent, recorded as `actor`'s activity. Answers the agent's id. */
+  /**
+   * Writes a new agent's file, named after the agent, recorded as `actor`'s activity. Answers the agent's id. A name no
+   * id comes from, such as 李雷, gets the first free one of `agent`, `agent-2` and on.
+   */
   readonly create: (
     draft: AgentDraft,
     actor: Actor,
-  ) => Effect.Effect<AgentId, AgentIdMissing | AgentIdTaken | SaveRefused>;
+  ) => Effect.Effect<AgentId, AgentIdTaken | SaveRefused>;
   /**
    * Writes `draft` into the agent's file, recorded as `actor`'s activity, unless the file no longer holds what `digest`
    * names. The agent keeps its id. False when the file says so already, so nothing is written.
@@ -74,19 +77,25 @@ export const layer = Layer.effect(
     }, Effect.uninterruptible);
 
     const create = Effect.fn("History.create")(function* (draft: AgentDraft, actor: Actor) {
-      const agentId = yield* Effect.mapError(
-        Effect.fromOption(agentIdOf(draft.name)),
-        () => new AgentIdMissing({ name: draft.name }),
-      );
-
       const by = { activityId: ActivityId.fromUuid(yield* random.uuidV7()), actor };
 
-      const version = yield* versions.save(
-        "AgentCreated",
-        agentId,
-        by,
-        agents.create(agentId, draft),
-      );
+      const saveAs = (agentId: AgentId) =>
+        Effect.map(
+          versions.save("AgentCreated", agentId, by, agents.create(agentId, draft)),
+          (version) => ({ agentId, version }),
+        );
+
+      const saveNumbered = (number: number): ReturnType<typeof saveAs> =>
+        Effect.catchTag(
+          saveAs(AgentId.make(number === 1 ? "agent" : `agent-${number}`)),
+          "AgentIdTaken",
+          () => saveNumbered(number + 1),
+        );
+
+      const { agentId, version } = yield* Option.match(agentIdOf(draft.name), {
+        onNone: () => saveNumbered(1),
+        onSome: saveAs,
+      });
 
       yield* log.record(agentSaved("AgentCreated", agentId, version, yield* DateTime.now, by));
 

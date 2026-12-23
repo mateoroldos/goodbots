@@ -8,20 +8,21 @@ import { Action, ActivityId, Actor, agentRestored } from "@goodbots/domain/activ
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, Effect, Layer, Option, Ref } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
-import { noon, randal, randalOnly, uuid } from "./fixtures.ts";
+import { AgentId } from "@goodbots/domain/agent";
+import { agentsOnly, noon, randal, randalOnly, uuid } from "./fixtures.ts";
 
 const older = CommitId.make("1".repeat(40));
 const same = CommitId.make("2".repeat(40));
 const made = CommitId.make("3".repeat(40));
 
 /** History on a workspace that makes the version `made` for any restore but one to `same`, and notes who asked. */
-const historyNoting = (asked: Ref.Ref<ReadonlyArray<Attribution>>) =>
+const historyNoting = (asked: Ref.Ref<ReadonlyArray<Attribution>>, agents = randalOnly) =>
   History.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
         layerWebCrypto,
-        randalOnly,
+        agents,
         Layer.succeed(
           Versions.Service,
           Versions.Service.of({
@@ -93,12 +94,10 @@ it.effect("records a new agent as your activity, with the version that names it"
     const you = Actor.cases.You.make({});
 
     const agentId = yield* history.create(draft, you);
-    const unnamed = yield* Effect.flip(history.create({ ...draft, name: "旅行" }, you));
 
     const named = Array.map(yield* Ref.get(asked), ({ activityId }) => activityId);
 
     assert.strictEqual(agentId, "trip-planner");
-    assert.strictEqual(unnamed._tag, "AgentIdMissing");
     assert.deepStrictEqual(
       Array.map(yield* log.latest(10), ({ id, actor, action }) => ({ id, actor, action })),
       Array.map(named, (id) => ({
@@ -108,6 +107,21 @@ it.effect("records a new agent as your activity, with the version that names it"
       })),
     );
   }).pipe(Effect.provide(historyNoting(asked)));
+});
+
+it.effect("gives an agent whose name no id comes from the first free numbered one", () => {
+  const taken = agentsOnly(
+    { ...randal, id: AgentId.make("agent") },
+    { ...randal, id: AgentId.make("agent-2") },
+  );
+
+  return Effect.gen(function* () {
+    const history = yield* History.Service;
+
+    const agentId = yield* history.create({ ...draft, name: "李雷" }, Actor.cases.You.make({}));
+
+    assert.strictEqual(agentId, "agent-3");
+  }).pipe(Effect.provide(historyNoting(Ref.makeUnsafe<ReadonlyArray<Attribution>>([]), taken)));
 });
 
 it.effect("records an edit once, and none of what the file says already or no longer says", () => {

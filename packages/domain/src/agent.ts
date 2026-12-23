@@ -34,9 +34,15 @@ export const Agent = Schema.Struct({
 
 export type Agent = typeof Agent.Type;
 
+/**
+ * A character you can see. Not one that only joins or directs others, nor an accent alone, nor U+2800, a blank that
+ * counts as a symbol, nor U+FFFD, what is left of a character that was lost.
+ */
+export const visible = /[^\p{Default_Ignorable_Code_Point}\p{White_Space}\p{C}\p{M}\u2800\uFFFD]/u;
+
 /** What you write to make an agent. */
 export const AgentDraft = Schema.Struct({
-  name: Text,
+  name: Text.check(Schema.isPattern(visible)),
   face: Schema.optionalKey(Face),
   /** Well under what a version can hold, however many bytes its characters take. */
   instructions: Schema.String.check(Schema.isMaxLength(200_000)),
@@ -74,12 +80,6 @@ export class AgentChanged extends Schema.TaggedError<
   AgentChanged,
   { readonly brand: unique symbol }
 >()("AgentChanged", { agentId: AgentId }, { httpApiStatus: 409 }) {}
-
-/** A name no id comes from. */
-export class AgentIdMissing extends Schema.TaggedError<
-  AgentIdMissing,
-  { readonly brand: unique symbol }
->()("AgentIdMissing", { name: Schema.String }, { httpApiStatus: 422 }) {}
 
 /** An agent names a model whose provider goodbots doesn't know. */
 export class ModelNotFound extends Schema.TaggedError<
