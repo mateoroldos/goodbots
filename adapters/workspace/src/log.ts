@@ -1,5 +1,5 @@
 import type { Activity } from "@goodbots/domain/activity";
-import { ActivityId, Actor, agentRestored } from "@goodbots/domain/activity";
+import { ActivityId, Actor, agentCreated, agentRestored } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import type { Change, VersionDiff, VersionPage } from "@goodbots/domain/version";
@@ -135,7 +135,8 @@ const Told = Schema.Struct({
   email: Schema.String,
   at: Schema.DateTimeUtcFromString,
   activityId: ActivityId,
-  restored: CommitId,
+  /** What it did: the version it restored, or the kind of change. */
+  did: Schema.Union([CommitId, Schema.Literal("AgentCreated")]),
   agentId: AgentId,
 });
 
@@ -157,8 +158,8 @@ const actorOf = (name: string, email: string): Option.Option<Actor> => {
 };
 
 /**
- * The activity of the latest restores goodbots made, newest first, rebuilt from their versions: the author, the date
- * and the trailers `Activity` and `Restores`. A version that doesn't tell all of it is left out, and when git can't
+ * The activity of the latest changes goodbots made, newest first, rebuilt from their versions: the author, the date
+ * and the trailers `Activity`, and `Restores` or `Change`. A version that doesn't tell all of it is left out, and when git can't
  * read the history there are none, which the log explains.
  */
 export const recorded = (git: Git) =>
@@ -169,14 +170,16 @@ export const recorded = (git: Git) =>
     `--max-count=${lookBack}`,
     "--grep=^Activity: act_",
     "--name-only",
-    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,valueonly,separator=)%x00",
+    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,key=Change,valueonly,separator=)%x00",
     "HEAD",
   ]).pipe(
     Effect.map((printed) =>
       Array.getSomes(
         Array.map(Array.filter(String.split(printed, "\u0001"), String.isNonEmpty), (entry) => {
-          const [version, name = "", email = "", at, activityId, restored, files = ""] =
-            String.split(entry, "\0");
+          const [version, name = "", email = "", at, activityId, did, files = ""] = String.split(
+            entry,
+            "\0",
+          );
 
           const told = Schema.decodeUnknownOption(Told)({
             version,
@@ -184,18 +187,19 @@ export const recorded = (git: Git) =>
             email,
             at,
             activityId,
-            restored,
+            did,
             agentId: /^agents\/(.+)\.md$/.exec(String.trim(files))?.[1],
           });
 
           return Option.flatMap(told, (change) =>
-            Option.map(actorOf(change.name, change.email), (actor) =>
-              agentRestored(
-                { agentId: change.agentId, restored: change.restored, version: change.version },
-                change.at,
-                { activityId: change.activityId, actor },
-              ),
-            ),
+            Option.map(actorOf(change.name, change.email), (actor) => {
+              const { activityId, agentId, at, did, version } = change;
+              const by = { activityId, actor };
+
+              return did === "AgentCreated"
+                ? agentCreated(agentId, Option.some(version), at, by)
+                : agentRestored({ agentId, restored: did, version }, at, by);
+            }),
           );
         }),
       ),

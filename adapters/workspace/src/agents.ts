@@ -1,6 +1,7 @@
 import { Agents } from "@goodbots/core/agents";
 import { ThreadTools } from "@goodbots/core/thread-tools";
-import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
+import type { AgentDraft } from "@goodbots/domain/agent";
+import { Agent, AgentId, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
 import { defaultKey } from "@goodbots/domain/rule";
 import {
   Array,
@@ -17,6 +18,7 @@ import {
   Struct,
 } from "effect";
 import { constants, open } from "node:fs/promises";
+import { stringify } from "yaml";
 import { WorkspaceFace } from "./face.ts";
 
 export interface Options {
@@ -115,6 +117,10 @@ const parse = (file: string, id: AgentId, content: string) =>
 
     return { agent, instructions: String.trim(body), faults };
   }).pipe(Effect.mapError((cause) => new InvalidAgentFile({ file, cause })));
+
+/** A new agent's file, which `parse` reads back as `draft`. */
+const written = ({ name, face, instructions }: AgentDraft) =>
+  `---\n${stringify({ name, ...(face && { face }) }, { lineWidth: 0 })}---\n\n${String.trim(instructions)}\n`;
 
 /**
  * What the reader reads in `workspace`: each `agents/<id>.md` whose name doesn't start with a dot and is an `AgentId`,
@@ -253,6 +259,22 @@ export const layer = (options: Options) =>
               () => new AgentNotFound({ agentId }),
             ),
           ).pipe(Effect.withSpan("Agents.get")),
+        create: Effect.fn("Agents.create")(function* (agentId, draft) {
+          yield* Effect.orDie(fileSystem.makeDirectory(folder, { recursive: true }));
+
+          const file = path.join(folder, `${agentId}.md`);
+
+          // `wx` fails on any file of this name, one goodbots can't read included.
+          yield* fileSystem.writeFileString(file, written(draft), { flag: "wx" }).pipe(
+            Effect.catchReason("PlatformError", "AlreadyExists", () =>
+              Effect.fail(new AgentIdTaken({ agentId })),
+            ),
+            // A write cut short, by a full disk, leaves half an agent behind.
+            Effect.catchTag("PlatformError", (error) =>
+              Effect.andThen(Effect.ignore(fileSystem.remove(file)), Effect.die(error)),
+            ),
+          );
+        }),
       });
     }),
   );

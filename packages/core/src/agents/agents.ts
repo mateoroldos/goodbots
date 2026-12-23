@@ -1,4 +1,10 @@
-import type { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
+import type {
+  Agent,
+  AgentDraft,
+  AgentId,
+  AgentIdTaken,
+  AgentNotFound,
+} from "@goodbots/domain/agent";
 import type { Effect } from "effect";
 import { Context } from "effect";
 
@@ -14,6 +20,8 @@ export interface Interface {
   readonly folder: string;
   readonly list: Effect.Effect<ReadonlyArray<Agent>>;
   readonly get: (agentId: AgentId) => Effect.Effect<Definition, AgentNotFound>;
+  /** Writes a new agent's file, and never over another. Run it through `Versions.save`, so it becomes a version. */
+  readonly create: (agentId: AgentId, draft: AgentDraft) => Effect.Effect<void, AgentIdTaken>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Agents") {}

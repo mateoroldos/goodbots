@@ -1588,6 +1588,179 @@ exec ${Bun.which("git")} "$@"
   );
 
   it.effect(
+    "saves a new agent as a version by you that names its activity, beside the edits made outside, and never over a file",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        const folder = yield* folderWith({
+          "agents/mia.md": mia,
+          "agents/tom.md": "no agent",
+          "agents/ben.md/notes.md": "A folder.",
+        });
+
+        yield* start(folder);
+        yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}Be brief.\n`);
+
+        const { made, taken, recorded } = yield* Effect.gen(function* () {
+          const agents = yield* Agents.Service;
+          const versions = yield* Versions.Service;
+
+          const create = (id: string) => {
+            const agentId = AgentId.make(id);
+
+            return versions.save(
+              agentId,
+              byYou,
+              agents.create(agentId, { name: "Leo", instructions: "Be bold." }),
+            );
+          };
+
+          return {
+            made: yield* create("leo"),
+            taken: yield* Effect.forEach(["tom", "ben"], (id) => Effect.flip(create(id))),
+            recorded: yield* versions.recorded,
+          };
+        }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+        const [head = ""] = yield* git(folder, "rev-parse", "HEAD");
+
+        assert.deepStrictEqual(made, Option.some(head));
+        assert.deepStrictEqual(
+          Array.map(taken, ({ _tag }) => _tag),
+          ["AgentIdTaken", "AgentIdTaken"],
+        );
+        assert.strictEqual(yield* fileSystem.readFileString(`${folder}/agents/tom.md`), "no agent");
+        assert.deepStrictEqual(yield* versions(folder), [
+          "You: Created",
+          "Outside goodbots: Edited outside goodbots",
+          ...firstVersion,
+        ]);
+        assert.deepStrictEqual(yield* git(folder, "show", "--format=", "--name-only"), [
+          "agents/leo.md",
+        ]);
+        assert.deepStrictEqual(
+          Array.map(recorded, ({ id, actor, action }) => ({ id, actor, action })),
+          [
+            {
+              id: byYou.activityId,
+              actor: byYou.actor,
+              action: Action.cases.AgentCreated.make({
+                agentId: AgentId.make("leo"),
+                version: CommitId.make(head),
+              }),
+            },
+          ],
+        );
+      }),
+  );
+
+  it.effect.each([
+    {
+      case: "git ignores it",
+      given: (folder: string) =>
+        FileSystem.FileSystem.use((fileSystem) =>
+          fileSystem.writeFileString(`${folder}/.gitignore`, "agents/leo.md\n"),
+        ),
+      why: "History can't hold it",
+    },
+    {
+      case: "no branch is checked out",
+      given: (folder: string) => git(folder, "checkout", "--quiet", "--detach"),
+      why: "no branch checked out",
+    },
+  ])("refuses a new agent while $case, and leaves no file and nothing staged", ({ given, why }) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+      const leo = AgentId.make("leo");
+
+      yield* start(folder);
+      yield* given(folder);
+
+      const refused = yield* Effect.gen(function* () {
+        const agents = yield* Agents.Service;
+        const versions = yield* Versions.Service;
+
+        return yield* Effect.flip(
+          versions.save(leo, byYou, agents.create(leo, { name: "Leo", instructions: "Hi." })),
+        );
+      }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+      assert.include(Predicate.isTagged(refused, "SaveRefused") ? refused.reason : "", why);
+      assert.isFalse(yield* fileSystem.exists(`${folder}/agents/leo.md`));
+      assert.deepStrictEqual(yield* git(folder, "diff", "--cached", "--name-only"), []);
+    }),
+  );
+
+  it.effect("keeps a new agent's file you edited while git refused it", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+      const leo = AgentId.make("leo");
+
+      // A git that edits Leo's file as it is committed, and fails to commit it.
+      const programs = yield* folderWith({
+        git: `#!/bin/sh
+case " $* " in *" commit "*Created*)
+  echo "Be late." >> ${folder}/agents/leo.md
+  exit 128
+esac
+exec ${Bun.which("git")} "$@"
+`,
+      });
+
+      yield* fileSystem.chmod(`${programs}/git`, 0o755);
+      yield* start(folder);
+
+      const exit = yield* Effect.gen(function* () {
+        const agents = yield* Agents.Service;
+        const versions = yield* Versions.Service;
+
+        return yield* Effect.exit(
+          versions.save(leo, byYou, agents.create(leo, { name: "Leo", instructions: "Hi." })),
+        );
+      }).pipe(
+        Effect.provide(GitWorkspace.layer({ folder })),
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({ PATH: `${programs}:${process.env["PATH"]}` }),
+          ),
+        ),
+      );
+
+      assert.isTrue(Exit.isFailure(exit));
+      assert.include(yield* fileSystem.readFileString(`${folder}/agents/leo.md`), "Be late.");
+      assert.deepStrictEqual(yield* git(folder, "diff", "--cached", "--name-only"), []);
+    }),
+  );
+
+  it.effect("writes a new agent without a version where there is no git", () =>
+    Effect.gen(function* () {
+      const folder = yield* folderWith({});
+      const leo = AgentId.make("leo");
+
+      const { made, names } = yield* Effect.gen(function* () {
+        const agents = yield* Agents.Service;
+        const versions = yield* Versions.Service;
+
+        const made = yield* versions.save(
+          leo,
+          byYou,
+          agents.create(leo, { name: "Leo", instructions: "Hi." }),
+        );
+
+        return { made, names: Array.map(yield* agents.list, ({ name }) => name) };
+      }).pipe(
+        Effect.provide(GitWorkspace.layer({ folder })),
+        Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ PATH: folder }))),
+      );
+
+      assert.deepStrictEqual([made, names], [Option.none(), ["Leo"]]);
+    }),
+  );
+
+  it.effect(
     "tells the activity of the restores goodbots made, from their versions, and of no commit that only claims one",
     () =>
       Effect.gen(function* () {

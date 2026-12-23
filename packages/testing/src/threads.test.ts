@@ -3648,6 +3648,7 @@ const editedWorkspace = (agent: Agent, from: number, lands: (read: number) => bo
         Layer.succeed(Agents.Service)(
           Agents.Service.of({
             folder: "/workspace/agents",
+            create: () => Effect.void,
             list: Effect.succeed([agent]),
             get: () =>
               Effect.gen(function* () {
@@ -3852,6 +3853,7 @@ const randalThen = (later: ReturnType<Agents.Interface["get"]>) =>
         Layer.succeed(Agents.Service)(
           Agents.Service.of({
             folder: "/workspace/agents",
+            create: () => Effect.void,
             list: Effect.succeed([randal]),
             get: () =>
               Effect.flatMap(

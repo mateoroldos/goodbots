@@ -1,3 +1,4 @@
+import type { Option } from "effect";
 import { Schema } from "effect";
 import { Face } from "./face.ts";
 import { Rules } from "./rule.ts";
@@ -33,10 +34,46 @@ export const Agent = Schema.Struct({
 
 export type Agent = typeof Agent.Type;
 
+/** What you write to make an agent. */
+export const AgentDraft = Schema.Struct({
+  name: Text,
+  face: Schema.optionalKey(Face),
+  /** Well under what a version can hold, however many bytes its characters take. */
+  instructions: Schema.String.check(Schema.isMaxLength(200_000)),
+});
+
+export type AgentDraft = typeof AgentDraft.Type;
+
+const toAgentId = Schema.decodeOption(AgentId);
+
+/** The id an agent called `name` gets, `trip-planner` for "Trip planner"; none when the name holds no letter of a to z and no digit. */
+export const agentIdOf = (name: string): Option.Option<AgentId> => {
+  const words = name
+    .normalize("NFKD")
+    .replaceAll(/[\p{M}'’]/gu, "")
+    .toLowerCase()
+    .match(/[a-z0-9]+/g);
+
+  // Short enough for any system's file names.
+  return toAgentId((words ?? []).join("-").slice(0, 60).replace(/-$/, ""));
+};
+
 export class AgentNotFound extends Schema.TaggedError<
   AgentNotFound,
   { readonly brand: unique symbol }
 >()("AgentNotFound", { agentId: AgentId }, { httpApiStatus: 404 }) {}
+
+/** A file in the workspace already has this agent's name, so creating it would write over that one. */
+export class AgentIdTaken extends Schema.TaggedError<
+  AgentIdTaken,
+  { readonly brand: unique symbol }
+>()("AgentIdTaken", { agentId: AgentId }, { httpApiStatus: 409 }) {}
+
+/** A name no id comes from. */
+export class AgentIdMissing extends Schema.TaggedError<
+  AgentIdMissing,
+  { readonly brand: unique symbol }
+>()("AgentIdMissing", { name: Schema.String }, { httpApiStatus: 422 }) {}
 
 /** An agent names a model whose provider goodbots doesn't know. */
 export class ModelNotFound extends Schema.TaggedError<

@@ -641,6 +641,56 @@ const commit = Effect.fnUntraced(function* (
   return Option.some(yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"]))));
 });
 
+/** Whether git refused to add a file because the repository ignores it. */
+const isIgnored = (error: { readonly message: string }) =>
+  Schema.is(GitFailed)(error) && error.stderr.includes("ignored by one of your .gitignore files");
+
+/**
+ * Runs `write`, which writes `agentId`'s new file, and commits the file in the actor's name. When it can't be
+ * committed, the file is taken back. Answers `write`'s own failure as a value, apart from git's.
+ */
+const save = Effect.fn("WorkspaceHistory.save")(function* <E>(
+  folder: string,
+  git: Git,
+  agentId: AgentId,
+  by: Attribution,
+  write: Effect.Effect<void, E>,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const file = WorkspaceLog.fileOf(agentId);
+  const target = path.join(folder, file);
+
+  yield* prepare(folder, git, file);
+
+  const written = yield* Effect.result(write);
+
+  if (Result.isFailure(written)) {
+    return Result.fail(written.failure);
+  }
+
+  const content = yield* fileSystem.readFileString(target);
+
+  const version = yield* Effect.gen(function* () {
+    yield* git(["add", ...named], file).pipe(
+      Effect.catchIf(isIgnored, () => Effect.fail(new GitLeftOut({ files: [file] }))),
+    );
+
+    return yield* commit(git, file, "Created", "Change: AgentCreated", by);
+  }).pipe(
+    Effect.onError(() =>
+      fileSystem.readFileString(target).pipe(
+        // An edit you saved since is in no version, so the file stays with it.
+        Effect.flatMap((now) => (now === content ? fileSystem.remove(target) : Effect.void)),
+        Effect.andThen(git(["reset", "--quiet", "--", file])),
+        Effect.ignore,
+      ),
+    ),
+  );
+
+  return Result.succeed(version);
+});
+
 /**
  * Writes `agentId`'s file as the version `versionId` left it and commits it in the actor's name, with trailers that
  * name that version and the activity. The edits made outside goodbots are saved first, as a version of their own.
@@ -793,6 +843,18 @@ export const layer = ({ folder }: Options) =>
                 ? Effect.fail(new SaveRefused({ reason: error.message }))
                 : Effect.die(error);
             }),
+            Effect.uninterruptible,
+            (effect) => lock.withPermit(effect),
+          ),
+        save: (agentId, by, write) =>
+          save(folder, git, agentId, by, write).pipe(
+            Effect.provideContext(context),
+            Effect.catch((error) =>
+              isYours(error)
+                ? Effect.fail(new SaveRefused({ reason: error.message }))
+                : Effect.die(error),
+            ),
+            Effect.flatMap(Effect.fromResult),
             Effect.uninterruptible,
             (effect) => lock.withPermit(effect),
           ),

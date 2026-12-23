@@ -4,8 +4,7 @@ import type { CommitId } from "@goodbots/domain/thread";
 import type { VersionDiff, VersionPage } from "@goodbots/domain/version";
 import type { SaveRefused } from "@goodbots/domain/version";
 import { VersionNotFound } from "@goodbots/domain/version";
-import type { Option } from "effect";
-import { Context, Effect } from "effect";
+import { Context, Effect, Option } from "effect";
 
 /** The workspace's versions. */
 export interface Interface {
@@ -32,6 +31,16 @@ export interface Interface {
     by: Attribution,
   ) => Effect.Effect<Option.Option<CommitId>, VersionNotFound | SaveRefused>;
   /**
+   * Runs `write`, which writes a new agent's file, and saves the file as a new version by `by`'s actor that names `by`'s
+   * activity. Edits made outside goodbots are saved as a version first. When the file can't become a version, it is
+   * taken back. Answers the version: with History off there is none, and the file is written all the same.
+   */
+  readonly save: <E>(
+    agentId: AgentId,
+    by: Attribution,
+    write: Effect.Effect<void, E>,
+  ) => Effect.Effect<Option.Option<CommitId>, E | SaveRefused>;
+  /**
    * The activity of the latest changes goodbots made to the workspace, as their versions name it, newest first: what
    * the activity log should hold, so a change whose entry was never written gets it.
    */
@@ -40,12 +49,13 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Versions") {}
 
-/** What a workspace without History answers: no version, of anything. */
+/** What a workspace without History does: it writes, and answers no version, of anything. */
 export const none: Interface = {
   current: Effect.succeedNone,
   of: () => Effect.succeed({ versions: [], hasMore: false }),
   diff: (_, versionId) => Effect.fail(new VersionNotFound({ versionId })),
   restore: (_, versionId) => Effect.fail(new VersionNotFound({ versionId })),
+  save: (_, __, write) => Effect.as(write, Option.none()),
   recorded: Effect.succeed([]),
 };
 
