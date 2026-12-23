@@ -1,4 +1,6 @@
-import type { Face, Kind, Skin } from "@goodbots/domain/face";
+/// <reference types="vite/client" />
+import type { Face, Skin } from "@goodbots/domain/face";
+import type { Kind } from "@goodbots/domain/face-parts";
 
 /**
  * Every layer is a 128x128 PNG on one grid. The base's tee and skin are layers of their own, to tint. A kind other than

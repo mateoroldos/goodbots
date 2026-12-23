@@ -2,9 +2,9 @@
   import type { Face } from "@goodbots/domain/face";
   import { Button } from "@goodbots/ui/ui/button";
   import { Dialog, DialogContent } from "@goodbots/ui/ui/dialog";
-  import { inWords, shuffled } from "#lib/agents/face-choices.ts";
+  import { inWords, shuffled } from "@goodbots/face/choices";
   import AgentFace from "#lib/agents/AgentFace.svelte";
-  import FacePicker from "#lib/agents/FacePicker.svelte";
+  import FacePicker from "@goodbots/face/FacePicker.svelte";
 
   interface Props {
     /** The agent's name, whose initial stands in for a face it doesn't have. */

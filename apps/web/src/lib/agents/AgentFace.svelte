@@ -2,7 +2,7 @@
   import type { Face } from "@goodbots/domain/face";
   import { cn } from "@goodbots/ui/utils.js";
   import AgentInitial from "#lib/agents/AgentInitial.svelte";
-  import FaceDrawing from "#lib/agents/FaceDrawing.svelte";
+  import FaceDrawing from "@goodbots/face/FaceDrawing.svelte";
 
   interface Props {
     /** The agent, or its id as the name once no file has it. */

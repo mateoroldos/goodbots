@@ -106,6 +106,7 @@
         "@goodbots/core": "workspace:*",
         "@goodbots/database-sqlite": "workspace:*",
         "@goodbots/domain": "workspace:*",
+        "@goodbots/face": "workspace:*",
         "@goodbots/mcp-server": "workspace:*",
         "@goodbots/models": "workspace:*",
         "@goodbots/ui": "workspace:*",
@@ -181,6 +182,26 @@
         "@effect/vitest": "catalog:",
         "@types/bun": "1.4.5",
         "vitest": "catalog:",
+      },
+    },
+    "packages/face": {
+      "name": "@goodbots/face",
+      "version": "0.0.0",
+      "dependencies": {
+        "@goodbots/domain": "workspace:*",
+        "@goodbots/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "svelte": "5.60.2",
+        "svelte-check": "4.7.9",
+        "typescript": "6.0.3",
+        "vite": "8.4.2",
+        "vitest": "catalog:",
+      },
+      "peerDependencies": {
+        "svelte": ">=5",
       },
     },
     "packages/testing": {
@@ -454,6 +475,8 @@
     "@goodbots/database-sqlite": ["@goodbots/database-sqlite@workspace:adapters/database-sqlite"],
 
     "@goodbots/domain": ["@goodbots/domain@workspace:packages/domain"],
+
+    "@goodbots/face": ["@goodbots/face@workspace:packages/face"],
 
     "@goodbots/mcp-server": ["@goodbots/mcp-server@workspace:adapters/mcp-server"],
 
@@ -1684,6 +1707,8 @@
     "@bruits/satteri-wasm32-wasi/@emnapi/runtime": ["@emnapi/runtime@1.11.1", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-vgj7R3y3Wgx24IQaGPA/R6YFXLHVMOZ0uVEyIQPaWs+rd1AzfEMXlAC22FYwO1XkKR6NPsq7mUandH8oIRdZFw=="],
 
     "@eslint-community/eslint-utils/eslint-visitor-keys": ["eslint-visitor-keys@3.4.3", "", {}, "sha512-wpc+LXeiyiisxPlEkUzU6svyS1frIO3Mgxj1fdy7Pm8Ygzguax2N3Fa/D/ag1WqbOprdI+uY6wMUl8/a2G+iag=="],
+
+    "@goodbots/face/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
     "@goodbots/ui/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 

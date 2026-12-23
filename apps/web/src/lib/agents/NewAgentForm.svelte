@@ -2,8 +2,8 @@
   import { hydratable } from "svelte";
   import AgentForm from "#lib/agents/AgentForm.svelte";
   import { createAgent, listAgents } from "#lib/agents/agents.remote.ts";
-  import { shuffled } from "#lib/agents/face-choices.ts";
-  import { startingName } from "#lib/agents/starting-names.ts";
+  import { shuffled } from "@goodbots/face/choices";
+  import { startingName } from "@goodbots/face/starting-names";
 
   // Of this page alone, so what you typed goes when you leave it.
   const form = createAgent.for("new");
