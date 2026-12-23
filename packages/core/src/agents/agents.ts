@@ -6,6 +6,7 @@ import type {
   AgentIdTaken,
   AgentNotFound,
 } from "@goodbots/domain/agent";
+import type { RuleChange } from "@goodbots/domain/rule";
 import type { SaveRefused } from "@goodbots/domain/version";
 import type { Effect } from "effect";
 import { Context } from "effect";
@@ -36,6 +37,12 @@ export interface Interface {
   readonly edit: (
     agentId: AgentId,
     draft: AgentDraft,
+    digest: string,
+  ) => Effect.Effect<void, AgentNotFound | AgentChanged | SaveRefused>;
+  /** Writes one tool's rule into the agent's file, or takes its line out, under the conditions of `edit`. */
+  readonly setRule: (
+    agentId: AgentId,
+    change: Pick<RuleChange, "tool" | "to">,
     digest: string,
   ) => Effect.Effect<void, AgentNotFound | AgentChanged | SaveRefused>;
 }

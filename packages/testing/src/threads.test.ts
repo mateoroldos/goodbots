@@ -3650,6 +3650,7 @@ const editedWorkspace = (agent: Agent, from: number, lands: (read: number) => bo
             create: () => Effect.void,
             open: (agentId) => Effect.fail(new AgentNotFound({ agentId })),
             edit: () => Effect.void,
+            setRule: () => Effect.void,
             list: Effect.succeed([agent]),
             get: () =>
               Effect.gen(function* () {
@@ -3857,6 +3858,7 @@ const randalThen = (later: ReturnType<Agents.Interface["get"]>) =>
             create: () => Effect.void,
             open: (agentId) => Effect.fail(new AgentNotFound({ agentId })),
             edit: () => Effect.void,
+            setRule: () => Effect.void,
             list: Effect.succeed([randal]),
             get: () =>
               Effect.flatMap(
