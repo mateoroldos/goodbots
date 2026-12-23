@@ -1,0 +1,31 @@
+---
+/** One drawing on the background it is for, with its files under it. */
+interface Props {
+  title: string;
+  on: "light" | "dark";
+  files: Array<{ label: string; name: string }>;
+}
+
+const { title, on, files } = Astro.props;
+---
+
+<figure>
+  <div
+    class:list={[
+      "flex h-52 items-center justify-center border sm:h-64",
+      on === "light" ? "bg-[#ffffff] text-[#090b0c]" : "bg-[#090b0c] text-[#f9fbfb]",
+    ]}
+  >
+    <slot />
+  </div>
+  <figcaption class="mt-2 flex flex-wrap items-center gap-x-4 text-sm">
+    <span class="mr-auto font-medium max-sm:w-full">{title}</span>
+    {
+      files.map(({ label, name }) => (
+        <a href={`/brand/${name}`} download class="tap text-link" aria-label={`${title}, ${label}`}>
+          {label}
+        </a>
+      ))
+    }
+  </figcaption>
+</figure>
