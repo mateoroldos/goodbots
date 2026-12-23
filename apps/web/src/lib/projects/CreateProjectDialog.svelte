@@ -39,7 +39,8 @@
   <DialogTrigger>
     {#snippet child({ props })}
       <SidebarGroupAction {...props} title="Create project"
-        ><PlusIcon /><span class="sr-only">Create project</span></SidebarGroupAction
+        ><PlusIcon aria-hidden="true" /><span class="sr-only">Create project</span
+        ></SidebarGroupAction
       >
     {/snippet}
   </DialogTrigger>

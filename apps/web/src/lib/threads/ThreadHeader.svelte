@@ -36,7 +36,7 @@
     variant="ghost"
     size="icon"
     class="size-11 md:hidden"
-    aria-label="Back to Home"><CaretLeftIcon class="size-5" /></Button
+    aria-label="Back to Home"><CaretLeftIcon aria-hidden="true" class="size-5" /></Button
   >
   {#if renaming}
     <RenameThread {threadId} {title} onclose={close} />

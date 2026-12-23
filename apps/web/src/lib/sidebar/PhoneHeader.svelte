@@ -22,7 +22,7 @@
     aria-label="Menu"
     aria-haspopup="dialog"
     aria-expanded={sidebar.openMobile}
-    onclick={() => sidebar.toggle()}><EqualsIcon class="size-5" /></Button
+    onclick={() => sidebar.toggle()}><EqualsIcon aria-hidden="true" class="size-5" /></Button
   >
   <a href={resolve("/")} class="font-serif text-xl tracking-tight">goodbots</a>
   <Button
@@ -30,6 +30,6 @@
     variant="ghost"
     size="icon"
     class="ml-auto size-11"
-    aria-label="New thread"><PlusIcon class="size-5" /></Button
+    aria-label="New thread"><PlusIcon aria-hidden="true" class="size-5" /></Button
   >
 </header>

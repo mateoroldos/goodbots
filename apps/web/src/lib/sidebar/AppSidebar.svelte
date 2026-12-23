@@ -63,101 +63,104 @@
 />
 
 <Sidebar>
-  <SidebarHeader class="gap-4 p-2 pt-4">
-    <a href={resolve("/")} class="w-fit px-2 font-serif text-xl font-medium tracking-tight"
-      >goodbots</a
-    >
-    <Button
-      href={newThreadHref(page, threads)}
-      variant="outline"
-      class="justify-start gap-2 px-2 max-md:h-11"
-      aria-keyshortcuts="c"
-    >
-      <PlusIcon />New thread
-      <kbd aria-hidden="true" class="ml-auto font-sans text-xs text-muted-foreground max-md:hidden"
-        >C</kbd
+  <nav aria-label="Main" class="flex min-h-0 flex-1 flex-col">
+    <SidebarHeader class="gap-4 p-2 pt-4">
+      <a href={resolve("/")} class="w-fit px-2 font-serif text-xl font-medium tracking-tight"
+        >goodbots</a
       >
-    </Button>
-  </SidebarHeader>
-
-  <SidebarGroup>
-    <SidebarMenu>
-      <SidebarLink href={resolve("/")} isActive={page.url.pathname === "/"}>
-        <HouseIcon />Home
-      </SidebarLink>
-      <SidebarLink
-        href={resolve("/needs-you")}
-        isActive={page.url.pathname === "/needs-you"}
-        waiting={waiting.length}
+      <Button
+        href={newThreadHref(page, threads)}
+        variant="outline"
+        class="justify-start gap-2 px-2 max-md:h-11"
+        aria-keyshortcuts="c"
       >
-        <TrayIcon />Needs you
-      </SidebarLink>
-    </SidebarMenu>
-  </SidebarGroup>
+        <PlusIcon aria-hidden="true" />New thread
+        <kbd
+          aria-hidden="true"
+          class="ml-auto font-sans text-xs text-muted-foreground max-md:hidden">C</kbd
+        >
+      </Button>
+    </SidebarHeader>
 
-  <!-- Only your projects and threads scroll: what needs you stays in sight. -->
-  <SidebarContent>
     <SidebarGroup>
-      <SidebarGroupLabel class="text-muted-foreground">Projects</SidebarGroupLabel>
-      <CreateProjectDialog />
-      <SidebarGroupContent>
-        <SidebarMenu>
-          {#each projects as project (project.id)}
-            <SidebarLink
-              href={resolve("/projects/[projectId]", { projectId: project.id })}
-              isActive={page.params.projectId === project.id}
-              waiting={waitingIn(project.id)}
-            >
-              <FolderIcon /><span class="truncate">{project.title}</span>
-            </SidebarLink>
-          {/each}
-        </SidebarMenu>
-      </SidebarGroupContent>
+      <SidebarMenu>
+        <SidebarLink href={resolve("/")} isActive={page.url.pathname === "/"}>
+          <HouseIcon aria-hidden="true" />Home
+        </SidebarLink>
+        <SidebarLink
+          href={resolve("/needs-you")}
+          isActive={page.url.pathname === "/needs-you"}
+          waiting={waiting.length}
+        >
+          <TrayIcon aria-hidden="true" />Needs you
+        </SidebarLink>
+      </SidebarMenu>
     </SidebarGroup>
 
-    {#if threads.length > 0}
+    <!-- Only your projects and threads scroll: what needs you stays in sight. -->
+    <SidebarContent>
       <SidebarGroup>
-        <SidebarGroupLabel class="text-muted-foreground">Threads</SidebarGroupLabel>
+        <SidebarGroupLabel class="text-muted-foreground">Projects</SidebarGroupLabel>
+        <CreateProjectDialog />
         <SidebarGroupContent>
           <SidebarMenu>
-            {#each threads as thread (thread.id)}
+            {#each projects as project (project.id)}
               <SidebarLink
-                href={resolve("/threads/[threadId]", { threadId: thread.id })}
-                isActive={page.params.threadId === thread.id}
-                waiting={waitingInThread(thread.id)}
+                href={resolve("/projects/[projectId]", { projectId: project.id })}
+                isActive={page.params.projectId === project.id}
+                waiting={waitingIn(project.id)}
               >
-                <span class="relative shrink-0">
-                  <AgentInitial name={agentName(agents, thread.agentId)} />
-                  {#if working.includes(thread.id)}
-                    <span
-                      class="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-success ring-2 ring-sidebar"
-                      ><span class="sr-only">Working:</span></span
-                    >
-                  {/if}
-                </span>
-                <span class="truncate">{thread.title}</span>
-                {#snippet end()}
-                  <span class="text-xs text-muted-foreground"><Age at={thread.startedAt} /></span>
-                {/snippet}
+                <FolderIcon aria-hidden="true" /><span class="truncate">{project.title}</span>
               </SidebarLink>
             {/each}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
-    {/if}
-  </SidebarContent>
 
-  <SidebarFooter>
-    <SidebarMenu>
-      <SidebarLink href={resolve("/agents")} isActive={page.url.pathname.startsWith("/agents")}>
-        <RobotIcon />Agents
-      </SidebarLink>
-      <SidebarLink href={resolve("/memory")} isActive={page.url.pathname.startsWith("/memory")}>
-        <BookmarkSimpleIcon />Memory
-      </SidebarLink>
-      <SidebarLink href={resolve("/activity")} isActive={page.url.pathname === "/activity"}>
-        <PulseIcon />Activity
-      </SidebarLink>
-    </SidebarMenu>
-  </SidebarFooter>
+      {#if threads.length > 0}
+        <SidebarGroup>
+          <SidebarGroupLabel class="text-muted-foreground">Threads</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {#each threads as thread (thread.id)}
+                <SidebarLink
+                  href={resolve("/threads/[threadId]", { threadId: thread.id })}
+                  isActive={page.params.threadId === thread.id}
+                  waiting={waitingInThread(thread.id)}
+                >
+                  <span class="relative shrink-0">
+                    <AgentInitial name={agentName(agents, thread.agentId)} />
+                    {#if working.includes(thread.id)}
+                      <span
+                        class="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-success ring-2 ring-sidebar"
+                        ><span class="sr-only">Working:</span></span
+                      >
+                    {/if}
+                  </span>
+                  <span class="truncate">{thread.title}</span>
+                  {#snippet end()}
+                    <span class="text-xs text-muted-foreground"><Age at={thread.startedAt} /></span>
+                  {/snippet}
+                </SidebarLink>
+              {/each}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      {/if}
+    </SidebarContent>
+
+    <SidebarFooter>
+      <SidebarMenu>
+        <SidebarLink href={resolve("/agents")} isActive={page.url.pathname.startsWith("/agents")}>
+          <RobotIcon aria-hidden="true" />Agents
+        </SidebarLink>
+        <SidebarLink href={resolve("/memory")} isActive={page.url.pathname.startsWith("/memory")}>
+          <BookmarkSimpleIcon aria-hidden="true" />Memory
+        </SidebarLink>
+        <SidebarLink href={resolve("/activity")} isActive={page.url.pathname === "/activity"}>
+          <PulseIcon aria-hidden="true" />Activity
+        </SidebarLink>
+      </SidebarMenu>
+    </SidebarFooter>
+  </nav>
 </Sidebar>
