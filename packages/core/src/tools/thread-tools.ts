@@ -138,7 +138,7 @@ export const make = (
       ? [kit(ResultTools.toolkit(allowed), ({ id }) => ResultTools.handlers(id)), ...list]
       : list;
 
-    return { all, allowed, list };
+    return { all, allowed };
   };
 
   /** The thread's tools as its agent may use them under `policy`, and that policy with the reader's rule. */
@@ -164,15 +164,6 @@ export const make = (
     ) as Effect.Effect<Toolkit.WithHandler<Record<string, Own>>>;
 
     return { ready, allowed, rulings };
-  };
-
-  /** What those kits offer, but for the reader: it comes with the others, and does nothing you would name. */
-  const namesOf = (inProject: boolean, policy: Policy, year: number) => {
-    const { list, allowed } = kitsOf(inProject, policy, year, Held.nothing);
-
-    return Array.flatMap(list, ({ toolkit, service }) =>
-      Array.map(ToolRules.ruled(toolkit.tools, allowed), (tool) => ({ ...tool, service })),
-    );
   };
 
   return {
@@ -202,16 +193,16 @@ export const make = (
           turnId,
         ).ready;
       }),
-    /** What a thread offers an agent under `policy`, but for the reader: its rule, and whether only in a project. */
-    names: (policy: Policy) =>
-      Effect.map(thisYear, (year) => {
-        const anywhere = new Set(Array.map(namesOf(false, policy, year), ({ name }) => name));
-
-        return Array.map(namesOf(true, policy, year), (tool) => ({
-          ...tool,
-          inProjectsOnly: !anywhere.has(tool.name),
-        }));
-      }),
+    /**
+     * Every tool of a project's thread, which has all there are, with its rule under `policy`. But not the reader: it
+     * comes with the others, and does nothing you would name.
+     */
+    shown: (policy: Policy) =>
+      Effect.map(thisYear, (year) =>
+        Array.flatMap(others(true, policy, searcher, year, Held.nothing), ({ toolkit, service }) =>
+          Array.map(ToolRules.ruled(toolkit.tools, policy), (tool) => ({ ...tool, service })),
+        ),
+      ),
   };
 };
 

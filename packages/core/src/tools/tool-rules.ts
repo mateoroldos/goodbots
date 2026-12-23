@@ -1,5 +1,5 @@
 import type { Policy, Ruling, Subject } from "@goodbots/domain/rule";
-import { decide, ruleFor } from "@goodbots/domain/rule";
+import { decide, ruleFor, toolRuleOf } from "@goodbots/domain/rule";
 import type { Schema } from "effect";
 import { Array, Context, Predicate, Record, Result } from "effect";
 import { Tool } from "effect/ai";
@@ -28,17 +28,18 @@ const subjectOf = ({ name, annotations }: Annotated): Subject => ({
 /** What a call of `tool` does under `policy`, and what decided it. */
 export const ruleOf = (tool: Annotated, policy: Policy) => decide(policy, subjectOf(tool));
 
-/** The `tools` an agent sees under `policy`, all but those its rules never allow, each with its rule. */
+/** Each of `tools` with its rule under `policy`. */
 export const ruled = (tools: Readonly<Record<string, Annotated>>, policy: Policy) =>
-  Array.filterMap(Record.values(tools), (tool) => {
-    const { rule } = ruleFor(policy, subjectOf(tool));
+  Array.map(Record.values(tools), (tool) => ({
+    name: tool.name,
+    ...toolRuleOf(policy, subjectOf(tool)),
+  }));
 
-    return rule === "never" ? Result.failVoid : Result.succeed({ name: tool.name, rule });
-  });
-
-/** The names of those tools. */
+/** The names of the `tools` an agent sees under `policy`: all but those its rules never allow. */
 export const offered = (tools: Readonly<Record<string, Annotated>>, policy: Policy) =>
-  Array.map(ruled(tools, policy), ({ name }) => name);
+  Array.filterMap(Record.values(tools), (tool) =>
+    ruleFor(policy, subjectOf(tool)).rule === "never" ? Result.failVoid : Result.succeed(tool.name),
+  );
 
 /** What a call answers when `ruling` never allows its tool: whose rules they are, and that it didn't run. */
 export const refusal = ({ by }: Pick<Ruling, "by">) =>

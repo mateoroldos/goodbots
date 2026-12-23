@@ -75,15 +75,19 @@ export const RuledBy = Schema.TaggedUnion({
 
 export type RuledBy = typeof RuledBy.Type;
 
-/** The rule that covers a tool, with where it is written. */
+/** The rule that covers a tool, with where it is written. The other reasons of `RuledBy` are about one call. */
 export interface Written {
   readonly rule: Rule;
-  readonly by: RuledBy;
+  readonly by: Extract<
+    RuledBy,
+    { readonly _tag: "Default" | "AgentFile" | "InstallFile" | "InstallUnreadable" }
+  >;
 }
 
 /** What one call does: it runs, asks or is refused, with what decided that. */
-export interface Ruling extends Written {
+export interface Ruling {
   readonly rule: Exclude<Rule, "ask-after-outside">;
+  readonly by: RuledBy;
 }
 
 /**
@@ -133,6 +137,23 @@ export const ruleFor = (
     Option.getOrElse((): Written => ({ rule: "allow", by: RuledBy.cases.Default.make({}) })),
   );
 };
+
+/** A tool's rule, and what it is made of. */
+export interface ToolRule extends Written {
+  /** The tool's own line in the agent's file. */
+  readonly own: Rule | undefined;
+  /** The rule it has, or would have, without that line. */
+  readonly inherited: Rule;
+}
+
+export const toolRuleOf = (
+  { rules = {}, install }: Pick<Policy, "rules" | "install">,
+  tool: Subject,
+): ToolRule => ({
+  ...ruleFor({ rules, install }, tool),
+  own: Option.getOrUndefined(Record.get(rules, tool.name)),
+  inherited: ruleFor({ rules: Record.remove(rules, tool.name), install }, tool).rule,
+});
 
 /** What a call of `tool` does: `ask-after-outside` asks in a thread that has read outside text, and runs in any other. */
 export const decide = (policy: Policy, tool: Subject): Ruling => {

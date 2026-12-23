@@ -1162,7 +1162,7 @@ const withExa = Layer.succeed(
 );
 
 it.effect(
-  "lists the tools a thread offers an agent: with the search service that is set up, marked when only a project's thread has them, with the rule each follows, and without those a rule never allows",
+  "lists the tools a thread has for an agent: with the search service that is set up, and with the rule each follows, its own line in the agent's file and the rule it has without it",
   () =>
     Effect.gen(function* () {
       const quiet = Agent.make({
@@ -1175,14 +1175,14 @@ it.effect(
           { agent: randal, search: withExa, rules: {} },
           { agent: randal, search: WebSearch.off, rules: {} },
           { agent: quiet, search: withExa, rules: {} },
-          { agent: randal, search: WebSearch.off, rules: { SetProjectStatus: "never" as const } },
+          { agent: quiet, search: WebSearch.off, rules: { Forget: "never" as const } },
         ],
         ({ agent, search, rules }) =>
           Threads.Service.use((threads) => threads.tools(agent.id)).pipe(
             Effect.map(
               Array.map(
-                ({ name, rule, service, inProjectsOnly }) =>
-                  `${name} ${rule} ${service ?? "-"} ${inProjectsOnly ? "projects" : "anywhere"}`,
+                ({ name, rule, own, inherited, service }) =>
+                  `${name} ${rule}${own === undefined ? "" : ` own ${own} else ${inherited}`}${service === undefined ? "" : ` with ${service}`}`,
               ),
             ),
             Effect.provide(
@@ -1193,25 +1193,26 @@ it.effect(
 
       assert.deepStrictEqual(listed, [
         [
-          "SetProjectStatus allow - projects",
-          "Remember allow - anywhere",
-          "Forget allow - anywhere",
-          "WebSearch allow Exa anywhere",
-          "WebFetch allow - anywhere",
+          "SetProjectStatus allow",
+          "Remember allow",
+          "Forget allow",
+          "WebSearch allow with Exa",
+          "WebFetch allow",
+        ],
+        ["SetProjectStatus allow", "Remember allow", "Forget allow", "WebFetch allow"],
+        [
+          "SetProjectStatus allow",
+          "Remember ask-after-outside own ask-after-outside else allow",
+          "Forget ask own ask else allow",
+          "WebSearch never own never else allow with Exa",
+          "WebFetch allow",
         ],
         [
-          "SetProjectStatus allow - projects",
-          "Remember allow - anywhere",
-          "Forget allow - anywhere",
-          "WebFetch allow - anywhere",
+          "SetProjectStatus allow",
+          "Remember ask-after-outside own ask-after-outside else allow",
+          "Forget never own ask else never",
+          "WebFetch allow",
         ],
-        [
-          "SetProjectStatus allow - projects",
-          "Remember ask-after-outside - anywhere",
-          "Forget ask - anywhere",
-          "WebFetch allow - anywhere",
-        ],
-        ["Remember allow - anywhere", "Forget allow - anywhere", "WebFetch allow - anywhere"],
       ]);
 
       const missing = yield* Threads.Service.use((threads) => threads.tools(lost.id)).pipe(
@@ -1493,7 +1494,7 @@ const booking = Layer.effect(
     Steps.Service.of({
       stream: ({ policy, prompt, last }) => Steps.streamWith(ready, policy)(prompt, last),
       call: (_, call) => Steps.callWith(ready)(call),
-      offered: () => Effect.succeed([]),
+      tools: () => Effect.succeed([]),
     }),
   ),
 ).pipe(
@@ -1511,7 +1512,7 @@ const bookingWith = (more: string) =>
       Steps.Service.of({
         stream: ({ policy, prompt, last }) => Steps.streamWith(ready, policy)(prompt, last),
         call: (_, call) => Steps.callWith(ready)(call),
-        offered: () => Effect.succeed([]),
+        tools: () => Effect.succeed([]),
       }),
     ),
   ).pipe(
@@ -1642,7 +1643,7 @@ it.effect(
               Steps.Service.of({
                 stream: ({ policy, prompt, last }) => Steps.streamWith(ready, policy)(prompt, last),
                 call: (_, call) => Steps.callWith(ready)(call),
-                offered: () => Effect.succeed([]),
+                tools: () => Effect.succeed([]),
               }),
             ),
           ).pipe(
@@ -1903,7 +1904,7 @@ it.effect(
         Steps.Service.of({
           stream: ({ policy, prompt, last }) => Steps.streamWith(ready, policy)(prompt, last),
           call: (_, call) => Steps.callWith(ready)(call),
-          offered: () => Effect.succeed([]),
+          tools: () => Effect.succeed([]),
         }),
       ),
     ).pipe(
@@ -2677,7 +2678,7 @@ const travelWith = (booked: Ref.Ref<ReadonlyArray<string>>) =>
   Layer.succeed(
     Steps.Service,
     Steps.Service.of({
-      offered: () => Effect.succeed([]),
+      tools: () => Effect.succeed([]),
       stream: ({ policy, prompt, last }) =>
         Stream.unwrap(
           Effect.map(
@@ -3194,7 +3195,7 @@ const Search = Tool.make("Search", {
 const searching = Layer.succeed(
   Steps.Service,
   Steps.Service.of({
-    offered: () => Effect.succeed([]),
+    tools: () => Effect.succeed([]),
     stream: ({ policy, prompt, last }) =>
       Stream.unwrap(
         Effect.map(
