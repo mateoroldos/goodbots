@@ -5,10 +5,11 @@ import { Approvals } from "@goodbots/core/approvals";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import type { Activity } from "@goodbots/domain/activity";
-import { Action, Actor } from "@goodbots/domain/activity";
+import { Action } from "@goodbots/domain/activity";
 import type { ApprovalId } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
 import { Array, DateTime, Effect, Option, Schema } from "effect";
+import { actorName } from "#lib/agents/actor-name.ts";
 import { agentName } from "#lib/agents/agent-name.ts";
 import type { CallLine } from "#lib/tools/call-view.ts";
 import { callLine } from "#lib/tools/call-view.ts";
@@ -54,13 +55,6 @@ export const activity = query(
           Projects.Service.use((projects) => projects.list),
           Threads.Service.use((threads) => threads.list),
         ]);
-
-        const whoOf = (actor: Actor) =>
-          Actor.match(actor, {
-            You: () => "You",
-            Agent: ({ agentId }) => agentName(agents, agentId),
-            Outside: ({ client }) => client,
-          });
 
         const callOf = (approvalId: ApprovalId) =>
           approvals.get(approvalId).pipe(
@@ -109,7 +103,7 @@ export const activity = query(
             return {
               id: entry.id,
               ...said,
-              who: readable(whoOf(entry.actor)),
+              who: readable(actorName(agents, entry.actor)),
               did: readable(said.did),
               project: project && readable(titleOf(projects, project)),
               at: DateTime.formatIso(entry.createdAt),
