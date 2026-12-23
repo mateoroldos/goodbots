@@ -6,7 +6,7 @@
   import { untrack } from "svelte";
   import { agentFolder, listAgents } from "#lib/agents/agents.remote.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
-  import { unsentFirst, unsentReply } from "#lib/threads/drafts.svelte.ts";
+  import { isWritingFirst, unsentFirst, unsentReply } from "#lib/threads/drafts.svelte.ts";
   import MessageBox from "#lib/threads/MessageBox.svelte";
   import { startThread } from "#lib/threads/threads.remote.ts";
 
@@ -19,14 +19,13 @@
 
   let { projectId, autofocus = false }: Props = $props();
 
-  const { text, agentId, projectId: project } = startThread.fields;
+  const { agentId, projectId: project } = startThread.fields;
 
   const draft = unsentFirst();
-  const isEmpty = $derived((text.value() ?? "").trim() === "");
 
   // Without a project to start in, the last one you chose stays only with the words you wrote for it.
   untrack(() => {
-    if (projectId !== undefined || isEmpty) {
+    if (projectId !== undefined || !isWritingFirst()) {
       draft.projectId = projectId;
     }
   });

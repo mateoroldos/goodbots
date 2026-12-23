@@ -3,12 +3,9 @@
   import PageColumn from "#lib/page/PageColumn.svelte";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
   import RecentThreads from "#lib/threads/RecentThreads.svelte";
-  import { startThread } from "#lib/threads/threads.remote.ts";
   import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
 
   let headline = $state<HTMLElement>();
-
-  const isWriting = $derived((startThread.fields.text.value() ?? "").trim() !== "");
 </script>
 
 <PageColumn>
@@ -17,6 +14,6 @@
     <NewThreadBox />
   </div>
 
-  <WaitingOnYou {isWriting} {headline} />
+  <WaitingOnYou {headline} />
   <RecentThreads />
 </PageColumn>
