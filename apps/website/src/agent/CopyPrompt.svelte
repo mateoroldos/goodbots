@@ -89,10 +89,12 @@
         class="max-sm:h-11 max-sm:w-full"
       >
         <span class="grid *:col-start-1 *:row-start-1">
-          <span class={["flex items-center justify-center gap-2", isAgain && "invisible"]}
+          <span data-swap class={["flex items-center justify-center gap-2", isAgain && "invisible"]}
             ><CopyIcon aria-hidden="true" />{isCopied ? "Copy again" : "Copy"}</span
           >
-          <span class={["flex items-center justify-center gap-2", !isAgain && "invisible"]}
+          <span
+            data-swap
+            class={["flex items-center justify-center gap-2", !isAgain && "invisible"]}
             ><CheckIcon aria-hidden="true" />Copied</span
           >
         </span>

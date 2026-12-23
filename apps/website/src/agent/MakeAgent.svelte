@@ -51,13 +51,18 @@
         class={press}>Edit</Button
       >
     </div>
-    <div class="aspect-square w-full max-w-72 lg:max-w-96">
-      <FaceDrawing
-        face={maker.face}
-        isBare
-        class="size-full rounded-none [image-rendering:pixelated]"
-      />
-    </div>
+    {#key maker.landed}
+      <div
+        data-lands={maker.landed > 0 || undefined}
+        class="aspect-square w-full max-w-72 origin-bottom lg:max-w-96"
+      >
+        <FaceDrawing
+          face={maker.face}
+          isBare
+          class="size-full rounded-none [image-rendering:pixelated]"
+        />
+      </div>
+    {/key}
     <p class="sr-only" role="status">
       {maker.landed > 0 ? `${nameOf(yours.name)}: ${inWords(yours.face)}` : ""}
     </p>
