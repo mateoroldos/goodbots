@@ -13,7 +13,19 @@ import { Memory, MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
 import { MemoryVersion } from "@goodbots/domain/memory-version";
 import type { ProjectId } from "@goodbots/domain/project";
 import { ToolCall } from "@goodbots/domain/approval";
-import { and, asc, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  max,
+  or,
+  sql,
+} from "drizzle-orm";
 import { Data, DateTime, Effect, Layer, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
@@ -295,6 +307,23 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }).pipe(Effect.orDie, Effect.withSpan("MemoryStore.list"));
 
+    const remembered = Effect.gen(function* () {
+      // Ids sort by when they were made, so a memory's greatest is its newest.
+      const newest = database
+        .select({ id: max(memoryVersion.id) })
+        .from(memoryVersion)
+        .groupBy(memoryVersion.memoryId);
+
+      const rows = yield* database
+        .select(getTableColumns(memoryVersion))
+        .from(memoryVersion)
+        .innerJoin(memory, eq(memory.id, memoryVersion.memoryId))
+        .where(and(isNull(memory.forgottenAt), inArray(memoryVersion.id, newest)))
+        .orderBy(desc(memoryVersion.id));
+
+      return yield* Effect.forEach(rows, (row) => versionFromRow(withoutNulls(row)));
+    }).pipe(Effect.orDie, Effect.withSpan("MemoryStore.remembered"));
+
     const versions = Effect.fn("MemoryStore.versions")(function* (memoryId: MemoryId) {
       yield* get(memoryId);
 
@@ -318,6 +347,7 @@ export const layer = Layer.effect(
       delete: remove,
       readableIn,
       list,
+      remembered,
       versions,
     });
   }),
