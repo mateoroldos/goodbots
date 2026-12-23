@@ -11,6 +11,8 @@
     waiting: ReadonlyArray<WaitingApproval>;
     /** You are writing, so the page's one filled button is Send. */
     isWriting?: boolean;
+    /** They all wait in the project the page is about. */
+    inProject?: boolean;
     /** The id of the heading that names the list. */
     labelledby: string;
     /** The heading, when it is there only with the list. */
@@ -19,7 +21,14 @@
     onleave: (isLast: boolean) => void;
   }
 
-  let { waiting, isWriting = false, labelledby, heading, onleave }: Props = $props();
+  let {
+    waiting,
+    isWriting = false,
+    inProject = false,
+    labelledby,
+    heading,
+    onleave,
+  }: Props = $props();
 
   // The approval in the sheet, as you opened it: it stays there to read while another tab decides it.
   let shown = $state.raw<WaitingApproval>();
@@ -94,6 +103,7 @@
     {#each rows as approval, index (approval.id)}
       <ApprovalRow
         {approval}
+        {inProject}
         isFirst={!isWriting && approval.id === first?.id}
         place={placeUnder(rows.slice(0, index).map(({ id }) => ({ id, standing: standing(id) })))}
         standing={standing(approval.id)}

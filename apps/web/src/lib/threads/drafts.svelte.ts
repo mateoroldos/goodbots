@@ -18,6 +18,9 @@ const replies: Record<string, ReturnType<typeof newReply>> = {};
 /** Your next thread's first message, on whichever page you write it. */
 export const unsentFirst = () => (browser ? (first ??= newFirst()) : newFirst());
 
+/** Whether you are writing it: spaces alone are nothing to send. */
+export const isWritingFirst = () => (startThread.fields.text.value() ?? "").trim() !== "";
+
 /** Your next message in a thread, with the form that sends it. */
 export const unsentReply = (threadId: string) => {
   if (!browser) {
