@@ -11,6 +11,7 @@
     "./memories": "./src/memory/memories.ts",
     "./memory-store": "./src/memory/memory-store.ts",
     "./memory-tools": "./src/tools/memory-tools.ts",
+    "./model-check": "./src/models/model-check.ts",
     "./models": "./src/models/models.ts",
     "./project-store": "./src/projects/project-store.ts",
     "./projects": "./src/projects/projects.ts",

@@ -15,6 +15,9 @@ export interface Interface {
    * windows. A model whose provider doesn't say counts as the adapter assumes.
    */
   readonly window: (models: Array.NonEmptyReadonlyArray<string>) => Effect.Effect<number>;
+
+  /** Whether goodbots has what the model's provider asks for: a key or a sign-in, right or wrong. Asks no provider. */
+  readonly isSetUp: (model: string) => Effect.Effect<boolean>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Models") {}

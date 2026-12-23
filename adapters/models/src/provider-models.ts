@@ -29,6 +29,9 @@ import { ChatGpt } from "./chatgpt.ts";
 const key = (name: string) =>
   Config.Redacted(name).pipe(Config.option, Config.map(Option.getOrUndefined));
 
+const isSet = (name: string) =>
+  Effect.map(key(name), (value) => value !== undefined && Redacted.value(value) !== "");
+
 /** Whether `address` is on this machine. */
 const local = (address: string) =>
   URL.canParse(address) && ["127.0.0.1", "localhost", "[::1]"].includes(new URL(address).hostname);
@@ -191,6 +194,14 @@ export const layer = Layer.effect(
       );
     }
 
+    // The environment is fixed while goodbots runs; a ChatGPT sign-in comes and goes.
+    const keyed = yield* Effect.all({
+      anthropic: isSet("ANTHROPIC_API_KEY"),
+      openrouter: isSet("OPENROUTER_API_KEY"),
+      // A server of your own may ask for no key.
+      openai: Effect.zipWith(isSet("OPENAI_API_KEY"), isSet("OPENAI_BASE_URL"), (a, b) => a || b),
+    });
+
     const models = yield* LayerMap.make((name: string) =>
       Option.match(languageModel(name, chatGpt), {
         onNone: () =>
@@ -218,6 +229,16 @@ export const layer = Layer.effect(
     );
 
     return Models.Service.of({
+      isSetUp: (name) =>
+        Option.isSome(offline)
+          ? Effect.succeed(true)
+          : Match.value(Array.headNonEmpty(String.split(name, "/"))).pipe(
+              Match.whenOr("anthropic", "openrouter", "openai", (provider) =>
+                Effect.succeed(keyed[provider]),
+              ),
+              Match.when("chatgpt", () => chatGpt.isSignedIn),
+              Match.orElse(() => Effect.succeed(false)),
+            ),
       chain: (names) => Array.map(names, (name) => models.get(name)),
       window: (names) =>
         Effect.map(

@@ -20,8 +20,8 @@ export class EmptyReply extends Schema.TaggedError<EmptyReply, { readonly brand:
 /** What can fail a turn. */
 export type TurnError = ThreadNotFound | AgentNotFound | ModelNotFound | TurnFailed | EmptyReply;
 
-/** Why the model's provider failed a turn, by the kind of error it gave. */
-const providerFailure = (reason: AiError.AiErrorReason): TurnFailure =>
+/** Why the model's provider failed, by the kind of error it gave. */
+export const providerFailure = (reason: AiError.AiErrorReason): TurnFailure =>
   Match.value(reason._tag).pipe(
     Match.when("AuthenticationError", () => "signedOut" as const),
     Match.whenOr("RateLimitError", "QuotaExhaustedError", () => "limited" as const),
