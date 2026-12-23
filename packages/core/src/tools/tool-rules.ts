@@ -1,4 +1,4 @@
-import type { Policy, Ruling } from "@goodbots/domain/rule";
+import type { Policy, Ruling, Subject } from "@goodbots/domain/rule";
 import { decide, ruleFor } from "@goodbots/domain/rule";
 import type { Schema } from "effect";
 import { Array, Context, Predicate, Record, Result } from "effect";
@@ -13,13 +13,25 @@ interface Annotated {
 export const readsOutside = ({ annotations }: Annotated) =>
   Context.get(annotations, Tool.OpenWorld) && Context.get(annotations, Tool.Readonly);
 
+/** Set on a tool that only serves the others, so a `default` line doesn't cover it. */
+export const ServesOthers = Context.Reference<boolean>("@goodbots/core/ToolRules/ServesOthers", {
+  defaultValue: () => false,
+});
+
+/** `tool` as a rule sees it. One that says nothing of what it touches changes something outside. */
+const subjectOf = ({ name, annotations }: Annotated): Subject => ({
+  name,
+  changes: Context.get(annotations, Tool.OpenWorld) && !Context.get(annotations, Tool.Readonly),
+  serves: Context.get(annotations, ServesOthers),
+});
+
 /** What a call of `tool` does under `policy`, and what decided it. */
-export const ruleOf = ({ name }: Pick<Annotated, "name">, policy: Policy) => decide(policy, name);
+export const ruleOf = (tool: Annotated, policy: Policy) => decide(policy, subjectOf(tool));
 
 /** The `tools` an agent sees under `policy`, all but those its rules never allow, each with its rule. */
 export const ruled = (tools: Readonly<Record<string, Annotated>>, policy: Policy) =>
   Array.filterMap(Record.values(tools), (tool) => {
-    const { rule } = ruleFor(policy, tool.name);
+    const { rule } = ruleFor(policy, subjectOf(tool));
 
     return rule === "never" ? Result.failVoid : Result.succeed({ name: tool.name, rule });
   });

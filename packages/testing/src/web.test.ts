@@ -27,6 +27,13 @@ const quiet = Agent.make({
   rules: { WebSearch: "never" },
 });
 
+/** An agent that may only read pages. */
+const reader = Agent.make({
+  id: AgentId.make("reader"),
+  name: "Reader",
+  rules: { default: "never", WebFetch: "allow" },
+});
+
 /** An agent that asks before it reads any page. */
 const careful = Agent.make({
   id: AgentId.make("careful"),
@@ -77,7 +84,7 @@ const threadsWith = (
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
-        agentsOnly(randal, quiet, careful),
+        agentsOnly(randal, quiet, reader, careful),
         ScriptedModel.layer(replies),
         Layer.succeed(
           Search.Service,
@@ -162,10 +169,12 @@ it.effect(
       const inside = yield* threads.start({ agentId: randal.id, projectId: rio.id, title: "A" });
       const outside = yield* threads.start({ agentId: randal.id, title: "B" });
       const hidden = yield* threads.start({ agentId: quiet.id, title: "C" });
+      const alone = yield* threads.start({ agentId: reader.id, title: "D" });
 
       yield* settled(inside.id, "Find flights.");
       yield* settled(outside.id, "Hi");
       yield* settled(hidden.id, "Hi");
+      yield* settled(alone.id, "Hi");
 
       const results = Array.flatMap(yield* threads.history(inside.id), ({ parts }) =>
         Array.filterMap(parts, (part) =>
@@ -184,6 +193,8 @@ it.effect(
         ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebSearch", "WebFetch"],
         ["ReadResult", "Remember", "Forget", "WebSearch", "WebFetch"],
         ["ReadResult", "Remember", "Forget", "WebFetch"],
+        // A page can be long, so what reads on in it stays, whatever the default says.
+        ["ReadResult", "WebFetch"],
       ]);
       assert.deepStrictEqual(asked, [
         ["rio flights", 5],
@@ -231,6 +242,7 @@ it.effect(
             Effect.succeed({ tool: "WebSearch", params: { query: "rio hotels", limit: 1 } }),
             Effect.succeed({ tool: "WebSearch", params: { query: "nothing" } }),
             Effect.succeed("Found two."),
+            Effect.succeed("Hi."),
             Effect.succeed("Hi."),
             Effect.succeed("Hi."),
           ],

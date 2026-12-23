@@ -1,6 +1,7 @@
 import { Agents } from "@goodbots/core/agents";
 import { ThreadTools } from "@goodbots/core/thread-tools";
 import { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
+import { defaultKey } from "@goodbots/domain/rule";
 import {
   Array,
   Effect,
@@ -210,7 +211,7 @@ export const layer = (options: Options) =>
         const lines = Array.join(
           Array.flatMap(agents, ({ agent, file }) =>
             Array.filterMap(Record.keys(agent.rules ?? {}), (tool) =>
-              ThreadTools.allNames.has(tool)
+              tool === defaultKey || ThreadTools.allNames.has(tool)
                 ? Result.failVoid
                 : Result.succeed(`${file}, rules.${tool}: ${noTool}`),
             ),

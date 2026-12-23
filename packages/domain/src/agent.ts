@@ -24,7 +24,7 @@ export const Agent = Schema.Struct({
   model: Schema.optionalKey(Schema.Union([Text, Schema.NonEmptyArray(Text)])),
   /** The most model steps a turn takes; the last one answers without tools. No limit when absent. */
   steps: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
-  /** Its rule per tool, by the tool's name; a tool without one follows `goodbots.yaml`'s, else runs. */
+  /** Its rule per tool, by the tool's name; its `default` covers those without one, then `goodbots.yaml`'s rules, else a tool runs. */
   rules: Schema.optionalKey(Rules),
 });
 

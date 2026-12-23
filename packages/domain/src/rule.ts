@@ -8,7 +8,10 @@ export const Rule = Schema.Literals(["allow", "ask-after-outside", "ask", "never
 
 export type Rule = typeof Rule.Type;
 
-/** An agent's rules, by tool name, as its file writes them. */
+/** The key of the line that covers every tool without one of its own. No tool takes this name. */
+export const defaultKey = "default";
+
+/** An agent's rules, by tool name, as its file writes them, and its `default`. */
 export const Rules = Schema.Record(Schema.String, Rule);
 
 export type Rules = typeof Rules.Type;
@@ -20,6 +23,15 @@ export type Rules = typeof Rules.Type;
 export const InstallRules = Schema.Union([Rules, Schema.Literal("unreadable")]);
 
 export type InstallRules = typeof InstallRules.Type;
+
+/** A tool, as far as a rule goes by it. */
+export interface Subject {
+  readonly name: string;
+  /** Whether it changes something outside goodbots. */
+  readonly changes: boolean;
+  /** Whether it only serves the other tools, as the one that reads on in their long results: no default covers it. */
+  readonly serves: boolean;
+}
 
 /** What decides an agent's rule for a tool, at one step of a turn. */
 export interface Policy {
@@ -67,19 +79,32 @@ export interface Ruling extends Written {
 }
 
 /**
- * The rule for `tool`, the line written for it: the agent's own, else the install's, else `allow`. But an install's
- * `never` is a floor, which no agent's line loosens; and while the install's rules can't be read, all but an agent's
- * `never` ask for that reason, as a `never` may be among them.
+ * The line of `rules` that covers a tool, with its key: the tool's own, else the default. A default that asks covers
+ * only a tool that changes something outside, so one careful line doesn't make every search ask.
+ */
+const lineIn = (rules: Rules, { name, changes, serves }: Subject) =>
+  Option.map(Record.get(rules, name), (rule) => ({ key: name, rule })).pipe(
+    Option.orElse(() =>
+      Option.map(Record.get(rules, defaultKey), (rule) => ({ key: defaultKey, rule })).pipe(
+        Option.filter(({ rule }) => !serves && (changes || rule === "allow" || rule === "never")),
+      ),
+    ),
+  );
+
+/**
+ * The rule for `tool`, that of the line that covers it: the agent's own, else the install's, else `allow`. But an
+ * install's `never` is a floor, which no agent's line loosens; and while the install's rules can't be read, all but an
+ * agent's `never` ask for that reason, as a `never` may be among them.
  */
 export const ruleFor = (
   { rules, install }: Pick<Policy, "rules" | "install">,
-  tool: string,
+  tool: Subject,
 ): Written => {
   const isNever = ({ rule }: Written) => rule === "never";
 
-  const own = Option.map(Record.get(rules ?? {}, tool), (rule): Written => ({
-    rule,
-    by: RuledBy.cases.AgentFile.make({ key: tool, rule }),
+  const own = Option.map(lineIn(rules ?? {}, tool), (line): Written => ({
+    rule: line.rule,
+    by: RuledBy.cases.AgentFile.make(line),
   }));
 
   if (install === "unreadable") {
@@ -89,9 +114,9 @@ export const ruleFor = (
     }));
   }
 
-  const shared = Option.map(Record.get(install, tool), (rule): Written => ({
-    rule,
-    by: RuledBy.cases.InstallFile.make({ key: tool, rule }),
+  const shared = Option.map(lineIn(install, tool), (line): Written => ({
+    rule: line.rule,
+    by: RuledBy.cases.InstallFile.make(line),
   }));
 
   return Option.filter(shared, isNever).pipe(
@@ -102,7 +127,7 @@ export const ruleFor = (
 };
 
 /** What a call of `tool` does: `ask-after-outside` asks in a thread that has read outside text, and runs in any other. */
-export const decide = (policy: Policy, tool: string): Ruling => {
+export const decide = (policy: Policy, tool: Subject): Ruling => {
   const { rule, by } = ruleFor(policy, tool);
 
   if (rule === "ask-after-outside") {
