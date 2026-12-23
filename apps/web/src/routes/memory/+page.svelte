@@ -1,6 +1,7 @@
 <script lang="ts">
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
-  import { listMemories } from "#lib/memory/memory.remote.ts";
+  import ForgottenMemories from "#lib/memory/ForgottenMemories.svelte";
+  import { listForgotten, listMemories } from "#lib/memory/memory.remote.ts";
   import MemoryFinder from "#lib/memory/MemoryFinder.svelte";
   import MemoryList from "#lib/memory/MemoryList.svelte";
   import MemoryPlaces from "#lib/memory/MemoryPlaces.svelte";
@@ -14,7 +15,7 @@
 
   afterActivity(
     () => followed,
-    () => [listMemories()],
+    () => [listMemories(), listForgotten()],
   );
 
   const memories = $derived(await listMemories());
@@ -49,5 +50,6 @@
     {#if memories.length > 0}
       <MemoryPlaces />
     {/if}
+    <ForgottenMemories />
   </MemoryFinder>
 </PageColumn>

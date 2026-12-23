@@ -26,6 +26,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { Data, DateTime, Effect, Layer, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
@@ -307,7 +308,8 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }).pipe(Effect.orDie, Effect.withSpan("MemoryStore.list"));
 
-    const remembered = Effect.gen(function* () {
+    /** The state each memory is in, of those `among` picks. */
+    const current = Effect.fnUntraced(function* (among: SQL, ...order: ReadonlyArray<SQL>) {
       // Ids sort by when they were made, so a memory's greatest is its newest.
       const newest = database
         .select({ id: max(memoryVersion.id) })
@@ -318,11 +320,19 @@ export const layer = Layer.effect(
         .select(getTableColumns(memoryVersion))
         .from(memoryVersion)
         .innerJoin(memory, eq(memory.id, memoryVersion.memoryId))
-        .where(and(isNull(memory.forgottenAt), inArray(memoryVersion.id, newest)))
-        .orderBy(desc(memoryVersion.id));
+        .where(and(among, inArray(memoryVersion.id, newest)))
+        .orderBy(...order, desc(memoryVersion.id));
 
       return yield* Effect.forEach(rows, (row) => versionFromRow(withoutNulls(row)));
-    }).pipe(Effect.orDie, Effect.withSpan("MemoryStore.remembered"));
+    }, Effect.orDie);
+
+    const remembered = current(isNull(memory.forgottenAt)).pipe(
+      Effect.withSpan("MemoryStore.remembered"),
+    );
+
+    const forgotten = current(isNotNull(memory.forgottenAt), desc(memory.forgottenAt)).pipe(
+      Effect.withSpan("MemoryStore.forgotten"),
+    );
 
     const versions = Effect.fn("MemoryStore.versions")(function* (memoryId: MemoryId) {
       yield* get(memoryId);
@@ -348,6 +358,7 @@ export const layer = Layer.effect(
       readableIn,
       list,
       remembered,
+      forgotten,
       versions,
     });
   }),
