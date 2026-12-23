@@ -2,6 +2,7 @@
   import "../app.css";
   import { page } from "$app/state";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
+  import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import AppSidebar from "#lib/sidebar/AppSidebar.svelte";
@@ -11,12 +12,13 @@
 
   let { children } = $props();
 
-  // Live, over the tab's one connection: a project or thread made anywhere, or a request of an agent, shows at once.
+  // Live, over the tab's one connection: an agent renamed, a project or thread made anywhere, or a request of an agent,
+  // shows at once.
   const followed = $derived(await followInstall());
 
   afterActivity(
     () => followed,
-    () => [listProjects(), listThreads(), waitingOnYou()],
+    () => [listAgents(), listProjects(), listThreads(), waitingOnYou()],
   );
 </script>
 
