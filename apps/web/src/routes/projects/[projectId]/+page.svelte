@@ -13,16 +13,10 @@
   import { getProject } from "#lib/projects/projects.remote.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
-  import { followInstall } from "#lib/threads/threads.remote.ts";
 
   // The layout refreshes the threads; its agents change the project's status and what is remembered. Before the read
   // below, so a change while it loads reads it again.
-  const followed = $derived(await followInstall());
-
-  afterActivity(
-    () => followed,
-    () => [getProject(page.params.projectId ?? ""), listMemories()],
-  );
+  afterActivity(() => [getProject(page.params.projectId ?? ""), listMemories()]);
 
   const project = $derived(await getProject(page.params.projectId ?? ""));
 

@@ -7,7 +7,6 @@
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { byDay } from "#lib/activity/days.ts";
   import { showMore } from "#lib/page/show-more.ts";
-  import { followInstall } from "#lib/threads/threads.remote.ts";
   import { clock } from "#lib/time/clock.ts";
 
   const step = 50;
@@ -17,10 +16,7 @@
   let isReading = $state(false);
 
   // Before the read below, so a change while it loads reads it again.
-  const followed = $derived(await followInstall());
-
   afterActivity(
-    () => followed,
     // The longer list on its way would miss a change. Untracked, as "Show earlier" reads that list itself.
     () => untrack(() => [activity(count), ...(isReading ? [activity(count + step)] : [])]),
   );
