@@ -21,6 +21,7 @@ import Facts from "../components/Facts.astro";
 import Motion from "../components/Motion.astro";
 import Statement from "../components/Statement.astro";
 import Tag from "../components/Tag.astro";
+import Wordmark from "../components/Wordmark.astro";
 import AppWindow from "../pictures/AppWindow.astro";
 import Memory from "../pictures/Memory.astro";
 import Rules from "../pictures/Rules.astro";
@@ -121,15 +122,12 @@ const navLink = "tap rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreg
     <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   </Fragment>
 
-  <header class:list={[wrap, "flex h-18 items-center gap-6"]}>
-    <a href="/" class="tap rounded-md font-serif text-[23px] font-medium tracking-[-0.01em]">goodbots</a>
+  <header class:list={[wrap, "flex h-18 items-center justify-between gap-1 sm:grid sm:grid-cols-[1fr_auto_1fr]"]}>
+    <a href="/" class="tap shrink-0 justify-self-start rounded-md"><Wordmark /></a>
     <nav aria-label="Main" class="hidden gap-1 sm:flex">
-      <a href="#make" class={navLink}>Make a goodbot</a>
-      <a href="#features" class={navLink}>Features</a>
-      <a href="#compare" class={navLink}>Compare</a>
+      <a href={links.vision} target="_blank" class={navLink}>Vision</a>
     </nav>
-    <span class="flex-1"></span>
-    <div class="flex items-center gap-1">
+    <div class="flex items-center gap-1 justify-self-end">
       <ThemeToggle client:idle />
       <Button href={links.github} variant="outline"><BrandMark name="github" />GitHub</Button>
     </div>
@@ -273,12 +271,12 @@ const navLink = "tap rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreg
 
   <footer class="border-t">
     <div class:list={[wrap, "flex flex-wrap items-center gap-x-6 gap-y-2 py-7 text-sm"]}>
-      <span class="font-serif text-[19px] font-medium">goodbots</span>
+      <Wordmark />
       <span class="text-muted-foreground">Source-available, FSL-1.1-ALv2. Built in TypeScript with Effect.</span>
       <span class="flex-1 max-md:hidden"></span>
       <nav aria-label="Footer" class="-mx-2.5 flex flex-wrap gap-x-1">
         <a href={links.github} class:list={[navLink, "flex items-center gap-1.5"]}><BrandMark name="github" class="size-3.5" />GitHub</a>
-        <a href={links.vision} class={navLink}>Vision</a>
+        <a href={links.vision} target="_blank" class={navLink}>Vision</a>
         <a href={links.license} class={navLink}>License</a>
       </nav>
     </div>
