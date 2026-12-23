@@ -41,6 +41,8 @@ export const Action = Schema.TaggedUnion({
   AgentRestored: { agentId: AgentId, restored: CommitId, version: CommitId },
   /** A new agent's file, which made the version `version`: none with History off. */
   AgentCreated: { agentId: AgentId, version: Schema.optionalKey(CommitId) },
+  /** A change to an agent's file made in goodbots, which made the version `version`: none with History off. */
+  AgentEdited: { agentId: AgentId, version: Schema.optionalKey(CommitId) },
   /** Names the memory and never what it says, as the four below: deleting one leaves its words nowhere. */
   MemoryRemembered: { memoryId: MemoryId },
   /** A memory given a new text. */
@@ -158,8 +160,14 @@ export const agentRestored = (
     createdAt: at,
   });
 
-/** The entry for a new agent, whose file made `version` if History is on, written at `at`. */
-export const agentCreated = (
+/** What saving an agent's file does. */
+export const AgentSave = Schema.Literals(["AgentCreated", "AgentEdited"]);
+
+export type AgentSave = typeof AgentSave.Type;
+
+/** The entry for an agent's file you saved, which made `version` if History is on, written at `at`. */
+export const agentSaved = (
+  did: AgentSave,
   agentId: AgentId,
   version: Option.Option<CommitId>,
   at: DateTime.Utc,
@@ -168,7 +176,7 @@ export const agentCreated = (
   Activity.make({
     id: by.activityId,
     actor: by.actor,
-    action: Action.cases.AgentCreated.make({
+    action: Action.cases[did].make({
       agentId,
       ...Option.match(version, { onNone: () => ({}), onSome: (version) => ({ version }) }),
     }),

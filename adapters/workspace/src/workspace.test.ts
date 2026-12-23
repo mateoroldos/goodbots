@@ -1610,6 +1610,7 @@ exec ${Bun.which("git")} "$@"
             const agentId = AgentId.make(id);
 
             return versions.save(
+              "AgentCreated",
               agentId,
               byYou,
               agents.create(agentId, { name: "Leo", instructions: "Be bold." }),
@@ -1683,7 +1684,12 @@ exec ${Bun.which("git")} "$@"
         const versions = yield* Versions.Service;
 
         return yield* Effect.flip(
-          versions.save(leo, byYou, agents.create(leo, { name: "Leo", instructions: "Hi." })),
+          versions.save(
+            "AgentCreated",
+            leo,
+            byYou,
+            agents.create(leo, { name: "Leo", instructions: "Hi." }),
+          ),
         );
       }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
 
@@ -1718,7 +1724,12 @@ exec ${Bun.which("git")} "$@"
         const versions = yield* Versions.Service;
 
         return yield* Effect.exit(
-          versions.save(leo, byYou, agents.create(leo, { name: "Leo", instructions: "Hi." })),
+          versions.save(
+            "AgentCreated",
+            leo,
+            byYou,
+            agents.create(leo, { name: "Leo", instructions: "Hi." }),
+          ),
         );
       }).pipe(
         Effect.provide(GitWorkspace.layer({ folder })),
@@ -1735,6 +1746,49 @@ exec ${Bun.which("git")} "$@"
     }),
   );
 
+  it.effect("saves an edit as a version by you, and puts the file back when git refuses it", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "agents/mia.md": mia });
+
+      yield* start(folder);
+
+      const edit = (instructions: string) =>
+        Effect.gen(function* () {
+          const agents = yield* Agents.Service;
+          const versions = yield* Versions.Service;
+          const { agent, digest } = yield* agents.open(miaId);
+
+          const made = yield* Effect.result(
+            versions.save(
+              "AgentEdited",
+              miaId,
+              byYou,
+              agents.edit(miaId, { name: agent.name, instructions }, digest),
+            ),
+          );
+
+          return { made, recorded: yield* versions.recorded };
+        }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+      const { recorded } = yield* edit("Be brief.");
+      const saved = yield* fileSystem.readFileString(`${folder}/agents/mia.md`);
+
+      yield* git(folder, "checkout", "--quiet", "--detach");
+
+      const refused = yield* edit("Be late.");
+
+      assert.include(saved, "Be brief.");
+      assert.deepStrictEqual(yield* versions(folder), ["You: Edited", ...firstVersion]);
+      assert.deepStrictEqual(
+        Array.map(recorded, ({ action }) => action._tag),
+        ["AgentEdited"],
+      );
+      assert.isTrue(Result.isFailure(refused.made));
+      assert.strictEqual(yield* fileSystem.readFileString(`${folder}/agents/mia.md`), saved);
+    }),
+  );
+
   it.effect("writes a new agent without a version where there is no git", () =>
     Effect.gen(function* () {
       const folder = yield* folderWith({});
@@ -1745,6 +1799,7 @@ exec ${Bun.which("git")} "$@"
         const versions = yield* Versions.Service;
 
         const made = yield* versions.save(
+          "AgentCreated",
           leo,
           byYou,
           agents.create(leo, { name: "Leo", instructions: "Hi." }),

@@ -152,6 +152,141 @@ it.effect.prop(
       const read = yield* agents.get(id);
 
       assert.deepStrictEqual(read.agent, { id, ...rest });
-      assert.strictEqual(read.instructions, String.trim(instructions));
+      assert.strictEqual(read.instructions, String.trim(instructions.replaceAll("\r\n", "\n")));
     }).pipe(Effect.provide(workspace)),
+);
+
+const written = `---
+# Who it is.
+name: "Mia" # short
+model: anthropic/claude-opus-5-5
+ticket: 12345678901234567890
+face:
+  # Like mine.
+  skin: tan # in summer
+  head: crown
+  wings: big
+rules:
+  webFetch: ask # always
+---
+You plan trips.
+
+  - Kindly.
+`;
+
+const mia = AgentId.make("mia");
+
+/** Runs `run` on Mia's file, in a workspace of its own. */
+const withMia = <A, E>(
+  run: (file: string) => Effect.Effect<A, E, Agents.Service | FileSystem.FileSystem>,
+) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const folder = yield* fileSystem.makeTempDirectoryScoped();
+    const file = `${folder}/agents/mia.md`;
+
+    yield* fileSystem.makeDirectory(`${folder}/agents`);
+    yield* fileSystem.writeFileString(file, written);
+
+    return yield* run(file).pipe(Effect.provide(WorkspaceAgents.layer({ folder })));
+  }).pipe(Effect.provide(BunServices.layer));
+
+it.effect.each([
+  {
+    what: "name",
+    change: (draft: AgentDraft) => ({ ...draft, name: "Mía: travel" }),
+    now: written.replace('"Mia"', '"Mía: travel"'),
+  },
+  {
+    what: "instructions",
+    change: (draft: AgentDraft) => ({ ...draft, instructions: "Be brief." }),
+    now: written.replace(/You plan[^]*$/, "\nBe brief.\n"),
+  },
+  {
+    what: "face",
+    change: ({ name, instructions }: AgentDraft) => ({
+      name,
+      instructions,
+      face: { kind: "alien", skin: "lime", tee: "red", background: "blue" } as const,
+    }),
+    now: written
+      .replace("skin: tan", "skin: lime")
+      .replace("wings: big\n", "wings: big\n  kind: alien\n  tee: red\n  background: blue\n"),
+  },
+])("an edit to the $what keeps the other fields and the comments", ({ change, now }) =>
+  withMia((file) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const agents = yield* Agents.Service;
+      const { agent, instructions, digest } = yield* agents.open(mia);
+      const { name, face } = agent;
+
+      yield* fileSystem.chmod(file, 0o600);
+      yield* agents.edit(mia, change({ name, ...(face && { face }), instructions }), digest);
+
+      assert.strictEqual(yield* fileSystem.readFileString(file), now);
+      assert.strictEqual((yield* fileSystem.stat(file)).mode & 0o777, 0o600);
+    }),
+  ),
+);
+
+it.effect("refuses an edit to a file that changed since it was opened, and leaves it", () =>
+  withMia((file) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const agents = yield* Agents.Service;
+      const { digest } = yield* agents.open(mia);
+
+      yield* fileSystem.writeFileString(file, `${written}Be late.\n`);
+
+      const refused = yield* Effect.flip(
+        agents.edit(mia, { name: "Mia", instructions: "Be brief." }, digest),
+      );
+
+      assert.strictEqual(refused._tag, "AgentChanged");
+      assert.strictEqual(yield* fileSystem.readFileString(file), `${written}Be late.\n`);
+    }),
+  ),
+);
+
+it.effect("a new name keeps a face goodbots can't draw", () =>
+  withMia((file) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const agents = yield* Agents.Service;
+
+      yield* fileSystem.writeFileString(file, "---\nname: Mia\nface: mia.png # mine\n---\nHi.\n");
+
+      const { digest } = yield* agents.open(mia);
+
+      yield* agents.edit(mia, { name: "Al", instructions: "Hi." }, digest);
+
+      assert.strictEqual(
+        yield* fileSystem.readFileString(file),
+        "---\nname: Al\nface: mia.png # mine\n---\nHi.\n",
+      );
+    }),
+  ),
+);
+
+it.effect.each([
+  { why: "another field points to its name", held: "---\nname: &n Mia\ntitle: *n\n---\nHi.\n" },
+  { why: "it isn't UTF-8", held: "---\nname: Mia\n---\nCaf\u00e9.\n" },
+  { why: "a field is written twice", held: "---\nname: Mia\nsteps: 3\nsteps: 4\n---\nHi.\n" },
+])("refuses an edit that would lose part of a file, when $why", ({ held }) =>
+  withMia((file) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const agents = yield* Agents.Service;
+      const bytes = Uint8Array.from(held, (character) => character.charCodeAt(0));
+
+      yield* fileSystem.writeFile(file, bytes);
+
+      const { digest, instructions } = yield* agents.open(mia);
+      const refused = yield* Effect.flip(agents.edit(mia, { name: "Al", instructions }, digest));
+
+      assert.strictEqual(refused._tag, "SaveRefused");
+      assert.deepStrictEqual(yield* fileSystem.readFile(file), bytes);
+    }),
+  ),
 );

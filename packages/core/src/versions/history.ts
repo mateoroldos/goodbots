@@ -1,10 +1,10 @@
-import { ActivityId, agentCreated, agentRestored } from "@goodbots/domain/activity";
+import { ActivityId, agentRestored, agentSaved } from "@goodbots/domain/activity";
 import type { Actor } from "@goodbots/domain/activity";
-import type { AgentDraft, AgentId, AgentIdTaken } from "@goodbots/domain/agent";
-import { AgentIdMissing, agentIdOf } from "@goodbots/domain/agent";
+import type { AgentDraft, AgentId, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
+import { AgentChanged, AgentIdMissing, agentIdOf } from "@goodbots/domain/agent";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { SaveRefused, VersionNotFound } from "@goodbots/domain/version";
-import { Context, DateTime, Effect, Layer, Option } from "effect";
+import { Context, DateTime, Effect, Equal, Layer, Option } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ActivityLog } from "../activity/activity-log.ts";
 import { Agents } from "../agents/agents.ts";
@@ -17,6 +17,16 @@ export interface Interface {
     draft: AgentDraft,
     actor: Actor,
   ) => Effect.Effect<AgentId, AgentIdMissing | AgentIdTaken | SaveRefused>;
+  /**
+   * Writes `draft` into the agent's file, recorded as `actor`'s activity, unless the file no longer holds what `digest`
+   * names. The agent keeps its id. False when the file says so already, so nothing is written.
+   */
+  readonly edit: (
+    agentId: AgentId,
+    draft: AgentDraft,
+    digest: string,
+    actor: Actor,
+  ) => Effect.Effect<boolean, AgentNotFound | AgentChanged | SaveRefused>;
   /**
    * Writes an agent's file as one of its versions left it, recorded as `actor`'s activity with the version it made.
    * Answers whether it made one: a file that already reads that way gets no version and no activity.
@@ -70,9 +80,15 @@ export const layer = Layer.effect(
       );
 
       const by = { activityId: ActivityId.fromUuid(yield* random.uuidV7()), actor };
-      const version = yield* versions.save(agentId, by, agents.create(agentId, draft));
 
-      yield* log.record(agentCreated(agentId, version, yield* DateTime.now, by));
+      const version = yield* versions.save(
+        "AgentCreated",
+        agentId,
+        by,
+        agents.create(agentId, draft),
+      );
+
+      yield* log.record(agentSaved("AgentCreated", agentId, version, yield* DateTime.now, by));
 
       return agentId;
     }, Effect.uninterruptible);
@@ -80,7 +96,39 @@ export const layer = Layer.effect(
     // A version made just before goodbots stopped, or while the database failed, has no entry: it gets it now.
     yield* Effect.forEach(yield* versions.recorded, log.record);
 
-    return Service.of({ create, restore });
+    const edit = Effect.fn("History.edit")(function* (
+      agentId: AgentId,
+      draft: AgentDraft,
+      digest: string,
+      actor: Actor,
+    ) {
+      const { agent, instructions, digest: now } = yield* agents.open(agentId);
+
+      if (now !== digest) {
+        return yield* new AgentChanged({ agentId });
+      }
+
+      const { name, face } = agent;
+
+      if (Equal.equals(draft, { name, ...(face && { face }), instructions })) {
+        return false;
+      }
+
+      const by = { activityId: ActivityId.fromUuid(yield* random.uuidV7()), actor };
+
+      const version = yield* versions.save(
+        "AgentEdited",
+        agentId,
+        by,
+        agents.edit(agentId, draft, digest),
+      );
+
+      yield* log.record(agentSaved("AgentEdited", agentId, version, yield* DateTime.now, by));
+
+      return true;
+    }, Effect.uninterruptible);
+
+    return Service.of({ create, edit, restore });
   }),
 );
 

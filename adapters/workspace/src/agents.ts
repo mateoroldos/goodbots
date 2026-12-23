@@ -1,11 +1,14 @@
 import { Agents } from "@goodbots/core/agents";
 import { ThreadTools } from "@goodbots/core/thread-tools";
 import type { AgentDraft } from "@goodbots/domain/agent";
-import { Agent, AgentId, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
+import { Agent, AgentChanged, AgentId, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
+import { Face } from "@goodbots/domain/face";
+import { SaveRefused } from "@goodbots/domain/version";
 import { defaultKey } from "@goodbots/domain/rule";
 import {
   Array,
   Effect,
+  Equal,
   FileSystem,
   Layer,
   Option,
@@ -17,8 +20,9 @@ import {
   String,
   Struct,
 } from "effect";
+import { hash } from "node:crypto";
 import { constants, open } from "node:fs/promises";
-import { stringify } from "yaml";
+import { isMap, isScalar, parseDocument, stringify } from "yaml";
 import { WorkspaceFace } from "./face.ts";
 
 export interface Options {
@@ -115,12 +119,72 @@ const parse = (file: string, id: AgentId, content: string) =>
     const { face, faults } = WorkspaceFace.parse((yield* decodeFace(fields)).face);
     const agent: Agent = { id, ...(yield* decodeFields(fields)), ...(face && { face }) };
 
-    return { agent, instructions: String.trim(body), faults };
+    return { agent, instructions: String.trim(body.replaceAll("\r\n", "\n")), faults };
   }).pipe(Effect.mapError((cause) => new InvalidAgentFile({ file, cause })));
 
 /** A new agent's file, which `parse` reads back as `draft`. */
 const written = ({ name, face, instructions }: AgentDraft) =>
   `---\n${stringify({ name, ...(face && { face }) }, { lineWidth: 0 })}---\n\n${String.trim(instructions)}\n`;
+
+const digestOf = (content: string) => hash("sha256", content);
+
+/** Every part a face can have, as a file names them. */
+const faceParts = Struct.keys(Face.fields);
+
+/**
+ * `content`, an agent's file that `parse` reads as `opened`, with `draft` in it. What the draft doesn't change stays: the
+ * other fields, the comments, and what a face says that goodbots can't draw. Changing a field can space the others
+ * anew. None when a change would reach further than what it changes.
+ */
+const edited = (content: string, opened: AgentDraft, draft: AgentDraft) => {
+  const [, header = "", body = ""] = frontMatter.exec(content) ?? [];
+  const isSameName = opened.name === draft.name;
+  const isSameFace = Equal.equals(opened.face, draft.face);
+
+  // An id with more digits than a number holds would come back rounded.
+  const fields = parseDocument(header, { intAsBigInt: true });
+  const name = fields.get("name", true);
+  const face = fields.get("face", true);
+
+  // Other fields can point to an anchor. Text that isn't UTF-8 was read with its bytes replaced.
+  if ((isScalar(name) && name.anchor !== undefined && !isSameName) || content.includes("\uFFFD")) {
+    return Option.none();
+  }
+
+  if (!isSameName) {
+    fields.set("name", draft.name);
+  }
+
+  if (!isSameFace && draft.face === undefined) {
+    fields.delete("face");
+  } else if (!isSameFace && isMap(face)) {
+    for (const part of faceParts) {
+      const choice = draft.face?.[part];
+
+      // Unchanged, or one goodbots can't draw: `opened` reads it as absent.
+      if (choice === opened.face?.[part]) {
+        continue;
+      }
+
+      if (choice === undefined) {
+        face.delete(part);
+      } else {
+        face.set(part, choice);
+      }
+    }
+  } else if (!isSameFace) {
+    fields.set("face", fields.createNode(draft.face));
+  }
+
+  return Option.some(
+    [
+      isSameName && isSameFace
+        ? content.slice(0, content.length - body.length)
+        : `---\n${fields.toString({ lineWidth: 0 })}---\n`,
+      opened.instructions === draft.instructions ? body : `\n${String.trim(draft.instructions)}\n`,
+    ].join(""),
+  );
+};
 
 /**
  * What the reader reads in `workspace`: each `agents/<id>.md` whose name doesn't start with a dot and is an `AgentId`,
@@ -246,6 +310,22 @@ export const layer = (options: Options) =>
         `Workspace ${options.folder}, agents: ${Array.join(names, ", ") || "none"}`,
       );
 
+      /** An agent and its file's text, whatever else is in the folder. */
+      const openFile = Effect.fnUntraced(function* (agentId: AgentId) {
+        const file = `${agentId}.md`;
+
+        return yield* readPlain(path.join(folder, file)).pipe(
+          Effect.flatMap((content) =>
+            Effect.map(parse(file, agentId, content), ({ agent, instructions }) => ({
+              agent,
+              instructions,
+              content,
+            })),
+          ),
+          Effect.mapError(() => new AgentNotFound({ agentId })),
+        );
+      });
+
       return Agents.Service.of({
         list: Effect.map(
           readAll,
@@ -274,6 +354,57 @@ export const layer = (options: Options) =>
             ),
           );
         }),
+        open: Effect.fn("Agents.open")(function* (agentId) {
+          const { content, ...opened } = yield* openFile(agentId);
+
+          return { ...opened, digest: digestOf(content) };
+        }),
+        edit: Effect.fn("Agents.edit")(function* (agentId, draft, digest) {
+          const { content, agent, instructions } = yield* openFile(agentId);
+          const file = path.join(folder, `${agentId}.md`);
+
+          const next = yield* Effect.try(() =>
+            edited(content, { ...agent, instructions }, draft),
+          ).pipe(
+            Effect.flatMap(Effect.fromOption),
+            Effect.tap((next) =>
+              Effect.filterOrFail(
+                parse(`${agentId}.md`, agentId, next),
+                (read) =>
+                  Equal.equals(read.agent, {
+                    ...Struct.omit(agent, ["face"]),
+                    ...Struct.omit(draft, ["instructions"]),
+                  }) && Buffer.byteLength(next) <= maxBytes,
+              ),
+            ),
+            Effect.mapError(
+              () =>
+                new SaveRefused({
+                  reason: `goodbots can't write this into agents/${agentId}.md without losing part of it. Edit the file yourself.`,
+                }),
+            ),
+          );
+
+          // Written whole beside the workspace's files, then moved into place in one step.
+          const temporary = yield* Effect.orDie(
+            fileSystem.makeTempDirectoryScoped({ directory: options.folder, prefix: ".goodbots-" }),
+          );
+
+          const written = path.join(temporary, "agent.md");
+
+          yield* Effect.orDie(
+            Effect.gen(function* () {
+              yield* fileSystem.writeFileString(written, next);
+              yield* fileSystem.chmod(written, (yield* fileSystem.stat(file)).mode & 0o777);
+            }),
+          );
+
+          if (digestOf((yield* openFile(agentId)).content) !== digest) {
+            return yield* new AgentChanged({ agentId });
+          }
+
+          yield* Effect.orDie(fileSystem.rename(written, file));
+        }, Effect.scoped),
       });
     }),
   );

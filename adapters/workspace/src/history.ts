@@ -21,7 +21,7 @@ import { Versions } from "@goodbots/core/versions";
 import { WorkspaceAgents } from "./agents.ts";
 import { WorkspaceLog } from "./log.ts";
 import { WorkspaceSettings } from "./settings.ts";
-import type { Attribution } from "@goodbots/domain/activity";
+import type { AgentSave, Attribution } from "@goodbots/domain/activity";
 import { Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
@@ -641,17 +641,20 @@ const commit = Effect.fnUntraced(function* (
   return Option.some(yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"]))));
 });
 
+const subjects = { AgentCreated: "Created", AgentEdited: "Edited" } as const;
+
 /** Whether git refused to add a file because the repository ignores it. */
 const isIgnored = (error: { readonly message: string }) =>
   Schema.is(GitFailed)(error) && error.stderr.includes("ignored by one of your .gitignore files");
 
 /**
- * Runs `write`, which writes `agentId`'s new file, and commits the file in the actor's name. When it can't be
- * committed, the file is taken back. Answers `write`'s own failure as a value, apart from git's.
+ * Runs `write`, which writes `agentId`'s file, and commits the file in the actor's name. When it can't be
+ * committed, the file is put back as it was. Answers `write`'s own failure as a value, apart from git's.
  */
 const save = Effect.fn("WorkspaceHistory.save")(function* <E>(
   folder: string,
   git: Git,
+  did: AgentSave,
   agentId: AgentId,
   by: Attribution,
   write: Effect.Effect<void, E>,
@@ -663,6 +666,7 @@ const save = Effect.fn("WorkspaceHistory.save")(function* <E>(
 
   yield* prepare(folder, git, file);
 
+  const before = yield* Effect.option(fileSystem.readFileString(target));
   const written = yield* Effect.result(write);
 
   if (Result.isFailure(written)) {
@@ -676,12 +680,21 @@ const save = Effect.fn("WorkspaceHistory.save")(function* <E>(
       Effect.catchIf(isIgnored, () => Effect.fail(new GitLeftOut({ files: [file] }))),
     );
 
-    return yield* commit(git, file, "Created", "Change: AgentCreated", by);
+    return yield* commit(git, file, subjects[did], `Change: ${did}`, by);
   }).pipe(
     Effect.onError(() =>
       fileSystem.readFileString(target).pipe(
         // An edit you saved since is in no version, so the file stays with it.
-        Effect.flatMap((now) => (now === content ? fileSystem.remove(target) : Effect.void)),
+        Effect.flatMap((now) => {
+          if (now !== content) {
+            return Effect.void;
+          }
+
+          return Option.match(before, {
+            onNone: () => fileSystem.remove(target),
+            onSome: (before) => fileSystem.writeFileString(target, before),
+          });
+        }),
         Effect.andThen(git(["reset", "--quiet", "--", file])),
         Effect.ignore,
       ),
@@ -846,8 +859,8 @@ export const layer = ({ folder }: Options) =>
             Effect.uninterruptible,
             (effect) => lock.withPermit(effect),
           ),
-        save: (agentId, by, write) =>
-          save(folder, git, agentId, by, write).pipe(
+        save: (did, agentId, by, write) =>
+          save(folder, git, did, agentId, by, write).pipe(
             Effect.provideContext(context),
             Effect.catch((error) =>
               isYours(error)

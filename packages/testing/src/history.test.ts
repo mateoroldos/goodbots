@@ -26,7 +26,7 @@ const historyNoting = (asked: Ref.Ref<ReadonlyArray<Attribution>>) =>
           Versions.Service,
           Versions.Service.of({
             ...Versions.none,
-            save: (_, by, write) =>
+            save: (_, __, by, write) =>
               Effect.as(
                 Effect.andThen(write, Ref.update(asked, Array.append(by))),
                 Option.some(made),
@@ -106,6 +106,27 @@ it.effect("records a new agent as your activity, with the version that names it"
         actor: you,
         action: Action.cases.AgentCreated.make({ agentId, version: made }),
       })),
+    );
+  }).pipe(Effect.provide(historyNoting(asked)));
+});
+
+it.effect("records an edit once, and none of what the file says already or no longer says", () => {
+  const asked = Ref.makeUnsafe<ReadonlyArray<Attribution>>([]);
+  const file = { name: randal.name, instructions: "You plan trips." };
+
+  return Effect.gen(function* () {
+    const history = yield* History.Service;
+    const log = yield* ActivityLog.Service;
+    const you = Actor.cases.You.make({});
+
+    const same = yield* history.edit(randal.id, file, "now", you);
+    const late = yield* Effect.flip(history.edit(randal.id, { ...file, name: "Al" }, "then", you));
+    const changed = yield* history.edit(randal.id, { ...file, name: "Al" }, "now", you);
+
+    assert.deepStrictEqual([same, late._tag, changed], [false, "AgentChanged", true]);
+    assert.deepStrictEqual(
+      Array.map(yield* log.latest(10), ({ action }) => action),
+      [Action.cases.AgentEdited.make({ agentId: randal.id, version: made })],
     );
   }).pipe(Effect.provide(historyNoting(asked)));
 });
