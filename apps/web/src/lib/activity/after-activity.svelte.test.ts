@@ -10,7 +10,6 @@ const following = (ready = false) => {
 
   const stop = $effect.root(() =>
     afterActivity(
-      () => install,
       () => [
         {
           ready,
@@ -19,6 +18,7 @@ const following = (ready = false) => {
           },
         },
       ],
+      () => install,
     ),
   );
 
@@ -66,12 +66,12 @@ it("reads again what is left of an earlier visit when the page turns to it", () 
 
   const stop = $effect.root(() =>
     afterActivity(
-      () => ({ run: "one", activity: 1 }),
       () => {
         const { project } = visited;
 
         return [{ ready: project === "lima", refresh: async () => void refreshed.push(project) }];
       },
+      () => ({ run: "one", activity: 1 }),
     ),
   );
 

@@ -17,8 +17,8 @@
   const followed = $derived(await followInstall());
 
   afterActivity(
-    () => followed,
     () => [listAgents(), listProjects(), listThreads(), waitingOnYou()],
+    () => followed,
   );
 </script>
 

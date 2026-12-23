@@ -1,4 +1,5 @@
 import { untrack } from "svelte";
+import { followInstall } from "#lib/threads/threads.remote.ts";
 
 /** A query, as far as reading it again goes. */
 interface Read {
@@ -9,13 +10,19 @@ interface Read {
 /**
  * Keeps `reads` current: reads each again when `followed` shows a change with activity, made anywhere, by you in
  * another tab, by an agent, or over MCP. Call it before the page reads them, so a change during them counts too.
- * After a restart the count starts over in a new run, so a different run counts as a change too.
+ * After a restart the count starts over in a new run, so a different run counts as a change too. `followed` is the
+ * tab's one connection, which the layout opens and keeps.
  */
 export const afterActivity = (
-  followed: () => { readonly run: string; readonly activity: number },
   reads: () => ReadonlyArray<Read>,
+  followed: () => { readonly run: string; readonly activity: number } | undefined = () =>
+    followInstall().current,
 ) => {
-  const now = () => `${followed().run}/${followed().activity}`;
+  const now = () => {
+    const at = followed();
+
+    return at && `${at.run}/${at.activity}`;
+  };
 
   let seen = untrack(now);
 

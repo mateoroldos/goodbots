@@ -5,17 +5,11 @@
   import { agentVersions, listAgents, restoreVersion } from "#lib/agents/agents.remote.ts";
   import AgentVersion from "#lib/agents/AgentVersion.svelte";
   import { attempt } from "#lib/attempt.ts";
-  import { followInstall } from "#lib/threads/threads.remote.ts";
 
   let { agentId }: { agentId: string } = $props();
 
   // A version restored in another tab shows too. Before the read below, so a change while it loads reads it again.
-  const followed = $derived(await followInstall());
-
-  afterActivity(
-    () => followed,
-    () => [agentVersions({ agentId, after: undefined })],
-  );
+  afterActivity(() => [agentVersions({ agentId, after: undefined })]);
 
   const first = $derived(await agentVersions({ agentId, after: undefined }));
   const newest = $derived(first.versions[0]?.id);

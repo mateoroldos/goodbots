@@ -6,18 +6,12 @@
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
-  import { followInstall } from "#lib/threads/threads.remote.ts";
   import { clock } from "#lib/time/clock.ts";
 
   const dayStart = $derived(midnight(clock.now));
 
   // Before the read below, so a change while it loads reads it again.
-  const followed = $derived(await followInstall());
-
-  afterActivity(
-    () => followed,
-    () => [countSince(dayStart)],
-  );
+  afterActivity(() => [countSince(dayStart)]);
 
   const today = $derived(await countSince(dayStart));
 </script>
