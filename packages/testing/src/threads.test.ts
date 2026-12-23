@@ -115,6 +115,10 @@ const stranger = AgentId.make("stranger");
 
 const nowhere = ProjectId.make("prj_0193b2c4-5d6e-7f80-9a1b-000000000009");
 
+/** A step that writes `text` and never finishes. */
+const cutAfter = (text: string, cut: AiError.AiErrorReason | "hangs") =>
+  Effect.succeed({ text, calls: [], cut });
+
 /** What a model asked for a title writes when it answers the message instead. */
 const answer =
   "Yes, Sofi is booked on the 9:40 flight to Rio on March 3, and Juli flies the day after her.";
@@ -1016,6 +1020,72 @@ it.effect("drafts the reply as it streams, then drops the draft once the reply i
   }).pipe(Effect.provide(threadsWith([Effect.succeed("Yes, she's booked.")]))),
 );
 
+/** Posts `text` and waits until the agent wrote all of `written` of its reply. */
+const midway = (threadId: ThreadId, text: string, written: string) =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+
+    yield* post(threadId, text);
+
+    yield* draftOf(threads, threadId).pipe(
+      Stream.takeUntil(Option.exists((draft) => draft.text === written)),
+      Stream.runDrain,
+    );
+  });
+
+it.effect("keeps what the agent wrote when you stop it, and the next turn reads it once", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+
+    yield* midway(thread.id, "Is Sofi booked?", "Sofi flies ");
+    yield* threads.stop(thread.id);
+    yield* settled(thread.id, "Go on.");
+
+    const [, second] = yield* (yield* ScriptedModel.Service).prompts;
+
+    assert.deepStrictEqual(said(second), [
+      ["system", ""],
+      ["user", "Is Sofi booked?"],
+      ["assistant", "Sofi flies"],
+      ["user", "Go on."],
+    ]);
+  }).pipe(
+    Effect.provide(threadsWith([cutAfter("Sofi flies ", "hangs"), Effect.succeed("At noon.")])),
+  ),
+);
+
+it.effect("stores nothing of a stopped reply that is only spaces", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+
+    yield* midway(thread.id, "Is Sofi booked?", " \n");
+    yield* threads.stop(thread.id);
+
+    assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+      ["You", "Is Sofi booked?"],
+    ]);
+  }).pipe(Effect.provide(threadsWith([cutAfter(" \n", "hangs")]))),
+);
+
+it.effect("keeps what the agent wrote when goodbots stops", () =>
+  Effect.gen(function* () {
+    // Its layer closes as this ends, as it does when goodbots stops.
+    const { id } = yield* Effect.tap(startFlights, (thread) =>
+      midway(thread.id, "Is Sofi booked?", "Sofi flies "),
+    ).pipe(Effect.provide(Threads.layer));
+
+    const store = yield* ThreadStore.Service;
+
+    assert.deepStrictEqual(transcript(yield* store.history(id)), [
+      ["You", "Is Sofi booked?"],
+      ["Agent", "Sofi flies"],
+    ]);
+    assert.deepStrictEqual(Array.map(yield* store.turns(id), outcome), ["interrupted "]);
+  }).pipe(Effect.provide(servicesWith([cutAfter("Sofi flies ", "hangs")]))),
+);
+
 it.effect("drops the draft when the turn ends without a reply", () =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;
@@ -1189,7 +1259,7 @@ const juli = Agent.make({
 });
 
 it.effect(
-  "asks an agent's next model when one fails, and fails the turn only when the last one does",
+  "asks an agent's next model when one fails, dropping what that one wrote, and fails the turn only when the last one does, keeping what it wrote",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
@@ -1209,10 +1279,158 @@ it.effect(
         ["You", "Is Sofi booked?"],
         ["Agent", "Yes."],
         ["You", "And Juli?"],
+        ["Agent", "Juli flies"],
       ]);
     }).pipe(
       Effect.provide(
-        threadsAmong([juli], [rateLimited, Effect.succeed("Yes."), rateLimited, rateLimited]),
+        threadsAmong(
+          [juli],
+          [
+            cutAfter("Let me", new AiError.RateLimitError({})),
+            Effect.succeed("Yes."),
+            cutAfter("Let me", new AiError.RateLimitError({})),
+            cutAfter("Juli flies ", new AiError.RateLimitError({})),
+          ],
+        ),
+      ),
+    ),
+);
+
+it.effect.each([
+  { how: "fails", next: rateLimited, ends: "failed limited" },
+  { how: "writes nothing", next: Effect.succeed(""), ends: "failed emptyReply" },
+])("keeps what a model cut short wrote when the next one $how", ({ next, ends }) =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: juli.id, title: "Flights" });
+
+    const turn = yield* settled(thread.id, "Is Sofi booked?");
+
+    assert.strictEqual(outcome(turn), ends);
+    assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+      ["You", "Is Sofi booked?"],
+      ["Agent", "Sofi flies"],
+    ]);
+  }).pipe(
+    Effect.provide(
+      threadsAmong([juli], [cutAfter("Sofi flies ", new AiError.RateLimitError({})), next]),
+    ),
+  ),
+);
+
+it.effect("keeps what a model cut short wrote when the next one isn't known", () => {
+  const halfKnown = Agent.make({
+    ...juli,
+    model: ["openrouter/moonshotai/kimi-k2", "nowhere/model"],
+  });
+
+  return Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: halfKnown.id, title: "Flights" });
+
+    const turn = yield* settled(thread.id, "Is Sofi booked?");
+
+    assert.strictEqual(outcome(turn), "failed modelUnknown");
+    assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+      ["You", "Is Sofi booked?"],
+      ["Agent", "Sofi flies"],
+    ]);
+  }).pipe(
+    Effect.provide(
+      threadsAmong([halfKnown], [cutAfter("Sofi flies ", new AiError.RateLimitError({}))]),
+    ),
+  );
+});
+
+it.effect("keeps what a model cut short wrote when you stop the next one before it writes", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const model = yield* ScriptedModel.Service;
+    const thread = yield* threads.start({ agentId: juli.id, title: "Flights" });
+
+    yield* post(thread.id, "Is Sofi booked?");
+    yield* Effect.repeat(Effect.andThen(Effect.yieldNow, model.models), {
+      until: (asked) => asked.length === 2,
+    });
+    yield* threads.stop(thread.id);
+
+    assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+      ["You", "Is Sofi booked?"],
+      ["Agent", "Sofi flies"],
+    ]);
+  }).pipe(
+    Effect.provide(
+      threadsAmong([juli], [cutAfter("Sofi flies ", new AiError.RateLimitError({})), Effect.never]),
+    ),
+  ),
+);
+
+it.effect("stores what a model cut short wrote once, with the call the next one made", () => {
+  const three = Agent.make({
+    ...juli,
+    model: [
+      "openrouter/moonshotai/kimi-k2",
+      "anthropic/claude-opus-5-5",
+      "anthropic/claude-sonnet-5-5",
+    ],
+  });
+
+  return Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: three.id, title: "Flights" });
+
+    yield* settled(thread.id, "Is Sofi booked?");
+
+    const [, ...replies] = yield* threads.history(thread.id);
+
+    assert.deepStrictEqual(
+      Array.map(replies, ({ parts }) =>
+        Array.map(parts, (part) => (part.type === "text" ? part.text : part.type)),
+      ),
+      [["Sofi flies", "tool-call", "tool-result"]],
+    );
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [three],
+        [
+          cutAfter("Sofi flies ", new AiError.RateLimitError({})),
+          Effect.succeed({
+            text: "",
+            tool: "Remember",
+            params: { text: "Sofi flies." },
+            cut: new AiError.RateLimitError({}),
+          }),
+          rateLimited,
+        ],
+      ),
+    ),
+  );
+});
+
+it.effect(
+  "drops what a model cut short wrote once the next one took a step, whatever fails later",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: juli.id, title: "Flights" });
+
+      yield* settled(thread.id, "Is Sofi booked?");
+
+      assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+        ["You", "Is Sofi booked?"],
+        ["Agent", "Noted."],
+      ]);
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [juli],
+          [
+            cutAfter("Sofi flies ", new AiError.RateLimitError({})),
+            Effect.succeed({ text: "Noted.", tool: "Remember", params: { text: "Sofi flies." } }),
+            rateLimited,
+          ],
+        ),
       ),
     ),
 );
@@ -1613,7 +1831,7 @@ it.effect(
 );
 
 it.effect(
-  "keeps what a step ran when its model fails partway, so the next model goes on without running it again",
+  "keeps what a step wrote and ran when its model fails partway, so the next model goes on without running it again",
   () => {
     const booked = Ref.makeUnsafe<ReadonlyArray<string>>([]);
 
@@ -1633,6 +1851,7 @@ it.effect(
         [
           [{ type: "text", text: "Book Sofi" }],
           [
+            { type: "text", text: "Booking Sofi." },
             { type: "tool-call", id: "call-1", name: "Book", params: { name: "Sofi" } },
             {
               type: "tool-result",
@@ -1656,6 +1875,7 @@ it.effect(
           [booker],
           [
             Effect.succeed({
+              text: "Booking Sofi.",
               tool: "Book",
               params: { name: "Sofi" },
               cut: new AiError.RateLimitError({}),
@@ -1669,55 +1889,62 @@ it.effect(
   },
 );
 
-it.effect("keeps a call a stopped step left running, answered that it may have run", () => {
-  const started = Latch.makeUnsafe();
+it.effect(
+  "keeps what a stopped step wrote with the call it left running, answered that it may have run",
+  () => {
+    const started = Latch.makeUnsafe();
 
-  const stuck = Layer.effect(
-    Steps.Service,
-    Effect.map(Booking, (ready) =>
-      Steps.Service.of({
-        stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
-        call: (_, call) => Steps.callWith(ready)(call),
-        offered: () => Effect.succeed([]),
-      }),
-    ),
-  ).pipe(
-    Layer.provide(Booking.toLayer({ Book: () => Effect.andThen(started.open, Effect.never) })),
-  );
-
-  return Effect.gen(function* () {
-    const threads = yield* Threads.Service;
-    const thread = yield* startFlights;
-
-    yield* post(thread.id, "Book Sofi");
-    yield* started.await;
-    yield* threads.stop(thread.id);
-
-    const history = yield* threads.history(thread.id);
-
-    assert.deepStrictEqual(
-      Array.map(history, ({ parts }) => parts),
-      [
-        [{ type: "text", text: "Book Sofi" }],
-        [
-          { type: "tool-call", id: "call-1", name: "Book", params: { name: "Sofi" } },
-          {
-            type: "tool-result",
-            id: "call-1",
-            name: "Book",
-            isFailure: true,
-            result:
-              "The turn stopped before this call had a result: it may not have run, or it may have. Check before you repeat it.",
-          },
-        ],
-      ],
+    const stuck = Layer.effect(
+      Steps.Service,
+      Effect.map(Booking, (ready) =>
+        Steps.Service.of({
+          stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
+          call: (_, call) => Steps.callWith(ready)(call),
+          offered: () => Effect.succeed([]),
+        }),
+      ),
+    ).pipe(
+      Layer.provide(Booking.toLayer({ Book: () => Effect.andThen(started.open, Effect.never) })),
     );
-  }).pipe(
-    Effect.provide(
-      threadsWith([Effect.succeed({ tool: "Book", params: { name: "Sofi" } })], stuck),
-    ),
-  );
-});
+
+    return Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* startFlights;
+
+      yield* post(thread.id, "Book Sofi");
+      yield* started.await;
+      yield* threads.stop(thread.id);
+
+      const history = yield* threads.history(thread.id);
+
+      assert.deepStrictEqual(
+        Array.map(history, ({ parts }) => parts),
+        [
+          [{ type: "text", text: "Book Sofi" }],
+          [
+            { type: "text", text: "Booking Sofi." },
+            { type: "tool-call", id: "call-1", name: "Book", params: { name: "Sofi" } },
+            {
+              type: "tool-result",
+              id: "call-1",
+              name: "Book",
+              isFailure: true,
+              result:
+                "The turn stopped before this call had a result: it may not have run, or it may have. Check before you repeat it.",
+            },
+          ],
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        threadsWith(
+          [Effect.succeed({ text: "Booking Sofi.", tool: "Book", params: { name: "Sofi" } })],
+          stuck,
+        ),
+      ),
+    );
+  },
+);
 
 it.effect(
   "stores each step as a message, its tool calls with their results and its usage, and sends them back",
@@ -3741,7 +3968,7 @@ it.effect.each([
 );
 
 it.effect(
-  "fails the turn when the model calls a tool that isn't there, without asking the agent's next model",
+  "fails the turn when the model calls a tool that isn't there, keeping what it wrote, without asking the agent's next model",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
@@ -3753,12 +3980,19 @@ it.effect(
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).models, [
         "openrouter/moonshotai/kimi-k2",
       ]);
+      assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+        ["You", "Book Sofi"],
+        ["Agent", "Booking Sofi."],
+      ]);
     }).pipe(
       Effect.provide(
         threadsAmong(
           [juli],
           [
-            failingWith(new AiError.ToolNotFoundError({ toolName: "Book", availableTools: [] })),
+            cutAfter(
+              "Booking Sofi.",
+              new AiError.ToolNotFoundError({ toolName: "Book", availableTools: [] }),
+            ),
             Effect.succeed("Sofi is booked."),
           ],
         ),
