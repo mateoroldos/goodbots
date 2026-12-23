@@ -12,7 +12,7 @@ goodbots is one process per install that owns one data folder. You reach it thro
 | `packages/face`   | An agent's face, drawn and picked, and the names to start one with, shared by the app and the website                                 | Domain, ui            |
 | `adapters/*`      | One technology each (SQLite, git, a model provider, a connection), translated into core's ports, or a protocol that drives core (MCP) | Core, domain          |
 | `apps/web`        | The process: picks adapters, runs agents and schedules, serves the interface, `/api` and `/mcp`                                       | Any                   |
-| `apps/website`    | The public landing page: static Astro, served from Cloudflare                                                                         | None                  |
+| `apps/website`    | The public landing page: static Astro, served from Cloudflare                                                                         | Domain, face, ui      |
 
 ```text
 apps/web ──► adapters/* ──► core ──► domain

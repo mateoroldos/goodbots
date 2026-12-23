@@ -1,4 +1,5 @@
 @import "@goodbots/ui/theme.css";
+@source "../../../../packages/face/src";
 
 /* The page's own tokens on top of the shared theme: muted text one step darker, so it passes 4.5:1 on tinted surfaces, and the red of removed lines. */
 :root {
