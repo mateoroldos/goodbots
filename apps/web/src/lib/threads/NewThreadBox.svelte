@@ -4,7 +4,8 @@
   import { resolve } from "$app/paths";
   import { NativeSelect, NativeSelectOption } from "@goodbots/ui/ui/native-select";
   import { untrack } from "svelte";
-  import { agentFolder, listAgents } from "#lib/agents/agents.remote.ts";
+  import FirstAgent from "#lib/agents/FirstAgent.svelte";
+  import { listAgents } from "#lib/agents/agents.remote.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import { isWritingFirst, unsentFirst, unsentReply } from "#lib/threads/drafts.svelte.ts";
   import MessageBox from "#lib/threads/MessageBox.svelte";
@@ -70,20 +71,10 @@
     // You go on writing there. A thread you only open leaves the focus, as it would raise a phone's keyboard.
     unsentReply(threadId).form.element?.querySelector("textarea")?.focus();
   }
-
-  const example = "---\nname: Randal\n---\n\nYou are Randal, a personal agent. Be brief.";
 </script>
 
 {#if agents.length === 0}
-  {@const folder = await agentFolder()}
-  <div class="grid content-start gap-3">
-    <p class="font-medium">Create your first agent</p>
-    <p class="text-muted-foreground">
-      An agent is a text file you write. Save this one as <code>{folder}/randal.md</code>, change
-      what you like, and reload the page.
-    </p>
-    <pre class="overflow-x-auto rounded-md bg-muted p-4 text-sm">{example}</pre>
-  </div>
+  <FirstAgent />
 {:else}
   <div class="mt-auto">
     <MessageBox

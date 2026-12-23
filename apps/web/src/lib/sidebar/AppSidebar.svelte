@@ -19,6 +19,8 @@
     SidebarMenu,
     useSidebar,
   } from "@goodbots/ui/ui/sidebar";
+  import AgentInitial from "#lib/agents/AgentInitial.svelte";
+  import { agentName } from "#lib/agents/agent-name.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import CreateProjectDialog from "#lib/projects/CreateProjectDialog.svelte";
@@ -42,15 +44,6 @@
 
   const waitingInThread = (threadId: string) =>
     waiting.filter(({ thread }) => thread?.id === threadId).length;
-
-  const letters = new Intl.Segmenter();
-
-  /** The first letter of the thread's agent, or its emoji, standing in for its face. */
-  function initialOf(agentId: string) {
-    const [first] = letters.segment(agents.find(({ id }) => id === agentId)?.name ?? "?");
-
-    return first?.segment.toUpperCase();
-  }
 
   // On a phone it is a sheet over the page: it goes once you chose where to go.
   afterNavigate(() => sidebar.setOpenMobile(false));
@@ -132,11 +125,7 @@
                 waiting={waitingInThread(thread.id)}
               >
                 <span class="relative shrink-0">
-                  <span
-                    aria-hidden="true"
-                    class="grid size-4 place-items-center rounded-[4px] bg-foreground/75 text-[9px] font-semibold text-background"
-                    >{initialOf(thread.agentId)}</span
-                  >
+                  <AgentInitial name={agentName(agents, thread.agentId)} />
                   {#if working.includes(thread.id)}
                     <span
                       class="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-success ring-2 ring-sidebar"
