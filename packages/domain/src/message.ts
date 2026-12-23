@@ -10,6 +10,9 @@ export const MessageId = PrefixedId("msg", "MessageId");
 
 export type MessageId = typeof MessageId.Type;
 
+/** The one name of a call in a thread: its model's id for it can come again in a later step, as some providers count. */
+export const callIdIn = (step: MessageId, id: string) => `${step}/${id}`;
+
 /** Who wrote a message: you, or one of your agents. */
 export const Author = Schema.TaggedUnion({
   You: {},

@@ -2817,7 +2817,11 @@ it.effect(
               threadId: thread.id,
               turnId,
             }),
-            call: { name: "Book", params: { name: "Sofi" }, callId: "call-1-2" },
+            call: {
+              name: "Book",
+              params: { name: "Sofi" },
+              callId: `${step?.id}/call-1-2`,
+            },
             reason: "Booking Sofi.",
             ruledBy: RuledBy.cases.AgentFile.make({ key: "Book", rule: "ask" }),
           },
@@ -2955,6 +2959,48 @@ it.effect(
       ),
     );
   },
+);
+
+it.effect("asks about each call, though a provider gives each step's call the same id", () =>
+  Effect.gen(function* () {
+    const approvals = yield* Approvals.Service;
+    const store = yield* ThreadStore.Service;
+    const { thread } = yield* parked("Book Sofi, twice");
+
+    const [first] = yield* approvals.pending;
+
+    yield* approvals.decide(
+      (yield* Effect.fromNullishOr(first)).id,
+      "approved",
+      Actor.cases.You.make({}),
+    );
+    // The second step is stored, and its turn has stopped again.
+    yield* (yield* Threads.Service).follow.pipe(
+      Stream.mapEffect(() => Effect.all([store.history(thread.id), store.turns(thread.id)])),
+      Stream.filter(
+        ([messages, turns]) =>
+          messages.length >= 3 && turns.every(({ status }) => status !== "running"),
+      ),
+      Stream.runHead,
+    );
+
+    assert.deepStrictEqual(
+      Array.map(yield* approvals.pending, ({ call }) => call.params),
+      [{ name: "Sofi" }],
+    );
+  }).pipe(
+    Effect.provide(
+      Threads.layer.pipe(
+        Layer.provideMerge(
+          carefulWith([
+            Effect.succeed({ tool: "Book", params: { name: "Sofi" }, id: "call_0" }),
+            Effect.succeed({ tool: "Book", params: { name: "Sofi" }, id: "call_0" }),
+            Effect.succeed("Booked."),
+          ]),
+        ),
+      ),
+    ),
+  ),
 );
 
 it.effect("drafts each approved call as it runs, after what the agent said before it asked", () =>

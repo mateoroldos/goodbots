@@ -7,6 +7,7 @@ import {
   MessageIdTaken,
   readOutside,
   textOf,
+  callIdIn,
 } from "@goodbots/domain/message";
 import type { FirstMessage, ToolResultPart, Usage } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
@@ -729,21 +730,21 @@ export const layer = Layer.effect(
       const marked =
         Array.isReadonlyArrayNonEmpty(asked) && readOutside(yield* store.history(thread.id));
 
-      yield* store.append(
-        yield* agentStep(
-          thread,
-          turnId,
-          [...(text === "" ? [] : [{ type: "text" as const, text }]), ...calls, ...answered],
-          usage,
-        ),
+      const stored = yield* agentStep(
+        thread,
+        turnId,
+        [...(text === "" ? [] : [{ type: "text" as const, text }]), ...calls, ...answered],
+        usage,
       );
+
+      yield* store.append(stored);
 
       yield* Ref.set(snapshot.unkept, "");
 
       yield* Effect.forEach(asked, ({ id, name, params, ruling }) => {
         const request: Types.Mutable<Approvals.Request> = {
           requester: requesterOf(thread, turnId),
-          call: { name, params, callId: id },
+          call: { name, params, callId: callIdIn(stored.id, id) },
         };
 
         if (thread.projectId !== undefined) {
@@ -900,7 +901,8 @@ export const layer = Layer.effect(
           const isApproved = ({ id }: (typeof asked)[number]) =>
             Array.some(
               decided,
-              ({ call: { callId }, status }) => callId === id && status === "approved",
+              ({ call: { callId }, status }) =>
+                callId === callIdIn(last.id, id) && status === "approved",
             );
 
           const awaited = Array.map(Array.filter(asked, isApproved), ({ name }) => name);

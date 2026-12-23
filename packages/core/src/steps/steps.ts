@@ -1,7 +1,7 @@
 import type { Policy, RuledBy, Ruling, ToolRule } from "@goodbots/domain/rule";
-import { Context, Effect, Layer, Option, Record, Schema, Stream } from "effect";
-import type { AiError, Prompt, Response, Tool, Toolkit } from "effect/ai";
-import { LanguageModel } from "effect/ai";
+import { Context, Effect, Layer, Option, Predicate, Record, Schema, Stream } from "effect";
+import type { AiError, Prompt, Tool, Toolkit } from "effect/ai";
+import { LanguageModel, Response } from "effect/ai";
 import { ThreadTools } from "../tools/thread-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
 import type { ToolSource } from "../tools/tool-source.ts";
@@ -87,6 +87,104 @@ const markOf = (
     : {};
 };
 
+/** What a call answers when an earlier one of its step has its id. */
+const repeated =
+  "This call has the same id as another in its step, so goodbots can't tell them apart. It did not run. Call it again.";
+
+/**
+ * `toolkit` for one step, where the first call with an id runs or asks, and any other with that id does neither: a
+ * result, an approval and a count go by the id. `distinct` says so to the model.
+ */
+const oncePerId = <T extends Record<string, Tool.Any>>(
+  toolkit: Toolkit.WithHandler<T>,
+): Toolkit.WithHandler<Record<string, Tool.Any>> => {
+  const taken = new Set<string>();
+
+  return {
+    tools: Record.map(toolkit.tools, (tool) => {
+      const { needsApproval = false } = tool;
+
+      return tool.setNeedsApproval((params, context) => {
+        // Not asked about, it goes to `handle`, which leaves it.
+        if (taken.has(context.toolCallId)) {
+          return false;
+        }
+
+        const asks = Predicate.isFunction(needsApproval)
+          ? needsApproval(params, context)
+          : needsApproval;
+
+        if (asks === true) {
+          taken.add(context.toolCallId);
+        }
+
+        return asks;
+      });
+    }),
+    handle: (name, params, id = "", options) => {
+      if (taken.has(id)) {
+        return Effect.succeed(Stream.empty);
+      }
+
+      taken.add(id);
+
+      return toolkit.handle(name, params, id, options);
+    },
+  };
+};
+
+/**
+ * Gives each call of a step whose id an earlier one has an id of its own, and the answer that it didn't run. The first
+ * one keeps its first answer, or its question to you: when the model is cut off after a repeat, Effect adds that the
+ * first was interrupted.
+ */
+const distinct = () => {
+  const seen = new Set<string>();
+  const settled = new Set<string>();
+
+  return (part: Part): ReadonlyArray<Part> => {
+    if (part.type === "tool-approval-request") {
+      settled.add(part.toolCallId);
+    }
+
+    if (part.type === "tool-result" && !part.providerExecuted && !part.preliminary) {
+      const isFirst = !settled.has(part.id);
+
+      settled.add(part.id);
+
+      return isFirst ? [part] : [];
+    }
+
+    if (part.type !== "tool-call" || part.providerExecuted) {
+      return [part];
+    }
+
+    if (!seen.has(part.id)) {
+      seen.add(part.id);
+
+      return [part];
+    }
+
+    // Not built from the repeated id, so it can't be one the provider gives a later call.
+    const id = `goodbots_repeat_${seen.size}`;
+
+    seen.add(id);
+
+    return [
+      { ...part, id },
+      Response.makePart("tool-result", {
+        id,
+        name: part.name,
+        providerExecuted: false,
+        result: repeated,
+        encodedResult: repeated,
+        isFailure: true,
+        preliminary: false,
+      }),
+    ];
+  };
+};
+
 /** `toolkit`, running `before` ahead of each call that changes something outside goodbots. */
 const noting = <T extends Record<string, Tool.Any>>(
   toolkit: Toolkit.WithHandler<T>,
@@ -135,7 +233,7 @@ export const streamWith =
   (prompt: Prompt.Prompt, last: boolean) =>
     LanguageModel.streamText({
       prompt,
-      toolkit,
+      toolkit: oncePerId(toolkit),
       // SAFETY: the names are those of the toolkit's own tools.
       toolChoice: {
         oneOf: ToolRules.offered(toolkit.tools, policy) as ReadonlyArray<T[keyof T]["name"]>,
@@ -149,6 +247,8 @@ export const streamWith =
 
         return part.type === "tool-result" ? { ...part, ...markOf(toolkit, part.name) } : part;
       }),
+      Stream.map(distinct()),
+      Stream.flattenIterable,
     );
 
 /** A call's params as the model wrote them: JSON, which `handle` decodes with the tool's schema. */

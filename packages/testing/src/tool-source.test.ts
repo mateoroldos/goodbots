@@ -116,6 +116,12 @@ const servicesWith = (
 const threadsWith = (...given: Parameters<typeof servicesWith>) =>
   Threads.layer.pipe(Layer.provideMerge(servicesWith(...given)));
 
+/** Who each mail in `calls` went to, in order. */
+const sentIn = (calls: ReadonlyArray<unknown>) =>
+  Array.filterMap(calls, (call) =>
+    Array.isArray(call) && call[0] === "send-mail" ? Result.succeed(call[1]) : Result.failVoid,
+  );
+
 /** Posts `text`, and answers with what waits until the turn it starts has `status`. */
 const posted = (threadId: ThreadId, text: string) =>
   Effect.gen(function* () {
@@ -528,4 +534,127 @@ it.effect("starts, and ends the turn it was in, when it can't read what that tur
       ["interrupted"],
     );
   }).pipe(Effect.provide(servicesWith([], () => []))),
+);
+
+it.effect.each([
+  { given: "the same mail", to: ["tomi", "tomi"] },
+  { given: "another mail", to: ["tomi", "sofi"] },
+])("asks about one call for each id of a step, and tells the model of $given", ({ to }) => {
+  const calls: Array<unknown> = [];
+
+  return Effect.gen(function* () {
+    const approvals = yield* Approvals.Service;
+    const thread = yield* (yield* Threads.Service).start({ agentId: careful.id, title: "Mail" });
+    const turn = yield* posted(thread.id, "Write to them.");
+
+    yield* turn("waiting");
+
+    const asked = yield* approvals.pending;
+
+    yield* Effect.forEach(asked, ({ id }) =>
+      approvals.decide(id, "approved", Actor.cases.You.make({})),
+    );
+    yield* turn("done");
+
+    assert.deepStrictEqual(
+      Array.map(asked, ({ call }) => call.params),
+      [{ to: "tomi" }],
+    );
+    assert.deepStrictEqual(sentIn(calls), [{ to: "tomi" }]);
+    assert.deepStrictEqual(
+      Array.map(yield* answersIn(thread.id), ([isFailure]) => isFailure),
+      [true, false],
+    );
+  }).pipe(
+    Effect.provide(
+      threadsWith(
+        [
+          // An OpenAI-compatible server can give every call of a step an empty id.
+          Effect.succeed({
+            calls: Array.map(to, (to) => ({ tool: "send-mail", params: { to }, id: "" })),
+          }),
+          Effect.succeed("Sent one."),
+        ],
+        (log) => [mail(calls, log)],
+      ),
+    ),
+  );
+});
+
+it.effect("runs one call for each id of a step", () => {
+  const calls: Array<unknown> = [];
+
+  return Effect.gen(function* () {
+    const thread = yield* (yield* Threads.Service).start({ agentId: randal.id, title: "Mail" });
+    const turn = yield* posted(thread.id, "Write to them.");
+
+    yield* turn("done");
+
+    assert.deepStrictEqual(sentIn(calls), [{ to: "0" }]);
+    assert.strictEqual((yield* answersIn(thread.id)).length, 25);
+  }).pipe(
+    Effect.provide(
+      threadsWith(
+        [
+          Effect.succeed({
+            calls: Array.makeBy(25, (n) => ({
+              tool: "send-mail",
+              params: { to: `${n}` },
+              id: "call_0",
+            })),
+          }),
+          Effect.succeed("Sent one."),
+        ],
+        (log) => [mail(calls, log)],
+      ),
+    ),
+  );
+});
+
+it.effect.each([
+  { agent: randal, first: "that ran" },
+  { agent: careful, first: "that asked you" },
+])(
+  "keeps the one answer of a call $first, when the model repeats its id and is cut off",
+  ({ agent }) => {
+    const calls: Array<unknown> = [];
+
+    return Effect.gen(function* () {
+      const approvals = yield* Approvals.Service;
+      const thread = yield* (yield* Threads.Service).start({ agentId: agent.id, title: "Mail" });
+      const turn = yield* posted(thread.id, "Write to them.");
+
+      if (agent === careful) {
+        yield* turn("waiting");
+        yield* Effect.forEach(yield* approvals.pending, ({ id }) =>
+          approvals.decide(id, "approved", Actor.cases.You.make({})),
+        );
+      }
+
+      yield* turn("done");
+
+      assert.deepStrictEqual(sentIn(calls), [{ to: "tomi" }]);
+      assert.sameMembers(
+        Array.map(yield* answersIn(thread.id), ([isFailure]) => isFailure),
+        [false, true],
+      );
+    }).pipe(
+      Effect.provide(
+        threadsWith(
+          [
+            Effect.succeed({
+              calls: Array.map(["tomi", "sofi"], (to) => ({
+                tool: "send-mail",
+                params: { to },
+                id: "same",
+              })),
+              cut: "length",
+            }),
+            Effect.succeed("Sent one."),
+          ],
+          (log) => [mail(calls, log)],
+        ),
+      ),
+    );
+  },
 );

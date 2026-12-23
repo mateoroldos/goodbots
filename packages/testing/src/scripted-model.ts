@@ -7,15 +7,17 @@ import { AiError, LanguageModel } from "effect/ai";
 interface Call {
   readonly tool: string;
   readonly params: unknown;
+  readonly id?: string;
 }
 
-/** Why a step never finishes. */
-type Cut = AiError.AiErrorReason | "hangs";
+/** Why a step never finishes, or, for `length`, finishes before the model was done. */
+type Cut = AiError.AiErrorReason | "hangs" | "length";
 
 /**
  * What the model answers in one step: text, or calls to tools, with any text it writes first. One call has the id
- * `call-<step>`; of several, each has `call-<step>-<n>`. A step `cut` streams its text and calls, then its provider
- * fails that way before the step finishes, or `hangs`.
+ * `call-<step>`; of several, each has `call-<step>-<n>`, unless it says its own. A step `cut` streams
+ * its text and calls, then its provider fails that way before the step finishes, or `hangs`. One cut by `length` streams its last call once
+ * the others have run, then finishes for that reason.
  */
 export type Reply =
   | string
@@ -67,16 +69,16 @@ const streamed = (
     : [
         ...(text === "" ? [] : written),
         ...("calls" in reply
-          ? Array.map(reply.calls, ({ tool, params }, i) => ({
+          ? Array.map(reply.calls, ({ tool, params, id }, i) => ({
               type: "tool-call" as const,
-              id: `call-${step}-${i + 1}`,
+              id: id ?? `call-${step}-${i + 1}`,
               name: tool,
               params,
             }))
           : [
               {
                 type: "tool-call" as const,
-                id: `call-${step}`,
+                id: reply.id ?? `call-${step}`,
                 name: reply.tool,
                 params: reply.params,
               },
@@ -91,6 +93,22 @@ const streamed = (
  */
 const streamOf = (reply: Reply, parts: ReadonlyArray<Response.StreamPartEncoded>) => {
   const cut = cutOf(reply);
+
+  if (cut === "length") {
+    const [first, late] = Array.splitAt(parts, parts.length - 1);
+
+    return Stream.fromIterable(first).pipe(
+      Stream.concat(Stream.make({ type: "text-start" as const, id: "after" })),
+      Stream.concat(Stream.fromIterableEffect(Effect.as(Effect.yieldNow, late))),
+      Stream.concat(
+        Stream.make({
+          type: "finish" as const,
+          reason: "length" as const,
+          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+        }),
+      ),
+    );
+  }
 
   return cut === undefined
     ? Stream.fromIterable(parts)
