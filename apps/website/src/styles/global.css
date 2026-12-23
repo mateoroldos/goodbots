@@ -1,15 +1,13 @@
 @import "@goodbots/ui/theme.css";
 @source "../../../../packages/face/src";
 
-/* The page's own tokens on top of the shared theme: muted text one step darker, so it passes 4.5:1 on tinted surfaces, and the red of removed lines. */
+/* The page's own tokens on top of the shared theme: muted text one step darker, so it passes 4.5:1 on tinted surfaces. */
 :root {
   --muted-foreground: oklch(0.5 0.021 213.5);
-  --removed: oklch(0.5 0.2 27);
 }
 
 .dark {
   --muted-foreground: oklch(0.75 0.014 214.4);
-  --removed: oklch(0.78 0.13 22);
 }
 
 @layer base {
@@ -35,7 +33,7 @@
   }
 }
 
-/* A product surface on the page: the Approval, the Proposal. */
+/* A product surface on the page. */
 @utility surface {
   overflow: hidden;
   border: 1px solid var(--border);
@@ -54,36 +52,6 @@
     background: var(--card);
     box-shadow: none;
   }
-}
-
-/* The blue belongs to what waits for you. */
-@utility brand-action {
-  background: var(--brand);
-  color: var(--brand-foreground);
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      background: color-mix(in oklch, var(--brand), var(--foreground) 12%);
-    }
-  }
-}
-
-@utility diff-added {
-  background: color-mix(in oklch, var(--success) 10%, transparent);
-  color: var(--success);
-}
-
-@utility diff-removed {
-  background: color-mix(in oklch, var(--removed) 10%, transparent);
-  color: var(--removed);
-}
-
-@utility diff-added-text {
-  color: var(--success);
-}
-
-@utility diff-removed-text {
-  color: var(--removed);
 }
 
 /* Text links: underlined so they never depend on colour. */
@@ -133,4 +101,11 @@
 
 @utility fade-b {
   mask-image: linear-gradient(black 68%, transparent);
+}
+
+/* A table wider than its place fades at the edge, where there is more to scroll to. */
+@utility fade-x {
+  @media (width < 64rem) {
+    mask-image: linear-gradient(to left, transparent, black 3rem);
+  }
 }
