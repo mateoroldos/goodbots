@@ -23,6 +23,8 @@ export type Warning = typeof Warning.Type;
 export const Settings = Schema.Struct({
   /** The models an agent thinks with when its file names none, in the order to try them. */
   model: Schema.NonEmptyArray(Text),
+  /** Whether a `model:` line added to the file would apply: it holds none, and goodbots can read it. */
+  isModelOpen: Schema.Boolean,
   /**
    * The models that name a new thread from its first message, in the order to try them, or `off` for none. Unset,
    * the thread's agent's own models name it.

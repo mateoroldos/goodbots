@@ -20,6 +20,7 @@ export const install = (changed: Partial<SettingsValue>) =>
     Settings.Service.of({
       current: Effect.succeed({
         model: ["default"],
+        isModelOpen: true,
         rules: {},
         warnings: [],
         ...changed,

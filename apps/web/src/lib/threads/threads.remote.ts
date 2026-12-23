@@ -2,16 +2,18 @@ import { resolve } from "$app/paths";
 import { command, form, getRequestEvent, query } from "$app/server";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Agents } from "@goodbots/core/agents";
+import { ModelCheck } from "@goodbots/core/model-check";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import { FirstMessage, MessageId } from "@goodbots/domain/message";
 import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
-import { Array, DateTime, Effect, Match, Schema, Stream, absurd } from "effect";
+import { Array, DateTime, Effect, Match, Option, Schema, Stream, absurd } from "effect";
 import { callDoing } from "#lib/tools/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { linesOf } from "#lib/threads/lines.ts";
+import { endingWithoutModel, needsModel } from "#lib/threads/needs-model.ts";
 import { Written } from "#lib/threads/written.ts";
 
 /** Your threads, newest first, each with its agent's id, its project's, if it has one, and when it started. */
@@ -42,8 +44,9 @@ export interface Draft {
 
 /**
  * A thread's title, its project, its agent's name, or its id once no file has it, its lines, whether it has
- * read text from outside goodbots, whether a turn is unfinished, which you can stop, and the revision it was read at. A page reads it
- * again once `followInstall` shows a later revision.
+ * read text from outside goodbots, whether its last message got no answer for want of a model, whether a turn is
+ * unfinished, which you can stop, and the revision it was read at. A page reads it again once `followInstall` shows a
+ * later revision.
  */
 export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
   CoreRuntime.run(
@@ -55,10 +58,30 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
       const all = yield* Projects.Service.use((projects) => projects.list);
       const project = all.find(({ id }) => id === current.thread.projectId);
 
+      const setUp = yield* ModelCheck.Service.use((check) => check.setUp);
+
       const agent = yield* agents.get(current.thread.agentId).pipe(
-        Effect.map(({ agent }) => ({ name: agent.name, isGone: false })),
-        Effect.orElseSucceed(() => ({ name: current.thread.agentId, isGone: true })),
+        Effect.map(({ agent }) => ({
+          name: agent.name,
+          isGone: false,
+          hasOwnModel: agent.model !== undefined,
+        })),
+        Effect.orElseSucceed(() => ({
+          name: current.thread.agentId,
+          isGone: true,
+          hasOwnModel: false,
+        })),
       );
+
+      const lines = linesOf(current, project);
+
+      const isWithoutModel =
+        !agent.isGone &&
+        needsModel({
+          turns: current.turns,
+          hasOwnModel: agent.hasOwnModel,
+          isSetUp: Option.isSome(setUp),
+        });
 
       return {
         title: current.thread.title,
@@ -67,8 +90,9 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
         agent: agent.name,
         agentId: current.thread.agentId,
         agentIsGone: agent.isGone,
-        lines: linesOf(current, project),
+        lines: isWithoutModel ? endingWithoutModel(lines, agent.name) : lines,
         readOutside: current.readOutside,
+        needsModel: isWithoutModel,
         working: Array.some(current.turns, ({ status }) =>
           Array.contains(unfinishedStatuses, status),
         ),

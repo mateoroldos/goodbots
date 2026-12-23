@@ -51,6 +51,7 @@ const unreadable: InstallRules = "unreadable";
 /** What a file that sets nothing gives: every default. */
 const nothing = {
   model: Option.none<Array.NonEmptyReadonlyArray<string>>(),
+  isModelOpen: true,
   rules: noRules,
 };
 
@@ -65,6 +66,7 @@ const strictness = Rule.literals;
  */
 const unusable = (message: string, line?: number) => ({
   ...nothing,
+  isModelOpen: false,
   rules: unreadable,
   warnings: [{ field: undefined, line, message }] satisfies ReadonlyArray<Warning>,
 });
@@ -277,6 +279,7 @@ const parse = (text: string) => {
         titleModel: written === "off" || !String.isString(written) ? written : Array.of(written),
       }),
     }),
+    isModelOpen: Option.isNone(firstOf("model")),
     model: Option.map(model, (names) => (String.isString(names) ? Array.of(names) : names)),
     rules:
       isWhole && isDefaultRead

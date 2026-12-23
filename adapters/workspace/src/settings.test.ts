@@ -106,6 +106,20 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
   );
 
   it.effect.each([
+    ["version: 1\n", true],
+    ["model: openai/gpt-x\n", false],
+    // It still holds the place of one you would add.
+    ["model: 4\n", false],
+    ["rules: [\n", false],
+  ] as const)("%j has room for a model line: %s", ([text, isModelOpen]) =>
+    Effect.gen(function* () {
+      const settings = yield* settingsOf(yield* folderWith(text));
+
+      assert.strictEqual(settings.isModelOpen, isModelOpen);
+    }),
+  );
+
+  it.effect.each([
     { case: "nothing as unset", text: "version: 1\n", titleModel: undefined, warned: false },
     { case: "off", text: "titleModel: off\n", titleModel: "off", warned: false },
     {

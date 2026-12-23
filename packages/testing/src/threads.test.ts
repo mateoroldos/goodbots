@@ -3480,7 +3480,7 @@ it.effect("reads the install's settings once for a turn, however many steps it t
       current: Effect.sync(() => {
         reads += 1;
 
-        return { model: ["default"], rules: {}, warnings: [] };
+        return { model: ["default"], isModelOpen: true, rules: {}, warnings: [] };
       }),
     }),
   );
@@ -3693,6 +3693,7 @@ const settingsEditedOnRead = Layer.unwrap(
 
             return {
               model: [`at/version-${yield* Ref.get(latest)}`],
+              isModelOpen: false,
               rules: {},
               warnings: [],
             };

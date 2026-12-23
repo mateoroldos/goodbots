@@ -55,6 +55,7 @@ const checking = <A, E>(
             Settings.Service.of({
               current: Effect.sync(() => ({
                 model: Predicate.isFunction(model) ? model() : model,
+                isModelOpen: false,
                 rules: {},
                 warnings: [],
               })),
