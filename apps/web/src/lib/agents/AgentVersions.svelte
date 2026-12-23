@@ -26,7 +26,7 @@
   aria-haspopup="dialog"
   onclick={() => (isOpen = true)}
 >
-  <GitBranchIcon /><span class="max-sm:sr-only">Versions</span>
+  <GitBranchIcon aria-hidden="true" /><span class="max-sm:sr-only">Versions</span>
 </Button>
 
 <SideSheet open={isOpen} {title} onclose={() => (isOpen = false)} onrefocus={() => button?.focus()}>
