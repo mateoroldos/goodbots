@@ -3,6 +3,8 @@
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
+  import { listMemories } from "#lib/memory/memory.remote.ts";
+  import ProjectMemories from "#lib/memory/ProjectMemories.svelte";
   import Dock from "#lib/page/Dock.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
@@ -12,13 +14,13 @@
   import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
   import { followInstall } from "#lib/threads/threads.remote.ts";
 
-  // The layout refreshes the threads; the project's status changes over MCP and by its agents. Before the read below,
-  // so a change while it loads reads it again.
+  // The layout refreshes the threads; its agents change the project's status and what is remembered. Before the read
+  // below, so a change while it loads reads it again.
   const followed = $derived(await followInstall());
 
   afterActivity(
     () => followed,
-    () => [getProject(page.params.projectId ?? "")],
+    () => [getProject(page.params.projectId ?? ""), listMemories()],
   );
 
   const project = $derived(await getProject(page.params.projectId ?? ""));
@@ -41,5 +43,6 @@
     <Dock><NewThreadBox projectId={project.id} /></Dock>
     <WaitingOnYou projectId={project.id} {headline} />
     <ProjectThreads projectId={project.id} />
+    <ProjectMemories projectId={project.id} />
   </PageColumn>
 {/key}
