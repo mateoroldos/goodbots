@@ -4,6 +4,7 @@ import HandIcon from "phosphor-svelte/lib/HandIcon";
 import { getImage } from "astro:assets";
 import { Badge } from "@goodbots/ui/ui/badge";
 import { Button } from "@goodbots/ui/ui/button";
+import MakeAgent from "../agent/MakeAgent.svelte";
 import ogSource from "../assets/og.png";
 import alanSource from "../assets/alan.png";
 import randalSource from "../assets/randal.png";
@@ -25,9 +26,8 @@ const links = {
   license: `${github}blob/main/LICENSE`,
 };
 
-const title = "goodbots: delegate the work, keep the decisions";
-const description = "Personal agents that move your projects forward, and ask you before anything leaves. They run on your own machine, with your data and keys.";
-
+const title = "goodbots: agents you control";
+const description = "They work. You decide. Self-hosted, with your data and any model.";
 
 // Absolute addresses need `site` in astro.config.ts; until it is set they fall back to the address being served.
 const site = Astro.site ?? new URL(Astro.url.origin);
@@ -36,7 +36,7 @@ const canonical = new URL(Astro.url.pathname, site).href;
 // The sharing image (1200×630) is drawn with the page's own fonts.
 const og = await getImage({ src: ogSource, width: 1200, height: 630, format: "png" });
 const ogImage = new URL(og.src, site).href;
-const ogImageAlt = "goodbots. Agents that work on their own and wait for you on what matters.";
+const ogImageAlt = "goodbots. Agents you control. They work. You decide.";
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -185,6 +185,7 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
   <header class:list={[wrap, "flex h-18 items-center gap-6"]}>
     <a href="/" class="tap rounded-md font-serif text-[23px] font-medium tracking-[-0.01em]">goodbots</a>
     <nav aria-label="Main" class="hidden gap-1 sm:flex">
+      <a href="#make" class={navLink}>Make a goodbot</a>
       <a href="#how-it-works" class={navLink}>How it works</a>
       <a href="#control" class={navLink}>Control</a>
       <a href="#under-the-hood" class={navLink}>Under the hood</a>
@@ -199,18 +200,24 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
   </header>
 
   <main id="main">
-    <section class:list={[wrap, "flex flex-col items-center gap-6 pt-16 pb-14 text-center md:pt-26 md:pb-18"]}>
-      <h1 class="enter max-w-[19ch] font-serif text-[2.75rem] leading-[1.04] font-normal tracking-[-0.025em] text-balance sm:text-6xl md:text-[4.25rem] md:leading-[1.02]">
-        Delegate the work. Keep the decisions.
-      </h1>
-      <p style="--i: 1" class="enter max-w-[54ch] text-lg leading-normal text-pretty text-muted-foreground md:text-[19px]">
-        Personal agents that move your projects forward, and ask you before anything leaves. They change themselves only through a diff you approve.
-      </p>
+    <section class:list={[wrap, "flex flex-col items-center gap-5 pt-20 pb-20 text-center md:pt-32 md:pb-28"]}>
+      <h1 class="enter font-serif text-[2.625rem] leading-[1.04] font-normal tracking-[-0.025em] text-balance sm:text-6xl md:leading-none lg:text-[4.75rem]">Agents you control.<br />They work. <br class="md:hidden" />You decide.</h1>
+      <p style="--i: 1" class="enter text-lg text-muted-foreground md:text-xl">Self-hosted. Your data. Any&nbsp;model.</p>
       <div style="--i: 2" class="enter mt-2 flex flex-wrap justify-center gap-2.5">
-        <Button href={links.github} size="lg"><BrandMark name="github" />Follow on GitHub</Button>
-        <Button href="#how-it-works" size="lg" variant="outline">See how it works</Button>
+        <Button href="#make" size="lg" class="h-10.5 px-4">Make your first goodbot</Button>
+        <Button href={links.github} size="lg" variant="outline" class="h-10.5 px-4"><BrandMark name="github" />Read the code</Button>
       </div>
-      <p style="--i: 2" class="enter text-sm text-muted-foreground">In early development. Runs on your machine or your server.</p>
+    </section>
+
+    <section id="make" class="scroll-mt-4 pt-6 pb-20 md:pb-28" aria-labelledby="make-title">
+      <div class:list={[wrap, "enter flex flex-col gap-8"]} style="--i: 3">
+        <div class="flex flex-col items-center gap-2 text-center">
+          <h2 id="make-title" class={h2}>Make your first goodbot.</h2>
+          <p class="text-balance text-muted-foreground">Copy one prompt, and your coding agent sets it up on your machine.</p>
+        </div>
+        <MakeAgent client:load />
+        <p class="text-center text-sm text-balance text-muted-foreground">goodbots is pre-alpha: early, and built in the open.</p>
+      </div>
     </section>
 
     <section class:list={[wrap, "pb-20 md:pb-28"]} aria-label="What it looks like">
