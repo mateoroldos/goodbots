@@ -5,6 +5,7 @@
   import { midnight } from "#lib/activity/days.ts";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
+  import PageTitle from "#lib/page/PageTitle.svelte";
   import { followInstall } from "#lib/threads/threads.remote.ts";
   import { clock } from "#lib/time/clock.ts";
 
@@ -20,6 +21,8 @@
 
   const today = $derived(await countSince(dayStart));
 </script>
+
+<PageTitle title="Activity" />
 
 <PageColumn>
   <Headline>

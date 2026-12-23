@@ -4,16 +4,23 @@
   import { Button } from "@goodbots/ui/ui/button";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
+  import PageTitle from "#lib/page/PageTitle.svelte";
 
   const { threadId, projectId, place } = $derived(page.params);
 
   /** What the address names, which may be an id no thread or project ever had. */
   const named = $derived(threadId ? "thread" : (projectId ?? place) ? "project" : "page");
 
-  const isMissing = $derived(page.status === 400 || page.status === 404);
+  const message = $derived(
+    page.status === 400 || page.status === 404
+      ? `This ${named} doesn't exist.`
+      : (page.error?.message ?? ""),
+  );
 </script>
 
+<PageTitle title={message} />
+
 <PageColumn>
-  <Headline>{isMissing ? `This ${named} doesn't exist.` : page.error?.message}</Headline>
+  <Headline>{message}</Headline>
   <Button href={resolve("/")} variant="outline" class="self-start max-sm:h-11">Go to Home</Button>
 </PageColumn>

@@ -4,9 +4,12 @@
   import FirstAgent from "#lib/agents/FirstAgent.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
+  import PageTitle from "#lib/page/PageTitle.svelte";
 
   const agents = $derived(await listAgents());
 </script>
+
+<PageTitle title="Agents" />
 
 <PageColumn>
   <Headline>

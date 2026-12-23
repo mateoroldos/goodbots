@@ -4,12 +4,15 @@
   import { needsYou } from "#lib/approvals/needs-you.ts";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
+  import PageTitle from "#lib/page/PageTitle.svelte";
 
   // Kept current by the layout.
   const waiting = $derived(await waitingOnYou());
 
   let headline = $state<HTMLElement>();
 </script>
+
+<PageTitle title="Needs you" />
 
 <PageColumn>
   <hgroup class="grid gap-3">
