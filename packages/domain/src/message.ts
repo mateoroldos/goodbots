@@ -124,14 +124,12 @@ export class MessageIdTaken extends Schema.TaggedError<
 >()("MessageIdTaken", { messageId: MessageId }, { httpApiStatus: 422 }) {}
 
 /**
- * Whether a turn's prompt holds text read outside goodbots since the turn's first message, by it or by another turn
- * that ran while it waited. Takes the thread's history, oldest first.
+ * Whether a thread has read text from outside goodbots, which can carry someone else's instructions. Takes its whole
+ * history as stored: a thread never loses this mark, as a summary carries on what the text said.
  */
-export const readOutside = (history: ReadonlyArray<Message>, turn: TurnId) =>
-  Array.some(
-    Array.dropWhile(history, ({ turnId }) => turnId !== turn),
-    ({ parts }) =>
-      Array.some(parts, (part) => part.type === "tool-result" && part.readOutside === true),
+export const readOutside = (history: ReadonlyArray<Message>) =>
+  Array.some(history, ({ parts }) =>
+    Array.some(parts, (part) => part.type === "tool-result" && part.readOutside === true),
   );
 
 /** A message's text parts, joined. */

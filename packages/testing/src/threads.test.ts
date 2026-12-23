@@ -1800,7 +1800,7 @@ it.effect(
         ),
         "[1 of 50001 characters left out here.",
       );
-      assert.isTrue(readOutside(steps, turnId));
+      assert.isTrue(readOutside(steps));
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
         ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
         ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
@@ -3261,16 +3261,16 @@ const approveAll = Effect.gen(function* () {
 });
 
 it.effect(
-  "asks before a turn that searched the web books, though its rules allow booking, and not in the next turn",
+  "asks before booking once the thread searched the web, though its rules allow booking, in the next turn too",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
       const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
+      const fresh = yield* threads.conversation(thread.id);
       const { turnId } = yield* post(thread.id, "Find a flight and book Sofi");
 
       yield* reached(thread.id, turnId, (status) => status === "waiting");
 
-      const marked = yield* threads.conversation(thread.id);
       const waiting = yield* Approvals.Service.use((approvals) => approvals.pending);
 
       assert.deepStrictEqual(yield* asked, ["Book"]);
@@ -3278,16 +3278,18 @@ it.effect(
         Array.map(waiting, ({ ruledBy }) => ruledBy),
         [RuledBy.cases.ReadOutside.make({})],
       );
-      assert.isTrue(marked.readOutside);
 
       yield* approveAll;
       yield* ended(thread.id, turnId);
 
-      const cleared = yield* threads.conversation(thread.id);
-      const next = yield* settled(thread.id, "Book Juli");
+      const next = yield* post(thread.id, "Book Juli");
 
-      assert.isFalse(cleared.readOutside);
-      assert.strictEqual(outcome(next), "done ");
+      yield* reached(thread.id, next.turnId, (status) => status === "waiting");
+
+      const { readOutside: marked } = yield* threads.conversation(thread.id);
+
+      assert.deepStrictEqual(yield* asked, ["Book"]);
+      assert.deepStrictEqual([fresh.readOutside, marked], [false, true]);
     }).pipe(
       Effect.provide(
         threadsAmong(
@@ -3297,7 +3299,6 @@ it.effect(
             Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
             Effect.succeed("Sofi is booked."),
             Effect.succeed({ tool: "Book", params: { name: "Juli" } }),
-            Effect.succeed("Juli is booked."),
           ],
           searching,
         ),
@@ -3356,7 +3357,7 @@ it.effect(
 );
 
 it.effect(
-  "asks for every tool while the install's rules can't be read, though the agent's file allows one, and shows no web mark that is off",
+  "asks for every tool while the install's rules can't be read, though the agent's file allows one",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
@@ -3368,7 +3369,6 @@ it.effect(
       yield* approveAll;
 
       const second = yield* waitingOn("Book");
-      const { readOutside: marked } = yield* threads.conversation(thread.id);
 
       yield* approveAll;
 
@@ -3382,7 +3382,6 @@ it.effect(
           ["Book", RuledBy.cases.ReadOutside.make({})],
         ],
       );
-      assert.isFalse(marked);
       assert.strictEqual(outcome(turn), "done ");
     }).pipe(
       Effect.provide(
@@ -3428,41 +3427,6 @@ it.effect(
       ),
     ),
 );
-
-it.effect("asks before booking in a turn that waited while another searched the web", () => {
-  const queued = Latch.makeUnsafe();
-
-  return Effect.gen(function* () {
-    const threads = yield* Threads.Service;
-    const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
-    const first = yield* post(thread.id, "Cancel Tomi, then book Sofi");
-    const second = yield* post(thread.id, "Find a flight");
-
-    yield* queued.open;
-    yield* ended(thread.id, second.turnId);
-    yield* reached(thread.id, first.turnId, (status) => status === "waiting");
-
-    assert.deepStrictEqual(yield* asked, ["Cancel"]);
-
-    yield* approveAll;
-
-    assert.deepStrictEqual(yield* asked, ["Book"]);
-  }).pipe(
-    Effect.provide(
-      threadsAmong(
-        [booker],
-        [
-          Effect.as(queued.await, { tool: "Cancel", params: { name: "Tomi" } }),
-          Effect.succeed({ tool: "Search", params: {} }),
-          Effect.succeed("12A is free."),
-          Effect.succeed({ tool: "Book", params: { name: "Max" } }),
-          Effect.succeed("Max is booked."),
-        ],
-        searching,
-      ),
-    ),
-  );
-});
 
 it.effect("asks before booking after a search you approved, too", () =>
   Effect.gen(function* () {
@@ -3536,68 +3500,6 @@ it.effect("reads the install's settings once for a turn, however many steps it t
     ),
   );
 });
-
-it.effect("asks before booking in a turn that waited while another searched the web", () => {
-  const queued = Latch.makeUnsafe();
-
-  return Effect.gen(function* () {
-    const threads = yield* Threads.Service;
-    const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
-    const first = yield* post(thread.id, "Cancel Tomi, then book Sofi");
-    const second = yield* post(thread.id, "Find a flight");
-
-    yield* queued.open;
-    yield* ended(thread.id, second.turnId);
-    yield* reached(thread.id, first.turnId, (status) => status === "waiting");
-
-    assert.deepStrictEqual(yield* asked, ["Cancel"]);
-
-    yield* approveAll;
-
-    assert.deepStrictEqual(yield* asked, ["Book"]);
-  }).pipe(
-    Effect.provide(
-      threadsAmong(
-        [booker],
-        [
-          Effect.as(queued.await, { tool: "Cancel", params: { name: "Tomi" } }),
-          Effect.succeed({ tool: "Search", params: {} }),
-          Effect.succeed("12A is free."),
-          Effect.succeed({ tool: "Book", params: { name: "Max" } }),
-          Effect.succeed("Max is booked."),
-        ],
-        searching,
-      ),
-    ),
-  );
-});
-
-it.effect("asks before booking after a search you approved, too", () =>
-  Effect.gen(function* () {
-    const threads = yield* Threads.Service;
-    const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
-    const { turnId } = yield* post(thread.id, "Find a flight and book Sofi");
-
-    yield* reached(thread.id, turnId, (status) => status === "waiting");
-
-    assert.deepStrictEqual(yield* asked, ["Search"]);
-
-    yield* approveAll;
-
-    assert.deepStrictEqual(yield* asked, ["Book"]);
-  }).pipe(
-    Effect.provide(
-      threadsAmong(
-        [Agent.make({ ...booker, rules: { Search: "ask", Book: "allow" } })],
-        [
-          Effect.succeed({ tool: "Search", params: {} }),
-          Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
-        ],
-        searching,
-      ),
-    ),
-  ),
-);
 
 it.effect(
   "adds your message to a turn that waits on you, and answers it with the calls you decide, in one reply",

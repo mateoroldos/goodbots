@@ -4,6 +4,7 @@ import { MemoryId, MemoryNotFound, MemoryText } from "@goodbots/domain/memory";
 import type { Policy } from "@goodbots/domain/rule";
 import { Text } from "@goodbots/domain/text";
 import type { Message } from "@goodbots/domain/message";
+import { readOutside } from "@goodbots/domain/message";
 import type { Thread } from "@goodbots/domain/thread";
 import type { TurnId } from "@goodbots/domain/turn";
 import { Array, Effect, Option, Result, Schema } from "effect";
@@ -101,9 +102,7 @@ const pagesIn =
 const pagesRead = (history: ReadonlyArray<Message>, turnId: TurnId) => {
   const steps = Array.dropWhile(history, (message: Message) => message.turnId !== turnId);
 
-  return Array.some(steps, ({ parts }) =>
-    Array.some(parts, (part) => part.type === "tool-result" && part.readOutside === true),
-  )
+  return readOutside(steps)
     ? Option.some(Array.dedupe(Array.flatMap(steps, pagesIn(history))))
     : Option.none();
 };

@@ -29,7 +29,7 @@ When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights s
 
 - Agents read on their own. An action that changes or sends something outside goodbots asks first, unless a rule you wrote says otherwise.
 - Asking is for what leaves goodbots or can't be undone. What stays inside and you can undo, such as what an agent remembers, happens at once unless a rule you wrote says otherwise: you see it where it happened, with Undo.
-- A turn that read the web asks before it changes or sends anything outside goodbots, even when a rule allows it. The next turn starts without that mark.
+- A thread that has read text from the web keeps that mark, and asks before it changes or sends anything outside goodbots, even when a rule allows it.
 - An approval says what it allows, never expires, and acts once however many times you approve it.
 - Any agent can ask you through goodbots, not only yours: Claude Code or another harness sends its tool call and waits on your answer.
 - Agents are text files you write. They learn by proposing a diff; they never edit themselves.

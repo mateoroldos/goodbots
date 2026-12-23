@@ -105,7 +105,7 @@ it("rules a WebFetch call by the agent's rule and by whether the thread holds it
     ],
   );
 
-  // A turn that read outside: this tool only reads there, so it asks no more than its rule does, and says why to look.
+  // A thread that read outside: this tool only reads there, so it asks no more than its rule does, and says why to look.
   assert.deepStrictEqual(
     [
       ruled(undefined, { url: held }, true),

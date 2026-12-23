@@ -7,7 +7,7 @@ export const whyAsked = (ruledBy: RuledBy) =>
     AgentFile: ({ key, rule }) => `Asks because the agent's file says ${key}: ${rule}.`,
     InstallFile: ({ key, rule }) => `Asks because goodbots.yaml says ${key}: ${rule}.`,
     InstallUnreadable: () => "Asks because goodbots.yaml's rules can't be read.",
-    ReadOutside: () => "This turn read text from the web, which may be what asked for this.",
+    ReadOutside: () => "This thread has read text from the web, which may be what asked for this.",
     NewSite: ({ site, foundOn, redirectedFrom }) =>
       redirectedFrom === undefined
         ? `Asks because ${site} is new to this thread: the link was found ${foundOn === undefined ? "in what a tool read" : `on ${foundOn}`}.`

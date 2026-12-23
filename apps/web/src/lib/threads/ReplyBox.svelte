@@ -18,7 +18,7 @@
   // Each thread keeps its own, so what you wrote here waits here. The page makes a new box for each thread.
   const { form, unsent } = untrack(() => unsentReply(threadId));
 
-  const { agent, readOutside, working } = $derived(await conversation(threadId));
+  const { agent, working } = $derived(await conversation(threadId));
 
   let failure = $state<string>();
 
@@ -49,9 +49,6 @@
 
 <!-- The box hangs 16px outside the text, level with it by its padding. -->
 <div class="mx-auto grid w-full max-w-184 grid-cols-1 gap-2 px-8 pb-6 max-md:px-3 max-md:pb-5">
-  {#if readOutside}
-    <p class="px-4 text-xs text-muted-foreground">{agent} read the web, and asks before sending.</p>
-  {/if}
   {#if sent > 0 && isWaiting}
     <p role="status" class="px-4 text-xs wrap-anywhere text-muted-foreground">
       {sent === 1 ? "Sent" : `${sent} messages sent`}. {agent} reads {sent === 1 ? "it" : "them"} once

@@ -138,7 +138,7 @@ it.each([
     rowOf("WebFetch", { url }, WebTools.fetchRuling(asking, Held.nothing)({ url }).by),
   ],
   [
-    "a call in a turn that read the web, under a rule that asks",
+    "a call in a thread that read the web, under a rule that asks",
     rowOf("Remember", { text: "Sofi flies" }, ruledBy({ ...asking, readOutside: true })),
   ],
   [
