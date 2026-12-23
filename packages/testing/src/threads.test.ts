@@ -1488,7 +1488,7 @@ const booking = Layer.effect(
   Steps.Service,
   Effect.map(Booking, (ready) =>
     Steps.Service.of({
-      stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
+      stream: ({ policy, prompt, last }) => Steps.streamWith(ready, policy)(prompt, last),
       call: (_, call) => Steps.callWith(ready)(call),
       offered: () => Effect.succeed([]),
     }),
@@ -1506,7 +1506,7 @@ const bookingWith = (more: string) =>
     Steps.Service,
     Effect.map(Booking, (ready) =>
       Steps.Service.of({
-        stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
+        stream: ({ policy, prompt, last }) => Steps.streamWith(ready, policy)(prompt, last),
         call: (_, call) => Steps.callWith(ready)(call),
         offered: () => Effect.succeed([]),
       }),
@@ -1637,7 +1637,7 @@ it.effect(
             Steps.Service,
             Effect.map(Booking, (ready) =>
               Steps.Service.of({
-                stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
+                stream: ({ policy, prompt, last }) => Steps.streamWith(ready, policy)(prompt, last),
                 call: (_, call) => Steps.callWith(ready)(call),
                 offered: () => Effect.succeed([]),
               }),
@@ -1898,7 +1898,7 @@ it.effect(
       Steps.Service,
       Effect.map(Booking, (ready) =>
         Steps.Service.of({
-          stream: (_, policy, prompt, last) => Steps.streamWith(ready, policy)(prompt, last),
+          stream: ({ policy, prompt, last }) => Steps.streamWith(ready, policy)(prompt, last),
           call: (_, call) => Steps.callWith(ready)(call),
           offered: () => Effect.succeed([]),
         }),
@@ -2675,7 +2675,7 @@ const travelWith = (booked: Ref.Ref<ReadonlyArray<string>>) =>
     Steps.Service,
     Steps.Service.of({
       offered: () => Effect.succeed([]),
-      stream: (_, policy, prompt, last) =>
+      stream: ({ policy, prompt, last }) =>
         Stream.unwrap(
           Effect.map(
             ready(
@@ -3192,7 +3192,7 @@ const searching = Layer.succeed(
   Steps.Service,
   Steps.Service.of({
     offered: () => Effect.succeed([]),
-    stream: (_, policy, prompt, last) =>
+    stream: ({ policy, prompt, last }) =>
       Stream.unwrap(
         Effect.map(
           online(

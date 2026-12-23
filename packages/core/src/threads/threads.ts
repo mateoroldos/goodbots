@@ -598,20 +598,20 @@ export const layer = Layer.effect(
         const { history, stored } = yield* readable(snapshot);
 
         return steps
-          .stream(
+          .stream({
             thread,
-            {
+            turnId,
+            policy: {
               rules: agent.rules,
               install: install.rules,
               readOutside: readOutside(history, turnId),
               webMark: install.webMark,
             },
-            StepPrompt.of(instructions, history, last),
+            prompt: StepPrompt.of(instructions, history, last),
             last,
             // From the thread as stored: an address the model's cut left out is held all the same.
-            yield* heldIn(thread, stored),
-            turnId,
-          )
+            held: yield* heldIn(thread, stored),
+          })
           .pipe(
             Stream.mapError(
               (error) => new TurnFailed({ threadId: thread.id, reason: error.reason }),
