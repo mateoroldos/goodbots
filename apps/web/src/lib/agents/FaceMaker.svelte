@@ -3,10 +3,16 @@
   import { Button } from "@goodbots/ui/ui/button";
   import { Dialog, DialogContent } from "@goodbots/ui/ui/dialog";
   import { inWords, shuffled } from "#lib/agents/face-choices.ts";
-  import FaceDrawing from "#lib/agents/FaceDrawing.svelte";
+  import AgentFace from "#lib/agents/AgentFace.svelte";
   import FacePicker from "#lib/agents/FacePicker.svelte";
 
-  let { face = $bindable() }: { face: Face } = $props();
+  interface Props {
+    /** The agent's name, whose initial stands in for a face it doesn't have. */
+    name: string;
+    face: Face | undefined;
+  }
+
+  let { name, face = $bindable() }: Props = $props();
 
   let isOpen = $state(false);
 </script>
@@ -14,11 +20,12 @@
 <div
   class="grid grid-cols-2 gap-2.5 self-start max-sm:grid-cols-[7rem_1fr] max-sm:gap-x-4 max-sm:gap-y-2"
 >
-  <FaceDrawing
-    {face}
+  <AgentFace
+    agent={{ name, ...(face && { face }) }}
     class="col-span-2 aspect-square size-auto w-full rounded-xl max-sm:col-span-1 max-sm:row-span-2 sm:[image-rendering:pixelated]"
+    letter="font-serif text-8xl font-normal max-sm:text-6xl"
   />
-  <p role="status" class="sr-only">Its face: {inWords(face)}</p>
+  <p role="status" class="sr-only">Its face: {face ? inWords(face) : "its initial"}</p>
   <Button
     variant="outline"
     class="max-sm:h-11 max-sm:self-end"
@@ -41,7 +48,7 @@
     class="max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 ease-[cubic-bezier(0.23,1,0.32,1)] data-closed:duration-150 data-open:duration-200 motion-reduce:data-closed:zoom-out-100 motion-reduce:data-open:zoom-in-100 max-sm:p-4 sm:max-w-190"
   >
     <FacePicker
-      start={face}
+      start={face ?? shuffled()}
       onuse={(chosen) => {
         face = chosen;
         isOpen = false;
