@@ -8,7 +8,8 @@
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import { isWritingFirst, unsentFirst, unsentReply } from "#lib/threads/drafts.svelte.ts";
   import MessageBox from "#lib/threads/MessageBox.svelte";
-  import { startThread } from "#lib/threads/threads.remote.ts";
+  import { startingAgent } from "#lib/threads/starting-agent.ts";
+  import { listThreads, startThread } from "#lib/threads/threads.remote.ts";
 
   interface Props {
     /** The project the thread starts in, until you choose another or none. */
@@ -32,6 +33,21 @@
 
   const agents = $derived(await listAgents());
   const projects = $derived(await listProjects());
+  const threads = $derived(await listThreads());
+
+  untrack(() => {
+    const starting = startingAgent({
+      agents,
+      writingTo: isWritingFirst() ? agentId.value() : undefined,
+      threads: threads.filter(
+        (thread) => projectId === undefined || thread.projectId === projectId,
+      ),
+    });
+
+    if (starting !== undefined) {
+      agentId.set(starting);
+    }
+  });
 
   /** The project chosen, if it exists: an address can name any. */
   const chosen = $derived(projects.find(({ id }) => id === draft.projectId)?.id);
