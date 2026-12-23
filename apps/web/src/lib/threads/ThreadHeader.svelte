@@ -1,10 +1,11 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
+  import { tick } from "svelte";
   import CaretLeftIcon from "phosphor-svelte/lib/CaretLeftIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import { Button } from "@goodbots/ui/ui/button";
-  import { Input } from "@goodbots/ui/ui/input";
-  import { conversation, renameThread } from "#lib/threads/threads.remote.ts";
+  import RenameThread from "#lib/threads/RenameThread.svelte";
+  import { conversation } from "#lib/threads/threads.remote.ts";
 
   let { threadId }: { threadId: string } = $props();
 
@@ -13,6 +14,15 @@
   );
 
   let renaming = $state(false);
+
+  let button = $state<HTMLElement>();
+
+  /** The form goes with the focus, so it returns to the title. */
+  async function close() {
+    renaming = false;
+    await tick();
+    button?.focus();
+  }
 
   const quiet = "text-muted-foreground underline-offset-4 hover:text-foreground hover:underline";
 </script>
@@ -29,56 +39,19 @@
     aria-label="Back to Home"><CaretLeftIcon class="size-5" /></Button
   >
   {#if renaming}
-    <form
-      {...renameThread.enhance(async (form) => {
-        if (await form.submit()) {
-          renaming = false;
-        }
-      })}
-      class="flex min-w-0 flex-wrap items-center gap-2 py-2"
-    >
-      <input {...renameThread.fields.threadId.as("hidden", threadId)} />
-      <Input
-        {...renameThread.fields.title.as("text")}
-        class="w-56"
-        aria-label="Title"
-        required
-        autofocus
-        onkeydown={(event) => {
-          if (event.key === "Escape" && !event.isComposing) {
-            renaming = false;
-          }
-        }}
-      />
-      <Button type="submit" size="sm" class="max-md:h-11" disabled={renameThread.pending > 0}
-        >Save</Button
-      >
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        class="max-md:h-11"
-        onclick={() => (renaming = false)}>Cancel</Button
-      >
-      {#each renameThread.fields.title.issues() ?? [] as issue (issue.message)}
-        <p class="text-destructive">{issue.message}</p>
-      {/each}
-    </form>
+    <RenameThread {threadId} {title} onclose={close} />
   {:else}
     <div class="flex min-w-0 items-center gap-2.5 max-md:grid max-md:gap-0">
       <h1 class="grid min-w-0 font-medium max-md:text-base">
         <button
+          bind:this={button}
           type="button"
           title="Rename {title}"
           class={[
             "truncate rounded-sm text-left underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
             isUnnamed && "text-muted-foreground",
           ]}
-          onclick={() => {
-            // The title as it is now: one that changes while you type leaves your words alone.
-            renameThread.fields.title.set(title);
-            renaming = true;
-          }}>{title}</button
+          onclick={() => (renaming = true)}>{title}</button
         >
       </h1>
       {#if project}
