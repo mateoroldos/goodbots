@@ -8,6 +8,8 @@
   let headline = $state<HTMLElement>();
 </script>
 
+<svelte:head><title>goodbots</title></svelte:head>
+
 <PageColumn>
   <div class="grid grid-cols-1 gap-8 max-sm:gap-6">
     <Headline bind:ref={headline}>What should we work on?</Headline>

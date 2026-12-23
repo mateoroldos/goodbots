@@ -8,6 +8,7 @@
   import Dock from "#lib/page/Dock.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
+  import PageTitle from "#lib/page/PageTitle.svelte";
   import ProjectThreads from "#lib/projects/ProjectThreads.svelte";
   import { getProject } from "#lib/projects/projects.remote.ts";
   import AgentText from "#lib/text/AgentText.svelte";
@@ -27,6 +28,8 @@
 
   let headline = $state<HTMLElement>();
 </script>
+
+<PageTitle title={project.title} />
 
 <!-- Another project starts afresh: its box, and the approvals you just decided. -->
 {#key project.id}

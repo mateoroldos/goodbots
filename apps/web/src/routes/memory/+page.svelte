@@ -6,6 +6,7 @@
   import MemoryPlaces from "#lib/memory/MemoryPlaces.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
+  import PageTitle from "#lib/page/PageTitle.svelte";
   import { followInstall } from "#lib/threads/threads.remote.ts";
 
   // An agent can remember or forget while you read. Before the read below, so a change while it loads counts too.
@@ -18,6 +19,8 @@
 
   const memories = $derived(await listMemories());
 </script>
+
+<PageTitle title="Memory" />
 
 <PageColumn>
   <MemoryFinder {memories} showsPlace label="Find a memory">
