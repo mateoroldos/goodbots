@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { afterNavigate } from "$app/navigation";
+  import UnaskedToday from "#lib/activity/UnaskedToday.svelte";
   import NewAgentForm from "#lib/agents/NewAgentForm.svelte";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
@@ -43,6 +44,7 @@
     </div>
 
     <WaitingOnYou {headline} />
+    <UnaskedToday />
     <RecentThreads />
   {/if}
 </PageColumn>

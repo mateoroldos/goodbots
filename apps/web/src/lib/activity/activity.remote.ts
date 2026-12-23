@@ -8,7 +8,7 @@ import type { Activity } from "@goodbots/domain/activity";
 import { Action } from "@goodbots/domain/activity";
 import type { ApprovalId } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
-import { Array, DateTime, Effect, Option, Schema } from "effect";
+import { Array, DateTime, Effect, Number, Option, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
 import { agentName } from "#lib/agents/agent-name.ts";
 import type { CallLine } from "#lib/tools/call-view.ts";
@@ -42,17 +42,25 @@ const titleOf = (all: ReadonlyArray<{ id: string; title: string }>, id: string) 
     { onNone: () => "one that's gone", onSome: ({ title }) => title },
   );
 
-/** The latest `count` changes in your install, newest first, each said the way you would, and whether there are older ones. */
+/**
+ * The latest `count` changes in your install, newest first, each said the way you would, and whether there are older
+ * ones; or only those agents started without asking you.
+ */
 export const activity = query(
-  Schema.toStandardSchemaV1(Schema.Int.check(Schema.isGreaterThan(0))),
-  (count) =>
+  Schema.toStandardSchemaV1(
+    Schema.Struct({
+      count: Schema.Int.check(Schema.isGreaterThan(0)),
+      unasked: Schema.Boolean,
+    }),
+  ),
+  ({ count, unasked }) =>
     CoreRuntime.run(
       Effect.gen(function* () {
         const log = yield* ActivityLog.Service;
         const approvals = yield* Approvals.Service;
 
         const [entries, agents, projects, threads] = yield* Effect.all([
-          log.latest(count + 1),
+          log.latest(count + 1, unasked ? "ChangeStartedUnasked" : undefined),
           Agents.Service.use((agents) => agents.list),
           Projects.Service.use((projects) => projects.list),
           Threads.Service.use((threads) => threads.list),
@@ -146,6 +154,21 @@ export const activity = query(
         };
       }),
     ),
+);
+
+/** How often agents went ahead without asking you, at a time or after it, and which, by name. */
+export const unaskedSince = query(Schema.toStandardSchemaV1(Schema.DateTimeUtcFromString), (time) =>
+  CoreRuntime.run(
+    Effect.gen(function* () {
+      const counts = yield* ActivityLog.Service.use((log) => log.unaskedSince(time));
+      const agents = yield* Agents.Service.use((agents) => agents.list);
+
+      return {
+        count: Number.sumAll(Array.map(counts, ({ count }) => count)),
+        who: Array.map(counts, ({ actor }) => readable(actorName(agents, actor))),
+      };
+    }),
+  ),
 );
 
 /** How many things changed at a time or after it. */

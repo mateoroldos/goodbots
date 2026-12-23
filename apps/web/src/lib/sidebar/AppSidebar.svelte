@@ -163,7 +163,10 @@
         <SidebarLink href={resolve("/memory")} isActive={page.url.pathname.startsWith("/memory")}>
           <BookmarkSimpleIcon aria-hidden="true" />Memory
         </SidebarLink>
-        <SidebarLink href={resolve("/activity")} isActive={page.url.pathname === "/activity"}>
+        <SidebarLink
+          href={resolve("/activity")}
+          isActive={page.url.pathname.startsWith("/activity")}
+        >
           <PulseIcon aria-hidden="true" />Activity
         </SidebarLink>
       </SidebarMenu>

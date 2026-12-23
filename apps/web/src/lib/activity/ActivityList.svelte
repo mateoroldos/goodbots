@@ -9,6 +9,9 @@
   import { showMore } from "#lib/page/show-more.ts";
   import { clock } from "#lib/time/clock.ts";
 
+  /** Whether it lists only what agents went ahead with without asking you. */
+  let { unasked = false }: { unasked?: boolean } = $props();
+
   const step = 50;
 
   const count = $derived(page.state.shown ?? step);
@@ -18,11 +21,15 @@
   // Before the read below, so a change while it loads reads it again.
   afterActivity(
     // The longer list on its way would miss a change. Untracked, as "Show earlier" reads that list itself.
-    () => untrack(() => [activity(count), ...(isReading ? [activity(count + step)] : [])]),
+    () =>
+      untrack(() => [
+        activity({ count, unasked }),
+        ...(isReading ? [activity({ count: count + step, unasked })] : []),
+      ]),
   );
 
   // One list, read whole, so an older line changes too, such as a request decided elsewhere.
-  const shown = $derived(await activity(count));
+  const shown = $derived(await activity({ count, unasked }));
 
   let hasFailed = $state(false);
 
@@ -36,7 +43,7 @@
 
     try {
       // Read before it shows, so a failure leaves the page as it is. Kit keeps a read that failed: each press reads again.
-      const longer = activity(count + step);
+      const longer = activity({ count: count + step, unasked });
       await longer.refresh();
       await longer;
 
@@ -50,7 +57,11 @@
 </script>
 
 {#if shown.lines.length === 0}
-  <p class="text-muted-foreground">What you and your agents change shows here.</p>
+  <p class="text-muted-foreground">
+    {unasked
+      ? "What agents change outside goodbots without asking you shows here, whether or not it worked."
+      : "What you and your agents change shows here."}
+  </p>
 {/if}
 
 {#each byDay(shown.lines, clock.now) as [day, lines] (day)}
@@ -86,6 +97,6 @@
     tabindex="-1"
     class="text-xs text-muted-foreground outline-none"
   >
-    Nothing happened before that.
+    That's all of it.
   </p>
 {/if}

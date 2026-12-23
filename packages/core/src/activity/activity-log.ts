@@ -1,14 +1,22 @@
-import type { Activity } from "@goodbots/domain/activity";
+import type { Action, Activity, Actor } from "@goodbots/domain/activity";
 import type { TurnId } from "@goodbots/domain/turn";
 import type { DateTime, Effect, Stream } from "effect";
 import { Context } from "effect";
 
+/** How many changes `actor` started without asking you. */
+export interface UnaskedCount {
+  readonly actor: Actor;
+  readonly count: number;
+}
+
 /** What changed in the install. A store writes an entry together with the change it records; a change the database doesn't hold is recorded after it. */
 export interface Interface {
-  /** The newest `count` entries, newest first. */
-  readonly latest: (count: number) => Effect.Effect<ReadonlyArray<Activity>>;
+  /** The newest `count` entries, newest first, or of `kind` alone. */
+  readonly latest: (count: number, kind?: Action["_tag"]) => Effect.Effect<ReadonlyArray<Activity>>;
   /** How many entries were written at `time` or after. */
   readonly countSince: (time: DateTime.Utc) => Effect.Effect<number>;
+  /** How many changes each agent started without asking you, at `time` or after, for those that started some. */
+  readonly unaskedSince: (time: DateTime.Utc) => Effect.Effect<ReadonlyArray<UnaskedCount>>;
   /**
    * How many entries were written since goodbots started, now and after each: every change with activity moves it,
    * so a reader of anything activity records reads it again when it moves.
