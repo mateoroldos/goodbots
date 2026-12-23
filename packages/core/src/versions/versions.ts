@@ -1,4 +1,4 @@
-import type { Activity, Attribution } from "@goodbots/domain/activity";
+import type { Activity, AgentSave, Attribution } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { VersionDiff, VersionPage } from "@goodbots/domain/version";
@@ -31,11 +31,12 @@ export interface Interface {
     by: Attribution,
   ) => Effect.Effect<Option.Option<CommitId>, VersionNotFound | SaveRefused>;
   /**
-   * Runs `write`, which writes a new agent's file, and saves the file as a new version by `by`'s actor that names `by`'s
+   * Runs `write`, which writes the agent's file, and saves the file as a new version by `by`'s actor that names `by`'s
    * activity. Edits made outside goodbots are saved as a version first. When the file can't become a version, it is
-   * taken back. Answers the version: with History off there is none, and the file is written all the same.
+   * put back as it was. Answers the version: with History off there is none, and the file is written all the same.
    */
   readonly save: <E>(
+    did: AgentSave,
     agentId: AgentId,
     by: Attribution,
     write: Effect.Effect<void, E>,
@@ -55,7 +56,7 @@ export const none: Interface = {
   of: () => Effect.succeed({ versions: [], hasMore: false }),
   diff: (_, versionId) => Effect.fail(new VersionNotFound({ versionId })),
   restore: (_, versionId) => Effect.fail(new VersionNotFound({ versionId })),
-  save: (_, __, write) => Effect.as(write, Option.none()),
+  save: (_, __, ___, write) => Effect.as(write, Option.none()),
   recorded: Effect.succeed([]),
 };
 

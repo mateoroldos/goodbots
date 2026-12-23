@@ -41,6 +41,12 @@ export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
             Effect.mapError(() => new AgentNotFound({ agentId })),
           ),
         create: () => Effect.void,
+        open: (agentId) =>
+          Effect.fromOption(Array.findFirst(agents, ({ id }) => id === agentId)).pipe(
+            Effect.map((agent) => ({ agent, instructions: "You plan trips.", digest: "now" })),
+            Effect.mapError(() => new AgentNotFound({ agentId })),
+          ),
+        edit: () => Effect.void,
       }),
     ),
   );

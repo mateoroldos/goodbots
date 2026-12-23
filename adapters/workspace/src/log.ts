@@ -1,5 +1,5 @@
 import type { Activity } from "@goodbots/domain/activity";
-import { ActivityId, Actor, agentCreated, agentRestored } from "@goodbots/domain/activity";
+import { ActivityId, Actor, AgentSave, agentRestored, agentSaved } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import type { Change, VersionDiff, VersionPage } from "@goodbots/domain/version";
@@ -8,6 +8,8 @@ import { Array, Effect, Option, Record, Schema, String } from "effect";
 
 /** Runs git in the workspace and answers what it printed. */
 type Git = (args: ReadonlyArray<string>) => Effect.Effect<string, { readonly message: string }>;
+
+const isSave = Schema.is(AgentSave);
 
 /** How many versions a page holds. */
 const pageSize = 20;
@@ -136,7 +138,7 @@ const Told = Schema.Struct({
   at: Schema.DateTimeUtcFromString,
   activityId: ActivityId,
   /** What it did: the version it restored, or the kind of change. */
-  did: Schema.Union([CommitId, Schema.Literal("AgentCreated")]),
+  did: Schema.Union([CommitId, AgentSave]),
   agentId: AgentId,
 });
 
@@ -196,8 +198,8 @@ export const recorded = (git: Git) =>
               const { activityId, agentId, at, did, version } = change;
               const by = { activityId, actor };
 
-              return did === "AgentCreated"
-                ? agentCreated(agentId, Option.some(version), at, by)
+              return isSave(did)
+                ? agentSaved(did, agentId, Option.some(version), at, by)
                 : agentRestored({ agentId, restored: did, version }, at, by);
             }),
           );

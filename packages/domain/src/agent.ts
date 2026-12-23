@@ -69,6 +69,12 @@ export class AgentIdTaken extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("AgentIdTaken", { agentId: AgentId }, { httpApiStatus: 409 }) {}
 
+/** The agent's file isn't the one you opened, so saving over it would lose what it says now. */
+export class AgentChanged extends Schema.TaggedError<
+  AgentChanged,
+  { readonly brand: unique symbol }
+>()("AgentChanged", { agentId: AgentId }, { httpApiStatus: 409 }) {}
+
 /** A name no id comes from. */
 export class AgentIdMissing extends Schema.TaggedError<
   AgentIdMissing,
