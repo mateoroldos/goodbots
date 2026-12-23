@@ -194,7 +194,10 @@ export const make = Effect.gen(function* () {
       }),
     );
 
-  return { authorize, save };
+  /** Whether there is a sign-in to sign requests with. It isn't read, so it may have run out. */
+  const isSignedIn = Effect.orElseSucceed(fileSystem.exists(path), () => false);
+
+  return { authorize, isSignedIn, save };
 });
 
 const DeviceCode = Schema.Struct({
