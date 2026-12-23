@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import AgentHistory from "#lib/agents/AgentHistory.svelte";
+  import AgentVersions from "#lib/agents/AgentVersions.svelte";
   import { agentTools, listAgents } from "#lib/agents/agents.remote.ts";
 
   const agentId = $derived(page.params.agentId ?? "");
@@ -33,6 +33,6 @@
   </hgroup>
 
   {#key agentId}
-    <AgentHistory {agentId} />
+    <div><AgentVersions {agentId} name={agent?.name ?? agentId} /></div>
   {/key}
 </div>
