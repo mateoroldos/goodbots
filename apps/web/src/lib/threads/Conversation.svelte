@@ -17,6 +17,7 @@
   import type { ToolLine } from "#lib/threads/lines.ts";
   import { conversation, followInstall } from "#lib/threads/threads.remote.ts";
   import { afterRevision } from "#lib/threads/after-revision.svelte.ts";
+  import ConnectInThread from "#lib/threads/ConnectInThread.svelte";
   import InView from "#lib/threads/InView.svelte";
   import ReplyBox from "#lib/threads/ReplyBox.svelte";
   import ThreadHeader from "#lib/threads/ThreadHeader.svelte";
@@ -71,6 +72,8 @@
       .toSorted((one, other) => (one.id < other.id ? -1 : 1)),
   );
 
+  const lastOfYours = $derived(thread.lines.findLast(({ kind }) => kind === "yours")?.text ?? "");
+
   const reply = untrack(() => unsentReply(threadId).form);
 
   const isWriting = $derived((reply.fields.text.value() ?? "").trim() !== "");
@@ -110,6 +113,9 @@
               Say what you need. {thread.agent} answers here.
             </p>
           {/each}
+          {#if thread.needsModel}
+            <ConnectInThread {threadId} unanswered={lastOfYours} {isWriting} />
+          {/if}
         </MessageScrollerContent>
       </MessageScrollerViewport>
       <MessageScrollerButton />
