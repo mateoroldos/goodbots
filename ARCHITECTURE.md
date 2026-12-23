@@ -25,7 +25,7 @@ Domain and core never import SQL, git, a model SDK or a provider's client.
 - Each thread runs one turn at a time. A message that arrives during a turn waits for it to end.
 - A turn runs on when the page that sent it closes; it ends interrupted only when you stop it or goodbots stops, and keeps what the agent had written.
 - Schedules live in the database and run inside the server.
-- Connections sit behind ports, so one that needs its own process (a WhatsApp Web socket, a coding agent over ACP) can move out without changing core.
+- Connections sit behind ports, so one that needs its own process can move out without changing core.
 
 ## Install
 

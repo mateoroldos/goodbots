@@ -2,7 +2,7 @@
 
 Read [VISION.md](VISION.md) for purpose and scope before adding a concept, screen or connection, [ARCHITECTURE.md](ARCHITECTURE.md) before changing package boundaries or storage, and [DESIGN.md](DESIGN.md) before changing anything a user sees.
 
-Write code, docs and UI copy in English. Use the vision's names for concepts (Project, Agent, Thread, Model, Connection, Rule, Approval, Proposal, Version, Activity), never synonyms.
+Write code, docs and UI copy in English. Use the vision's names for concepts (Project, Agent, Thread, Model, Connection, Channel, Rule, Approval, Proposal, Version, Activity), never synonyms.
 
 ## Commands
 

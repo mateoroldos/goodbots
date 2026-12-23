@@ -16,7 +16,8 @@ You don't ask an assistant one question at a time. You give an agent a project: 
 | Agent      | An instruction file you write, with the connections and permissions it may use  |
 | Thread     | A conversation between you and an agent in the app, usually inside a project    |
 | Model      | The language model an agent thinks with, from any provider: a key, never a rule |
-| Connection | A door to the outside: a messaging app, email, a drive, GitHub, a coding agent  |
+| Connection | A service agents use, over MCP: email, a drive, GitHub, a messaging app         |
+| Channel    | Where you talk to goodbots besides the app, such as Telegram                    |
 | Rule       | What an agent may do with a tool: run, ask after outside text, ask, or never    |
 | Approval   | An action waiting on you: what it does, why, and what it allows                 |
 | Proposal   | An agent's suggested change to its own instructions, shown as a diff            |
@@ -34,7 +35,7 @@ When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights s
 - Any agent can ask you through goodbots, not only yours: Claude Code or another harness sends its tool call and waits on your answer.
 - Agents are text files you write. They learn by proposing a diff; they never edit themselves.
 - Every action lands in the project's activity, with the rule that allowed it.
-- The core knows no provider. WhatsApp, Gmail and Claude Code are connections like any other.
+- The core knows no provider. Gmail and GitHub are connections like any other.
 - Home starts with writing, and what needs you is always in sight. Clarity beats features.
 - Self-hosted first: your data, agents and keys stay with you. The source is public under the FSL; each release becomes Apache 2.0 after two years.
 
@@ -50,3 +51,4 @@ When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights s
 - Agents that edit themselves
 - Teams, multiple users, a hosted cloud, serverless
 - A marketplace of agents or connections
+- Channels: you talk to goodbots in the app
