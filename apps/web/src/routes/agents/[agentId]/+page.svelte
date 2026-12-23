@@ -12,18 +12,12 @@
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
-  import { followInstall } from "#lib/threads/threads.remote.ts";
 
   const agentId = $derived(page.params.agentId ?? "");
 
   // The layout refreshes the agents; a version restored in another tab changes these too. Before the reads below, so a
   // change while they load counts.
-  const followed = $derived(await followInstall());
-
-  afterActivity(
-    () => followed,
-    () => [agentInstructions(agentId), agentTools(agentId)],
-  );
+  afterActivity(() => [agentInstructions(agentId), agentTools(agentId)]);
 
   const agent = $derived((await listAgents()).find(({ id }) => id === agentId));
 </script>

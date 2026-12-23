@@ -10,15 +10,9 @@
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import { getProject } from "#lib/projects/projects.remote.ts";
-  import { followInstall } from "#lib/threads/threads.remote.ts";
 
   // An agent can remember or forget while you read. Before the read below, so a change while it loads counts too.
-  const followed = $derived(await followInstall());
-
-  afterActivity(
-    () => followed,
-    () => [listMemories()],
-  );
+  afterActivity(() => [listMemories()]);
 
   const place = $derived(page.params.place ?? "");
   const project = $derived(place === "everywhere" ? undefined : await getProject(place));
