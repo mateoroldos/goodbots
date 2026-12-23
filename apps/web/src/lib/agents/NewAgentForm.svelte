@@ -1,13 +1,16 @@
 <script lang="ts">
+  import { hydratable } from "svelte";
   import AgentForm from "#lib/agents/AgentForm.svelte";
-  import { createAgent } from "#lib/agents/agents.remote.ts";
+  import { createAgent, listAgents } from "#lib/agents/agents.remote.ts";
   import { shuffled } from "#lib/agents/face-choices.ts";
+  import { startingName } from "#lib/agents/starting-names.ts";
 
   // Of this page alone, so what you typed goes when you leave it.
   const form = createAgent.for("new");
 
   const start = {
-    name: "",
+    // The server's choice, so the page the browser takes over shows the same one.
+    name: await hydratable("agent-name", async () => startingName(await listAgents())),
     face: shuffled(),
     instructions:
       "You are my personal agent. You help plan trips, keep projects moving and draft messages.\n\nAnswer in the language you are written to. Be brief: a few sentences, unless asked for more.",

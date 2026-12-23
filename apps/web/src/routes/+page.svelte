@@ -1,9 +1,27 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { afterNavigate } from "$app/navigation";
+  import NewAgentForm from "#lib/agents/NewAgentForm.svelte";
+  import { listAgents } from "#lib/agents/agents.remote.ts";
+  import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
+  import { isFirstRun } from "#lib/first-run/first-step.ts";
+  import FirstRun from "#lib/first-run/FirstRun.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
-  import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
-  import RecentThreads from "#lib/threads/RecentThreads.svelte";
   import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
+  import RecentThreads from "#lib/threads/RecentThreads.svelte";
+  import { listThreads } from "#lib/threads/threads.remote.ts";
+
+  const threads = $derived(await listThreads());
+
+  const agents = $derived(await listAgents());
+
+  // Read again only as you come here: the box you write your first message in stays until it opens the thread.
+  let isStarting = $state(untrack(() => isFirstRun({ agents, threads })));
+
+  afterNavigate(() => {
+    isStarting = isFirstRun({ agents, threads });
+  });
 
   let headline = $state<HTMLElement>();
 </script>
@@ -11,11 +29,20 @@
 <svelte:head><title>goodbots</title></svelte:head>
 
 <PageColumn>
-  <div class="grid grid-cols-1 gap-8 max-sm:gap-6">
-    <Headline bind:ref={headline}>What should we work on?</Headline>
-    <NewThreadBox />
-  </div>
+  {#if isStarting}
+    <FirstRun />
+  {:else}
+    <div class="grid grid-cols-1 gap-8 max-sm:gap-6">
+      {#if agents.length === 0}
+        <Headline bind:ref={headline}>No agent works for you</Headline>
+        <NewAgentForm />
+      {:else}
+        <Headline bind:ref={headline}>What should we work on?</Headline>
+        <NewThreadBox />
+      {/if}
+    </div>
 
-  <WaitingOnYou {headline} />
-  <RecentThreads />
+    <WaitingOnYou {headline} />
+    <RecentThreads />
+  {/if}
 </PageColumn>

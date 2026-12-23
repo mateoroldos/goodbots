@@ -9,17 +9,27 @@ import { Actor } from "@goodbots/domain/activity";
 import { AgentDraft, AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Schema, SchemaGetter } from "effect";
+import { isFirstRun } from "#lib/first-run/first-step.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 
-/** The agents you can start a thread with, each with its face, if its file has one. */
+/** The agents you can start a thread with, each with its face, if its file has one, and whether it names its model. */
 export const listAgents = query(() =>
   CoreRuntime.run(
     Agents.Service.use((agents) => agents.list).pipe(
-      Effect.map(Array.map(({ id, name, face }) => ({ id, name, face }))),
+      Effect.map(
+        Array.map(({ id, name, face, model }) => ({
+          id,
+          name,
+          face,
+          hasOwnModel: model !== undefined,
+        })),
+      ),
     ),
   ),
 );
+
+export type ListedAgent = Awaited<ReturnType<typeof listAgents>>[number];
 
 /**
  * The tools a thread offers an agent, as its rules and what the install has set up leave them: each with its rule, the
@@ -58,10 +68,23 @@ const Written = Schema.Struct({
   ),
 });
 
-/** Creates an agent and opens its page, where you can write to it. */
+/** Creates an agent and goes where you can write to it: its page, or Home for the first one, which goes on from there. */
 export const createAgent = form(Schema.toStandardSchemaV1(Written), (draft, issue) =>
   CoreRuntime.run(
-    History.Service.use((history) => history.create(draft, Actor.cases.You.make({}))),
+    Effect.gen(function* () {
+      const history = yield* History.Service;
+      const agents = yield* Agents.Service;
+      const threads = yield* Threads.Service;
+
+      const agentId = yield* history.create(draft, Actor.cases.You.make({}));
+
+      const isStarting = isFirstRun({
+        agents: yield* agents.list,
+        threads: yield* threads.list,
+      });
+
+      return isStarting ? resolve("/") : resolve("/agents/[agentId]", { agentId });
+    }),
     (failure) =>
       Match.valueTags(failure, {
         AgentIdMissing: () =>
@@ -74,10 +97,10 @@ export const createAgent = form(Schema.toStandardSchemaV1(Written), (draft, issu
           ),
         SaveRefused: ({ reason }) => invalid(reason),
       }),
-  ).then((agentId) =>
+  ).then((next) =>
     listAgents()
       .refresh()
-      .then(() => redirect(303, resolve("/agents/[agentId]", { agentId }))),
+      .then(() => redirect(303, next)),
   ),
 );
 
