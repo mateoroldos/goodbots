@@ -1,13 +1,14 @@
-import { error } from "@sveltejs/kit";
-import { command, query } from "$app/server";
+import { error, invalid, redirect } from "@sveltejs/kit";
+import { resolve } from "$app/paths";
+import { command, form, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { History } from "@goodbots/core/history";
 import { Threads } from "@goodbots/core/threads";
 import { Versions } from "@goodbots/core/versions";
 import { Actor } from "@goodbots/domain/activity";
-import { AgentId } from "@goodbots/domain/agent";
+import { AgentDraft, AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
-import { Array, DateTime, Effect, Match, Schema } from "effect";
+import { Array, DateTime, Effect, Match, Schema, SchemaGetter } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 
@@ -41,9 +42,43 @@ export const agentInstructions = query(Schema.toStandardSchemaV1(AgentId), (agen
   ),
 );
 
-/** Where to save a first agent's file. */
-export const agentFolder = query(() =>
-  CoreRuntime.run(Agents.Service.use((agents) => Effect.succeed(agents.folder))),
+/** What you write in an agent's form. */
+const Written = Schema.Struct({
+  ...AgentDraft.fields,
+  name: Schema.Trim.check(Schema.isNonEmpty({ message: "Give your agent a name." })),
+  // A form sends its lines as Windows ends them.
+  instructions: Schema.Trim.pipe(
+    Schema.decode({
+      decode: SchemaGetter.transform((text: string) => text.replaceAll("\r\n", "\n")),
+      encode: SchemaGetter.passthrough(),
+    }),
+  ).check(
+    Schema.isNonEmpty({ message: "Say what it's for, in a line or more." }),
+    Schema.isMaxLength(200_000, { message: "That's too long: 200,000 characters at most." }),
+  ),
+});
+
+/** Creates an agent and opens its page, where you can write to it. */
+export const createAgent = form(Schema.toStandardSchemaV1(Written), (draft, issue) =>
+  CoreRuntime.run(
+    History.Service.use((history) => history.create(draft, Actor.cases.You.make({}))),
+    (failure) =>
+      Match.valueTags(failure, {
+        AgentIdMissing: () =>
+          invalid(
+            issue.name("Use at least one letter from a to z, or a digit: its file takes the name."),
+          ),
+        AgentIdTaken: ({ agentId }) =>
+          invalid(
+            issue.name(`The file agents/${agentId}.md is there already. Choose another name.`),
+          ),
+        SaveRefused: ({ reason }) => invalid(reason),
+      }),
+  ).then((agentId) =>
+    listAgents()
+      .refresh()
+      .then(() => redirect(303, resolve("/agents/[agentId]", { agentId }))),
+  ),
 );
 
 /** The versions that changed an agent's file, newest first: the first page, or the one after the version `after`. */

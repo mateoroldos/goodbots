@@ -16,8 +16,6 @@ export interface Definition {
 
 /** The agents you defined. Each read sees the workspace as it is now. */
 export interface Interface {
-  /** Where an agent's file goes, as an absolute path, for telling you. */
-  readonly folder: string;
   readonly list: Effect.Effect<ReadonlyArray<Agent>>;
   readonly get: (agentId: AgentId) => Effect.Effect<Definition, AgentNotFound>;
   /** Writes a new agent's file, and never over another. Run it through `Versions.save`, so it becomes a version. */

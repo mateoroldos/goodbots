@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { resolve } from "$app/paths";
+  import PlusIcon from "phosphor-svelte/lib/PlusIcon";
+  import { Button } from "@goodbots/ui/ui/button";
   import AgentTile from "#lib/agents/AgentTile.svelte";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import FirstAgent from "#lib/agents/FirstAgent.svelte";
@@ -12,15 +15,22 @@
 <PageTitle title="Agents" />
 
 <PageColumn>
-  <Headline>
-    {#if agents.length === 0}
-      No agent works for you yet
-    {:else if agents.length === 1}
-      One agent works for you
-    {:else}
-      {agents.length} agents work for you
+  <header class="flex items-center justify-between gap-4">
+    <Headline>
+      {#if agents.length === 0}
+        No agent works for you yet
+      {:else if agents.length === 1}
+        One agent<span class="max-sm:hidden">&nbsp;works for you</span>
+      {:else}
+        {agents.length} agents<span class="max-sm:hidden">&nbsp;work for you</span>
+      {/if}
+    </Headline>
+    {#if agents.length > 0}
+      <Button href={resolve("/new-agent")} variant="outline" class="max-sm:h-11">
+        <PlusIcon aria-hidden="true" />New agent
+      </Button>
     {/if}
-  </Headline>
+  </header>
 
   {#if agents.length === 0}
     <FirstAgent />

@@ -1,17 +1,11 @@
 <script lang="ts">
-  import { agentFolder } from "#lib/agents/agents.remote.ts";
-
-  const folder = $derived(await agentFolder());
-
-  const example = "---\nname: Randal\n---\n\nYou are Randal, a personal agent. Be brief.";
+  import { resolve } from "$app/paths";
+  import { Button } from "@goodbots/ui/ui/button";
 </script>
 
-<div class="grid grid-cols-1 content-start gap-3">
-  <p class="font-medium">Create your first agent</p>
+<div class="grid grid-cols-1 justify-items-start gap-4">
   <p class="text-muted-foreground">
-    An agent is a text file you write. Save this one as <code class="wrap-anywhere"
-      >{folder}/randal.md</code
-    >, change what you like, and reload the page.
+    An agent has a name, a face and instructions you write. Create one to start a thread with it.
   </p>
-  <pre class="overflow-x-auto rounded-md bg-muted p-4 text-sm">{example}</pre>
+  <Button href={resolve("/new-agent")} class="max-sm:h-11">Create your first agent</Button>
 </div>
