@@ -2,9 +2,10 @@ import { ActivityId, agentRestored, agentSaved } from "@goodbots/domain/activity
 import type { Actor } from "@goodbots/domain/activity";
 import type { AgentDraft, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
 import { AgentChanged, AgentId, agentIdOf } from "@goodbots/domain/agent";
+import type { RuleChange } from "@goodbots/domain/rule";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { SaveRefused, VersionNotFound } from "@goodbots/domain/version";
-import { Context, DateTime, Effect, Equal, Layer, Option } from "effect";
+import { Context, DateTime, Effect, Equal, Layer, Option, Record } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ActivityLog } from "../activity/activity-log.ts";
 import { Agents } from "../agents/agents.ts";
@@ -28,6 +29,15 @@ export interface Interface {
     agentId: AgentId,
     draft: AgentDraft,
     digest: string,
+    actor: Actor,
+  ) => Effect.Effect<boolean, AgentNotFound | AgentChanged | SaveRefused>;
+  /**
+   * Changes one tool's rule in the agent's file, recorded as `actor`'s activity, unless the file no longer has the rule
+   * you changed it from. False when it has the new one already, so nothing is written.
+   */
+  readonly setRule: (
+    agentId: AgentId,
+    change: RuleChange,
     actor: Actor,
   ) => Effect.Effect<boolean, AgentNotFound | AgentChanged | SaveRefused>;
   /**
@@ -105,6 +115,18 @@ export const layer = Layer.effect(
     // A version made just before goodbots stopped, or while the database failed, has no entry: it gets it now.
     yield* Effect.forEach(yield* versions.recorded, log.record);
 
+    /** Runs `write`, a change to the agent's file, as a version and its activity. */
+    const saveEdit = Effect.fnUntraced(function* <E>(
+      agentId: AgentId,
+      actor: Actor,
+      write: Effect.Effect<void, E>,
+    ) {
+      const by = { activityId: ActivityId.fromUuid(yield* random.uuidV7()), actor };
+      const version = yield* versions.save("AgentEdited", agentId, by, write);
+
+      yield* log.record(agentSaved("AgentEdited", agentId, version, yield* DateTime.now, by));
+    });
+
     const edit = Effect.fn("History.edit")(function* (
       agentId: AgentId,
       draft: AgentDraft,
@@ -123,21 +145,33 @@ export const layer = Layer.effect(
         return false;
       }
 
-      const by = { activityId: ActivityId.fromUuid(yield* random.uuidV7()), actor };
-
-      const version = yield* versions.save(
-        "AgentEdited",
-        agentId,
-        by,
-        agents.edit(agentId, draft, digest),
-      );
-
-      yield* log.record(agentSaved("AgentEdited", agentId, version, yield* DateTime.now, by));
+      yield* saveEdit(agentId, actor, agents.edit(agentId, draft, digest));
 
       return true;
     }, Effect.uninterruptible);
 
-    return Service.of({ create, edit, restore });
+    const setRule = Effect.fn("History.setRule")(function* (
+      agentId: AgentId,
+      change: RuleChange,
+      actor: Actor,
+    ) {
+      const { agent, digest } = yield* agents.open(agentId);
+      const now = Option.getOrUndefined(Record.get(agent.rules ?? {}, change.tool));
+
+      if (now === change.to) {
+        return false;
+      }
+
+      if (now !== change.from) {
+        return yield* new AgentChanged({ agentId });
+      }
+
+      yield* saveEdit(agentId, actor, agents.setRule(agentId, change, digest));
+
+      return true;
+    }, Effect.uninterruptible);
+
+    return Service.of({ create, edit, setRule, restore });
   }),
 );
 

@@ -5,6 +5,7 @@ import { Versions } from "@goodbots/core/versions";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import type { Attribution } from "@goodbots/domain/activity";
 import { Action, ActivityId, Actor, agentRestored } from "@goodbots/domain/activity";
+import type { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, Effect, Layer, Option, Ref } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
@@ -144,6 +145,38 @@ it.effect("records an edit once, and none of what the file says already or no lo
     );
   }).pipe(Effect.provide(historyNoting(asked)));
 });
+
+it.effect(
+  "records a rule's change once, and none when the file has the rule or another than you saw",
+  () => {
+    const asked = Ref.makeUnsafe<ReadonlyArray<Attribution>>([]);
+    const careful = { ...randal, rules: { Forget: "ask" } as const };
+
+    return Effect.gen(function* () {
+      const history = yield* History.Service;
+      const log = yield* ActivityLog.Service;
+      const you = Actor.cases.You.make({});
+
+      const set = (from: Rule | undefined, to: Rule | undefined, tool = "Forget") =>
+        history.setRule(randal.id, { tool, from, to }, you);
+
+      const same = yield* set("never", "ask");
+      const late = yield* Effect.flip(set(undefined, "never"));
+      const changed = yield* set("ask", undefined);
+      // Every object has a `constructor`, which is no rule.
+      const none = yield* set(undefined, undefined, "constructor");
+
+      assert.deepStrictEqual(
+        [same, late._tag, changed, none],
+        [false, "AgentChanged", true, false],
+      );
+      assert.deepStrictEqual(
+        Array.map(yield* log.latest(10), ({ action }) => action),
+        [Action.cases.AgentEdited.make({ agentId: randal.id, version: made })],
+      );
+    }).pipe(Effect.provide(historyNoting(asked, agentsOnly(careful))));
+  },
+);
 
 /** A restore the workspace holds as a version, whose activity the database may lack. */
 const unrecorded = agentRestored({ agentId: randal.id, restored: older, version: made }, noon, {

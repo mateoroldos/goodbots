@@ -51,6 +51,7 @@ export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
             Effect.mapError(() => new AgentNotFound({ agentId })),
           ),
         edit: () => Effect.void,
+        setRule: () => Effect.void,
       }),
     ),
   );

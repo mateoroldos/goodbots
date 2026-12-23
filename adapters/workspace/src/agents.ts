@@ -4,6 +4,7 @@ import type { AgentDraft } from "@goodbots/domain/agent";
 import { Agent, AgentChanged, AgentId, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
 import { Face } from "@goodbots/domain/face";
 import { SaveRefused } from "@goodbots/domain/version";
+import type { RuleChange } from "@goodbots/domain/rule";
 import { defaultKey } from "@goodbots/domain/rule";
 import {
   Array,
@@ -187,6 +188,30 @@ const edited = (content: string, opened: AgentDraft, draft: AgentDraft) => {
 };
 
 /**
+ * `content`, an agent's file, with the rule `to` for `tool`, or without the tool's line. The rest stays as in `edited`.
+ * None when the rules aren't written as lines of their own, or the file isn't UTF-8.
+ */
+const withRule = (content: string, { tool, to }: Pick<RuleChange, "tool" | "to">) => {
+  const [, header = "", body = ""] = frontMatter.exec(content) ?? [];
+  const fields = parseDocument(header, { intAsBigInt: true });
+  const rules = fields.get("rules", true);
+
+  if (content.includes("\uFFFD") || (rules !== undefined && !isMap(rules))) {
+    return Option.none();
+  }
+
+  if (to !== undefined) {
+    fields.setIn(["rules", tool], to);
+  } else if (rules?.items.length === 1 && rules.has(tool)) {
+    fields.delete("rules");
+  } else {
+    rules?.delete(tool);
+  }
+
+  return Option.some(`---\n${fields.toString({ lineWidth: 0 })}---\n${body}`);
+};
+
+/**
  * What the reader reads in `workspace`: each `agents/<id>.md` whose name doesn't start with a dot and is an `AgentId`,
  * that is a plain file a version can hold and that parses, in order of name; and each file it skips, with the reason.
  * History asks the same question, so a version is judged by the files that were read.
@@ -326,6 +351,55 @@ export const layer = (options: Options) =>
         );
       });
 
+      /**
+       * Puts `change`'s text in place of the agent's file, while the file still holds what `digest` names. Refused
+       * unless it reads as the agent `wanted`.
+       */
+      const rewrite = Effect.fnUntraced(function* (
+        agentId: AgentId,
+        digest: string,
+        change: () => Option.Option<string>,
+        wanted: Agent,
+      ) {
+        const file = path.join(folder, `${agentId}.md`);
+
+        const next = yield* Effect.try(change).pipe(
+          Effect.flatMap(Effect.fromOption),
+          Effect.tap((next) =>
+            Effect.filterOrFail(
+              parse(`${agentId}.md`, agentId, next),
+              (read) => Equal.equals(read.agent, wanted) && Buffer.byteLength(next) <= maxBytes,
+            ),
+          ),
+          Effect.mapError(
+            () =>
+              new SaveRefused({
+                reason: `goodbots can't write this into agents/${agentId}.md without losing part of it. Edit the file yourself.`,
+              }),
+          ),
+        );
+
+        // Written whole beside the workspace's files, then moved into place in one step.
+        const temporary = yield* Effect.orDie(
+          fileSystem.makeTempDirectoryScoped({ directory: options.folder, prefix: ".goodbots-" }),
+        );
+
+        const written = path.join(temporary, "agent.md");
+
+        yield* Effect.orDie(
+          Effect.gen(function* () {
+            yield* fileSystem.writeFileString(written, next);
+            yield* fileSystem.chmod(written, (yield* fileSystem.stat(file)).mode & 0o777);
+          }),
+        );
+
+        if (digestOf((yield* openFile(agentId)).content) !== digest) {
+          return yield* new AgentChanged({ agentId });
+        }
+
+        yield* Effect.orDie(fileSystem.rename(written, file));
+      }, Effect.scoped);
+
       return Agents.Service.of({
         list: Effect.map(
           readAll,
@@ -361,50 +435,29 @@ export const layer = (options: Options) =>
         }),
         edit: Effect.fn("Agents.edit")(function* (agentId, draft, digest) {
           const { content, agent, instructions } = yield* openFile(agentId);
-          const file = path.join(folder, `${agentId}.md`);
 
-          const next = yield* Effect.try(() =>
-            edited(content, { ...agent, instructions }, draft),
-          ).pipe(
-            Effect.flatMap(Effect.fromOption),
-            Effect.tap((next) =>
-              Effect.filterOrFail(
-                parse(`${agentId}.md`, agentId, next),
-                (read) =>
-                  Equal.equals(read.agent, {
-                    ...Struct.omit(agent, ["face"]),
-                    ...Struct.omit(draft, ["instructions"]),
-                  }) && Buffer.byteLength(next) <= maxBytes,
-              ),
-            ),
-            Effect.mapError(
-              () =>
-                new SaveRefused({
-                  reason: `goodbots can't write this into agents/${agentId}.md without losing part of it. Edit the file yourself.`,
-                }),
-            ),
+          yield* rewrite(
+            agentId,
+            digest,
+            () => edited(content, { ...agent, instructions }, draft),
+            {
+              ...Struct.omit(agent, ["face"]),
+              ...Struct.omit(draft, ["instructions"]),
+            },
           );
+        }),
+        setRule: Effect.fn("Agents.setRule")(function* (agentId, change, digest) {
+          const { content, agent } = yield* openFile(agentId);
+          const { tool, to } = change;
 
-          // Written whole beside the workspace's files, then moved into place in one step.
-          const temporary = yield* Effect.orDie(
-            fileSystem.makeTempDirectoryScoped({ directory: options.folder, prefix: ".goodbots-" }),
-          );
+          const others = Record.remove(agent.rules ?? {}, tool);
+          const rules = to === undefined ? others : { ...others, [tool]: to };
 
-          const written = path.join(temporary, "agent.md");
-
-          yield* Effect.orDie(
-            Effect.gen(function* () {
-              yield* fileSystem.writeFileString(written, next);
-              yield* fileSystem.chmod(written, (yield* fileSystem.stat(file)).mode & 0o777);
-            }),
-          );
-
-          if (digestOf((yield* openFile(agentId)).content) !== digest) {
-            return yield* new AgentChanged({ agentId });
-          }
-
-          yield* Effect.orDie(fileSystem.rename(written, file));
-        }, Effect.scoped),
+          yield* rewrite(agentId, digest, () => withRule(content, change), {
+            ...Struct.omit(agent, ["rules"]),
+            ...(!Record.isEmptyRecord(rules) && { rules }),
+          });
+        }),
       });
     }),
   );

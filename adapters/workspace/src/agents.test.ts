@@ -290,3 +290,81 @@ it.effect.each([
     }),
   ),
 );
+
+const front = "---\nname: Mia # me\nsteps: 3\n";
+
+it.effect.each([
+  {
+    what: "changes a tool's line",
+    held: `${front}rules:\n  # Careful.\n  Forget: ask # always\n  default: ask\n---\n\nHi.\n`,
+    to: "never",
+    now: `${front}rules:\n  # Careful.\n  Forget: never # always\n  default: ask\n---\n\nHi.\n`,
+  },
+  {
+    what: "adds one after the others",
+    held: `${front}rules:\n  default: ask\n---\nHi.\n`,
+    to: "allow",
+    now: `${front}rules:\n  default: ask\n  Forget: allow\n---\nHi.\n`,
+  },
+  {
+    what: "adds the first",
+    held: `${front}---\nHi.\n`,
+    to: "ask",
+    now: `${front}rules:\n  Forget: ask\n---\nHi.\n`,
+  },
+  {
+    what: "takes one out",
+    held: `${front}rules:\n  Forget: ask\n  default: ask\n---\nHi.\n`,
+    to: undefined,
+    now: `${front}rules:\n  default: ask\n---\nHi.\n`,
+  },
+  {
+    what: "that isn't there takes no other out",
+    held: `${front}rules:\n  default: ask\n---\nHi.\n`,
+    to: undefined,
+    now: `${front}rules:\n  default: ask\n---\nHi.\n`,
+  },
+  {
+    what: "takes the last one out",
+    held: `${front}rules:\n  Forget: ask\n---\nHi.\n`,
+    to: undefined,
+    now: `${front}---\nHi.\n`,
+  },
+] as const)("a rule $what, and the rest of the file stays", ({ held, to, now }) =>
+  withMia((file) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const agents = yield* Agents.Service;
+
+      yield* fileSystem.writeFileString(file, held);
+
+      const { digest } = yield* agents.open(mia);
+
+      yield* agents.setRule(mia, { tool: "Forget", to }, digest);
+
+      assert.strictEqual(yield* fileSystem.readFileString(file), now);
+    }),
+  ),
+);
+
+it.effect("refuses a rule that would change another tool's too, and leaves the file", () =>
+  withMia((file) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const agents = yield* Agents.Service;
+
+      const held = "---\nname: Mia\nrules:\n  Forget: &r ask\n  Remember: *r\n---\nHi.\n";
+
+      yield* fileSystem.writeFileString(file, held);
+
+      const { digest } = yield* agents.open(mia);
+
+      const refused = yield* Effect.flip(
+        agents.setRule(mia, { tool: "Forget", to: "allow" }, digest),
+      );
+
+      assert.strictEqual(refused._tag, "SaveRefused");
+      assert.strictEqual(yield* fileSystem.readFileString(file), held);
+    }),
+  ),
+);

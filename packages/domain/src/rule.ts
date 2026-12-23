@@ -16,6 +16,14 @@ export const Rules = Schema.Record(Schema.String, Rule);
 
 export type Rules = typeof Rules.Type;
 
+/** One tool's own line in an agent's file, as you change it. A side without a rule is a file without the line. */
+export interface RuleChange {
+  readonly tool: string;
+  /** The line you saw when you changed it. */
+  readonly from: Rule | undefined;
+  readonly to: Rule | undefined;
+}
+
 /**
  * The install's rules, from `goodbots.yaml`; `unreadable` while goodbots can't tell what they are, because the file
  * or its `rules:` block can't be read. Then every tool asks, unless its agent never may use it, since a `never` may be among the lines it can't see.
