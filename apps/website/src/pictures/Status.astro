@@ -1,0 +1,35 @@
+---
+import FolderIcon from "phosphor-svelte/lib/FolderIcon";
+
+// The long thread on the left, out of focus; what you read instead on the right.
+const thread = [
+  { you: true, text: "Plan a trip to Rio for three, in March. Start with the flights." },
+  { did: "Searched the web, read 4 pages", text: "Sofi would leave from Buenos Aires with you, or meet you there. Which one?" },
+  { you: true, text: "She flies from Córdoba." },
+  { did: "Remembered one thing, read 3 pages", text: "Then three options work. Thursday has one stop and lands at noon. Friday is direct and costs more. Saturday has a long wait in São Paulo." },
+  { you: true, text: "How much more is Friday?" },
+  { did: "Read a page", text: "About 140 dollars each. Thursday stays inside the 900 you set." },
+  { you: true, text: "Let me ask Juli." },
+  { did: "Set the project’s status", text: "I’ll leave it there. Thursday is still the one I’d pick." },
+];
+---
+
+<div role="img" aria-label="A long conversation about flights, faded, beside the one sentence that sums it up: Three flights compared. Thursday is the cheapest. You choose." class="surface screen relative grid h-[30rem] md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+  <div class="fade-y absolute inset-0 overflow-hidden bg-muted/60 opacity-60 md:static md:border-r md:opacity-100">
+    <div class="-mt-24 grid gap-4 px-8 text-[13px] leading-normal text-muted-foreground">
+      {
+        thread.map(({ you, did, text }) =>
+          you ? (
+            <p class="ml-auto max-w-[80%] rounded-xl bg-foreground/5 px-3 py-2">{text}</p>
+          ) : (
+            <div class="grid gap-1"><p class="text-xs">{did}</p><p class="font-serif text-[15px]">{text}</p></div>
+          ),
+        )
+      }
+    </div>
+  </div>
+  <div class="relative flex flex-col justify-center gap-5 px-6 sm:px-12 max-md:m-4 max-md:my-auto max-md:rounded-xl max-md:border max-md:bg-background max-md:py-8">
+    <p class="flex items-center gap-2 font-medium"><FolderIcon class="size-4.5" />Trip to Rio</p>
+    <p class="font-serif text-[2rem] leading-[1.12] tracking-[-0.018em] text-pretty sm:text-[2.75rem] md:text-[2.125rem] lg:text-[2.75rem]">Three flights compared. Thursday is the cheapest. You&nbsp;choose.</p>
+  </div>
+</div>

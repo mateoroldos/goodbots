@@ -7,7 +7,7 @@ goodbots is where you work with your agents. You come for two things, and each s
 
 What needs you is always in sight and never gets in the way of the work.
 
-The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/src/theme.css). The home screen on the website (`apps/website/src/components/HomeScreen.astro`) is the direction, as a picture: build it from `@goodbots/ui`, don't copy its markup.
+The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/src/theme.css). The website draws the app as pictures (`apps/website/src/pictures/`): when a screen they show changes, change them too.
 
 ## Agents you can trust
 

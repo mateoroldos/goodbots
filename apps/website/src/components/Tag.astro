@@ -1,0 +1,13 @@
+---
+/** A feature's name, with the icon the app gives it. */
+import type { Component } from "svelte";
+
+interface Props {
+  icon: Component<{ class?: string }>;
+  name: string;
+}
+
+const { icon: Icon, name } = Astro.props;
+---
+
+<p class="mb-1 flex h-7 w-fit items-center gap-1.5 rounded-full border bg-background pr-3 pl-2.5 text-[13px] font-medium"><Icon class="size-3.5" />{name}</p>

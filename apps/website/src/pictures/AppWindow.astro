@@ -1,0 +1,94 @@
+---
+import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
+import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
+import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+import FolderIcon from "phosphor-svelte/lib/FolderIcon";
+import HouseIcon from "phosphor-svelte/lib/HouseIcon";
+import PlusIcon from "phosphor-svelte/lib/PlusIcon";
+import PulseIcon from "phosphor-svelte/lib/PulseIcon";
+import RobotIcon from "phosphor-svelte/lib/RobotIcon";
+import TrayIcon from "phosphor-svelte/lib/TrayIcon";
+import YourFace from "../agent/YourFace.svelte";
+import YourName from "../agent/YourName.svelte";
+
+// The app's project page, as it is: its status, a box to write in, what waits on you, its threads and what is remembered.
+const projects = ["Trip to Rio", "Kitchen repairs", "Move the blog"];
+
+const threads = [
+  { title: "Flights for March", age: "2m" },
+  { title: "Where to stay", age: "1h" },
+  { title: "Compare the quotes", age: "3h" },
+  { title: "Broken links", age: "1d" },
+];
+
+const memories = ["Sofi flies from Córdoba, not Buenos Aires", "About 900 dollars each", "Nobody wants a layover at night"];
+
+const nav = "flex h-8 items-center gap-2 rounded-lg px-2 text-muted-foreground";
+const label = "text-xs font-medium text-muted-foreground";
+---
+
+<div
+  role="img"
+  aria-label="A project in goodbots, Trip to Rio. Its status reads: Three flights compared. Thursday is the cheapest. You choose. One thing needs you, and three things are remembered for this project."
+  class="screen grid overflow-hidden rounded-[14px] border bg-background text-left text-sm sm:h-[42rem] md:grid-cols-[14.5rem_1fr]"
+>
+  <div class="hidden flex-col gap-6 border-r bg-sidebar px-2 py-4 md:flex">
+    <div class="grid gap-4">
+      <p class="px-2 font-serif text-xl leading-none font-medium tracking-[-0.01em]">goodbots</p>
+      <p class="flex h-8 items-center gap-2 rounded-lg border bg-background px-2 font-medium"><PlusIcon class="size-4" />New thread<span class="ml-auto text-xs text-muted-foreground">C</span></p>
+      <ul>
+        <li class={nav}><HouseIcon class="size-4" />Home</li>
+        <li class={nav}><TrayIcon class="size-4" />Needs you<span class="ml-auto text-xs font-medium text-brand">1</span></li>
+      </ul>
+    </div>
+    <div>
+      <p class:list={[label, "flex h-8 items-center justify-between px-2"]}>Projects<PlusIcon class="size-4 text-foreground" /></p>
+      <ul>
+        {projects.map((title, index) => <li class:list={[nav, index === 0 && "bg-muted font-medium text-foreground"]}><FolderIcon class="size-4" />{title}</li>)}
+      </ul>
+    </div>
+    <div>
+      <p class:list={[label, "flex h-8 items-center px-2"]}>Threads</p>
+      <ul>
+        {threads.map(({ title, age }) => <li class={nav}><YourFace client:load class="size-4" />{title}<span class="ml-auto text-xs">{age}</span></li>)}
+      </ul>
+    </div>
+    <ul class="mt-auto">
+      <li class={nav}><RobotIcon class="size-4" />Agents</li>
+      <li class={nav}><BookmarkSimpleIcon class="size-4" />Memory</li>
+      <li class={nav}><PulseIcon class="size-4" />Activity</li>
+    </ul>
+  </div>
+
+  <div class="px-5 py-8 sm:px-10 sm:py-12">
+    <div class="mx-auto grid max-w-152 gap-8">
+      <div class="grid gap-2">
+        <p class="flex items-center gap-2 font-medium"><FolderIcon class="size-4" />Trip to Rio</p>
+        <p class="max-w-[27ch] text-balance font-serif text-[1.75rem] leading-[1.15] tracking-[-0.015em] sm:text-[2.125rem]">Three flights compared. Thursday is the cheapest. You&nbsp;choose.</p>
+      </div>
+      <div class="grid gap-8 rounded-2xl border px-4 pt-3.5 pb-2.5 shadow-sm">
+        <p class="text-base text-muted-foreground">Ask something, or hand it over</p>
+        <p class="flex items-center gap-2 text-muted-foreground">
+          <YourFace client:load class="size-4" /><span><YourName client:load /></span>
+          <span class="ml-3 flex items-center gap-1.5 max-sm:hidden">Trip to Rio<CaretDownIcon class="size-3.5" /></span>
+          <span class="ml-auto grid size-7.5 place-items-center rounded-full bg-muted text-foreground"><ArrowUpIcon class="size-4" /></span>
+        </p>
+      </div>
+      <div class="grid gap-1.5">
+        <p class={label}>1 thing needs you</p>
+        <p class="-mx-3 flex items-center gap-3 rounded-lg bg-brand/7 px-3 py-2.5">
+          <span class="size-1.5 shrink-0 rounded-full bg-brand"></span>
+          <span class="min-w-0 flex-1"><span class="font-medium">Read a page on latamairlines.com</span> <span class="text-muted-foreground max-sm:hidden"><YourName client:load /></span></span>
+          <span class="text-xs text-muted-foreground max-sm:hidden">2m</span>
+          <span class="font-medium text-muted-foreground">Review</span>
+        </p>
+      </div>
+      <div class="max-sm:hidden">
+        <p class:list={[label, "mb-1"]}>Remembered for this project</p>
+        <ul class="divide-y">
+          {memories.map((text) => <li class="flex items-baseline justify-between gap-6 py-2"><span class="font-serif text-base">{text}</span><span class="shrink-0 text-xs font-medium text-muted-foreground">Forget</span></li>)}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>

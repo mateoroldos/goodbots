@@ -1,0 +1,15 @@
+---
+/** What else a feature gives you, one short line each. */
+import CheckIcon from "phosphor-svelte/lib/CheckIcon";
+
+interface Props {
+  facts: ReadonlyArray<string>;
+  class?: string;
+}
+
+const { facts, class: className = "grid gap-2" } = Astro.props;
+---
+
+<ul class:list={["text-[15px] text-pretty", className]}>
+  {facts.map((fact) => <li class="flex gap-2.5"><CheckIcon class="mt-1 size-3.5 shrink-0 text-muted-foreground" />{fact}</li>)}
+</ul>
