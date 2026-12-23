@@ -12,7 +12,7 @@ The colours, type and radii live in [`packages/ui/src/theme.css`](packages/ui/sr
 ## Agents you can trust
 
 1. **An approval shows exactly what will happen.** Without expanding: the action in words, who it reaches, everything that leaves, who asks, and the rule that made it ask. A message looks the way its reader will see it. The raw call is one click away, and a field the preview can't show is listed, never dropped. A row in a list approves only what it shows whole, in what takes about two lines on a desktop: the action, who asks and every field. Why it asks is one click away, unless that is a warning or allows more than the call: then it says Review.
-2. **Ask rarely.** Identical requests are one decision that lists every item. What stays inside goodbots and can be undone never asks unless your rule says so.
+2. **Ask rarely.** Identical requests are one decision that lists every item. A tool asks only where your rule says so, and for a page on a new site.
 3. **Undo where it happened.** An inside change leaves a line in place that names it, with Undo, and is still there after a reload. Deleting for good is a separate action that confirms.
 4. **A run is always in one state, in words:** working, waiting on you, done, failed or stopped. Working names the step ("Reading the flights sheet"), not "thinking". Stop is on screen the whole time.
 5. **Everything an agent did says who, when and why,** and links to its thread.

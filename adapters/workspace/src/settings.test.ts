@@ -142,14 +142,12 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "a rule per tool",
       text: "rules:\n  WebFetch: never\n  Remember: allow\n",
       rules: { WebFetch: "never", Remember: "allow" },
-      webMark: true,
       warnings: [],
     },
     {
       case: "a rule it can't read as one that asks",
       text: "rules:\n  # Not this one.\n  WebFetch: nver\n  Remember: allow\n  Forget:\n",
       rules: { WebFetch: "ask", Remember: "allow", Forget: "ask" },
-      webMark: true,
       warnings: [
         ["rules.WebFetch", 3],
         ["rules.Forget", 5],
@@ -159,14 +157,12 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "rules that aren't lines as unreadable",
       text: "rules: never\n",
       rules: "unreadable",
-      webMark: true,
       warnings: [["rules", 1]],
     },
     {
       case: "rules that point at another block as unreadable",
       text: "base: &usual\n  WebFetch: never\nrules: *usual\n",
       rules: "unreadable",
-      webMark: true,
       warnings: [
         ["base", 1],
         ["rules", 3],
@@ -176,7 +172,6 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "a tool with two rules as its strictest",
       text: "rules:\n  WebFetch: never\n  WebFetch: allow\n  Remember: allow\n  Remember: ask\n",
       rules: { WebFetch: "never", Remember: "ask" },
-      webMark: true,
       warnings: [
         ["rules.WebFetch", 2],
         ["rules.WebFetch", 3],
@@ -188,14 +183,12 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "rules as a list as unreadable",
       text: "rules:\n  - WebFetch: never\n",
       rules: "unreadable",
-      webMark: true,
       warnings: [["rules", 1]],
     },
     {
       case: "rules written twice as unreadable",
       text: "rules:\n  Remember: allow\nrules:\n  WebFetch: never\n",
       rules: "unreadable",
-      webMark: true,
       warnings: [
         ["rules", 1],
         ["rules", 3],
@@ -205,7 +198,6 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "rules with a tool named by a pointer as unreadable",
       text: "name: &tool WebFetch\nrules:\n  *tool : never\n",
       rules: "unreadable",
-      webMark: true,
       warnings: [
         ["name", 1],
         ["rules", 2],
@@ -215,7 +207,6 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "rules that merge another block as unreadable",
       text: "base: &usual\n  WebFetch: never\nrules:\n  <<: *usual\n",
       rules: "unreadable",
-      webMark: true,
       warnings: [
         ["base", 1],
         ["rules", 3],
@@ -226,28 +217,24 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "an empty file's rules as unreadable",
       text: "",
       rules: "unreadable",
-      webMark: true,
       warnings: [[undefined, undefined]],
     },
     {
       case: "the rules of text that isn't YAML as unreadable",
       text: "rules:\n  WebFetch: never\nnote: [unclosed\n",
       rules: "unreadable",
-      webMark: true,
       warnings: [[undefined, 4]],
     },
     {
       case: "the rules of a file too large for History as unreadable",
       text: `rules:\n  WebFetch: never\n#${String.repeat(1024 * 1024)("a")}\n`,
       rules: "unreadable",
-      webMark: true,
       warnings: [[undefined, undefined]],
     },
     {
       case: "a setting named by a pointer as ignored",
-      text: "name: &key webMark\n*key : off\n",
+      text: "name: &key titleModel\n*key : off\n",
       rules: {},
-      webMark: true,
       warnings: [
         ["name", 1],
         [undefined, 2],
@@ -257,7 +244,6 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "a rule for a name no tool has, with a warning as it does nothing",
       text: 'rules:\n  "*": ask\n  WebSearch: never\n  webfetch: never\n',
       rules: { "*": "ask", WebSearch: "never", webfetch: "never" },
-      webMark: true,
       warnings: [
         ["rules.*", 2],
         ["rules.webfetch", 4],
@@ -267,59 +253,37 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "a rule for the tool that reads long results, without a warning",
       text: "rules:\n  ReadResult: ask\n",
       rules: { ReadResult: "ask" },
-      webMark: true,
       warnings: [],
     },
     {
       case: "a rule for a tool a later format may know, without a warning of its own",
       text: "version: 2\nrules:\n  SendEmail: never\n",
       rules: { SendEmail: "never" },
-      webMark: true,
       warnings: [["version", 1]],
     },
     {
       case: "a rule for a name no tool has, in rules it can't read whole, with one warning for them all",
       text: "rules:\n  SendEmail: never\n  <<: ask\n",
       rules: "unreadable",
-      webMark: true,
       warnings: [["rules", 1]],
     },
-    { case: "no rules yet", text: "rules:\n", rules: {}, webMark: true, warnings: [] },
+    { case: "no rules yet", text: "rules:\n", rules: {}, warnings: [] },
     {
-      case: "the web mark off, with a warning that stays",
-      text: "webMark: off\n",
-      rules: {},
-      webMark: false,
-      warnings: [["webMark", 1]],
+      case: "a rule that asks after outside text as stricter than allow, and looser than ask",
+      text: "rules:\n  Remember: ask-after-outside\n  Remember: allow\n  Forget: ask-after-outside\n  Forget: ask\n",
+      rules: { Remember: "ask-after-outside", Forget: "ask" },
+      warnings: [
+        ["rules.Remember", 2],
+        ["rules.Remember", 3],
+        ["rules.Forget", 4],
+        ["rules.Forget", 5],
+      ],
     },
-    {
-      case: "the web mark off as false",
-      text: "webMark: false\n",
-      rules: {},
-      webMark: false,
-      warnings: [["webMark", 1]],
-    },
-    { case: "the web mark on", text: "webMark: on\n", rules: {}, webMark: true, warnings: [] },
-    {
-      case: "a web mark that says yes as on, since it isn't on or off",
-      text: "webMark: yes\n",
-      rules: {},
-      webMark: true,
-      warnings: [["webMark", 1]],
-    },
-    {
-      case: "a web mark it can't read as on",
-      text: "webMark: maybe\n",
-      rules: {},
-      webMark: true,
-      warnings: [["webMark", 1]],
-    },
-  ])("reads $case", ({ text, rules, webMark, warnings }) =>
+  ])("reads $case", ({ text, rules, warnings }) =>
     Effect.gen(function* () {
       const settings = yield* settingsOf(yield* folderWith(text));
 
       assert.deepStrictEqual<unknown>(settings.rules, rules);
-      assert.strictEqual(settings.webMark, webMark);
       assert.deepStrictEqual(
         settings.warnings.map(({ field, line }) => [field, line]),
         warnings,

@@ -14,14 +14,13 @@ import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
 export { noon, randal, uuid };
 
-/** The install's settings: `default` as the model, no rules and the web mark on, but for `changed`. */
+/** The install's settings: `default` as the model, no rules, but for `changed`. */
 export const install = (changed: Partial<SettingsValue>) =>
   Layer.succeed(Settings.Service)(
     Settings.Service.of({
       current: Effect.succeed({
         model: ["default"],
         rules: {},
-        webMark: true,
         warnings: [],
         ...changed,
       }),

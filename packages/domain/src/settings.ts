@@ -30,8 +30,6 @@ export const Settings = Schema.Struct({
   titleModel: Schema.optionalKey(Schema.Union([Schema.Literal("off"), Schema.NonEmptyArray(Text)])),
   /** The install's rule per tool, for every agent whose file has no line for that tool. */
   rules: InstallRules,
-  /** Whether a thread that read the web asks before it changes anything outside, even when a rule allows it. */
-  webMark: Schema.Boolean,
   warnings: Schema.Array(Warning),
 });
 

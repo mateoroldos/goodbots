@@ -1165,7 +1165,10 @@ it.effect(
   "lists the tools a thread offers an agent: with the search service that is set up, marked when only a project's thread has them, with the rule each follows, and without those a rule never allows",
   () =>
     Effect.gen(function* () {
-      const quiet = Agent.make({ ...tomi, rules: { WebSearch: "never", Forget: "ask" } });
+      const quiet = Agent.make({
+        ...tomi,
+        rules: { WebSearch: "never", Remember: "ask-after-outside", Forget: "ask" },
+      });
 
       const listed = yield* Effect.forEach(
         [
@@ -1204,7 +1207,7 @@ it.effect(
         ],
         [
           "SetProjectStatus allow - projects",
-          "Remember allow - anywhere",
+          "Remember ask-after-outside - anywhere",
           "Forget ask - anywhere",
           "WebFetch allow - anywhere",
         ],
@@ -2727,7 +2730,7 @@ function ready<
 const careful = Agent.make({
   id: AgentId.make("careful"),
   name: "Careful",
-  rules: { Cancel: "never" },
+  rules: { Book: "ask", Cancel: "never" },
 });
 
 /** Careful's thread, where `text` starts a turn that waits on you. */
@@ -2813,7 +2816,7 @@ it.effect(
             }),
             call: { name: "Book", params: { name: "Sofi" }, callId: "call-1-2" },
             reason: "Booking Sofi.",
-            ruledBy: RuledBy.cases.Default.make({}),
+            ruledBy: RuledBy.cases.AgentFile.make({ key: "Book", rule: "ask" }),
           },
         ],
       );
@@ -3251,6 +3254,9 @@ const waitingOn = (tool: string) =>
 /** Juli, whose own file allows cancelling. */
 const canceller = Agent.make({ ...juli, rules: { Cancel: "allow" } });
 
+/** Juli, who may book on her own until the thread has read outside text. */
+const wary = Agent.make({ ...juli, rules: { Book: "ask-after-outside" } });
+
 /** Approves every call that waits on you. */
 const approveAll = Effect.gen(function* () {
   const approvals = yield* Approvals.Service;
@@ -3261,11 +3267,11 @@ const approveAll = Effect.gen(function* () {
 });
 
 it.effect(
-  "asks before booking once the thread searched the web, though its rules allow booking, in the next turn too",
+  "asks before booking once the thread searched the web, when its rule is to ask after outside text, in the next turn too",
   () =>
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
-      const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
+      const thread = yield* threads.start({ agentId: wary.id, title: "Flights" });
       const fresh = yield* threads.conversation(thread.id);
       const { turnId } = yield* post(thread.id, "Find a flight and book Sofi");
 
@@ -3276,7 +3282,7 @@ it.effect(
       assert.deepStrictEqual(yield* asked, ["Book"]);
       assert.deepStrictEqual(
         Array.map(waiting, ({ ruledBy }) => ruledBy),
-        [RuledBy.cases.ReadOutside.make({})],
+        [RuledBy.cases.AgentFile.make({ key: "Book", rule: "ask-after-outside" })],
       );
 
       yield* approveAll;
@@ -3293,7 +3299,7 @@ it.effect(
     }).pipe(
       Effect.provide(
         threadsAmong(
-          [booker],
+          [wary],
           [
             Effect.succeed({ tool: "Search", params: {} }),
             Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
@@ -3378,8 +3384,7 @@ it.effect(
         Array.map([...first, ...second], ({ call, ruledBy }) => [call.name, ruledBy]),
         [
           ["Search", RuledBy.cases.InstallUnreadable.make({})],
-          // The mark is off, so it asks for the rules alone; what it read is still what you should know first.
-          ["Book", RuledBy.cases.ReadOutside.make({})],
+          ["Book", RuledBy.cases.InstallUnreadable.make({})],
         ],
       );
       assert.strictEqual(outcome(turn), "done ");
@@ -3394,35 +3399,7 @@ it.effect(
           ],
           searching,
           undefined,
-          install({ rules: "unreadable", webMark: false }),
-        ),
-      ),
-    ),
-);
-
-it.effect(
-  "with the web mark off, books after searching the web without asking, as its rules allow",
-  () =>
-    Effect.gen(function* () {
-      const threads = yield* Threads.Service;
-      const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
-
-      const turn = yield* settled(thread.id, "Find a flight and book Sofi");
-
-      assert.strictEqual(outcome(turn), "done ");
-      assert.deepStrictEqual(yield* Approvals.Service.use((approvals) => approvals.pending), []);
-    }).pipe(
-      Effect.provide(
-        threadsAmong(
-          [booker],
-          [
-            Effect.succeed({ tool: "Search", params: {} }),
-            Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
-            Effect.succeed("Sofi is booked."),
-          ],
-          searching,
-          undefined,
-          install({ webMark: false }),
+          install({ rules: "unreadable" }),
         ),
       ),
     ),
@@ -3431,7 +3408,7 @@ it.effect(
 it.effect("asks before booking after a search you approved, too", () =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;
-    const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
+    const thread = yield* threads.start({ agentId: wary.id, title: "Flights" });
     const { turnId } = yield* post(thread.id, "Find a flight and book Sofi");
 
     yield* reached(thread.id, turnId, (status) => status === "waiting");
@@ -3444,7 +3421,7 @@ it.effect("asks before booking after a search you approved, too", () =>
   }).pipe(
     Effect.provide(
       threadsAmong(
-        [Agent.make({ ...booker, rules: { Search: "ask", Book: "allow" } })],
+        [Agent.make({ ...wary, rules: { ...wary.rules, Search: "ask" } })],
         [
           Effect.succeed({ tool: "Search", params: {} }),
           Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
@@ -3463,7 +3440,7 @@ it.effect("reads the install's settings once for a turn, however many steps it t
       current: Effect.sync(() => {
         reads += 1;
 
-        return { model: ["default"], rules: {}, webMark: true, warnings: [] };
+        return { model: ["default"], rules: {}, warnings: [] };
       }),
     }),
   );
@@ -3675,7 +3652,6 @@ const settingsEditedOnRead = Layer.unwrap(
             return {
               model: [`at/version-${yield* Ref.get(latest)}`],
               rules: {},
-              webMark: true,
               warnings: [],
             };
           }),

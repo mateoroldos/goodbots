@@ -70,7 +70,7 @@ export interface Step {
 /** A tool an agent can use, for telling you. */
 export interface Offered {
   readonly name: string;
-  /** Whether it runs on its own or asks first. A call can still ask for its own reasons, as a page on a new site does. */
+  /** When it asks first. A call can still ask for its own reasons, as a page on a new site does. */
   readonly rule: Exclude<Rule, "never">;
   /** The service that runs it, when it is one you set up: "Exa". */
   readonly service: string | undefined;

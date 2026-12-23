@@ -1,5 +1,5 @@
-import type { Policy, Reach, Ruling } from "@goodbots/domain/rule";
-import { ruleFor } from "@goodbots/domain/rule";
+import type { Policy, Ruling } from "@goodbots/domain/rule";
+import { decide, ruleFor } from "@goodbots/domain/rule";
 import type { Schema } from "effect";
 import { Array, Context, Predicate, Record, Result } from "effect";
 import { Tool } from "effect/ai";
@@ -9,26 +9,17 @@ interface Annotated {
   readonly annotations: Context.Context<never>;
 }
 
-/** What `tool` says it touches. One that says nothing writes outside, so it asks. */
-const reachOf = ({ annotations }: Annotated): Reach => {
-  if (!Context.get(annotations, Tool.OpenWorld)) {
-    return "inside";
-  }
-
-  return Context.get(annotations, Tool.Readonly) ? "reads" : "writes";
-};
-
 /** Whether `tool` only reads outside goodbots, so its results can hold text anyone wrote. */
-export const readsOutside = (tool: Annotated) => reachOf(tool) === "reads";
+export const readsOutside = ({ annotations }: Annotated) =>
+  Context.get(annotations, Tool.OpenWorld) && Context.get(annotations, Tool.Readonly);
 
-/** The rule an agent follows for `tool` under `policy`, and what decided it. */
-export const ruleOf = (tool: Annotated, policy: Policy) =>
-  ruleFor(policy, tool.name, reachOf(tool));
+/** What a call of `tool` does under `policy`, and what decided it. */
+export const ruleOf = ({ name }: Pick<Annotated, "name">, policy: Policy) => decide(policy, name);
 
-/** The `tools` an agent sees under `policy`, all but those its rules never allow, each with whether it asks first. */
+/** The `tools` an agent sees under `policy`, all but those its rules never allow, each with its rule. */
 export const ruled = (tools: Readonly<Record<string, Annotated>>, policy: Policy) =>
   Array.filterMap(Record.values(tools), (tool) => {
-    const { rule } = ruleOf(tool, policy);
+    const { rule } = ruleFor(policy, tool.name);
 
     return rule === "never" ? Result.failVoid : Result.succeed({ name: tool.name, rule });
   });
@@ -38,7 +29,7 @@ export const offered = (tools: Readonly<Record<string, Annotated>>, policy: Poli
   Array.map(ruled(tools, policy), ({ name }) => name);
 
 /** What a call answers when `ruling` never allows its tool: whose rules they are, and that it didn't run. */
-export const refusal = ({ by }: Ruling) =>
+export const refusal = ({ by }: Pick<Ruling, "by">) =>
   Predicate.isTagged(by, "InstallFile")
     ? "goodbots.yaml's rules don't allow this tool. It did not run."
     : "This agent's rules don't allow this tool. It did not run.";

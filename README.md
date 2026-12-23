@@ -2,7 +2,7 @@
 
 A self-hosted personal agent. Give it a project; it moves it forward and asks you only when it needs to.
 
-You see what is waiting on you, what your agents are doing, and where each project stands. Anything that leaves your hands, like a message, a payment or a merge, waits for your approval unless a rule you wrote allows it.
+You see what is waiting on you, what your agents are doing, and where each project stands. An agent's tools run on their own; a rule you write makes one ask you first, or never run.
 
 ## Status
 
