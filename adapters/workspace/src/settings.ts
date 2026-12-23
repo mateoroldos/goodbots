@@ -248,7 +248,7 @@ const parse = (text: string) => {
           word === true || word === "on"
             ? Option.none()
             : Option.some(
-                "it is off: a turn that read the web changes things outside without asking, where a rule allows it",
+                "it is off: a thread that read the web changes things outside without asking, where a rule allows it",
               ),
       });
     }

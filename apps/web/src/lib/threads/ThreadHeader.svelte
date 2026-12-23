@@ -3,13 +3,14 @@
   import { tick } from "svelte";
   import CaretLeftIcon from "phosphor-svelte/lib/CaretLeftIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
+  import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
   import { Button } from "@goodbots/ui/ui/button";
   import RenameThread from "#lib/threads/RenameThread.svelte";
   import { conversation } from "#lib/threads/threads.remote.ts";
 
   let { threadId }: { threadId: string } = $props();
 
-  const { title, isUnnamed, project, agentId, agent, agentIsGone } = $derived(
+  const { title, isUnnamed, project, agentId, agent, agentIsGone, readOutside } = $derived(
     await conversation(threadId),
   );
 
@@ -29,7 +30,7 @@
 
 <!-- On a phone this is the page's only header, so it holds the way back. -->
 <header
-  class="flex min-h-14 shrink-0 items-center gap-2.5 px-6 text-sm max-md:min-h-15 max-md:gap-1 max-md:pr-4 max-md:pl-2"
+  class="flex min-h-14 shrink-0 items-center gap-2.5 px-6 text-sm max-md:min-h-15 max-md:gap-1 max-md:py-1.5 max-md:pr-4 max-md:pl-2"
 >
   <Button
     href={resolve("/")}
@@ -54,14 +55,24 @@
           onclick={() => (renaming = true)}>{title}</button
         >
       </h1>
-      {#if project}
-        <a
-          href={resolve("/projects/[projectId]", { projectId: project.id })}
-          class={["flex min-w-0 items-center gap-1.5", quiet]}
-        >
-          <FolderIcon aria-hidden="true" class="shrink-0 max-md:hidden" />
-          <span class="truncate">{project.title}</span>
-        </a>
+      {#if project || readOutside}
+        <!-- Beside a long title, the title and the project give way and the mark keeps its width. -->
+        <div class="contents max-md:flex max-md:min-w-0 max-md:flex-wrap max-md:gap-x-2.5">
+          {#if project}
+            <a
+              href={resolve("/projects/[projectId]", { projectId: project.id })}
+              class={["flex min-w-0 items-center gap-1.5", quiet]}
+            >
+              <FolderIcon aria-hidden="true" class="shrink-0 max-md:hidden" />
+              <span class="truncate">{project.title}</span>
+            </a>
+          {/if}
+          {#if readOutside}
+            <p class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <GlobeIcon aria-hidden="true" class="shrink-0" />Has read outside text
+            </p>
+          {/if}
+        </div>
       {/if}
     </div>
     <a

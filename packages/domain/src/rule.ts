@@ -31,9 +31,9 @@ export type InstallRules = typeof InstallRules.Type;
 export interface Policy {
   readonly rules: Rules | undefined;
   readonly install: InstallRules;
-  /** Whether the turn has read text from outside goodbots, which can carry someone else's instructions. */
+  /** Whether the thread has read text from outside goodbots, which can carry someone else's instructions. */
   readonly readOutside: boolean;
-  /** Whether such a turn asks before it changes anything there, even when a rule allows it. */
+  /** Whether such a thread asks before it changes anything there, even when a rule allows it. */
   readonly webMark: boolean;
 }
 
@@ -48,7 +48,7 @@ export const RuledBy = Schema.TaggedUnion({
   /** `goodbots.yaml`'s rules can't be read, so a tool asks unless the agent's file is stricter. */
   InstallUnreadable: {},
   /**
-   * The turn holds text from outside goodbots, which may be what asks for this call. It comes before the line that
+   * The thread holds text from outside goodbots, which may be what asks for this call. It comes before the line that
    * asks, if one does, and asks where a rule allows the tool.
    */
   ReadOutside: {},
@@ -106,8 +106,8 @@ export const written = (
 
 /**
  * The rule for one tool: the agent's own line, else the install's, else the default for what the tool touches. A
- * turn that read outside asks before it changes anything there, even when a rule allows it, unless the web mark is off;
- * and whatever makes a call ask then, the ruling says that the turn read outside, as that is what you should know before you approve it.
+ * thread that read outside asks before it changes anything there, even when a rule allows it, unless the web mark is off;
+ * and whatever makes a call ask then, the ruling says that the thread read outside, as that is what you should know before you approve it.
  */
 export const ruleFor = (policy: Policy, tool: string, reach: Reach): Ruling => {
   const { readOutside, webMark } = policy;

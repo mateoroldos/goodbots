@@ -41,8 +41,8 @@ export interface Draft {
 }
 
 /**
- * A thread's title, its project, its agent's name, or its id once no file has it, its lines, whether its turn read
- * outside goodbots, whether a turn is unfinished, which you can stop, and the revision it was read at. A page reads it
+ * A thread's title, its project, its agent's name, or its id once no file has it, its lines, whether it has
+ * read text from outside goodbots, whether a turn is unfinished, which you can stop, and the revision it was read at. A page reads it
  * again once `followInstall` shows a later revision.
  */
 export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId) =>

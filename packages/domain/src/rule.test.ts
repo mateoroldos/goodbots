@@ -41,7 +41,7 @@ it.prop(
 );
 
 it.prop(
-  "in a turn that read outside, every call that asks says so, whatever rule asks, and none changes anything there without asking, unless the web mark is off",
+  "in a thread that read outside, every call that asks says so, whatever rule asks, and none changes anything there without asking, unless the web mark is off",
   [Schema.UndefinedOr(Rule), reaches, Schema.Boolean],
   ([rule, reach, webMark]) => {
     const rules = rule === undefined ? undefined : { Book: rule };

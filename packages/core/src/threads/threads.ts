@@ -77,10 +77,7 @@ export interface Conversation {
   readonly thread: Thread;
   readonly messages: ReadonlyArray<Message>;
   readonly turns: ReadonlyArray<Turn>;
-  /**
-   * Whether a turn running or waiting on you read outside goodbots: it asks before it changes anything there. The
-   * mark ends with the turn.
-   */
+  /** Whether the thread has ever read text from outside goodbots. */
   readonly readOutside: boolean;
   readonly revision: Revision;
 }
@@ -604,7 +601,7 @@ export const layer = Layer.effect(
             policy: {
               rules: agent.rules,
               install: install.rules,
-              readOutside: readOutside(history, turnId),
+              readOutside: readOutside(stored),
               webMark: install.webMark,
             },
             prompt: StepPrompt.of(instructions, history, last),
@@ -1100,19 +1097,12 @@ export const layer = Layer.effect(
         const thread = yield* store.get(threadId);
         const messages = yield* store.history(threadId);
         const turns = yield* store.turns(threadId);
-        const { webMark } = yield* settings.current;
 
         return {
           thread,
           messages,
           turns,
-          readOutside:
-            webMark &&
-            Array.some(
-              turns,
-              ({ id, status }) =>
-                (status === "running" || status === "waiting") && readOutside(messages, id),
-            ),
+          readOutside: readOutside(messages),
           revision: { run: thisRun, count: current.get(threadId) ?? 0 },
         };
       });
