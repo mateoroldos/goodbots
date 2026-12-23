@@ -1,0 +1,44 @@
+<script lang="ts">
+  import GitBranchIcon from "phosphor-svelte/lib/GitBranchIcon";
+  import { Button } from "@goodbots/ui/ui/button";
+  import { SheetTitle } from "@goodbots/ui/ui/sheet";
+  import AgentHistory from "#lib/agents/AgentHistory.svelte";
+  import SideSheet from "#lib/page/SideSheet.svelte";
+
+  interface Props {
+    agentId: string;
+    /** Its name, or its id once no file has it. */
+    name: string;
+  }
+
+  let { agentId, name }: Props = $props();
+
+  let isOpen = $state(false);
+
+  let button = $state<HTMLElement | null>(null);
+  let title = $state<HTMLElement | null>(null);
+</script>
+
+<Button
+  bind:ref={button}
+  variant="outline"
+  class="max-sm:size-11"
+  aria-haspopup="dialog"
+  onclick={() => (isOpen = true)}
+>
+  <GitBranchIcon /><span class="max-sm:sr-only">Versions</span>
+</Button>
+
+<SideSheet open={isOpen} {title} onclose={() => (isOpen = false)} onrefocus={() => button?.focus()}>
+  <SheetTitle
+    bind:ref={title}
+    tabindex={-1}
+    class="flex gap-2.5 pt-4 pr-14 pb-4 pl-5 font-serif text-2xl font-normal tracking-tight wrap-anywhere outline-none md:pl-6"
+  >
+    <GitBranchIcon aria-hidden="true" class="mt-2 size-4 shrink-0" />
+    <span class="min-w-0">Versions of {name}</span>
+  </SheetTitle>
+  <div class="min-h-0 overflow-y-auto overscroll-contain px-5 pt-1 pb-6 md:px-6">
+    <AgentHistory {agentId} />
+  </div>
+</SideSheet>
