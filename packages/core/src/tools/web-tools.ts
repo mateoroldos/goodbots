@@ -29,7 +29,7 @@ const search = (year: number) =>
     failure: SearchFailed,
     failureMode: "return",
   })
-    // With OpenWorld left on, it reads outside: allowed by default, and its results set the web mark.
+    // With OpenWorld left on, it reads outside, so its results set the thread's mark.
     .annotate(Tool.Readonly, true)
     .annotate(Tool.Destructive, false)
     .annotate(Tool.Idempotent, true);
@@ -116,7 +116,7 @@ export const WebFetch = Tool.make("WebFetch", {
   failure: FetchFailed,
   failureMode: "return",
 })
-  // As the search: allowed by default, and its results set the web mark.
+  // As the search, its results set the thread's mark.
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);

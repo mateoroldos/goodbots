@@ -18,9 +18,7 @@
   <hgroup class="grid gap-3">
     <Headline bind:ref={headline} id="headline">{needsYou(waiting.length)}</Headline>
     {#if waiting.length === 0}
-      <p class="text-sm text-muted-foreground">
-        When an agent wants to do something that leaves goodbots, it asks you here.
-      </p>
+      <p class="text-sm text-muted-foreground">When an agent needs your yes, it asks you here.</p>
     {/if}
   </hgroup>
 

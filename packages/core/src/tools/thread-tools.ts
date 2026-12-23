@@ -101,7 +101,7 @@ const others = (
 /** Offers the search without running one. */
 const anySearch: Search.Interface = { name: "", search: () => Effect.succeed([]) };
 
-const noRules: Policy = { rules: undefined, install: {}, readOutside: false, webMark: true };
+const noRules: Policy = { rules: undefined, install: {}, outside: false };
 
 /** The name of every tool a thread can have, whatever this install sets up. A rule for any other does nothing. */
 export const allNames: ReadonlySet<string> = new Set([

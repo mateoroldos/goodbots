@@ -34,16 +34,15 @@ const fits = (letters: number, text: string) =>
 
 /**
  * Whether it asks only because a rule always does. Any other reason is one to read first: an address that isn't in
- * the thread, text from the web, or a site that would be allowed from then on.
+ * the thread, outside text the thread has read, or a site that would be allowed from then on.
  */
 const isRoutine = (ruledBy: RuledBy | undefined) =>
   ruledBy !== undefined &&
   RuledBy.match(ruledBy, {
     Default: () => true,
-    AgentFile: () => true,
-    InstallFile: () => true,
+    AgentFile: ({ rule }) => rule === "ask",
+    InstallFile: ({ rule }) => rule === "ask",
     InstallUnreadable: () => false,
-    ReadOutside: () => false,
     NewSite: () => false,
     NotInThread: () => false,
   });

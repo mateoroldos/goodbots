@@ -10,7 +10,7 @@ export interface ToolGroup {
 
 interface Tool {
   readonly name: string;
-  readonly rule: "allow" | "ask";
+  readonly rule: "allow" | "ask-after-outside" | "ask";
   readonly service: string | undefined;
 }
 
@@ -26,18 +26,43 @@ const groups = [
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** What one rule comes to. */
+const alone = {
+  allow: "On its own",
+  "ask-after-outside": "Asks after outside text",
+  ask: "Asks first",
+} as const satisfies Record<Tool["rule"], string>;
+
 /** What the rules of tools that do `does` come to. A page on a site new to a thread asks, whatever its rule. */
 const ruleOf = (tools: ReadonlyArray<Tool & { readonly does: string }>) => {
-  const asking = tools.flatMap(({ rule, does }) => (rule === "ask" ? [`to ${does}`] : []));
+  const doing = (wanted: Tool["rule"]) =>
+    tools.flatMap(({ rule, does }) => (rule === wanted ? [`to ${does}`] : []));
+
+  const asking = doing("ask");
+  const after = doing("ask-after-outside");
 
   if (asking.length === tools.length) {
-    return "Asks first";
+    return alone.ask;
   }
 
-  const readsPages = tools.some(({ name, rule }) => name === "WebFetch" && rule === "allow");
-  const asks = [...asking, ...(readsPages ? ["for a new site"] : [])];
+  const newSite = tools.some(({ name, rule }) => name === "WebFetch" && rule !== "ask")
+    ? ["for a new site"]
+    : [];
 
-  return asks.length === 0 ? "On its own" : `On its own, asks ${asks.join(" and ")}`;
+  if (after.length === tools.length) {
+    return [alone["ask-after-outside"], ...newSite].join(", and ");
+  }
+
+  const always = [...asking, ...newSite].join(" and ");
+  const later = after.join(" and ");
+
+  if (later === "") {
+    return always === "" ? alone.allow : `${alone.allow}, asks ${always}`;
+  }
+
+  return always === ""
+    ? `${alone.allow}, asks ${later} after outside text`
+    : `${alone.allow}, asks ${always}, and after outside text ${later}`;
 };
 
 /** An agent's tools by what they touch. One goodbots has no words for stands alone, by its name. */
@@ -64,7 +89,7 @@ export const toolGroups = (tools: ReadonlyArray<Tool>): ReadonlyArray<ToolGroup>
             kind: "other" as const,
             title: name,
             does: service === undefined ? "" : `With ${service}`,
-            rule: rule === "ask" ? "Asks first" : "On its own",
+            rule: alone[rule],
           },
         ],
   );

@@ -46,13 +46,12 @@ it("rules a WebFetch call by the agent's rule and by whether the thread holds it
   const ruled = (
     rule: Rule | undefined,
     params: { readonly url: string | number },
-    readOutside = false,
+    outside = false,
   ) => {
     const policy = {
       rules: rule === undefined ? {} : { WebFetch: rule },
       install: {},
-      readOutside,
-      webMark: true,
+      outside,
     };
 
     const { rule: decided, by } = WebTools.fetchRuling(
@@ -105,15 +104,22 @@ it("rules a WebFetch call by the agent's rule and by whether the thread holds it
     ],
   );
 
-  // A thread that read outside: this tool only reads there, so it asks no more than its rule does, and says why to look.
+  // In a thread that has read outside text, an address asks for its own reason before the rule's.
   assert.deepStrictEqual(
     [
       ruled(undefined, { url: held }, true),
-      ruled("ask", { url: held }, true),
-      ruled("ask", { url: other }, true),
-      ruled("ask", { url: far }, true),
+      ruled("ask-after-outside", { url: held }, false),
+      ruled("ask-after-outside", { url: held }, true),
+      ruled("ask-after-outside", { url: other }, true),
+      ruled("ask-after-outside", { url: far }, true),
     ],
-    ["allow by Default", "ask by ReadOutside", "ask by NotInThread", "ask by NewSite"],
+    [
+      "allow by Default",
+      "allow by AgentFile",
+      "ask by AgentFile",
+      "ask by NotInThread",
+      "ask by NewSite",
+    ],
   );
 });
 

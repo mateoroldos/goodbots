@@ -53,7 +53,7 @@ it.effect(
 );
 
 it.effect(
-  "reads an agent's rule per tool, and skips a file whose rule isn't allow, ask or never",
+  "reads an agent's rule per tool, and skips a file whose rule isn't allow, ask-after-outside, ask or never",
   () =>
     Effect.gen(function* () {
       const agents = yield* Agents.Service;

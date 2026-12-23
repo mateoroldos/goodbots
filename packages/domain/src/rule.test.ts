@@ -1,57 +1,60 @@
 import { assert, it } from "@effect/vitest";
 import { Schema } from "effect";
 import type { Ruling } from "./rule.ts";
-import { InstallRules, Rule, RuledBy, ruleFor } from "./rule.ts";
+import { InstallRules, Rule, RuledBy, decide } from "./rule.ts";
 
-const reaches = Schema.Literals(["inside", "reads", "writes"]);
+/** What a line that says each rule comes to, in a thread that has read outside text and in one that hasn't. */
+const outcomes = {
+  allow: { marked: "allow", clean: "allow" },
+  "ask-after-outside": { marked: "ask", clean: "allow" },
+  ask: { marked: "ask", clean: "ask" },
+  never: { marked: "never", clean: "never" },
+} as const satisfies Record<Rule, { readonly marked: Rule; readonly clean: Rule }>;
+
+/** The rules for `Book`, when it has a line. */
+const book = (rule: Rule | undefined) => (rule === undefined ? {} : { Book: rule });
 
 it.prop(
-  "an agent's rule for a tool wins over the install's, except over a never, which no agent loosens",
-  [Schema.UndefinedOr(Rule), Rule, reaches],
-  ([own, install, reach]) => {
-    const rules = own === undefined ? undefined : { Book: own };
+  "a tool runs unless a line says otherwise: its agent's, else the install's, whose never no agent loosens",
+  [Schema.UndefinedOr(Rule), Schema.UndefinedOr(Rule), Schema.Boolean],
+  ([own, install, outside]) => {
+    const thread = outside ? "marked" : "clean";
 
-    assert.deepStrictEqual(
-      ruleFor(
-        { rules, install: { Book: install, Search: "never" }, readOutside: false, webMark: true },
-        "Book",
-        reach,
-      ),
-      own === undefined || install === "never"
-        ? { rule: install, by: RuledBy.cases.InstallFile.make({ key: "Book", rule: install }) }
-        : { rule: own, by: RuledBy.cases.AgentFile.make({ key: "Book", rule: own }) },
+    const decided = decide(
+      { rules: book(own), install: { ...book(install), Search: "never" }, outside },
+      "Book",
     );
+
+    if (install !== undefined && (own === undefined || install === "never")) {
+      assert.deepStrictEqual<Ruling>(decided, {
+        rule: outcomes[install][thread],
+        by: RuledBy.cases.InstallFile.make({ key: "Book", rule: install }),
+      });
+    } else if (own !== undefined) {
+      assert.deepStrictEqual<Ruling>(decided, {
+        rule: outcomes[own][thread],
+        by: RuledBy.cases.AgentFile.make({ key: "Book", rule: own }),
+      });
+    } else {
+      assert.deepStrictEqual<Ruling>(decided, {
+        rule: "allow",
+        by: RuledBy.cases.Default.make({}),
+      });
+    }
   },
 );
 
 it.prop(
   "while the install's rules can't be read, a tool asks for that reason, unless its agent never may use it",
-  [Schema.UndefinedOr(Rule), reaches],
-  ([own, reach]) => {
-    const unreadable: Ruling = { rule: "ask", by: RuledBy.cases.InstallUnreadable.make({}) };
-    const policy = { install: InstallRules.make("unreadable"), readOutside: false, webMark: true };
+  [Schema.UndefinedOr(Rule), Schema.Boolean],
+  ([own, outside]) => {
+    const install = InstallRules.make("unreadable");
 
-    assert.deepStrictEqual(
-      ruleFor({ ...policy, rules: own === undefined ? undefined : { Book: own } }, "Book", reach),
+    assert.deepStrictEqual<Ruling>(
+      decide({ rules: book(own), install, outside }, "Book"),
       own === "never"
         ? { rule: own, by: RuledBy.cases.AgentFile.make({ key: "Book", rule: own }) }
-        : unreadable,
-    );
-  },
-);
-
-it.prop(
-  "in a thread that read outside, every call that asks says so, whatever rule asks, and none changes anything there without asking, unless the web mark is off",
-  [Schema.UndefinedOr(Rule), reaches, Schema.Boolean],
-  ([rule, reach, webMark]) => {
-    const rules = rule === undefined ? undefined : { Book: rule };
-    const usual = ruleFor({ rules, install: {}, readOutside: false, webMark }, "Book", reach);
-
-    assert.deepStrictEqual(
-      ruleFor({ rules, install: {}, readOutside: true, webMark }, "Book", reach),
-      usual.rule === "ask" || (webMark && usual.rule === "allow" && reach === "writes")
-        ? { rule: "ask", by: RuledBy.cases.ReadOutside.make({}) }
-        : usual,
+        : { rule: "ask", by: RuledBy.cases.InstallUnreadable.make({}) },
     );
   },
 );

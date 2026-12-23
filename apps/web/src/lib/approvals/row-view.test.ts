@@ -31,8 +31,7 @@ const rowOf = (name: string, params: Schema.JsonObject, ruledBy: RuledBy = byRul
 const asking: Policy = {
   rules: { WebFetch: "ask", Remember: "ask" },
   install: {},
-  readOutside: false,
-  webMark: true,
+  outside: false,
 };
 
 const ruledBy = (policy: Policy) => ToolRules.ruleOf(MemoryTools.Remember, policy).by;
@@ -138,8 +137,12 @@ it.each([
     rowOf("WebFetch", { url }, WebTools.fetchRuling(asking, Held.nothing)({ url }).by),
   ],
   [
-    "a call in a thread that read the web, under a rule that asks",
-    rowOf("Remember", { text: "Sofi flies" }, ruledBy({ ...asking, readOutside: true })),
+    "a call that asks as its thread has read outside text",
+    rowOf(
+      "Remember",
+      { text: "Sofi flies" },
+      ruledBy({ rules: { Remember: "ask-after-outside" }, install: {}, outside: true }),
+    ),
   ],
   [
     "a call while goodbots.yaml's rules can't be read, under an agent's rule that asks",

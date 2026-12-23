@@ -2,7 +2,7 @@
 
 North star: you hand whole projects to agents you trust, and you always know where each one stands.
 
-Promise: agents that work on their own and wait for you on what matters.
+Promise: agents that work on their own and wait for you where you said to.
 
 For: people who run a personal AI agent on their own machine or server, and want it to take real work off their hands without losing control of what it says or spends.
 
@@ -17,19 +17,19 @@ You don't ask an assistant one question at a time. You give an agent a project: 
 | Thread     | A conversation between you and an agent in the app, usually inside a project    |
 | Model      | The language model an agent thinks with, from any provider: a key, never a rule |
 | Connection | A door to the outside: a messaging app, email, a drive, GitHub, a coding agent  |
-| Rule       | What an agent may do with a connection: on its own, ask you, or never           |
+| Rule       | What an agent may do with a tool: run, ask after outside text, ask, or never    |
 | Approval   | An action waiting on you: what it does, why, and what it allows                 |
 | Proposal   | An agent's suggested change to its own instructions, shown as a diff            |
 | Version    | A change to an agent, skill, note or setting: who, when, why; restorable        |
 | Activity   | Every step an agent took in a project: who, what, why, and under which rule     |
 
-When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights sheet on its own, rewrites the project's status, and drafts a reply to Tomi. The reply waits for you, because messages to Tomi ask first.
+When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights sheet on its own, rewrites the project's status, and drafts a reply to Tomi. The reply waits for you, because you set messages to ask first.
 
 ## Rules
 
-- Agents read on their own. An action that changes or sends something outside goodbots asks first, unless a rule you wrote says otherwise.
-- Asking is for what leaves goodbots or can't be undone. What stays inside and you can undo, such as what an agent remembers, happens at once unless a rule you wrote says otherwise: you see it where it happened, with Undo.
-- A thread that has read text from the web keeps that mark, and asks before it changes or sends anything outside goodbots, even when a rule allows it.
+- Agents act on their own. A tool asks first where a rule you wrote says so, and reading a page on a new site asks too.
+- What stays inside goodbots and you can undo, such as what an agent remembers, shows where it happened, with Undo.
+- A thread that has read outside text, such as a web page, keeps that mark: a tool you set to ask after outside text asks there from then on. Without that rule, someone else's words can make an agent act.
 - An approval says what it allows, never expires, and acts once however many times you approve it.
 - Any agent can ask you through goodbots, not only yours: Claude Code or another harness sends its tool call and waits on your answer.
 - Agents are text files you write. They learn by proposing a diff; they never edit themselves.

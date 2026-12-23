@@ -14,7 +14,7 @@ import type { Settings as Install } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId, titleFrom } from "@goodbots/domain/thread";
 import { Requester } from "@goodbots/domain/approval";
-import { written } from "@goodbots/domain/rule";
+import { ruleFor } from "@goodbots/domain/rule";
 import type { Approval } from "@goodbots/domain/approval";
 import { Event, Trigger, Turn, TurnId, unfinishedStatuses } from "@goodbots/domain/turn";
 import {
@@ -134,7 +134,7 @@ export interface Interface {
   readonly rename: (threadId: ThreadId, title: string) => Effect.Effect<Thread, ThreadNotFound>;
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
-  /** The tools a thread offers this agent now, before it has read anything outside goodbots. */
+  /** The tools a thread offers this agent now, each with its rule. */
   readonly tools: (agentId: AgentId) => Effect.Effect<ReadonlyArray<Steps.Offered>, AgentNotFound>;
   /** Oldest first. */
   readonly history: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Message>, ThreadNotFound>;
@@ -238,10 +238,8 @@ export const layer = Layer.effect(
 
     // Said at the start, beside which search is set up: the install's rule is the way to turn search off.
     if (
-      Option.exists(
-        written({ rules: undefined, install: (yield* settings.current).rules }, "WebSearch"),
-        ({ rule }) => rule === "never",
-      )
+      ruleFor({ rules: undefined, install: (yield* settings.current).rules }, "WebSearch").rule ===
+      "never"
     ) {
       yield* Effect.logInfo(
         "Web search: never used, as goodbots.yaml's rules say WebSearch: never",
@@ -601,8 +599,7 @@ export const layer = Layer.effect(
             policy: {
               rules: agent.rules,
               install: install.rules,
-              readOutside: readOutside(stored),
-              webMark: install.webMark,
+              outside: readOutside(stored),
             },
             prompt: StepPrompt.of(instructions, history, last),
             last,
@@ -858,16 +855,13 @@ export const layer = Layer.effect(
                 );
 
                 // The rules as they are written by the time you approved: a step asked only what they allowed then.
-                const never = Option.filter(
-                  written({ rules: agent.rules, install: install.rules }, call.name),
-                  ({ rule }) => rule === "never",
-                );
+                const ruled = ruleFor({ rules: agent.rules, install: install.rules }, call.name);
 
                 // A call that fails answers the model with why, like a failure inside a step.
                 const answered = !approved
                   ? { isFailure: true, result: denied }
-                  : Option.isSome(never)
-                    ? { isFailure: true, result: ToolRules.refusal(never.value) }
+                  : ruled.rule === "never"
+                    ? { isFailure: true, result: ToolRules.refusal(ruled) }
                     : yield* starts(snapshot, call).pipe(
                         Effect.andThen(
                           steps.call(thread, call, yield* heldIn(thread, stored), turnId),
@@ -1176,8 +1170,7 @@ export const layer = Layer.effect(
         return yield* steps.offered({
           rules: agent.rules,
           install: install.rules,
-          readOutside: false,
-          webMark: install.webMark,
+          outside: false,
         });
       }),
       history: store.history,

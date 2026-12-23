@@ -45,9 +45,6 @@ const decodeValue = Schema.decodeUnknownSync(Schema.Unknown);
 
 const decodeRule = Schema.decodeUnknownOption(Rule);
 
-/** `on` or `off`, as YAML 1.2 reads them, or a plain true or false. */
-const decodeSwitch = Schema.decodeUnknownOption(Schema.Literals([true, false, "on", "off"]));
-
 const noRules: InstallRules = {};
 const unreadable: InstallRules = "unreadable";
 
@@ -55,13 +52,12 @@ const unreadable: InstallRules = "unreadable";
 const nothing = {
   model: Option.none<Array.NonEmptyReadonlyArray<string>>(),
   rules: noRules,
-  webMark: true,
 };
 
 const loosest: Rule = "allow";
 
 /** From the loosest rule to the strictest. */
-const strictness = ["allow", "ask", "never"] as const satisfies ReadonlyArray<Rule>;
+const strictness = Rule.literals;
 
 /**
  * The file as a whole is at fault, so every setting takes its default; but its rules are unreadable, not none, since
@@ -192,7 +188,7 @@ const parse = (text: string) => {
       line,
       message: Option.isSome(rule)
         ? "it is written twice, so the strictest line applies"
-        : "it must be allow, ask or never, so the tool asks",
+        : "it must be allow, ask-after-outside, ask or never, so the tool asks",
     });
   });
 
@@ -241,18 +237,6 @@ const parse = (text: string) => {
         : Option.some("it must hold one plain `Tool: rule` line per tool, so every tool asks");
     }
 
-    if (name === "webMark") {
-      return Option.match(decodeSwitch(value.value), {
-        onNone: () => Option.some("it must be on or off, so it stays on"),
-        onSome: (word) =>
-          word === true || word === "on"
-            ? Option.none()
-            : Option.some(
-                "it is off: a thread that read the web changes things outside without asking, where a rule allows it",
-              ),
-      });
-    }
-
     return isLater ? Option.none() : Option.some("goodbots doesn't know this setting");
   };
 
@@ -281,10 +265,6 @@ const parse = (text: string) => {
     rules: isWhole
       ? Record.fromEntries(Array.map(ruleLines, ({ tool }) => [tool, strictest(tool)]))
       : unreadable,
-    webMark: Option.match(
-      Option.flatMap(firstOf("webMark"), ({ value }) => Option.flatMap(value, decodeSwitch)),
-      { onNone: () => true, onSome: (word) => word === true || word === "on" },
-    ),
     warnings: [...warnings, ...unnamed, ...faulty],
   };
 };
