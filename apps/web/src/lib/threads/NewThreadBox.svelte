@@ -37,8 +37,11 @@
   /** The project chosen, if it exists: an address can name any. */
   const chosen = $derived(projects.find(({ id }) => id === draft.projectId)?.id);
 
+  /** Both menus shrink, so Send keeps its place beside long names. */
+  const width = "min-w-0 max-w-56 max-sm:max-w-32";
+
   const menu =
-    "min-w-0 max-w-56 max-sm:max-w-32 [&_select]:field-sizing-content [&_select]:truncate [&_select]:border-transparent [&_select]:text-muted-foreground max-sm:[&_select]:h-11! dark:[&_select]:bg-transparent dark:[&_select]:hover:bg-transparent [&_select]:hover:text-foreground";
+    "[&_select]:field-sizing-content [&_select]:truncate [&_select]:border-transparent [&_select]:text-muted-foreground max-sm:[&_select]:h-11! dark:[&_select]:bg-transparent dark:[&_select]:hover:bg-transparent [&_select]:hover:text-foreground";
 
   async function open() {
     const { threadId } = startThread.result ?? {};
@@ -82,7 +85,12 @@
 
       {#snippet under()}
         {#if agents.length > 1}
-          <NativeSelect size="sm" class={menu} aria-label="Agent" {...agentId.as("select")}>
+          <NativeSelect
+            size="sm"
+            class={[width, menu]}
+            aria-label="Agent"
+            {...agentId.as("select")}
+          >
             {#each agents as agent (agent.id)}
               <NativeSelectOption value={agent.id}>{agent.name}</NativeSelectOption>
             {/each}
@@ -93,7 +101,7 @@
         {/if}
 
         {#if projects.length > 0}
-          <div class="relative min-w-0">
+          <div class={["relative", width]}>
             {#if chosen === undefined}
               <PlusIcon
                 aria-hidden="true"
@@ -102,7 +110,7 @@
             {/if}
             <NativeSelect
               size="sm"
-              class={[menu, chosen === undefined && "[&_select]:pl-7"]}
+              class={["max-w-full", menu, chosen === undefined && "[&_select]:pl-7"]}
               aria-label="Project"
               bind:value={
                 () => chosen ?? "", (id) => (draft.projectId = id === "" ? undefined : id)
