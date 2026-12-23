@@ -2,7 +2,8 @@
   import type { Snippet } from "svelte";
   import { Bubble, BubbleContent } from "@goodbots/ui/ui/bubble";
   import ReplyLine from "#lib/threads/ReplyLine.svelte";
-  import type { Draft, Line, ToolLine } from "#lib/threads/threads.remote.ts";
+  import type { Line, ToolLine } from "#lib/threads/lines.ts";
+  import type { Draft } from "#lib/threads/threads.remote.ts";
 
   interface Props {
     line: Line;
