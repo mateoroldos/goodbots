@@ -1,20 +1,25 @@
 ---
-import GitDiffIcon from "phosphor-svelte/lib/GitDiffIcon";
-import HandIcon from "phosphor-svelte/lib/HandIcon";
+import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
+import FolderIcon from "phosphor-svelte/lib/FolderIcon";
+import GitBranchIcon from "phosphor-svelte/lib/GitBranchIcon";
+import HandPalmIcon from "phosphor-svelte/lib/HandPalmIcon";
 import { getImage } from "astro:assets";
-import { Badge } from "@goodbots/ui/ui/badge";
 import { Button } from "@goodbots/ui/ui/button";
 import MakeAgent from "../agent/MakeAgent.svelte";
+import YourName from "../agent/YourName.svelte";
 import ogSource from "../assets/og.png";
-import alanSource from "../assets/alan.png";
 import randalSource from "../assets/randal.png";
 import ThemeToggle from "../components/ThemeToggle.svelte";
 import Layout from "../layouts/Layout.astro";
-import Approval from "../components/Approval.svelte";
 import BrandMark from "../components/BrandMark.astro";
-import HomeScreen from "../components/HomeScreen.astro";
-import ProjectCard from "../components/ProjectCard.astro";
-import Proposal from "../components/Proposal.svelte";
+import Facts from "../components/Facts.astro";
+import Statement from "../components/Statement.astro";
+import Tag from "../components/Tag.astro";
+import AppWindow from "../pictures/AppWindow.astro";
+import Memory from "../pictures/Memory.astro";
+import Rules from "../pictures/Rules.astro";
+import Status from "../pictures/Status.astro";
+import Versions from "../pictures/Versions.svelte";
 
 // Every address the page links out to. There is no guide or package yet, so nothing points at one.
 const github = "https://github.com/mateoroldos/goodbots/";
@@ -52,47 +57,6 @@ const jsonLd = {
 };
 
 const randal = await getImage({ src: randalSource, width: 48, height: 48 });
-const alan = await getImage({ src: alanSource, width: 48, height: 48 });
-
-const rules = [
-  { action: "Update the flights sheet", decision: "On its own", dot: "bg-success" },
-  { action: "Message Tomi", decision: "Asks you", dot: "bg-brand" },
-  { action: "Spend money", decision: "Never", dot: "bg-destructive" },
-  { action: "Any other change outside goodbots", decision: "Asks you", dot: "bg-brand" },
-];
-
-// VISION.md's first Connections, in its order. Nothing else is promised.
-const connections = [
-  { name: "Messages", example: "WhatsApp", mark: "whatsapp" },
-  { name: "Email", example: "Gmail", mark: "gmail" },
-  { name: "Coding agents, over ACP", example: "Claude Code", mark: "claude" },
-] as const;
-
-// Each failure in plain words, saying no more than its source, as checked in December 2026.
-const failures = [
-  {
-    text: "Agents pull notes from the wrong project and repeat yesterday’s mistakes. Memory is the top reason people stop using them.",
-    source: "Kilo’s roundup of Reddit threads",
-    href: "https://kilo.ai/articles/openclaw-vs-hermes-what-reddit-says",
-  },
-  {
-    text: "In tests of a major lab’s always-on agent, about one long chain of tasks in five went past the permissions it was given.",
-    source: "Tech Times",
-    href: "https://techtimes.com/articles/329462/20261026/openai-dots-always-chatgpt-agents-keep-working-fail-1-5-long-tasks.htm",
-  },
-  {
-    text: "An agent merged seven skills into one, deleted the originals, and said the new one held everything they did. It didn’t.",
-    source: "The post on dev.to",
-    href: "https://dev.to/wonderlab/my-ai-agent-deleted-my-skills-and-thought-it-did-a-good-job-2g55",
-  },
-];
-
-// What a project gives you, next to one.
-const projectGives = [
-  { title: "Memory stays in its project.", text: "What the agent learns for the trip never shows up in your invoices. Forget, and it’s deleted." },
-  { title: "Its status, in one sentence.", text: "The agent rewrites it as the work moves, so you see where everything stands at a glance." },
-  { title: "Every thread starts informed.", text: "Threads share the project’s memory, tasks and people, so you never explain it twice." },
-];
 
 // What the agent file's parts do, next to the file.
 const callouts = [
@@ -154,11 +118,10 @@ const wrap = "mx-auto w-full max-w-280 px-5 sm:px-10";
 const section = "border-t py-20 md:py-28";
 const split = "grid items-center gap-12 md:grid-cols-[1fr_1.25fr] lg:gap-18";
 const h2 = "font-serif text-[2rem] leading-[1.12] font-normal tracking-[-0.015em] text-balance md:text-[2.5rem]";
+const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-balance md:max-lg:text-2xl";
 const lead = "max-w-[40ch] text-pretty text-muted-foreground";
 const navLink = "tap rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground";
 const eyebrow = "text-sm font-medium text-muted-foreground";
-const caption = "mt-3 flex items-start gap-2 text-[13px] leading-normal text-muted-foreground";
-const captionIcon = "mt-0.5 size-3.5 shrink-0";
 ---
 
 <Layout title={title} description={description}>
@@ -186,8 +149,7 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
     <a href="/" class="tap rounded-md font-serif text-[23px] font-medium tracking-[-0.01em]">goodbots</a>
     <nav aria-label="Main" class="hidden gap-1 sm:flex">
       <a href="#make" class={navLink}>Make a goodbot</a>
-      <a href="#how-it-works" class={navLink}>How it works</a>
-      <a href="#control" class={navLink}>Control</a>
+      <a href="#features" class={navLink}>Features</a>
       <a href="#under-the-hood" class={navLink}>Under the hood</a>
       <a href="#compare" class={navLink}>Compare</a>
       <a href="#questions" class={navLink}>FAQ</a>
@@ -220,143 +182,62 @@ const captionIcon = "mt-0.5 size-3.5 shrink-0";
       </div>
     </section>
 
-    <section class:list={[wrap, "pb-20 md:pb-28"]} aria-label="What it looks like">
-      <figure style="--i: 4" class="enter">
-        <HomeScreen />
-        <figcaption class:list={[caption, "justify-center text-center"]}>The home screen, in design. It opens on what needs you.</figcaption>
-      </figure>
-    </section>
-
-    <section id="problem" class={section} aria-labelledby="problem-title">
-      <div class:list={[wrap, split, "items-start"]}>
-        <div class="flex flex-col gap-4">
-          <h2 id="problem-title" class={h2}>Agents with memory and tools fail quietly.</h2>
-          <p class={lead}>They mix up what they know, go past what you allowed, and rewrite themselves. You find out later, from the results.</p>
-          <div aria-label="What goodbots changes, as a diff" class="surface mt-2 max-w-[44ch] p-2 font-mono text-[13px] leading-[1.9]">
-            <p class="diff-removed rounded px-2"><span aria-hidden="true">− </span>you find out later, from the results</p>
-            <p class="diff-added rounded px-2"><span aria-hidden="true">+ </span>you see it first, before it happens</p>
-          </div>
-        </div>
-        <ul>
-          {
-            failures.map((failure) => (
-              <li class="border-t py-6 last:border-b">
-                <p class="font-serif text-xl leading-snug text-pretty">{failure.text}</p>
-                <a href={failure.href} class="text-link tap mt-2.5 inline-block text-sm text-muted-foreground">{failure.source}</a>
-              </li>
-            ))
-          }
-        </ul>
-      </div>
-    </section>
-
-    <section id="how-it-works" class={section} aria-labelledby="how-it-works-title">
-      <div class:list={[wrap, split, "items-start"]}>
-        <div class="flex flex-col gap-4">
-          <p class={eyebrow}>What it knows</p>
-          <h2 id="how-it-works-title" class={h2}>Built around projects, not chats.</h2>
-          <p class={lead}>
-            A trip, this month’s invoicing, an app. Give the agent a project and it keeps track of it for you.
-          </p>
-          <ul class="mt-4">
-            {
-              projectGives.map((item) => (
-                <li class="border-t py-4 last:border-b">
-                  <p class="font-medium">{item.title}</p>
-                  <p class="mt-1 text-pretty text-muted-foreground">{item.text}</p>
-                </li>
-              ))
-            }
-          </ul>
-        </div>
-        <figure class="min-w-0">
-          <ProjectCard />
-          <figcaption class={caption}>A project, in design.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="control" class={section} aria-labelledby="control-title">
-      <div class:list={[wrap, split]}>
-        <div class="flex flex-col gap-4">
-          <p class={eyebrow}>What it does</p>
-          <h2 id="control-title" class={h2}>Nothing goes out without you knowing.</h2>
-          <p class={lead}>
-            You decide what it does on its own, what it asks you, and what it never does. Every approval says what it allows, never expires, and approving it twice never sends it twice. Every step lands in the project’s activity, with the rule that allowed it.
-          </p>
-          <h3 class="mt-4 text-sm font-medium">Rules for the trip to Rio</h3>
-          <ul>
-            {
-              rules.map((rule) => (
-                <li class="flex items-center justify-between gap-4 border-t py-3 text-[15px] last:border-b">
-                  <span>{rule.action}</span>
-                  <Badge variant="outline" class="gap-1.5 font-normal text-muted-foreground">
-                    <span class:list={["size-1.75 rounded-full", rule.dot]} aria-hidden="true" />
-                    {rule.decision}
-                  </Badge>
-                </li>
-              ))
-            }
-          </ul>
-        </div>
-        <figure class="min-w-0">
-          <Approval client:visible avatar={randal.src}>
-            <BrandMark slot="channel" name="whatsapp" class="size-3.5" />
-          </Approval>
-          <figcaption class={caption}>
-            <HandIcon class={captionIcon} aria-hidden="true" />
-            An Approval, in design. The buttons work, and nothing is sent.
-          </figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="agents" class={section} aria-labelledby="agents-title">
-      <div class:list={[wrap, split]}>
-        <div class="flex flex-col gap-4">
-          <p class={eyebrow}>What it becomes</p>
-          <h2 id="agents-title" class={h2}>It learns, but never rewrites itself.</h2>
-          <p class={lead}>
-            Your agents are text files you write. When one learns something, it proposes the change as a diff, with the conversation that caused it. You accept, edit or discard it, and you can always go back to an earlier version.
-          </p>
-        </div>
-        <figure class="min-w-0">
-          <Proposal client:visible avatar={alan.src} />
-          <figcaption class={caption}>
-            <GitDiffIcon class={captionIcon} aria-hidden="true" />
-            Alan’s proposal, in design. Accept it, then go back.
-          </figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="connections" class={section} aria-labelledby="connections-title">
+    <section class={section} aria-labelledby="work-title">
       <div class:list={[wrap, "flex flex-col gap-10"]}>
-        <div class="flex max-w-155 flex-col gap-4">
-          <h2 id="connections-title" class={h2}>Connects to what you already use.</h2>
-          <p class="text-pretty text-muted-foreground">
-            Each connection is a door: where it listens, where it speaks and what it can touch. Coding agents are just another connection.
-          </p>
+        <h2 id="work-title" class:list={[h2, "text-center"]}>Meet <YourName client:load /> at work.</h2>
+        <AppWindow />
+      </div>
+    </section>
+
+    <Statement id="features" idea="Your attention is the new bottleneck." answer="Goodbots are designed around it." />
+
+    <section class="py-20 md:py-28" aria-labelledby="projects-title">
+      <div class:list={[wrap, "flex flex-col gap-10"]}>
+        <div class="flex flex-col gap-4">
+          <Tag icon={FolderIcon} name="Projects" />
+          <h2 id="projects-title" class:list={[h2, "max-w-[24ch]"]}>Goodbots know where your project stands.</h2>
+          <p class="max-w-[58ch] text-lg text-pretty text-muted-foreground">The status lives on the project, not buried in a thread. Read one sentence, and spend your attention on what needs you.</p>
         </div>
-        <div>
-          <h3 class="pb-3 text-sm font-medium">First connections, in design</h3>
-          <ul class="grid gap-x-10 sm:grid-cols-3">
-            {
-              connections.map((connection) => (
-                <li class="border-t py-5">
-                  <p class="font-medium">{connection.name}</p>
-                  <p class="mt-1.5 flex items-center gap-2 text-sm text-muted-foreground">
-                    <BrandMark name={connection.mark} class="text-foreground" />
-                    {connection.example}
-                  </p>
-                </li>
-              ))
-            }
-          </ul>
-          <p class="border-t pt-4 text-sm text-muted-foreground">
-            None is built yet. <a href={links.vision} class="text-link">The vision</a> has the order they come in.
-          </p>
+        <Status />
+        <Facts facts={["Agents write the status as they work.", "Threads and memory stay with their project.", "Many threads, one status."]} class="grid gap-x-8 gap-y-2 md:grid-cols-3" />
+      </div>
+    </section>
+
+    <section class="pb-20 md:pb-28" aria-label="Memory and rules">
+      <div class:list={[wrap, "grid gap-x-8 gap-y-20 md:grid-cols-2 md:gap-y-7"]}>
+        <div class="grid min-w-0 gap-7 md:row-span-3 md:grid-rows-subgrid">
+          <div class="flex flex-col gap-3">
+            <Tag icon={BookmarkSimpleIcon} name="Memory" />
+            <h2 class={h3}>Goodbots remember each project.</h2>
+            <p class="text-lg text-muted-foreground">Explain it once.</p>
+          </div>
+          <Memory />
+          <Facts facts={["Read everything they remember.", "Forget any of it in one click.", "Changed your mind? Bring it back."]} />
         </div>
+        <div class="grid min-w-0 gap-7 md:row-span-3 md:grid-rows-subgrid">
+          <div class="flex flex-col gap-3">
+            <Tag icon={HandPalmIcon} name="Rules" />
+            <h2 class={h3}>Goodbots know when to ask.</h2>
+            <p class="text-lg text-muted-foreground">Decide what they do alone.</p>
+          </div>
+          <Rules />
+          <Facts facts={["Allow, ask or never, for each tool.", "A link to a new site always asks.", "Every question says why it’s asking."]} />
+        </div>
+      </div>
+    </section>
+
+    <Statement idea="The power of self-improvement." answer="Without losing control." />
+
+    <section class="py-20 md:py-28" aria-labelledby="versions-title">
+      <div class:list={[wrap, split]}>
+        <div class="flex flex-col gap-4">
+          <Tag icon={GitBranchIcon} name="Versions" />
+          <h2 id="versions-title" class={h2}>Every change is a version.</h2>
+          <p class="max-w-[40ch] text-lg text-pretty text-muted-foreground">If one gets worse, go back to when it was good.</p>
+          <Facts class="mt-3 grid gap-2" facts={["See what changed, when and by whom.", "Restore any version."]} />
+          <p class="mt-2 border-t pt-4 text-[15px] text-pretty text-muted-foreground"><span class="font-medium text-brand">Coming next</span> They suggest changes and you accept them, or turn suggestions off.</p>
+        </div>
+        <Versions client:load />
       </div>
     </section>
 

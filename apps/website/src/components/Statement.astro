@@ -1,0 +1,16 @@
+---
+/** The idea behind the features that follow it, in a band of its own. */
+interface Props {
+  id?: string;
+  idea: string;
+  answer: string;
+}
+
+const { id, idea, answer } = Astro.props;
+---
+
+<section id={id} class="border-y px-5 py-20 text-center md:py-28">
+  <p class="mx-auto max-w-240 font-serif text-[2rem] leading-[1.15] tracking-[-0.018em] text-balance md:text-[2.75rem]">
+    {idea}<br /><span class="text-muted-foreground">{answer}</span>
+  </p>
+</section>

@@ -125,3 +125,12 @@
     }
   }
 }
+
+/* What a picture leaves out fades, so the eye goes to the part that proves the claim. */
+@utility fade-y {
+  mask-image: linear-gradient(transparent 5%, black 26%, black 72%, transparent);
+}
+
+@utility fade-b {
+  mask-image: linear-gradient(black 68%, transparent);
+}

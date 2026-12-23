@@ -1,0 +1,18 @@
+---
+import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+import YourName from "../agent/YourName.svelte";
+
+// A new thread in the project: what the agent was told, and an answer that uses it.
+const notes = ["Sofi flies from Córdoba, not Buenos Aires", "About 900 dollars each", "Nobody wants a layover at night"];
+---
+
+<div role="img" aria-label="A new thread. You ask for a hotel, the agent already knows the budget and who is coming, and answers with that in mind." class="h-[25rem] overflow-hidden md:h-full md:min-h-[25rem] rounded-xl border bg-muted/60 pt-10 pl-6 sm:pl-10">
+  <div class="fade-b h-full rounded-tl-xl border-t border-l bg-background px-6 pt-6 text-sm">
+    <p class="ml-auto w-fit rounded-xl bg-muted px-3.5 py-2">Now find us a hotel</p>
+    <p class="mt-5 flex items-center gap-1.5 text-muted-foreground"><CaretDownIcon class="size-3.5" /><span>What <YourName client:load /> was told with this message</span></p>
+    <ul class="mt-2 grid gap-1.5 border-l-2 pl-4 font-serif text-[17px] leading-snug">
+      {notes.map((note) => <li>{note}</li>)}
+    </ul>
+    <p class="mt-6 font-serif text-[17px] leading-normal text-muted-foreground">Three beds, close to the beach, and enough left from the 900 for dinner. These two fit, and the first one has a late check-in for Sofi’s flight from Córdoba.</p>
+  </div>
+</div>
