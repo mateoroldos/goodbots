@@ -15,7 +15,8 @@ const files: Record<string, string> = {
     "---\nname: Careful\nrules:\n  SetProjectStatus: ask\n  SendEmail: never\n---\nHi.\n",
   "workspace/agents/mila.md":
     "---\nname: Mila\nface:\n  kind: alien\n  head: crown\n  eyes: visor\n  skin: tan\n  clothes:\n  wings: big\n---\nHi.\n",
-  "workspace/agents/plain.md": "---\nname: Plain\nface: pretty\n---\nHi.\n",
+  "workspace/agents/plain.md":
+    "---\nname: Plain\nface: pretty\nmodle: test/first\nmood:\n  calm: true\n---\nHi.\n",
   "workspace/agents/torn.md":
     "---\nname: Torn\nrules:\n  Forget: never\n  Forget: allow\n---\nHi.\n",
   "workspace/agents/same.md": '---\nname: Same\nrules:\n  1: never\n  "1": allow\n---\nHi.\n',
@@ -130,6 +131,8 @@ it.effect(
             "agents/mila.md, face.head: goodbots draws only cap, beanie, headphones, afro, mohawk, longhair, bun, cowboy, propeller, so it is left out",
             "agents/mila.md, face.skin: goodbots draws only lime, mint, sky, violet, silver, moss, so it is lime",
             "agents/mila.md, face.wings: a face has no such part, so it does nothing",
+            "agents/plain.md, modle: goodbots doesn't know this line, so it does nothing",
+            "agents/plain.md, mood: goodbots doesn't know this line, so it does nothing",
             "agents/plain.md, face: it must hold `part: name` lines, so no face is drawn",
           ].join("\n"),
         ],
@@ -371,4 +374,27 @@ it.effect("refuses a rule that would change another tool's too, and leaves the f
       assert.strictEqual(yield* fileSystem.readFileString(file), held);
     }),
   ),
+);
+
+it.effect.each([
+  { header: "Rules:\n  Forget: never" },
+  { header: "rule:" },
+  { header: "rules:\nForget: never" },
+  { header: "agent:\n  rules:\n    Forget: never" },
+  { header: "tools:\n  - Forget: Never" },
+  { header: "tools: &all\n  - *all" },
+  { header: "face:\n  rules:\n    Forget: never" },
+])(
+  "skips a file with a rule outside its rules block, or a block with no end: $header",
+  ({ header }) =>
+    withMia((file) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const agents = yield* Agents.Service;
+
+        yield* fileSystem.writeFileString(file, `---\nname: Mia\n${header}\n---\nHi.\n`);
+
+        assert.deepStrictEqual(yield* agents.list, []);
+      }),
+    ),
 );
