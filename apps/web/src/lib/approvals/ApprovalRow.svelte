@@ -16,13 +16,23 @@
     /** Changes when the row moves, so a press meant for another row doesn't approve this one. */
     place: string;
     standing: Standing;
+    /** The page is its project's own, so the row leaves the name out. */
+    inProject?: boolean;
     onopen: () => void;
     onapprove: () => void;
   }
 
   const besideId = $props.id();
 
-  let { approval, isFirst, place, standing, onopen, onapprove }: Props = $props();
+  let {
+    approval,
+    isFirst,
+    place,
+    standing,
+    inProject = false,
+    onopen,
+    onapprove,
+  }: Props = $props();
 
   const { call, row } = $derived(approval);
   const failure = $derived(failureOf(standing));
@@ -88,7 +98,7 @@
         <!-- An age keeps one width, so a row never grows or shrinks as it ticks. -->
         <span class="text-muted-foreground max-sm:order-last"
           ><span id={besideId}
-            >{#if row.kind === "approve" && row.on}<AgentText text={row.on} /> ·&nbsp;{/if}{#if approval.project}<span
+            >{#if row.kind === "approve" && row.on}<AgentText text={row.on} /> ·&nbsp;{/if}{#if approval.project && !inProject}<span
                 class="text-foreground"><AgentText text={approval.project.title} /></span
               >,&nbsp;{/if}<AgentText text={approval.who} />{#if approval.isOutside}, outside
               goodbots{/if}</span
