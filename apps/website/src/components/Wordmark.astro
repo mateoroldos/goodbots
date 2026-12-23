@@ -1,5 +1,6 @@
 ---
 import Drawing from "@goodbots/ui/brand/wordmark.svg";
+import Christmas from "@goodbots/ui/brand/wordmark-christmas.svg";
 
 interface Props {
   class?: string;
@@ -9,13 +10,16 @@ const { class: className = "h-[39px]" } = Astro.props;
 ---
 
 <span class="sr-only">goodbots</span>
-<Drawing aria-hidden="true" data-wordmark class:list={["w-auto shrink-0", className]} />
+<Drawing aria-hidden="true" data-wordmark class:list={["w-auto shrink-0 christmas:hidden", className]} />
+<Christmas aria-hidden="true" data-wordmark class:list={["hidden w-auto shrink-0 christmas:block", className]} />
 
 <script>
   // The bots look at the pointer, and one of them blinks now and then.
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-  const eyes = [...document.querySelectorAll<SVGGElement>("[data-wordmark] [data-eyes]")];
+  const eyes = [...document.querySelectorAll<SVGGElement>("[data-wordmark] [data-eyes]")].filter(
+    (pair) => pair.getClientRects().length > 0,
+  );
 
   let isQueued = false;
 

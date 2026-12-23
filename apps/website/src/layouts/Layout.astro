@@ -38,6 +38,16 @@ const { title, description } = Astro.props;
 
       system.addEventListener("change", apply);
     </script>
+    <!-- The page is built once and read all year, so the reader's date decides, also before first paint. -->
+    <script is:inline>
+      const today = new Date();
+      const isChristmas = today.getMonth() === 11 || (today.getMonth() === 0 && today.getDate() <= 6);
+
+      if (isChristmas) {
+        document.documentElement.classList.add("christmas");
+        document.querySelector('link[type="image/svg+xml"]').href = "/favicon-christmas.svg";
+      }
+    </script>
   </head>
   <body class="font-sans antialiased">
     <a
