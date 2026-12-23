@@ -1,0 +1,136 @@
+---
+import DownloadSimpleIcon from "phosphor-svelte/lib/DownloadSimpleIcon";
+import { Button } from "@goodbots/ui/ui/button";
+import Mark from "@goodbots/ui/brand/mark.svg";
+import ChristmasMark from "@goodbots/ui/brand/mark-christmas.svg";
+import Colours from "../brand/Colours.svelte";
+import Piece from "../brand/Piece.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Wordmark from "../components/Wordmark.astro";
+import Layout from "../layouts/Layout.astro";
+
+const editions = [
+  {
+    edition: "official",
+    id: "logo",
+    title: "Logo",
+    text: "Use the wordmark where there is room for it, and the mark where there isn’t: a browser tab, an avatar, an app icon.",
+    suffix: "",
+    Mark,
+  },
+  {
+    edition: "christmas",
+    id: "christmas",
+    title: "Christmas",
+    text: "The site wears these from 1 December to 6 January. You can too.",
+    suffix: "-christmas",
+    Mark: ChristmasMark,
+  },
+] as const;
+
+const fonts = [
+  { name: "Newsreader", use: "The wordmark and headings", class: "font-serif", href: "https://fonts.google.com/specimen/Newsreader" },
+  { name: "Geist", use: "Everything else you read", class: "font-sans", href: "https://vercel.com/font" },
+  { name: "Geist Mono", use: "Code", class: "font-mono", href: "https://vercel.com/font" },
+];
+
+const wrap = "mx-auto w-full max-w-280 px-5 sm:px-10";
+const section = "border-t py-16 md:py-24";
+const h2 = "font-serif text-[2rem] leading-[1.12] font-normal tracking-[-0.015em]";
+const big = "h-[52px] sm:h-[78px] lg:h-[104px]";
+---
+
+<Layout title="goodbots: brand" description="The goodbots logo, its colours and its fonts, to download and use.">
+  <Header />
+
+  <main id="main">
+    <div class:list={[wrap, "flex flex-col items-start gap-5 pt-14 pb-16 md:pt-20"]}>
+      <h1 class="font-serif text-[2.625rem] leading-[1.04] font-normal tracking-[-0.025em] text-balance sm:text-6xl">Meet the good bots.</h1>
+      <p class="max-w-[56ch] text-lg text-pretty text-muted-foreground">The goodbots logo, its colours and its fonts. Take what you need to write or talk about goodbots.</p>
+      <Button href="/brand/goodbots-brand.zip" download size="lg"><DownloadSimpleIcon />Download all the logos</Button>
+    </div>
+
+    {
+      editions.map(({ edition, id, title, text, suffix, Mark: Drawing }) => (
+        <section aria-labelledby={id} class={section}>
+          <div class={wrap}>
+            <h2 id={id} class={h2}>{title}</h2>
+            <p class="mt-3 mb-10 max-w-[60ch] text-pretty text-muted-foreground">{text}</p>
+            <div class="grid gap-x-5 gap-y-8 md:grid-cols-2">
+              {(["light", "dark"] as const).map((on) => (
+                <Piece
+                  title={`Wordmark, for ${on} backgrounds`}
+                  on={on}
+                  files={[
+                    { label: "SVG", name: `goodbots-wordmark${suffix}-on-${on}.svg` },
+                    { label: "PNG", name: `goodbots-wordmark${suffix}-on-${on}.png` },
+                  ]}
+                >
+                  <Wordmark edition={edition} class={big} />
+                </Piece>
+              ))}
+              <Piece
+                title="Mark, for any background"
+                on="light"
+                files={[
+                  { label: "SVG", name: `goodbots-mark${suffix}.svg` },
+                  { label: "PNG", name: `goodbots-mark${suffix}.png` },
+                  { label: "Avatar", name: `goodbots-mark${suffix}-avatar.png` },
+                ]}
+              >
+                <Drawing aria-hidden="true" class="size-32" />
+              </Piece>
+              <Piece title="Mark, at 64, 32 and 16 pixels" on="dark" files={[]}>
+                <div class="flex items-end gap-8">
+                  <Drawing aria-hidden="true" class="size-16" />
+                  <Drawing aria-hidden="true" class="size-8" />
+                  <Drawing aria-hidden="true" class="size-4" />
+                </div>
+              </Piece>
+            </div>
+          </div>
+        </section>
+      ))
+    }
+
+    <section aria-labelledby="colours" class={section}>
+      <div class={wrap}>
+        <h2 id="colours" class={h2}>Colours</h2>
+        <p class="mt-3 mb-10 text-muted-foreground">Select one to copy it.</p>
+        <Colours client:visible />
+      </div>
+    </section>
+
+    <section aria-labelledby="fonts" class={section}>
+      <div class={wrap}>
+        <h2 id="fonts" class={h2}>Fonts</h2>
+        <p class="mt-3 mb-10 text-muted-foreground">All three are free and open.</p>
+        <ul class="grid gap-8 md:grid-cols-3">
+          {
+            fonts.map((font) => (
+              <li>
+                <a href={font.href} class:list={["tap text-link text-3xl", font.class]}>{font.name}</a>
+                <p class="mt-2 text-sm text-muted-foreground">{font.use}</p>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+
+    <section aria-labelledby="use" class={section}>
+      <div class={wrap}>
+        <h2 id="use" class={h2}>Using them</h2>
+        <ul class="mt-6 grid max-w-[64ch] list-disc gap-3 pl-5 text-pretty">
+          <li>Write goodbots in one word, in lowercase, also at the start of a sentence.</li>
+          <li>Use the logo to point to goodbots, not as the logo of something else.</li>
+          <li>Don’t stretch, recolour or redraw the bots. They chose those hats themselves.</li>
+          <li>If you share your own version of goodbots, give it its own name and face. The <a href="https://github.com/mateoroldos/goodbots/blob/main/LICENSE" class="text-link">license</a> covers the code, not the name or the logo.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <Footer />
+</Layout>
