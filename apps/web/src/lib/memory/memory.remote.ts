@@ -1,15 +1,18 @@
-import { query } from "$app/server";
+import { error } from "@sveltejs/kit";
+import { command, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
-import { Array, DateTime, Effect } from "effect";
+import { Actor } from "@goodbots/domain/activity";
+import { MemoryId } from "@goodbots/domain/memory";
+import { Array, DateTime, Effect, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 
 /** One thing remembered, as the page shows it. */
 export interface MemoryView {
-  readonly id: string;
+  readonly id: MemoryId;
   readonly text: string;
   /** The project whose threads read it. Without one, every thread does. */
   readonly project: { readonly id: string; readonly title: string } | undefined;
@@ -44,4 +47,22 @@ export const listMemories = query(() =>
       });
     }),
   ),
+);
+
+const gone = () => error(404, "This memory was deleted.");
+
+/** Hides a memory from every thread, as you. */
+export const forgetMemory = command(Schema.toStandardSchemaV1(MemoryId), (memoryId) =>
+  CoreRuntime.run(
+    Memories.Service.use((memories) => memories.forget(memoryId, Actor.cases.You.make({}))),
+    gone,
+  ).then(() => listMemories().refresh()),
+);
+
+/** Brings a forgotten memory back, as you. */
+export const unforgetMemory = command(Schema.toStandardSchemaV1(MemoryId), (memoryId) =>
+  CoreRuntime.run(
+    Memories.Service.use((memories) => memories.unforget(memoryId, Actor.cases.You.make({}))),
+    gone,
+  ).then(() => listMemories().refresh()),
 );
