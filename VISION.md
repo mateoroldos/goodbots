@@ -29,6 +29,7 @@ When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights s
 ## Rules
 
 - Agents act on their own. A tool asks first where a rule you wrote says so, and reading a page on a new site asks too.
+- Every 10th time in a turn that an agent changes something outside goodbots with one tool, it asks whether to go on.
 - What stays inside goodbots and you can undo, such as what an agent remembers, shows where it happened, with Undo.
 - A thread that has read outside text, such as a web page, keeps that mark: a tool you set to ask after outside text asks there from then on. Without that rule, someone else's words can make an agent act.
 - An approval says what it allows, never expires, and acts once however many times you approve it.

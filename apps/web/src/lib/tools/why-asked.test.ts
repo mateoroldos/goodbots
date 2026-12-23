@@ -2,7 +2,7 @@ import { RuledBy } from "@goodbots/domain/rule";
 import { expect, it } from "vitest";
 import { whyAsked, whyUnasked } from "#lib/tools/why-asked.ts";
 
-const { AgentFile, Default, InstallFile, NewSite } = RuledBy.cases;
+const { AgentFile, Default, InstallFile, ManyCalls, NewSite } = RuledBy.cases;
 
 it.each([
   {
@@ -10,6 +10,13 @@ it.each([
     clean: "Asks because goodbots.yaml says Forget: ask.",
     marked:
       "Asks because goodbots.yaml says Forget: ask. This thread has read outside text, which may be what asked for this.",
+  },
+  {
+    ruledBy: ManyCalls.make({ count: 20 }),
+    clean:
+      "Asks because this is the 20th time in this turn that the agent uses this tool. It asks at every 10th. If you stop here, this call doesn't run and the agent stops.",
+    marked:
+      "Asks because this is the 20th time in this turn that the agent uses this tool. It asks at every 10th. If you stop here, this call doesn't run and the agent stops. This thread has read outside text, which may be what asked for this.",
   },
   {
     ruledBy: NewSite.make({ site: "away.example", redirectedFrom: "docs.example" }),

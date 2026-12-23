@@ -167,9 +167,15 @@ const own = (
 export const callView = ({ call, isOutside, ruledBy }: Asked, around: Around): CallView => {
   const params = jsonOf(call.params);
 
-  return Option.getOrElse(isOutside ? Option.none() : own(call.name, params, ruledBy, around), () =>
-    unknown(call.name, params),
+  const view = Option.getOrElse(
+    isOutside ? Option.none() : own(call.name, params, ruledBy, around),
+    () => unknown(call.name, params),
   );
+
+  // What you decide is whether the agent goes on, not only this call.
+  return ruledBy !== undefined && RuledBy.guards.ManyCalls(ruledBy)
+    ? { ...view, approve: "Keep going", decline: "Stop here" }
+    : view;
 };
 
 /** What an agent goodbots runs is doing while `call` runs. It knows no project and no memory. */

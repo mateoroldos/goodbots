@@ -29,8 +29,9 @@ const subjectOf = (tool: Annotated): Subject => ({
   serves: Context.get(tool.annotations, ServesOthers),
 });
 
-/** What a call of `tool` does under `policy`, and what decided it. */
-export const ruleOf = (tool: Annotated, policy: Policy) => decide(policy, subjectOf(tool));
+/** What the `nth` call of `tool` in its turn does under `policy`, and what decided it. */
+export const ruleOf = (tool: Annotated, policy: Policy, nth = 1) =>
+  decide(policy, subjectOf(tool), nth);
 
 /** Each of `tools` with its rule under `policy`. */
 export const ruled = (tools: Readonly<Record<string, Annotated>>, policy: Policy) =>

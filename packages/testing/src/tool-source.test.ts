@@ -18,6 +18,7 @@ import { RuledBy } from "@goodbots/domain/rule";
 import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import { Array, DateTime, Effect, Layer, Option, Result, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
+import { AiError } from "effect/ai";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
 import { agentsOnly, noon, noPages, randal, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
@@ -91,6 +92,20 @@ const giving = (list: ToolSource.Interface["list"]): ToolSource.Interface => ({
 const named = (...names: ReadonlyArray<string>) =>
   giving(Effect.succeed(Array.map(names, (name) => ({ ...sendMail, name }))));
 
+/** An agent with a second model for when its first fails. */
+const backed = Agent.make({
+  id: AgentId.make("backed"),
+  name: "Backed",
+  model: ["test/first", "test/second"],
+});
+
+/** An agent whose file asks about events, and lets mail go. */
+const planner = Agent.make({
+  id: AgentId.make("planner"),
+  name: "Planner",
+  rules: { "add-event": "ask" },
+});
+
 /** Everything Threads needs, with the tools `sources` give. */
 const servicesWith = (
   replies: Parameters<typeof ScriptedModel.layer>[0],
@@ -104,7 +119,7 @@ const servicesWith = (
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
-        agentsOnly(randal, careful),
+        agentsOnly(randal, careful, backed, planner),
         ScriptedModel.layer(replies),
         Search.off,
         noPages,
@@ -658,3 +673,203 @@ it.effect.each([
     );
   },
 );
+
+/** The mails from the `first` to the `last`, in one step. */
+const mails = (first: number, last: number) =>
+  Array.map(Array.range(first, last), (n) => ({ tool: "send-mail", params: { to: `${n}` } }));
+
+it.effect("asks at every 10th mail of a turn whether to go on, whatever else it calls", () => {
+  const calls: Array<unknown> = [];
+
+  const searches = Array.replicate({ tool: "find-mail", params: { from: "tomi" } }, 12);
+  const events = Array.replicate({ tool: "add-event", params: {} }, 8);
+
+  return Effect.gen(function* () {
+    const approvals = yield* Approvals.Service;
+    const thread = yield* (yield* Threads.Service).start({ agentId: randal.id, title: "Mail" });
+    const turn = yield* posted(thread.id, "Write to everyone.");
+
+    yield* turn("waiting");
+
+    const waiting = yield* approvals.pending;
+    const before = sentIn(calls);
+
+    yield* Effect.forEach(waiting, ({ id }) =>
+      approvals.decide(id, "approved", Actor.cases.You.make({})),
+    );
+    yield* turn("done");
+
+    assert.deepStrictEqual(
+      Array.map(waiting, ({ call, ruledBy }) => [call.params, ruledBy]),
+      [[{ to: "10" }, RuledBy.cases.ManyCalls.make({ count: 10 })]],
+    );
+    // The others of its step ran, and the next step's doesn't ask again.
+    assert.deepStrictEqual(before, [
+      ...Array.map(mails(1, 9), ({ params }) => params),
+      { to: "11" },
+    ]);
+    assert.deepStrictEqual(Array.drop(sentIn(calls), 10), [{ to: "10" }, { to: "12" }]);
+  }).pipe(
+    Effect.provide(
+      threadsWith(
+        [
+          Effect.succeed({ calls: [...searches, ...events, ...mails(1, 8)] }),
+          Effect.succeed({ calls: mails(9, 11) }),
+          Effect.succeed({ calls: mails(12, 12) }),
+          Effect.succeed("Sent."),
+        ],
+        (log) => [mail(calls, log), named("add-event")],
+      ),
+    ),
+  );
+});
+
+it.effect(
+  "still asks at the 10th mail when the model that wrote it fails, and another goes on",
+  () => {
+    const calls: Array<unknown> = [];
+
+    return Effect.gen(function* () {
+      const approvals = yield* Approvals.Service;
+      const thread = yield* (yield* Threads.Service).start({ agentId: backed.id, title: "Mail" });
+      const turn = yield* posted(thread.id, "Write to everyone.");
+
+      yield* turn("waiting");
+
+      // The 9th and the 11th went out before the first model failed.
+      assert.deepStrictEqual(sentIn(calls), [
+        ...Array.map(mails(1, 9), ({ params }) => params),
+        { to: "11" },
+      ]);
+      assert.deepStrictEqual(
+        Array.map(yield* approvals.pending, ({ call }) => call.params),
+        [{ to: "10" }],
+      );
+    }).pipe(
+      Effect.provide(
+        threadsWith(
+          [
+            Effect.succeed({ calls: mails(1, 8) }),
+            Effect.succeed({ calls: mails(9, 11), cut: new AiError.RateLimitError({}) }),
+            Effect.succeed({ calls: mails(10, 10) }),
+          ],
+          (log) => [mail(calls, log)],
+        ),
+      ),
+    );
+  },
+);
+
+it.effect("counts the mails a rule asked about, once that rule lets them run", () => {
+  const calls: Array<unknown> = [];
+
+  return Effect.gen(function* () {
+    const approvals = yield* Approvals.Service;
+    const store = yield* ThreadStore.Service;
+
+    const thread = yield* Effect.gen(function* () {
+      const started = yield* (yield* Threads.Service).start({ agentId: careful.id, title: "Mail" });
+
+      yield* (yield* posted(started.id, "Write to everyone."))("waiting");
+
+      return started;
+    }).pipe(Effect.provide(Threads.layer));
+
+    yield* Effect.forEach(yield* approvals.pending, ({ id }) =>
+      approvals.decide(id, "approved", Actor.cases.You.make({})),
+    );
+
+    // Careful's file now lets it send, and its next step is stored.
+    const looser = agentsOnly(Agent.make({ ...careful, rules: { "send-mail": "allow" } }));
+
+    yield* Threads.Service.use(({ follow }) =>
+      follow.pipe(
+        Stream.mapEffect(() => Effect.all([store.history(thread.id), approvals.pending])),
+        Stream.filter(([messages, pending]) => messages.length >= 3 && pending.length > 0),
+        Stream.runHead,
+      ),
+    ).pipe(Effect.provide(Threads.layer.pipe(Layer.provide(looser))));
+
+    assert.deepStrictEqual(
+      Array.map(yield* approvals.pending, ({ call, ruledBy }) => [call.params, ruledBy]),
+      [[{ to: "20" }, RuledBy.cases.ManyCalls.make({ count: 20 })]],
+    );
+  }).pipe(
+    Effect.provide(
+      servicesWith(
+        [Effect.succeed({ calls: mails(1, 12) }), Effect.succeed({ calls: mails(13, 20) })],
+        (log) => [mail(calls, log)],
+      ),
+    ),
+  );
+});
+
+it.effect.each([
+  { decided: ["denied"] as const, order: "at once" },
+  { decided: ["approved", "denied"] as const, order: "though you kept an earlier one going" },
+])('stops the turn at a "Stop here", $order, and runs nothing that waited', ({ decided }) => {
+  const calls: Array<unknown> = [];
+
+  return Effect.gen(function* () {
+    const approvals = yield* Approvals.Service;
+    const thread = yield* (yield* Threads.Service).start({ agentId: planner.id, title: "Mail" });
+    const turn = yield* posted(thread.id, "Write to everyone.");
+
+    yield* turn("waiting");
+
+    // The 10th mail, the 20th, and an event the agent's file asks about.
+    const waiting = yield* approvals.pending;
+
+    yield* Effect.forEach(Array.zip(waiting, decided), ([{ id }, decision]) =>
+      approvals.decide(id, decision, Actor.cases.You.make({})),
+    );
+    yield* turn("interrupted");
+
+    const answers = yield* answersIn(thread.id);
+
+    assert.strictEqual(waiting.length, 3);
+    assert.strictEqual(sentIn(calls).length, 18);
+    assert.deepStrictEqual(yield* approvals.pending, []);
+    assert.deepStrictEqual(
+      Array.map(Array.takeRight(answers, 3), ([, , said]) => said),
+      Array.replicate(
+        "The user stopped you here. It did not run. Don't go on with it unless they ask.",
+        3,
+      ),
+    );
+  }).pipe(
+    Effect.provide(
+      threadsWith(
+        [Effect.succeed({ calls: [...mails(1, 20), { tool: "add-event", params: {} }] })],
+        (log) => [mail(calls, log), named("add-event")],
+      ),
+    ),
+  );
+});
+
+it.effect("counts calls that share an id, so the next step's asks", () => {
+  const calls: Array<unknown> = [];
+
+  return Effect.gen(function* () {
+    const approvals = yield* Approvals.Service;
+    const thread = yield* (yield* Threads.Service).start({ agentId: randal.id, title: "Mail" });
+
+    yield* (yield* posted(thread.id, "Write to everyone."))("waiting");
+
+    assert.deepStrictEqual(sentIn(calls), [{ to: "1" }]);
+    assert.deepStrictEqual(
+      Array.map(yield* approvals.pending, ({ call }) => call.params),
+      [{ to: "26" }],
+    );
+  }).pipe(
+    Effect.provide(
+      threadsWith(
+        [
+          Effect.succeed({ calls: Array.map(mails(1, 25), (call) => ({ ...call, id: "" })) }),
+          Effect.succeed({ calls: mails(26, 26) }),
+        ],
+        (log) => [mail(calls, log)],
+      ),
+    ),
+  );
+});

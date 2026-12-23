@@ -51,6 +51,8 @@ export interface Step extends ThreadTools.On {
   readonly prompt: Prompt.Prompt;
   /** Whether it is the turn's last step. */
   readonly last: boolean;
+  /** How many calls of each tool the turn's earlier steps made, by the tool's name. */
+  readonly made: Readonly<Record<string, number>>;
   /** Runs before each call that changes something outside goodbots and that `by` lets run without asking. */
   readonly beforeChange: (call: Call, by: RuledBy) => Effect.Effect<void>;
 }
@@ -185,36 +187,74 @@ const distinct = () => {
   };
 };
 
-/** `toolkit`, running `before` ahead of each call that changes something outside goodbots. */
-const noting = <T extends Record<string, Tool.Any>>(
+/** What each of a step's calls goes by, besides its policy. */
+interface Checks {
+  readonly rulings?: ThreadTools.Rulings;
+  readonly made?: Step["made"];
+  readonly beforeChange?: Step["beforeChange"];
+}
+
+/**
+ * Rules each call of one step once, by its id, as Effect may ask about a call again. It is the next call of its tool in
+ * the turn, after those `made`; `rulings` says, for a tool it names.
+ */
+const rulingsOf = (policy: Policy, rulings: ThreadTools.Rulings, made: Step["made"]) => {
+  const ruled = new Map<string, Ruling>();
+  const counts = new Map(Record.toEntries(made));
+
+  return (tool: Tool.Any, { id, name, params }: Call) => {
+    const known = ruled.get(id);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const nth = (counts.get(name) ?? 0) + 1;
+
+    const ruling = Option.match(Record.get(rulings, name), {
+      onNone: () => ToolRules.ruleOf(tool, policy, nth),
+      onSome: (rulingOf) => rulingOf(params),
+    });
+
+    counts.set(name, nth);
+    ruled.set(id, ruling);
+
+    return ruling;
+  };
+};
+
+/**
+ * `toolkit`, whose calls that change something outside goodbots each go by `rulingOf`, and run `beforeChange` first
+ * when they run.
+ */
+const guarded = <T extends Record<string, Tool.Any>>(
   toolkit: Toolkit.WithHandler<T>,
-  before: (call: Call) => Effect.Effect<void>,
-): Toolkit.WithHandler<T> => ({
-  ...toolkit,
+  rulingOf: (tool: Tool.Any, call: Call) => Ruling,
+  beforeChange: Step["beforeChange"],
+): Toolkit.WithHandler<Record<string, Tool.Any>> => ({
+  tools: Record.map(toolkit.tools, (tool, name) =>
+    ToolRules.changesOutside(tool)
+      ? tool.setNeedsApproval(
+          (params, { toolCallId }) =>
+            rulingOf(tool, { id: toolCallId, name, params }).rule !== "allow",
+        )
+      : tool,
+  ),
   handle: (name, params, id = "", options) => {
     const tool = toolkit.tools[name];
+    const call = { id, name, params };
     const run = toolkit.handle(name, params, id, options);
 
-    return tool !== undefined && ToolRules.changesOutside(tool)
-      ? Effect.andThen(before({ id, name: String(name), params }), run)
-      : run;
+    if (tool === undefined || !ToolRules.changesOutside(tool)) {
+      return run;
+    }
+
+    const { rule, by } = rulingOf(tool, call);
+
+    // Effect hands over a call whose params it can't read without asking, for the handler to refuse: it never runs.
+    return rule === "allow" ? Effect.andThen(beforeChange(call, by), run) : run;
   },
 });
-
-/** The rule of a call of the tool named `name` under `policy`: `rulings` says, for a tool it names. */
-const ruled = (
-  { tools }: { readonly tools: Readonly<Record<string, Tool.Any>> },
-  { name, params }: Pick<Call, "name" | "params">,
-  policy: Policy,
-  rulings: ThreadTools.Rulings,
-): Ruled => {
-  const own = Option.map(Record.get(rulings, name), (rulingOf) => rulingOf(params));
-
-  return Option.match(Record.get(tools, name), {
-    onNone: () => ({}),
-    onSome: (tool) => ({ ruling: Option.getOrElse(own, () => ToolRules.ruleOf(tool, policy)) }),
-  });
-};
 
 /**
  * One step with `toolkit`'s tools, as an agent may use them under `policy`. A tool it never may stays in the toolkit,
@@ -228,12 +268,14 @@ export const streamWith =
   <T extends Record<string, Tool.Any>>(
     toolkit: Toolkit.WithHandler<T>,
     policy: Policy,
-    rulings: ThreadTools.Rulings = {},
+    { rulings = {}, made = {}, beforeChange = () => Effect.void }: Checks = {},
   ) =>
-  (prompt: Prompt.Prompt, last: boolean) =>
-    LanguageModel.streamText({
+  (prompt: Prompt.Prompt, last: boolean) => {
+    const rulingOf = rulingsOf(policy, rulings, made);
+
+    return LanguageModel.streamText({
       prompt,
-      toolkit: oncePerId(toolkit),
+      toolkit: oncePerId(guarded(toolkit, rulingOf, beforeChange)),
       // SAFETY: the names are those of the toolkit's own tools.
       toolChoice: {
         oneOf: ToolRules.offered(toolkit.tools, policy) as ReadonlyArray<T[keyof T]["name"]>,
@@ -242,7 +284,10 @@ export const streamWith =
     }).pipe(
       Stream.map((part): Part => {
         if (part.type === "tool-call") {
-          return { ...part, ...ruled(toolkit, part, policy, rulings) };
+          return Option.match(Record.get(toolkit.tools, part.name), {
+            onNone: () => part,
+            onSome: (tool) => ({ ...part, ruling: rulingOf(tool, part) }),
+          });
         }
 
         return part.type === "tool-result" ? { ...part, ...markOf(toolkit, part.name) } : part;
@@ -250,6 +295,7 @@ export const streamWith =
       Stream.map(distinct()),
       Stream.flattenIterable,
     );
+  };
 
 /** A call's params as the model wrote them: JSON, which `handle` decodes with the tool's schema. */
 const decodeJson = Schema.decodeUnknownEffect(Schema.Json);
@@ -285,17 +331,11 @@ export const layer = Layer.effect(
 
     return Service.of({
       tools: tools.shown,
-      stream: ({ policy, prompt, last, beforeChange, ...on }) =>
+      stream: ({ policy, prompt, last, made, beforeChange, ...on }) =>
         Stream.unwrap(
-          Effect.map(tools.offer(on, policy), ({ toolkit, policy: allowed, rulings }) => {
-            const noted = noting(toolkit, (call) => {
-              const { ruling } = ruled(toolkit, call, allowed, rulings);
-
-              return ruling === undefined ? Effect.void : beforeChange(call, ruling.by);
-            });
-
-            return streamWith(noted, allowed, rulings)(prompt, last);
-          }),
+          Effect.map(tools.offer(on, policy), ({ toolkit, policy: allowed, rulings }) =>
+            streamWith(toolkit, allowed, { rulings, made, beforeChange })(prompt, last),
+          ),
         ),
       call: (on, call) =>
         Effect.flatMap(tools.forCall(on, call), (toolkit) => callWith(toolkit)(call)),
