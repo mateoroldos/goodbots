@@ -13,6 +13,9 @@ const files: Record<string, string> = {
   "workspace/agents/notes.txt": "not an agent",
   "workspace/agents/careful.md":
     "---\nname: Careful\nrules:\n  SetProjectStatus: ask\n  SendEmail: never\n---\nHi.\n",
+  "workspace/agents/mila.md":
+    "---\nname: Mila\nface:\n  kind: alien\n  head: crown\n  eyes: visor\n  skin: tan\n  clothes:\n  wings: big\n---\nHi.\n",
+  "workspace/agents/plain.md": "---\nname: Plain\nface: pretty\n---\nHi.\n",
   "workspace/agents/vague.md": "---\nname: Vague\nrules:\n  SendEmail: sometimes\n---\nHi.\n",
 };
 
@@ -44,6 +47,8 @@ it.effect(
         Array.map(yield* agents.list, ({ id, name }) => [id, name]),
         [
           ["careful", "Careful"],
+          ["mila", "Mila"],
+          ["plain", "Plain"],
           ["randal", "Randal"],
           ["windows", "Win"],
         ],
@@ -77,22 +82,53 @@ it.effect("answers AgentNotFound for an id no file has", () =>
   }).pipe(Effect.provide(workspace)),
 );
 
-it.effect("logs once that an agent's rule names no tool, however often its file is read", () => {
-  const logged: Array<unknown> = [];
+it.effect(
+  "draws the parts of a face goodbots knows, and reads the agent whatever its face says",
+  () =>
+    Effect.gen(function* () {
+      const agents = yield* Agents.Service;
 
-  const logger = Logger.make(({ message }) => {
-    logged.push(message);
-  });
+      const mila = yield* agents.get(AgentId.make("mila"));
+      const plain = yield* agents.get(AgentId.make("plain"));
 
-  return Effect.gen(function* () {
-    const agents = yield* Agents.Service;
+      assert.deepStrictEqual(mila.agent.face, {
+        kind: "alien",
+        eyes: "visor",
+        skin: "lime",
+        tee: "grey",
+        background: "orange",
+      });
+      assert.deepStrictEqual(plain.agent, { id: AgentId.make("plain"), name: "Plain" });
+    }).pipe(Effect.provide(workspace)),
+);
 
-    yield* agents.list;
-    yield* agents.list;
+it.effect(
+  "logs once each line of an agent's file that does nothing, however often it is read",
+  () => {
+    const logged: Array<unknown> = [];
 
-    assert.deepStrictEqual(
-      Array.filter(logged.flat(), (line) => `${line}`.includes("rules.")),
-      ["agents/careful.md, rules.SendEmail: no tool has this name, so it does nothing"],
-    );
-  }).pipe(Effect.provide(workspace), Effect.provide(Logger.layer([logger])));
-});
+    const logger = Logger.make(({ message }) => {
+      logged.push(message);
+    });
+
+    return Effect.gen(function* () {
+      const agents = yield* Agents.Service;
+
+      yield* agents.list;
+      yield* agents.list;
+
+      assert.deepStrictEqual(
+        Array.filter(logged.flat(), (line) => `${line}`.startsWith("agents/")),
+        [
+          [
+            "agents/careful.md, rules.SendEmail: no tool has this name, so it does nothing",
+            "agents/mila.md, face.head: goodbots draws only cap, beanie, headphones, afro, mohawk, longhair, bun, cowboy, propeller, so it is left out",
+            "agents/mila.md, face.skin: goodbots draws only lime, mint, sky, violet, silver, moss, so it is lime",
+            "agents/mila.md, face.wings: a face has no such part, so it does nothing",
+            "agents/plain.md, face: it must hold `part: name` lines, so no face is drawn",
+          ].join("\n"),
+        ],
+      );
+    }).pipe(Effect.provide(workspace), Effect.provide(Logger.layer([logger])));
+  },
+);

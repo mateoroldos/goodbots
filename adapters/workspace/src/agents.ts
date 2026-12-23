@@ -17,6 +17,7 @@ import {
   Struct,
 } from "effect";
 import { constants, open } from "node:fs/promises";
+import { WorkspaceFace } from "./face.ts";
 
 export interface Options {
   /** The workspace folder; agents live in its `agents/` folder. */
@@ -91,12 +92,16 @@ const readPlain = (target: string) =>
 
 const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
-/** The file names the agent, so its front matter holds the rest. */
-const decodeFields = Schema.decodeUnknownEffect(Agent.mapFields(Struct.omit(["id"])));
+/** The file names the agent, so its front matter holds the rest. A face is read on its own, as far as it can be. */
+const decodeFields = Schema.decodeUnknownEffect(Agent.mapFields(Struct.omit(["id", "face"])));
+
+const decodeFace = Schema.decodeUnknownEffect(
+  Schema.Struct({ face: Schema.optionalKey(Schema.Unknown) }),
+);
 
 /**
- * `agents/<id>.md`: YAML front matter between `---` lines, with `name` and optionally `model`, `steps` and `rules`,
- * then the instructions.
+ * `agents/<id>.md`: YAML front matter between `---` lines, with `name` and optionally `face`, `model`, `steps` and
+ * `rules`, then the instructions. `faults` is what its face says that goodbots can't draw.
  */
 const parse = (file: string, id: AgentId, content: string) =>
   Effect.gen(function* () {
@@ -105,9 +110,10 @@ const parse = (file: string, id: AgentId, content: string) =>
     );
 
     const fields = yield* Effect.try(() => Bun.YAML.parse(header));
-    const agent: Agent = { id, ...(yield* decodeFields(fields)) };
+    const { face, faults } = WorkspaceFace.parse((yield* decodeFace(fields)).face);
+    const agent: Agent = { id, ...(yield* decodeFields(fields)), ...(face && { face }) };
 
-    return { agent, instructions: String.trim(body) };
+    return { agent, instructions: String.trim(body), faults };
   }).pipe(Effect.mapError((cause) => new InvalidAgentFile({ file, cause })));
 
 /**
@@ -184,8 +190,8 @@ export const noTool = "no tool has this name, so it does nothing";
  * `agents/` folder there are none. They are also read once at start, so an unreadable folder stops goodbots there
  * instead of failing every page.
  * A file a version can't hold, that can't be read or that doesn't parse is skipped with a warning, and so is a whole
- * `agents/` that is a link, and a file whose name isn't an agent id. A rule for a name no tool has is a warning too,
- * logged when those change.
+ * `agents/` that is a link, and a file whose name isn't an agent id. A rule for a name no tool has, and a part of a face
+ * goodbots can't draw, are warnings too, logged when those change.
  */
 export const layer = (options: Options) =>
   Layer.effect(
@@ -209,13 +215,14 @@ export const layer = (options: Options) =>
         );
 
         const lines = Array.join(
-          Array.flatMap(agents, ({ agent, file }) =>
-            Array.filterMap(Record.keys(agent.rules ?? {}), (tool) =>
+          Array.flatMap(agents, ({ agent, file, faults }) => [
+            ...Array.filterMap(Record.keys(agent.rules ?? {}), (tool) =>
               tool === defaultKey || ThreadTools.allNames.has(tool)
                 ? Result.failVoid
                 : Result.succeed(`${file}, rules.${tool}: ${noTool}`),
             ),
-          ),
+            ...Array.map(faults, (fault) => `${file}, ${fault}`),
+          ]),
           "\n",
         );
 

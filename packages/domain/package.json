@@ -7,6 +7,7 @@
     "./activity": "./src/activity.ts",
     "./agent": "./src/agent.ts",
     "./approval": "./src/approval.ts",
+    "./face": "./src/face.ts",
     "./memory": "./src/memory.ts",
     "./memory-version": "./src/memory-version.ts",
     "./message": "./src/message.ts",
