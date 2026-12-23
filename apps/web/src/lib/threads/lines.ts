@@ -1,6 +1,6 @@
 import { Threads } from "@goodbots/core/threads";
 import type { Message } from "@goodbots/domain/message";
-import { Author, contextOf, textOf } from "@goodbots/domain/message";
+import { Author, callIdIn, contextOf, textOf } from "@goodbots/domain/message";
 import type { Project } from "@goodbots/domain/project";
 import type { Turn } from "@goodbots/domain/turn";
 import { Array, DateTime, Match, Option, Result } from "effect";
@@ -9,13 +9,11 @@ import { callLine } from "#lib/tools/call-view.ts";
 import { callsDone } from "#lib/tools/calls-done.ts";
 
 /**
- * A tool the agent called in a reply: what it does, said the way you would, and how far it is. Its id joins the step's
- * message id to the call's, as some providers reuse call ids across steps.
+ * A tool the agent called in a reply: what it does, said the way you would, and how far it is.
  */
 export interface ToolLine {
+  /** The call's name in its thread, which its approval holds. */
   readonly id: string;
-  /** The call's own id, which its approval holds. */
-  readonly callId: string;
   readonly name: string;
   readonly call: CallLine;
   /** `unanswered`: its turn ended before it answered, or its service never did, so it may have run. */
@@ -86,8 +84,7 @@ const toolsOf = (
     return Array.filterMap(message.parts, (part) =>
       part.type === "tool-call"
         ? Result.succeed({
-            id: `${message.id}/${part.id}`,
-            callId: part.id,
+            id: callIdIn(message.id, part.id),
             name: part.name,
             call: callLine({ call: part, isOutside: false }, { project, memory: undefined }),
             state: stateOf(part.id),

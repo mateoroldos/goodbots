@@ -1,4 +1,5 @@
 import type { Message, ToolResultPart } from "@goodbots/domain/message";
+import { callIdIn } from "@goodbots/domain/message";
 import { Array, Option, Order, Predicate, Result } from "effect";
 
 /** The most characters of one tool result a model reads. */
@@ -22,8 +23,8 @@ const withoutSplitStart = (text: string) => text.replace(/^[\uDC00-\uDFFF]/, "")
 
 const withoutSplitEnd = (text: string) => text.replace(/[\uD800-\uDBFF]$/, "");
 
-/** The name a model reads a result again by. Some providers reuse call ids across steps, so the message's id leads. */
-export const nameOf = (message: Message, { id }: ToolResultPart) => `${message.id}/${id}`;
+/** The name a model reads a result again by. */
+export const nameOf = (message: Message, { id }: ToolResultPart) => callIdIn(message.id, id);
 
 /** `part` as it is while its result takes at most `limit` characters, else the result's start and end, as text. */
 const cut = (part: ToolResultPart, limit: number, name: string): ToolResultPart => {

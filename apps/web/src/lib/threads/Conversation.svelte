@@ -125,9 +125,8 @@
   <ReplyBox {threadId} isWaiting={open.length > 0} />
 </div>
 
-{#snippet asking({ call, callId }: ToolLine)}
-  <!-- The newest, as some providers reuse call ids across steps. -->
-  {@const found = approvals.findLast(({ approval }) => approval.callId === callId)}
+{#snippet asking({ call, id: callId }: ToolLine)}
+  {@const found = approvals.find(({ approval }) => approval.callId === callId)}
   {@const above = open.filter(({ id }) => found !== undefined && id < found.id)}
   <!-- None waits yet for a moment, when the thread is read before what waits on you. -->
   {#if found || waiting.length > 0}

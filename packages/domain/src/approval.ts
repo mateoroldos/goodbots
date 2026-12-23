@@ -24,6 +24,7 @@ export type Requester = typeof Requester.Type;
 /**
  * The exact call an approval allows: the tool's name, its params, and the requester's id for the call, when it has one.
  * The same requester asking for the same call again, by its call id, gets the same approval; a call id names one call.
+ * Your agents' approvals name it with `callIdIn`; a `ChangeStartedUnasked` entry keeps the model's own id, as its step has none yet.
  */
 export const ToolCall = Schema.Struct({
   name: Text,
