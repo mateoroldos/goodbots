@@ -1,10 +1,16 @@
 <script lang="ts">
-  import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
+  import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
+  import Dock from "#lib/page/Dock.svelte";
+  import Headline from "#lib/page/Headline.svelte";
+  import PageColumn from "#lib/page/PageColumn.svelte";
+  import ProjectThreads from "#lib/projects/ProjectThreads.svelte";
   import { getProject } from "#lib/projects/projects.remote.ts";
-  import { Button } from "@goodbots/ui/ui/button";
-  import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
+  import AgentText from "#lib/text/AgentText.svelte";
+  import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
+  import { followInstall } from "#lib/threads/threads.remote.ts";
 
   // The layout refreshes the threads; the project's status changes over MCP and by its agents. Before the read below,
   // so a change while it loads reads it again.
@@ -17,36 +23,23 @@
 
   const project = $derived(await getProject(page.params.projectId ?? ""));
 
-  const threads = $derived(
-    (await listThreads()).filter(({ projectId }) => projectId === project.id),
-  );
+  let headline = $state<HTMLElement>();
 </script>
 
-<div class="grid max-w-2xl gap-10 p-8">
-  <hgroup class="grid gap-2 wrap-anywhere">
-    <h1 class="text-2xl font-semibold tracking-tight">{project.title}</h1>
-    <p class="font-serif text-xl text-foreground/80">{project.status}</p>
-  </hgroup>
+<!-- Another project starts afresh: its box, and the approvals you just decided. -->
+{#key project.id}
+  <PageColumn>
+    <hgroup class="grid grid-cols-1 gap-1.5">
+      <p class="flex items-center gap-2 text-sm font-medium">
+        <FolderIcon aria-hidden="true" class="size-4 shrink-0" /><span class="min-w-0 wrap-anywhere"
+          >{project.title}</span
+        >
+      </p>
+      <Headline bind:ref={headline}><AgentText text={project.status} /></Headline>
+    </hgroup>
 
-  <section aria-labelledby="threads" class="grid gap-3">
-    <h2 id="threads" class="text-sm font-medium text-muted-foreground">Threads</h2>
-    {#if threads.length === 0}
-      <p class="text-muted-foreground">No thread yet. Start one below.</p>
-    {:else}
-      <ul class="grid gap-1 wrap-anywhere">
-        {#each threads as thread (thread.id)}
-          <li>
-            <a
-              href={resolve("/threads/[threadId]", { threadId: thread.id })}
-              class="underline-offset-4 hover:underline">{thread.title}</a
-            >
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
-
-  <Button href={`${resolve("/threads/new")}?projectId=${project.id}`} class="justify-self-start"
-    >New thread here</Button
-  >
-</div>
+    <Dock><NewThreadBox projectId={project.id} /></Dock>
+    <WaitingOnYou projectId={project.id} {headline} />
+    <ProjectThreads projectId={project.id} />
+  </PageColumn>
+{/key}

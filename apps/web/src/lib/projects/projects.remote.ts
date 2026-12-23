@@ -5,12 +5,13 @@ import { CreateProject, ProjectId } from "@goodbots/domain/project";
 import { error, redirect } from "@sveltejs/kit";
 import { Array, Effect, Option, Schema } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
+import { readable } from "#lib/text/agent-text.ts";
 
 /** Your projects, oldest first, each with the sentence that says where it stands. */
 export const listProjects = query(() =>
   CoreRuntime.run(
     Projects.Service.use((projects) => projects.list).pipe(
-      Effect.map(Array.map(({ id, title, status }) => ({ id, title, status }))),
+      Effect.map(Array.map(({ id, title, status }) => ({ id, title, status: readable(status) }))),
     ),
   ),
 );
