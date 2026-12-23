@@ -1,0 +1,21 @@
+---
+import { Button } from "@goodbots/ui/ui/button";
+import { links } from "../links.ts";
+import BrandMark from "./BrandMark.astro";
+import ThemeToggle from "./ThemeToggle.svelte";
+import Wordmark from "./Wordmark.astro";
+
+const wrap = "mx-auto w-full max-w-280 px-5 sm:px-10";
+const navLink = "tap rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground";
+---
+
+<header class:list={[wrap, "flex h-18 items-center justify-between gap-1 sm:grid sm:grid-cols-[1fr_auto_1fr]"]}>
+  <a href="/" class="tap shrink-0 justify-self-start rounded-md"><Wordmark /></a>
+  <nav aria-label="Main" class="hidden gap-1 sm:flex">
+    <a href={links.vision} target="_blank" class={navLink}>Vision</a>
+  </nav>
+  <div class="flex items-center gap-1 justify-self-end">
+    <ThemeToggle client:idle />
+    <Button href={links.github} variant="outline"><BrandMark name="github" />GitHub</Button>
+  </div>
+</header>

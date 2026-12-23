@@ -14,29 +14,20 @@ import YourFace from "../agent/YourFace.svelte";
 import YourFile from "../agent/YourFile.svelte";
 import YourName from "../agent/YourName.svelte";
 import ogSource from "../assets/og.png";
-import ThemeToggle from "../components/ThemeToggle.svelte";
 import Layout from "../layouts/Layout.astro";
 import BrandMark from "../components/BrandMark.astro";
 import Facts from "../components/Facts.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
 import Motion from "../components/Motion.astro";
 import Statement from "../components/Statement.astro";
 import Tag from "../components/Tag.astro";
-import Wordmark from "../components/Wordmark.astro";
 import AppWindow from "../pictures/AppWindow.astro";
 import Memory from "../pictures/Memory.astro";
 import Rules from "../pictures/Rules.astro";
 import Status from "../pictures/Status.astro";
 import Versions from "../pictures/Versions.svelte";
-
-// Every address the page links out to. There is no guide or package yet, so nothing points at one.
-const github = "https://github.com/mateoroldos/goodbots/";
-
-const links = {
-  github,
-  vision: `${github}blob/main/VISION.md`,
-  architecture: `${github}blob/main/ARCHITECTURE.md`,
-  license: `${github}blob/main/LICENSE`,
-};
+import { links } from "../links.ts";
 
 const title = "goodbots: agents you control";
 const description = "They work. You decide. Self-hosted, with your data and any model.";
@@ -98,7 +89,6 @@ const section = "border-t py-20 md:py-28";
 const split = "grid items-center gap-12 md:grid-cols-[1fr_1.25fr] lg:gap-18";
 const h2 = "font-serif text-[2rem] leading-[1.12] font-normal tracking-[-0.015em] text-balance md:text-[2.5rem]";
 const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-balance md:max-lg:text-2xl";
-const navLink = "tap rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground";
 ---
 
 <Layout title={title} description={description}>
@@ -122,16 +112,7 @@ const navLink = "tap rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreg
     <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   </Fragment>
 
-  <header class:list={[wrap, "flex h-18 items-center justify-between gap-1 sm:grid sm:grid-cols-[1fr_auto_1fr]"]}>
-    <a href="/" class="tap shrink-0 justify-self-start rounded-md"><Wordmark /></a>
-    <nav aria-label="Main" class="hidden gap-1 sm:flex">
-      <a href={links.vision} target="_blank" class={navLink}>Vision</a>
-    </nav>
-    <div class="flex items-center gap-1 justify-self-end">
-      <ThemeToggle client:idle />
-      <Button href={links.github} variant="outline"><BrandMark name="github" />GitHub</Button>
-    </div>
-  </header>
+  <Header />
 
   <main id="main">
     <section class:list={[wrap, "flex flex-col items-center gap-5 pt-20 pb-20 text-center md:pt-32 md:pb-28"]}>
@@ -253,7 +234,7 @@ const navLink = "tap rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreg
             </tbody>
           </table>
         </div>
-        <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">Checked 23 December 2026: {sources.map((source, index) => <>{index > 0 && ", "}<a href={source.href} class="text-link">{source.name}</a></>)}. A dash means our sources don’t say. Something out of date? <a href={`${github}issues`} class="text-link">Open an issue</a>.</p>
+        <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">Checked 23 December 2026: {sources.map((source, index) => <>{index > 0 && ", "}<a href={source.href} class="text-link">{source.name}</a></>)}. A dash means our sources don’t say. Something out of date? <a href={`${links.github}issues`} class="text-link">Open an issue</a>.</p>
       </div>
     </section>
 
@@ -269,16 +250,5 @@ const navLink = "tap rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreg
 
   <Motion />
 
-  <footer class="border-t">
-    <div class:list={[wrap, "flex flex-wrap items-center gap-x-6 gap-y-2 py-7 text-sm"]}>
-      <Wordmark />
-      <span class="text-muted-foreground">Source-available, FSL-1.1-ALv2. Built in TypeScript with Effect.</span>
-      <span class="flex-1 max-md:hidden"></span>
-      <nav aria-label="Footer" class="-mx-2.5 flex flex-wrap gap-x-1">
-        <a href={links.github} class:list={[navLink, "flex items-center gap-1.5"]}><BrandMark name="github" class="size-3.5" />GitHub</a>
-        <a href={links.vision} target="_blank" class={navLink}>Vision</a>
-        <a href={links.license} class={navLink}>License</a>
-      </nav>
-    </div>
-  </footer>
+  <Footer />
 </Layout>
