@@ -16,6 +16,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "knip": "knip",
+    "login:chatgpt": "bun run --filter '@goodbots/web' login:chatgpt",
     "lint": "bun run --filter '@goodbots/web' prepare && oxlint . && bun run --filter '@goodbots/web' lint && bun run --filter '@goodbots/website' lint",
     "lint:fix": "bun run --filter '@goodbots/web' prepare && oxlint --fix .",
     "prepare": "effect-tsgo patch --oxlint --tsrs",
