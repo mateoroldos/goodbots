@@ -3,13 +3,28 @@
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
   import WrenchIcon from "phosphor-svelte/lib/WrenchIcon";
-  import { agentTools } from "#lib/agents/agents.remote.ts";
+  import { agentTools, setToolRule } from "#lib/agents/agents.remote.ts";
+  import ToolRule from "#lib/agents/ToolRule.svelte";
+  import type { RuleChange } from "@goodbots/domain/rule";
   import { ruleWords, toolGroups } from "#lib/agents/tool-groups.ts";
   import PageSection from "#lib/page/PageSection.svelte";
 
   let { agent }: { agent: { readonly id: string; readonly name: string } } = $props();
 
   const groups = $derived(toolGroups((await agentTools(agent.id)) ?? []));
+
+  async function change(change: RuleChange) {
+    try {
+      await setToolRule({ agentId: agent.id, ...change });
+    } catch (error) {
+      // The file may say something else than the page.
+      agentTools(agent.id)
+        .refresh()
+        .catch(() => undefined);
+
+      throw error;
+    }
+  }
 
   const icons = {
     web: GlobeIcon,
@@ -28,13 +43,18 @@
         <div class="min-w-0 flex-1 gap-x-4 wrap-anywhere sm:flex sm:items-baseline">
           <h3 class="font-medium sm:w-20">{title}</h3>
           <ul class="grid min-w-0 flex-1 gap-1.5">
-            {#each tools as { name, does, note, rule } (name)}
+            {#each tools as tool (tool.name)}
+              {@const { does, note, rule, isFixed } = tool}
               <li class="flex items-baseline justify-between gap-x-4">
                 <div class="min-w-0">
                   <p class="text-muted-foreground">{does}</p>
                   {#if note}<p class="text-xs text-muted-foreground">{note}</p>{/if}
                 </div>
-                <p class="shrink-0">{ruleWords[rule]}</p>
+                {#if isFixed}
+                  <p class="shrink-0">{ruleWords[rule]}</p>
+                {:else}
+                  <ToolRule {tool} onchange={change} />
+                {/if}
               </li>
             {/each}
           </ul>

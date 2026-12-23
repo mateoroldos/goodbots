@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { toolGroups } from "#lib/agents/tool-groups.ts";
+import { lineWords, toolGroups } from "#lib/agents/tool-groups.ts";
 
 type Tool = Parameters<typeof toolGroups>[0][number];
 
@@ -53,5 +53,30 @@ it("says when goodbots.yaml sets a rule, or can't be read", () => {
     ),
   ).toEqual([
     "Memory: Remember (Set in goodbots.yaml), Forget (goodbots.yaml's rules can't be read)",
+  ]);
+});
+
+it("leaves a rule to goodbots.yaml when no line in the agent's file would change what the tool does", () => {
+  const [memory] = toolGroups([
+    tool("Remember", { rule: "ask", install: "sets" }),
+    tool("Forget", { rule: "never", install: "sets" }),
+  ]);
+
+  const [web] = toolGroups([
+    tool("WebSearch", { rule: "ask", install: "unreadable" }),
+    // The agent's own, which holds whatever goodbots.yaml says.
+    tool("WebFetch", { rule: "never" }),
+  ]);
+
+  expect([memory, web].map((group) => group?.tools.map(({ isFixed }) => isFixed))).toEqual([
+    [false, true],
+    [true, false],
+  ]);
+});
+
+it("says the rule a tool has without a line of its own", () => {
+  expect([lineWords("allow", "ask"), lineWords(undefined, "ask")]).toEqual([
+    "On its own",
+    "Default: asks first",
   ]);
 });

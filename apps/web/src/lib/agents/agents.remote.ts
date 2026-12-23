@@ -7,6 +7,7 @@ import { Threads } from "@goodbots/core/threads";
 import { Versions } from "@goodbots/core/versions";
 import { Actor } from "@goodbots/domain/activity";
 import { AgentDraft, AgentId, visible } from "@goodbots/domain/agent";
+import { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Schema, SchemaGetter } from "effect";
 import { isFirstRun } from "#lib/first-run/is-first-run.ts";
@@ -32,17 +33,20 @@ export const listAgents = query(() =>
 export type ListedAgent = Awaited<ReturnType<typeof listAgents>>[number];
 
 /**
- * The tools a thread has for an agent, with what the install has set up: each with its rule, the service that runs it,
- * and what goodbots.yaml has to do with the rule. Nothing when no agent has this id.
+ * The tools a thread has for an agent, with what the install has set up: each with its rule, its own line in the
+ * agent's file and the rule it has without it, the service that runs it, and what goodbots.yaml has to do with the
+ * rule. Nothing when no agent has this id.
  */
 export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
   CoreRuntime.run(
     Threads.Service.use((threads) => threads.tools(agentId)).pipe(
       Effect.map(
-        Array.map(({ name, service, rule, by }) => ({
+        Array.map(({ name, service, rule, own, inherited, by }) => ({
           name,
           service,
           rule,
+          own,
+          inherited,
           install: Match.valueTags(by, {
             InstallFile: () => "sets" as const,
             InstallUnreadable: () => "unreadable" as const,
@@ -54,6 +58,41 @@ export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
     ),
     () => undefined,
   ),
+);
+
+/** Changes a tool's own line in an agent's file from the one the page shows; no rule means no line. */
+export const setToolRule = command(
+  Schema.toStandardSchemaV1(
+    Schema.Struct({
+      agentId: AgentId,
+      tool: Schema.NonEmptyString,
+      from: Schema.optional(Rule),
+      to: Schema.optional(Rule),
+    }),
+  ),
+  ({ agentId, tool, from, to }) =>
+    CoreRuntime.run(
+      History.Service.use((history) =>
+        history.setRule(agentId, { tool, from, to }, Actor.cases.You.make({})),
+      ),
+      (failure) =>
+        Match.valueTags(failure, {
+          AgentNotFound: () =>
+            error(404, `goodbots can't read agents/${agentId}.md any more, so nothing was saved.`),
+          AgentChanged: () =>
+            error(
+              409,
+              `This rule changed in agents/${agentId}.md meanwhile, so nothing was saved. Choose again.`,
+            ),
+          SaveRefused: ({ reason }) => error(409, reason),
+        }),
+    ).then(async () => {
+      await Promise.all([
+        agentTools(agentId).refresh(),
+        // The key the page asks its first page of versions with.
+        agentVersions({ agentId, after: undefined }).refresh(),
+      ]);
+    }),
 );
 
 /** What an agent's file tells it. Nothing when no agent has this id. */
