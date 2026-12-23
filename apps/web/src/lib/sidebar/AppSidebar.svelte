@@ -6,6 +6,7 @@
   import HouseIcon from "phosphor-svelte/lib/HouseIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
   import PulseIcon from "phosphor-svelte/lib/PulseIcon";
+  import RobotIcon from "phosphor-svelte/lib/RobotIcon";
   import TrayIcon from "phosphor-svelte/lib/TrayIcon";
   import { Button } from "@goodbots/ui/ui/button";
   import {
@@ -147,6 +148,9 @@
 
   <SidebarFooter>
     <SidebarMenu>
+      <SidebarLink href={resolve("/agents")} isActive={page.url.pathname.startsWith("/agents")}>
+        <RobotIcon />Agents
+      </SidebarLink>
       <SidebarLink href={resolve("/activity")} isActive={page.url.pathname === "/activity"}>
         <PulseIcon />Activity
       </SidebarLink>
