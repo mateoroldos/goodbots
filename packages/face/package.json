@@ -1,0 +1,33 @@
+{
+  "name": "@goodbots/face",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./FaceDrawing.svelte": "./src/FaceDrawing.svelte",
+    "./FacePicker.svelte": "./src/FacePicker.svelte",
+    "./choices": "./src/face-choices.ts",
+    "./layers": "./src/face-layers.ts",
+    "./starting-names": "./src/starting-names.ts"
+  },
+  "scripts": {
+    "check-types": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@goodbots/domain": "workspace:*",
+    "@goodbots/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "svelte": "5.60.2",
+    "svelte-check": "4.7.9",
+    "typescript": "6.0.3",
+    "vite": "8.4.2",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "svelte": ">=5"
+  }
+}

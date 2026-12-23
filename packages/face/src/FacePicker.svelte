@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { Face } from "@goodbots/domain/face";
-  import { backgrounds, skins, tees } from "@goodbots/domain/face";
+  import { backgrounds, skins, tees } from "@goodbots/domain/face-parts";
   import { Button } from "@goodbots/ui/ui/button";
   import { DialogClose, DialogTitle } from "@goodbots/ui/ui/dialog";
   import { Tabs, TabsContent, TabsList, TabsTrigger } from "@goodbots/ui/ui/tabs";
-  import { choicesOf, inWords, parts, shuffled, wordFor } from "#lib/agents/face-choices.ts";
-  import { colorOf } from "#lib/agents/face-layers.ts";
-  import FaceDrawing from "#lib/agents/FaceDrawing.svelte";
-  import Swatches from "#lib/agents/Swatches.svelte";
+  import { choicesOf, inWords, parts, shuffled, wordFor } from "./face-choices.ts";
+  import { colorOf } from "./face-layers.ts";
+  import FaceDrawing from "./FaceDrawing.svelte";
+  import Swatches from "./Swatches.svelte";
 
   /** `start` is the face it opens on; `onuse` runs with the one you settle on. */
   let { start, onuse }: { start: Face; onuse: (face: Face) => void } = $props();

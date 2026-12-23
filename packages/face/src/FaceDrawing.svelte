@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Face } from "@goodbots/domain/face";
   import { cn } from "@goodbots/ui/utils.js";
-  import { drawingOf } from "#lib/agents/face-layers.ts";
+  import { drawingOf } from "./face-layers.ts";
 
   let { face, class: className }: { face: Face; class?: string | undefined } = $props();
 

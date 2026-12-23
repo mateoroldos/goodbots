@@ -1,5 +1,5 @@
 import type { Face } from "@goodbots/domain/face";
-import { clothes, eyes, faces, heads, kinds, skins } from "@goodbots/domain/face";
+import { clothes, eyes, faces, heads, kinds, skins } from "@goodbots/domain/face-parts";
 import { assert, it } from "vitest";
 import { drawingOf } from "./face-layers.ts";
 

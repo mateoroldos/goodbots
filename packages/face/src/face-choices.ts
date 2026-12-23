@@ -8,7 +8,7 @@ import {
   kinds,
   skins,
   tees,
-} from "@goodbots/domain/face";
+} from "@goodbots/domain/face-parts";
 import { Struct } from "effect";
 
 /** The parts chosen by how they look, in the order the picker shows them. */

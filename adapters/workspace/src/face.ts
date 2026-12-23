@@ -8,7 +8,7 @@ import {
   kinds,
   skins,
   tees,
-} from "@goodbots/domain/face";
+} from "@goodbots/domain/face-parts";
 import { Array, Option, Record, Result, Schema } from "effect";
 
 const decodeLines = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown));
