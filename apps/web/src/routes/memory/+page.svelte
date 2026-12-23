@@ -36,11 +36,14 @@
       {/if}
     {/snippet}
 
+    <section class="grid grid-cols-1 gap-1 empty:hidden">
+      <MemoryList {memories} most={5} showsPlace label="Lately">
+        {#snippet heading()}
+          <h2 class="text-xs font-medium text-muted-foreground">Lately</h2>
+        {/snippet}
+      </MemoryList>
+    </section>
     {#if memories.length > 0}
-      <section class="grid grid-cols-1 gap-1">
-        <h2 class="text-xs font-medium text-muted-foreground">Lately</h2>
-        <MemoryList memories={memories.slice(0, 5)} showsPlace label="Lately" />
-      </section>
       <MemoryPlaces />
     {/if}
   </MemoryFinder>
