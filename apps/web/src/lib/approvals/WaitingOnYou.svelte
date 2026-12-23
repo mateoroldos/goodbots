@@ -1,10 +1,7 @@
 <script lang="ts">
-  import ApprovalRow from "#lib/approvals/ApprovalRow.svelte";
-  import ApprovalSheet from "#lib/approvals/ApprovalSheet.svelte";
-  import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
+  import ApprovalList from "#lib/approvals/ApprovalList.svelte";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
-  import { Decisions } from "#lib/approvals/decisions.svelte.ts";
-  import { isUndecided, placeUnder } from "#lib/approvals/standing.ts";
+  import { needsYou } from "#lib/approvals/needs-you.ts";
 
   interface Props {
     /** You are writing, so the page's one filled button is Send. */
@@ -18,112 +15,25 @@
   // Kept current by the layout: an agent's request appears here as it asks, and leaves once you decide it, from any tab.
   const waiting = $derived(await waitingOnYou());
 
-  // The approval in the sheet, as you opened it: it stays there to read while another tab decides it.
-  let shown = $state.raw<WaitingApproval>();
-  let isOpen = $state(false);
-
-  const decisions = new Decisions();
-
-  // Those you approved from their row. Each keeps its place until you leave the page, as the next one moving up
-  // would come under the pointer that approved it.
-  let kept = $state.raw<ReadonlyArray<WaitingApproval>>([]);
-
-  const isWaiting = (approvalId: string) => waiting.some(({ id }) => id === approvalId);
-
-  const standing = (approvalId: string) => decisions.standing(approvalId, isWaiting(approvalId));
-
-  // Oldest first, as they wait: an id holds when it was made.
-  const rows = $derived(
-    [...waiting, ...kept.filter(({ id }) => !isWaiting(id))].toSorted((one, other) =>
-      one.id < other.id ? -1 : 1,
-    ),
-  );
-
-  const first = $derived(rows.find(({ id }) => isUndecided(standing(id))));
-
-  let heading = $state<HTMLElement>();
-  let list = $state<HTMLElement>();
-
-  function review(approval: WaitingApproval) {
-    shown = approval;
-    isOpen = true;
-  }
-
-  async function decideOn(approvalId: string, decision: "approved" | "denied") {
-    const isTaken = await decisions.decide(approvalId, decision);
-
-    // Another may be open by now, if you closed this one while its decision was on its way.
-    if (isTaken && shown?.id === approvalId) {
-      isOpen = false;
-    }
-  }
-
-  function approveOnRow(approval: WaitingApproval) {
-    kept = [...kept.filter(({ id }) => id !== approval.id), approval];
-    void decideOn(approval.id, "approved");
-  }
-
-  function decideInSheet(approvalId: string, decision: "approved" | "denied") {
-    // Its row leaves with the sheet, also when a press on the row failed before.
-    kept = kept.filter(({ id }) => id !== approvalId);
-    void decideOn(approvalId, decision);
-  }
-
-  /** To the row it opened from, or to the heading above once it is decided: never on to the next approval. */
-  function refocus() {
-    // The list can still hold a row just decided, which takes no focus, and leaves with it when it is the last.
-    const isDecided = shown !== undefined && standing(shown.id).kind === "decided";
-    const isLast = rows.every(({ id }) => id === shown?.id);
-
-    const row = list?.querySelector<HTMLElement>(`[data-approval="${shown?.id}"]`);
-
-    ((!isDecided && row) || (isLast ? headline : heading))?.focus();
-  }
+  let title = $state<HTMLElement>();
 </script>
 
-{#if rows.length > 0}
-  <section aria-labelledby="needs-you" class="grid grid-cols-1 gap-1">
-    <h2
-      bind:this={heading}
-      id="needs-you"
-      tabindex="-1"
-      class="justify-self-start rounded-sm text-xs font-medium text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      {#if waiting.length === 0}
-        Nothing else needs you
-      {:else if waiting.length === 1}
-        One thing needs you
-      {:else}
-        {waiting.length} things need you
-      {/if}
-    </h2>
-    <!-- Level with the page's text: a row's own padding hangs outside the column. -->
-    <ul bind:this={list} aria-labelledby="needs-you" class="-mx-3 grid grid-cols-1 text-sm">
-      {#each rows as approval, index (approval.id)}
-        <ApprovalRow
-          {approval}
-          isFirst={!isWriting && approval.id === first?.id}
-          place={placeUnder(rows.slice(0, index).map(({ id }) => ({ id, standing: standing(id) })))}
-          standing={standing(approval.id)}
-          onopen={() => review(approval)}
-          onapprove={() => approveOnRow(approval)}
-        />
-      {/each}
-    </ul>
-  </section>
-{/if}
-
-{#if shown}
-  {@const { id } = shown}
-  <!-- A new sheet for each approval, so none starts with the last one's half second or scroll. -->
-  {#key id}
-    <ApprovalSheet
-      approval={shown}
-      open={isOpen}
-      standing={standing(id)}
-      ondecide={(decision) => decideInSheet(id, decision)}
-      onclose={() => (isOpen = false)}
-      onrefocus={refocus}
-    />
-  {/key}
-{/if}
+<section aria-labelledby="needs-you" class="grid grid-cols-1 gap-1 empty:hidden">
+  <ApprovalList
+    {waiting}
+    {isWriting}
+    labelledby="needs-you"
+    onleave={(isLast) => (isLast ? headline : title)?.focus()}
+  >
+    {#snippet heading()}
+      <h2
+        bind:this={title}
+        id="needs-you"
+        tabindex="-1"
+        class="justify-self-start rounded-sm text-xs font-medium text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {waiting.length === 0 ? "Nothing else needs you" : needsYou(waiting.length)}
+      </h2>
+    {/snippet}
+  </ApprovalList>
+</section>
