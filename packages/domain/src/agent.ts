@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { Face } from "./face.ts";
 import { Rules } from "./rule.ts";
 import { Text } from "./text.ts";
 
@@ -17,6 +18,8 @@ export type AgentId = typeof AgentId.Type;
 export const Agent = Schema.Struct({
   id: AgentId,
   name: Text,
+  /** What it looks like. Without one it shows its name's first letter. */
+  face: Schema.optionalKey(Face),
   /**
    * The model it thinks with, as `provider/model`, or a list: each next one answers when the one before fails.
    * goodbots' default when absent.
