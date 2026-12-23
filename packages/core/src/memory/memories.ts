@@ -2,6 +2,7 @@ import { ActivityId } from "@goodbots/domain/activity";
 import type { Actor } from "@goodbots/domain/activity";
 import { Memory, MemoryId } from "@goodbots/domain/memory";
 import type { MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
+import type { MemoryVersion } from "@goodbots/domain/memory-version";
 import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import { Array, Context, DateTime, Effect, Layer, Option } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
@@ -26,6 +27,8 @@ export interface Interface {
   readonly unforget: (memoryId: MemoryId, actor: Actor) => Effect.Effect<Memory, MemoryNotFound>;
   /** What a thread reads: the memories of its project, when it is in one, and the global ones, without the forgotten. Oldest first. */
   readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
+  /** Everything remembered, in any project or in none, without the forgotten: as it reads, with who wrote it. Newest first. */
+  readonly remembered: Effect.Effect<ReadonlyArray<MemoryVersion>>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Memories") {}
@@ -80,7 +83,13 @@ export const layer = Layer.effect(
       return yield* store.unforget(memoryId, yield* attributed(actor));
     });
 
-    return Service.of({ remember, forget, unforget, readableIn: store.readableIn });
+    return Service.of({
+      remember,
+      forget,
+      unforget,
+      readableIn: store.readableIn,
+      remembered: store.remembered,
+    });
   }),
 );
 

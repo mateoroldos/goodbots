@@ -734,6 +734,19 @@ it.effect(
         "Sofi is vegetarian.",
         "The office closes at five.",
       ]);
+      // As each reads now, with who wrote that: the one you edited is yours, and newest.
+      assert.deepStrictEqual(
+        Array.map(yield* memories.remembered, ({ text, projectId, author }) => [
+          text,
+          projectId,
+          author._tag,
+        ]),
+        [
+          ["Sofi flies from Cusco.", project.id, "You"],
+          ["The office closes at five.", lima.id, "You"],
+          ["Sofi is vegetarian.", undefined, "You"],
+        ],
+      );
       assert.deepStrictEqual(
         Array.map(yield* memories.versions(inRio.id), ({ createdAt: _, ...version }) => version),
         [
@@ -797,6 +810,7 @@ it.effect(
       const twice = yield* memories.forget(flies.id, byYou(16));
       const hidden = yield* memories.readableIn(undefined);
       const all = yield* memories.list;
+      const remembered = yield* memories.remembered;
       const states = yield* memories.versions(flies.id);
       const back = yield* memories.unforget(flies.id, byYou(17));
       const backTwice = yield* memories.unforget(flies.id, byYou(18));
@@ -821,6 +835,10 @@ it.effect(
           ["Sofi flies from Cusco.", true],
           ["The hotel is in Ipanema.", true],
         ],
+      );
+      assert.deepStrictEqual(
+        Array.map(remembered, ({ text }) => text),
+        ["Sofi is vegetarian."],
       );
       assert.deepStrictEqual(
         Array.map(states, ({ text }) => text),
