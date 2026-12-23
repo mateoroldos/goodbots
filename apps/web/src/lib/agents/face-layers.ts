@@ -25,6 +25,12 @@ const skins: Readonly<Record<Skin, Rgb>> = {
   violet: [180, 139, 232],
   silver: [154, 163, 173],
   moss: [63, 143, 90],
+  cobalt: [3, 105, 252],
+  steel: [95, 143, 216],
+  chrome: [192, 198, 207],
+  brass: [224, 177, 0],
+  red: [216, 72, 58],
+  graphite: [58, 63, 71],
 };
 
 const tees: Readonly<Record<Face["tee"], Rgb>> = {
@@ -48,6 +54,7 @@ const backgrounds: Readonly<Record<Face["background"], Rgb>> = {
 const tones: Readonly<Record<Kind, { readonly skin: number; readonly tee: number }>> = {
   human: { skin: 145, tee: 125 },
   alien: { skin: 179, tee: 125 },
+  robot: { skin: 87, tee: 125 },
 };
 
 /** How much each channel counts in a pixel's brightness. */
@@ -89,7 +96,14 @@ export const drawingOf = ({ kind, head, eyes, face, clothes, skin, tee, backgrou
   const layers: ReadonlyArray<Layer> = [
     { name: "base.tee", tint: "tee" },
     { name: "base.skin", tint: "skin" },
-    ...["base", clothes, eyes && `${eyes}.back`, head, face, eyes].map((name) => ({ name })),
+    { name: "base" },
+    { name: clothes },
+    { name: eyes && `${eyes}.back` },
+    { name: head },
+    // A robot's grin covers its speaker first, in the color of its skin.
+    { name: face && `${face}.skin`, tint: "skin" },
+    { name: face },
+    { name: eyes },
   ];
 
   return {
