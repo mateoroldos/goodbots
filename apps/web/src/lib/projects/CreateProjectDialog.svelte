@@ -15,10 +15,12 @@
   import { Input } from "@goodbots/ui/ui/input";
   import { Label } from "@goodbots/ui/ui/label";
   import { SidebarGroupAction } from "@goodbots/ui/ui/sidebar";
+  import { attempt } from "#lib/attempt.ts";
   import { createProject } from "#lib/projects/projects.remote.ts";
 
   let open = $state(false);
   let navigated = false;
+  let failure = $state<string>();
 
   // The form redirects to the new project; the dialog lives in the layout, so it closes itself.
   afterNavigate(() => {
@@ -33,6 +35,7 @@
   onOpenChange={(isOpen) => {
     if (!isOpen) {
       createProject.element?.reset();
+      failure = undefined;
     }
   }}
 >
@@ -58,7 +61,12 @@
       navigated = false;
     }}
   >
-    <form {...createProject} class="grid gap-4">
+    <form
+      {...createProject.enhance(async (sending) => {
+        failure = await attempt(() => sending.submit(), "Create it again");
+      })}
+      class="grid gap-4"
+    >
       <DialogHeader>
         <DialogTitle>Create project</DialogTitle>
         <DialogDescription>A goal to hand to agents. They keep its status.</DialogDescription>
@@ -77,6 +85,9 @@
           {#each createProject.fields.title.issues() as issue (issue.message)}
             <p class="text-sm text-destructive">{issue.message}</p>
           {/each}
+          {#if failure !== undefined}
+            <p class="text-sm text-destructive">{failure}</p>
+          {/if}
         </div>
       </div>
 
