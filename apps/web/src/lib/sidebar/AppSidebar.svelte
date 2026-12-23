@@ -25,7 +25,7 @@
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import { isNewThreadKey, newThreadHref } from "#lib/sidebar/new-thread.ts";
   import SidebarLink from "#lib/sidebar/SidebarLink.svelte";
-  import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
+  import { followInstall, listThreads, startThread } from "#lib/threads/threads.remote.ts";
   import Age from "#lib/time/Age.svelte";
 
   const sidebar = useSidebar();
@@ -58,7 +58,8 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (isNewThreadKey(event)) {
+    // Until the thread you just started has the focus, a C is the start of what you write there.
+    if (isNewThreadKey(event) && startThread.pending === 0) {
       event.preventDefault();
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- `newThreadHref` resolves it
       void goto(newThreadHref(page, threads));
