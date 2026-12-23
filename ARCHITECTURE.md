@@ -23,7 +23,7 @@ Domain and core never import SQL, git, a model SDK or a provider's client.
 
 - The server is the only writer of the database. The workspace's files you can also edit, and commit, yourself. Every client goes through core in that process: the web app through remote functions, agents goodbots doesn't run through MCP at `/mcp`, the CLI and integrations through `/api`. `/mcp` and `/api` take the bearer token in `GOODBOTS_API_TOKEN`.
 - Each thread runs one turn at a time. A message that arrives during a turn waits for it to end.
-- A turn runs on when the page that sent it closes; it ends interrupted only when goodbots stops.
+- A turn runs on when the page that sent it closes; it ends interrupted only when you stop it or goodbots stops, and keeps what the agent had written.
 - Schedules live in the database and run inside the server.
 - Connections sit behind ports, so one that needs its own process (a WhatsApp Web socket, a coding agent over ACP) can move out without changing core.
 

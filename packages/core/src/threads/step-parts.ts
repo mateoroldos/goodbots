@@ -123,11 +123,12 @@ export const settle = (parts: ReadonlyArray<Steps.Part>, { last }: { readonly la
 };
 
 /**
- * What a step cut short stores, so the next model, or the next turn, doesn't run its calls again: each call with
- * its result, or, without one, that it may have run; on the last step, where tools don't run, that it didn't. Calls
- * that waited on you never ran, so they go.
+ * What a step cut short stores: the `text` you saw it write, and its calls, so the next model, or the next turn,
+ * doesn't run them again: each call with its result, or, without one, that it may have run; on the last step, where
+ * tools don't run, that it didn't. Calls that waited on you never ran, so they go.
  */
-export const cutShort = (parts: ReadonlyArray<Steps.Part>, last: boolean) => {
+export const cutShort = (text: string, parts: ReadonlyArray<Steps.Part>, last: boolean) => {
+  const written = String.trim(text);
   const held = heldIn(parts);
   const calls = Array.filter(callsOf(parts), ({ id }) => !held.has(id));
   const results = resultsOf(parts);
@@ -139,7 +140,11 @@ export const cutShort = (parts: ReadonlyArray<Steps.Part>, last: boolean) => {
     ),
   );
 
-  return [...calls, ...answered];
+  return [
+    ...(written === "" ? [] : [{ type: "text" as const, text: written }]),
+    ...calls,
+    ...answered,
+  ];
 };
 
 export * as StepParts from "./step-parts.ts";
