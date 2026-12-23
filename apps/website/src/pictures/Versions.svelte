@@ -57,7 +57,7 @@
         ]}
       ></span>
       <div class="grid *:col-start-1 *:row-start-1">
-        <div class={[!suggests && "invisible"]}>
+        <div data-swap class={[!suggests && "invisible"]}>
           <p class="flex items-center justify-between gap-4">
             <span class="flex items-center gap-2"
               ><FaceDrawing face={yours.face} class="size-5 rounded-md" />{name} suggests a change</span
@@ -77,7 +77,7 @@
             >
           </p>
         </div>
-        <p class={["text-muted-foreground", suggests && "invisible"]}>
+        <p data-swap class={["text-muted-foreground", suggests && "invisible"]}>
           Suggestions are off. Only you change {name}.
         </p>
       </div>

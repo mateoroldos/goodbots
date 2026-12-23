@@ -14,9 +14,9 @@ const thread = [
 ];
 ---
 
-<div role="img" aria-label="A long conversation about flights, faded, beside the one sentence that sums it up: Three flights compared. Thursday is the cheapest. You choose." class="surface screen relative grid h-[30rem] md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+<div data-tells role="img" aria-label="A long conversation about flights, faded, beside the one sentence that sums it up: Three flights compared. Thursday is the cheapest. You choose." class="surface screen relative grid h-[30rem] md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
   <div class="fade-y absolute inset-0 overflow-hidden bg-muted/60 opacity-60 md:static md:border-r md:opacity-100">
-    <div class="-mt-24 grid gap-4 px-8 text-[13px] leading-normal text-muted-foreground">
+    <div data-recede class="-mt-24 grid gap-4 px-8 text-[13px] leading-normal text-muted-foreground">
       {
         thread.map(({ you, did, text }) =>
           you ? (
@@ -29,7 +29,7 @@ const thread = [
     </div>
   </div>
   <div class="relative flex flex-col justify-center gap-5 px-6 sm:px-12 max-md:m-4 max-md:my-auto max-md:rounded-xl max-md:border max-md:bg-background max-md:py-8">
-    <p class="flex items-center gap-2 font-medium"><FolderIcon class="size-4.5" />Trip to Rio</p>
-    <p class="font-serif text-[2rem] leading-[1.12] tracking-[-0.018em] text-pretty sm:text-[2.75rem] md:text-[2.125rem] lg:text-[2.75rem]">Three flights compared. Thursday is the cheapest. You&nbsp;choose.</p>
+    <p data-arrive style="--after: 650ms" class="flex items-center gap-2 font-medium"><FolderIcon class="size-4.5" />Trip to Rio</p>
+    <p data-arrive style="--after: 650ms" class="font-serif text-[2rem] leading-[1.12] tracking-[-0.018em] text-pretty sm:text-[2.75rem] md:text-[2.125rem] lg:text-[2.75rem]">Three flights compared. Thursday is the cheapest. You&nbsp;choose.</p>
   </div>
 </div>

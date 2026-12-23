@@ -1,0 +1,97 @@
+---
+/** The motion of the page's pictures. Without this component each shows its end state. */
+---
+
+<style is:global>
+  @media (prefers-reduced-motion: no-preference) {
+    /* One thing takes another's place: a copy icon and its check, a suggestion and the note that they are off. */
+    [data-swap] {
+      transition:
+        opacity 200ms ease,
+        filter 200ms ease,
+        visibility 200ms;
+    }
+
+    [data-swap].invisible {
+      opacity: 0;
+      filter: blur(2px);
+    }
+
+    /* A shuffled face lands. */
+    [data-lands] {
+      animation: land 260ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    /* The app comes closer as you scroll to it. A browser without scroll timelines shows it in place. */
+    @supports (animation-timeline: view()) {
+      [data-nears] {
+        animation: near linear both;
+        /* Through a variable: the minifier folds a plain `view()` into the shorthand, which browsers reject. */
+        --timeline: view();
+        animation-timeline: var(--timeline);
+        animation-range: entry 0% cover 50%;
+      }
+    }
+
+    /* A picture that tells a story waits until it is seen, then tells it once. `--after` orders its parts. */
+    [data-story] [data-recede] {
+      animation: recede 900ms cubic-bezier(0.77, 0, 0.175, 1) both;
+    }
+
+    [data-story] [data-arrive] {
+      animation: arrive 500ms cubic-bezier(0.23, 1, 0.32, 1) var(--after, 0ms) both;
+    }
+
+    [data-story="waiting"] :is([data-recede], [data-arrive]) {
+      animation-play-state: paused;
+    }
+  }
+
+  @keyframes land {
+    from {
+      scale: 0.94;
+    }
+  }
+
+  @keyframes near {
+    from {
+      transform: scale(0.9);
+    }
+  }
+
+  @keyframes recede {
+    from {
+      color: var(--foreground);
+      transform: translateY(96px);
+    }
+  }
+
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+</style>
+
+<script>
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (isIntersecting) {
+          target.setAttribute("data-story", "told");
+          observer.unobserve(target);
+        }
+      }
+    },
+    { threshold: 0.4 },
+  );
+
+  for (const story of document.querySelectorAll("[data-tells]")) {
+    // Only a picture still below the screen waits: one already in view is never taken away.
+    if (story.getBoundingClientRect().top > innerHeight) {
+      story.setAttribute("data-story", "waiting");
+      observer.observe(story);
+    }
+  }
+</script>
