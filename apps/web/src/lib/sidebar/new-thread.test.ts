@@ -9,6 +9,8 @@ const threads = [
 
 it.each([
   ["a project's page", "/projects/prj_rio", { projectId: "prj_rio" }, "?projectId=prj_rio"],
+  ["a project's memories", "/memory/prj_rio", { place: "prj_rio" }, "?projectId=prj_rio"],
+  ["the memories of every thread", "/memory/everywhere", { place: "everywhere" }, ""],
   ["a project's thread", "/threads/thr_rio", { threadId: "thr_rio" }, "?projectId=prj_rio"],
   ["a new thread's page in a project", "/threads/new?projectId=prj_rio", {}, "?projectId=prj_rio"],
   ["a thread in no project", "/threads/thr_alone", { threadId: "thr_alone" }, ""],
