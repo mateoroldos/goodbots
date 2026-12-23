@@ -1,6 +1,6 @@
-import { McpApprovalTools } from "@goodbots/mcp/mcp-approval-tools";
+import { McpApprovalTools } from "@goodbots/mcp-server/mcp-approval-tools";
 import type { Context } from "effect";
-import { McpProjectTools } from "@goodbots/mcp/mcp-project-tools";
+import { McpProjectTools } from "@goodbots/mcp-server/mcp-project-tools";
 import { Config, Effect, Layer, Option, Redacted } from "effect";
 import { McpProtocol, McpServer } from "effect/ai";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
