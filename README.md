@@ -30,18 +30,18 @@ Open <http://localhost:5173>, start a thread with Randal and write to it. Randal
 
 - **Without a key:** `bun run dev:offline` builds goodbots and runs it against a stand-in model on your machine, with its files in a scratch folder. It prints its address and how to stop it. A message `call <Tool> {json}` makes the stand-in call that tool.
 - **Your own agent:** create and edit one in the app, or write its file. An agent is a markdown file, `data/workspace/agents/<id>.md`: a `name` in its frontmatter, a `face` if you like, then its instructions. [`workspace.example/agents/randal.md`](workspace.example/agents/randal.md) is one. goodbots reads the file again on each turn.
-- **Another model:** set `model:` in `data/workspace/goodbots.yaml`, or in an agent's frontmatter, to `anthropic/<model>`, `openrouter/<model>`, `openai/<model>` or `chatgpt/<model>`. A list is tried in order when a provider fails.
+- **Another model:** set `model:` in `data/workspace/goodbots.yaml`, or in an agent's frontmatter, to `anthropic/<model>`, `openrouter/<model>`, `openai/<model>` or `chatgpt/<model>`. A list is tried in order when a provider fails. For a ChatGPT plan, run `bun run login:chatgpt` first.
 - **Thread titles:** a new thread is named by its agent's model, from your first message: one more small request per thread, to the same provider. Set `titleModel:` in `goodbots.yaml` to a cheaper model, or to `off` to keep the first message as the title.
 
 ## Your data
 
 `bun run dev` keeps everything in `data/`, which git ignores:
 
-| Path                   | Holds                                                                             |
-| ---------------------- | --------------------------------------------------------------------------------- |
-| `data/workspace/`      | Your agents and `goodbots.yaml`, as a git repository: each edit a version         |
-| `data/goodbots.sqlite` | Threads, projects, approvals and activity                                         |
-| `data/chatgpt.json`    | Your ChatGPT sign-in, if you ran `bun run --filter '@goodbots/web' login:chatgpt` |
+| Path                   | Holds                                                                     |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `data/workspace/`      | Your agents and `goodbots.yaml`, as a git repository: each edit a version |
+| `data/goodbots.sqlite` | Threads, projects, approvals and activity                                 |
+| `data/chatgpt.json`    | Your ChatGPT sign-in, if you ran `bun run login:chatgpt`                  |
 
 Delete `data/workspace` to start the workspace over, or `data/` to start everything over. The layout of a full install is in [ARCHITECTURE.md](ARCHITECTURE.md#install).
 
