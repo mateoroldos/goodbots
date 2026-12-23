@@ -1,14 +1,19 @@
 ---
 import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
+import CodeIcon from "phosphor-svelte/lib/CodeIcon";
+import CpuIcon from "phosphor-svelte/lib/CpuIcon";
 import FolderIcon from "phosphor-svelte/lib/FolderIcon";
 import GitBranchIcon from "phosphor-svelte/lib/GitBranchIcon";
 import HandPalmIcon from "phosphor-svelte/lib/HandPalmIcon";
+import HardDrivesIcon from "phosphor-svelte/lib/HardDrivesIcon";
 import { getImage } from "astro:assets";
 import { Button } from "@goodbots/ui/ui/button";
 import MakeAgent from "../agent/MakeAgent.svelte";
+import CopyPrompt from "../agent/CopyPrompt.svelte";
+import YourFace from "../agent/YourFace.svelte";
+import YourFile from "../agent/YourFile.svelte";
 import YourName from "../agent/YourName.svelte";
 import ogSource from "../assets/og.png";
-import randalSource from "../assets/randal.png";
 import ThemeToggle from "../components/ThemeToggle.svelte";
 import Layout from "../layouts/Layout.astro";
 import BrandMark from "../components/BrandMark.astro";
@@ -56,62 +61,34 @@ const jsonLd = {
   sameAs: links.github,
 };
 
-const randal = await getImage({ src: randalSource, width: 48, height: 48 });
 
-// What the agent file's parts do, next to the file.
-const callouts = [
-  { term: "model", text: "The model it thinks with, from any provider. A key, never a rule." },
-  { term: "rules", text: "Per tool: allow runs on its own, ask waits for you, never doesn’t run. A tool without a rule that changes something outside asks." },
-  { term: "instructions", text: "Plain text you write. It changes only through a proposal you accept, and every change is a version you can restore." },
-];
-
-// ARCHITECTURE.md's facts, as the technical reader asks them; the first two say what you own.
 const facts = [
-  { term: "your data", detail: "One folder on your machine or server. Copy it to move everything." },
-  { term: "your agents", detail: "Plain files in git. Read them, edit them, take them anywhere." },
-  { term: "your keys", detail: "In your environment or its secrets folder, never committed" },
-  { term: "storage", detail: "Git for what you’d diff, SQLite for what happened" },
-  { term: "built with", detail: "TypeScript and Effect" },
-  { term: "license", detail: "FSL-1.1-ALv2, Apache 2.0 after two years" },
+  { icon: HardDrivesIcon, title: "Your machine", text: "Agents, projects and history live in one folder. Copy it to move." },
+  { icon: CpuIcon, title: "Your model", text: "Claude, GPT, OpenRouter, or a server of your own." },
+  { icon: CodeIcon, title: "Your code", text: "Read all of it. Change any of it." },
 ];
 
 const products = ["goodbots", "OpenClaw", "Hermes Agent", "OpenAI Dots", "Claude Duet", "Grok Bot"];
 
-const comparison = [
-  { row: "Runs on", cells: ["Your machine or server", "Your machine", "Your machine, a server or a sandbox", "OpenAI’s cloud", "Anthropic’s cloud", "xAI’s cloud"] },
+const comparison: Array<{ row: string; cells: Array<string | null> }> = [
+  { row: "Where work stands", cells: ["A sentence on every project", "Task boards, once you turn them on", "A task board", "A log of everything it does", "A brief each morning", null] },
+  { row: "Runs on", cells: ["Your machine or server", "Your machine or server", "Your machine, a server or a sandbox", "OpenAI’s cloud", "Anthropic’s cloud", "Grok’s cloud"] },
   { row: "Model", cells: ["Any provider", "Any, including local", "Any, including local", "OpenAI’s", "Claude", null] },
-  { row: "Asks you first", cells: ["Any change or message outside, unless a rule allows it", "Shell commands, once you turn it on", "Shell commands that look dangerous", "Per kind of action: auto, approve or block", "Emails and purchases, not scheduled tasks", "When it decides it needs you"] },
-  { row: "Learns by", cells: ["Proposing a diff you accept", "Writing its own memory", "Writing its own skills and memory", "Your feedback", "Your Claude memory and skills", "Saving routines you show it"] },
-  { row: "Undo", cells: ["Restore any version", "Not built in", "The last turn", "Reset everything", null, null] },
+  { row: "Asks you first", cells: ["Sites it hasn’t read, and any tool you choose", "Shell commands, once you turn it on", "Shell commands it isn’t sure are safe", "Per kind of action: auto, approve or block", "Emails and purchases, not scheduled tasks", "When something needs your approval"] },
+  { row: "Learns by", cells: ["Remembering each project", "Writing its own skills and memory", "Writing its own skills and memory", "Your feedback", "The memory and skills in your Claude account", "Saving routines you show it"] },
+  { row: "Undo", cells: ["Restore any version of an agent, or a memory", "Undo a skill it learned", "Skill backups. File checkpoints, once you turn them on", null, null, null] },
+  { row: "Connected apps", cells: ["Not yet", "Yes", "Yes", "Yes", "Yes", "Yes"] },
   { row: "Source", cells: ["FSL, Apache 2.0 after two years", "MIT", "MIT", "Closed", "Closed", "Closed"] },
-  { row: "Price", cells: ["Free; you pay your model provider", "Free", "Free", "ChatGPT Pro and up", "Claude’s paid plans", "SuperGrok plans"] },
-] satisfies Array<{ row: string; cells: Array<string | null> }>;
+  { row: "Price", cells: ["Free; you pay your model provider", "Free", "Free", "ChatGPT Pro and Business Premium", "Claude’s paid plans", "SuperGrok and Cursor plans"] },
+];
 
-const comparisonSources = [
-  { name: "OpenClaw", href: "https://docs.openclaw.ai/tools/exec-approvals" },
+// Read on the date the page gives. `null` is what a source doesn't say.
+const sources = [
+  { name: "OpenClaw", href: "https://docs.openclaw.ai/" },
   { name: "Hermes Agent", href: "https://github.com/NousResearch/hermes-agent" },
   { name: "OpenAI Dots", href: "https://techtimes.com/articles/329462/20261026/openai-dots-always-chatgpt-agents-keep-working-fail-1-5-long-tasks.htm" },
   { name: "Claude Duet", href: "https://claude.com/blog/claude-duet" },
   { name: "Grok Bot", href: "https://grok.com/news/introducing-grok-bot" },
-];
-
-const questions = [
-  {
-    question: "What does it do without asking?",
-    answer: "It reads, and works inside goodbots. Anything that changes or sends something outside asks you first, unless a rule you wrote says otherwise. A rule can also say never.",
-  },
-  {
-    question: "Can a web page talk it into something?",
-    answer: "A turn that read the web asks before it changes or sends anything, even where a rule would allow it. The next turn starts without that mark.",
-  },
-  {
-    question: "What if my machine dies?",
-    answer: "Everything is one data folder. Copy it, with your keys, to another machine and you have the same agents, projects and history. Before each upgrade, goodbots backs up its database.",
-  },
-  {
-    question: "Can I use it today?",
-    answer: "Not yet. goodbots is in early development, built in the open. Watch the repository to hear about the first release.",
-  },
 ];
 
 const wrap = "mx-auto w-full max-w-280 px-5 sm:px-10";
@@ -119,9 +96,7 @@ const section = "border-t py-20 md:py-28";
 const split = "grid items-center gap-12 md:grid-cols-[1fr_1.25fr] lg:gap-18";
 const h2 = "font-serif text-[2rem] leading-[1.12] font-normal tracking-[-0.015em] text-balance md:text-[2.5rem]";
 const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-balance md:max-lg:text-2xl";
-const lead = "max-w-[40ch] text-pretty text-muted-foreground";
 const navLink = "tap rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground";
-const eyebrow = "text-sm font-medium text-muted-foreground";
 ---
 
 <Layout title={title} description={description}>
@@ -150,9 +125,7 @@ const eyebrow = "text-sm font-medium text-muted-foreground";
     <nav aria-label="Main" class="hidden gap-1 sm:flex">
       <a href="#make" class={navLink}>Make a goodbot</a>
       <a href="#features" class={navLink}>Features</a>
-      <a href="#under-the-hood" class={navLink}>Under the hood</a>
       <a href="#compare" class={navLink}>Compare</a>
-      <a href="#questions" class={navLink}>FAQ</a>
     </nav>
     <span class="flex-1"></span>
     <div class="flex items-center gap-1">
@@ -241,63 +214,19 @@ const eyebrow = "text-sm font-medium text-muted-foreground";
       </div>
     </section>
 
-    <section id="under-the-hood" class="dark bg-[oklch(0.2_0.006_224)] py-20 text-foreground md:py-28" aria-labelledby="under-the-hood-title">
-      <div class:list={[wrap, "flex flex-col gap-14"]}>
-        <div class="flex max-w-170 flex-col gap-4">
-          <p class={eyebrow}>Under the hood</p>
-          <h2 id="under-the-hood-title" class={h2}>An agent is one file you can read.</h2>
-          <p class={lead}>You own your agents and your data. Every action passes a rule you wrote, and content from a web page can’t loosen a rule or approve anything.</p>
-        </div>
-
-        <div class="grid items-start gap-10 md:grid-cols-[1.1fr_1fr] lg:gap-16">
-          <figure class="min-w-0 overflow-hidden rounded-xl border bg-background">
-            <figcaption class="flex items-center gap-2.5 border-b px-5 py-2.5">
-              <img src={randal.src} alt="" width="24" height="24" class="size-6 rounded-md" />
-              <span class="text-sm font-medium">Randal</span>
-              <span class="font-mono text-xs text-muted-foreground">agents/randal.md</span>
-            </figcaption>
-            <pre tabindex="0" aria-label="An agent file" class="overflow-x-auto px-5 py-5 font-mono text-[13.5px] leading-[1.9]"><span class="text-muted-foreground">---</span>
-name: Randal
-<span class="font-medium text-foreground">model</span>: anthropic/claude-sonnet-5-5
-<span class="font-medium text-foreground">rules</span>:
-  UpdateSheet: <span class="diff-added-text">allow</span>
-  SendMessage: ask
-  Pay: <span class="diff-removed-text">never</span>
-<span class="text-muted-foreground">---</span>
-
-You are Randal, a personal agent.
-You help plan trips, keep projects
-moving and draft messages.</pre>
-          </figure>
-          <dl class="flex flex-col gap-6 md:pt-17">
-            {
-              callouts.map((callout) => (
-                <div>
-                  <dt class="font-mono text-[13px] text-foreground">{callout.term}</dt>
-                  <dd class="mt-1 text-[15px] text-pretty text-foreground/80">{callout.text}</dd>
-                </div>
-              ))
-            }
-          </dl>
-        </div>
-
+    <section class="dark bg-[oklch(0.2_0.006_224)] py-20 text-foreground md:py-28" aria-labelledby="yours-title">
+      <div class:list={[wrap, "grid items-center gap-12 md:grid-cols-[1fr_1.1fr] lg:gap-18"]}>
         <div class="flex flex-col gap-8">
-          <dl class="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
-            {
-              facts.map((fact) => (
-                <div class="border-t py-4">
-                  <dt class="font-mono text-[13px] text-muted-foreground">{fact.term}</dt>
-                  <dd class="mt-1 text-[15px] text-pretty">{fact.detail}</dd>
-                </div>
-              ))
-            }
+          <h2 id="yours-title" class={h2}>Your agents are just files. You own them.</h2>
+          <dl class="grid gap-5">
+            {facts.map(({ icon: Icon, title, text }) => <div class="grid grid-cols-[1.25rem_1fr] gap-x-3.5"><dt class="contents font-medium"><Icon class="mt-0.5 size-5" /><span>{title}</span></dt><dd class="col-start-2 text-balance text-muted-foreground">{text}</dd></div>)}
           </dl>
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex flex-wrap gap-2.5">
             <Button href={links.github} size="lg"><BrandMark name="github" />Read the code</Button>
-            <Button href={links.architecture} size="lg" variant="outline">Read the architecture</Button>
-            <span class="basis-full text-[13px] text-muted-foreground sm:ml-2 sm:basis-auto">Examples, in design. Formats may change before the first release.</span>
+            <Button href={links.architecture} size="lg" variant="outline">See how it’s built</Button>
           </div>
         </div>
+        <div class="min-w-0 overflow-hidden rounded-xl border bg-background"><YourFile client:load /></div>
       </div>
     </section>
 
@@ -305,16 +234,14 @@ moving and draft messages.</pre>
       <div class:list={[wrap, "flex flex-col gap-10"]}>
         <div class="flex max-w-170 flex-col gap-4">
           <h2 id="compare-title" class={h2}>How it compares.</h2>
-          <p class="text-pretty text-muted-foreground">
-            Choose goodbots if seeing and deciding what your agent does matters most. OpenClaw has the largest community and twenty-odd chat channels. Hermes ships forty-odd skills and runs almost anywhere. The hosted agents need no server at all.
-          </p>
+          <p class="text-pretty text-muted-foreground">Choose goodbots if seeing and deciding what your agents do matters most. OpenClaw and Hermes connect to far more today. The hosted agents need no setup at all.</p>
         </div>
-        <div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="compare-title">
-          <table class="w-full min-w-[880px] border-collapse text-left text-sm">
+        <div class="fade-x overflow-x-auto" tabindex="0" role="region" aria-labelledby="compare-title">
+          <table class="w-full min-w-[880px] border-collapse max-lg:mr-12 max-lg:w-[880px] text-left text-sm">
             <thead>
               <tr class="text-[13px] text-muted-foreground">
                 <td class="sticky left-0 z-10 bg-background"></td>
-                <th scope="colgroup" colspan="3" class="pb-1 font-normal">Self-hosted</th>
+                <th scope="colgroup" colspan="3" class="pb-1 pl-3 font-normal">Self-hosted</th>
                 <th scope="colgroup" colspan="3" class="border-l pb-1 pl-4 font-normal">Hosted</th>
               </tr>
               <tr class="border-b">
@@ -323,51 +250,20 @@ moving and draft messages.</pre>
               </tr>
             </thead>
             <tbody>
-              {
-                comparison.map((line) => (
-                  <tr class="border-b">
-                    <th scope="row" class="sticky left-0 z-10 bg-background py-3.5 pr-4 align-top font-normal text-muted-foreground">{line.row}</th>
-                    {line.cells.map((cell, index) => (
-                      <td class:list={["py-3.5 pr-4 align-top text-pretty", index === 0 ? "bg-muted px-3 font-medium" : "pl-4 text-muted-foreground", index === 3 && "border-l"]}>
-                        {cell ?? <span aria-label="Not stated in their docs">—</span>}
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              }
+              {comparison.map((line) => <tr class="border-b"><th scope="row" class="sticky left-0 z-10 bg-background py-3.5 pr-4 align-top font-normal text-muted-foreground">{line.row}</th>{line.cells.map((cell, index) => <td class:list={["py-3.5 pr-4 align-top text-pretty", index === 0 ? "bg-muted px-3 font-medium" : "pl-4 text-muted-foreground", index === 3 && "border-l"]}>{cell ?? <span aria-label="Not stated in our sources">—</span>}</td>)}</tr>)}
             </tbody>
           </table>
         </div>
-        <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">
-          goodbots is in early development; its column is the design. The others are from their own docs and launch posts, checked 21 December 2026:{" "}
-          {comparisonSources.map((source, index) => <>{index > 0 && ", "}<a href={source.href} class="text-link">{source.name}</a></>)}. A dash means their docs don’t say. Something out of date? <a href={`${github}issues`} class="text-link">Open an issue</a>.
-        </p>
-      </div>
-    </section>
-
-    <section id="questions" class="py-20 md:py-28" aria-labelledby="questions-title">
-      <div class:list={[wrap, "flex flex-col gap-10"]}>
-        <h2 id="questions-title" class={h2}>Questions people ask first.</h2>
-        <dl class="grid gap-x-12 md:grid-cols-2">
-          {
-            questions.map((item) => (
-              <div class="border-t py-5.5">
-                <dt class="font-medium">{item.question}</dt>
-                <dd class="mt-1 text-pretty text-muted-foreground">{item.answer}</dd>
-              </div>
-            ))
-          }
-        </dl>
+        <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">Checked 23 December 2026: {sources.map((source, index) => <>{index > 0 && ", "}<a href={source.href} class="text-link">{source.name}</a></>)}. A dash means our sources don’t say. Something out of date? <a href={`${github}issues`} class="text-link">Open an issue</a>.</p>
       </div>
     </section>
 
     <section class="border-t py-24 text-center md:py-32" aria-labelledby="act-title">
       <div class:list={[wrap, "flex flex-col items-center gap-7"]}>
-        <h2 id="act-title" class="max-w-[18ch] font-serif text-[2.5rem] leading-[1.08] font-normal tracking-[-0.015em] text-balance md:text-[3.25rem]">
-          Watch it get built.
-        </h2>
-        <p class="-mt-3 max-w-[44ch] text-pretty text-muted-foreground">goodbots is in early development, built in the open. Follow the repository to hear about the first release.</p>
-        <Button href={links.github} size="lg"><BrandMark name="github" />Follow on GitHub</Button>
+        <YourFace client:load class="size-24 rounded-2xl" />
+        <h2 id="act-title" class="font-serif text-[2.5rem] leading-[1.08] font-normal tracking-[-0.015em] text-balance md:text-[3.25rem]"><YourName client:load /> is ready when you are.</h2>
+        <p class="-mt-3 text-lg text-balance text-muted-foreground">Put it to work. Change anything you don’t like.</p>
+        <CopyPrompt client:load />
       </div>
     </section>
   </main>
@@ -376,8 +272,8 @@ moving and draft messages.</pre>
     <div class:list={[wrap, "flex flex-wrap items-center gap-x-6 gap-y-2 py-7 text-sm"]}>
       <span class="font-serif text-[19px] font-medium">goodbots</span>
       <span class="text-muted-foreground">Source-available, FSL-1.1-ALv2. Built in TypeScript with Effect.</span>
-      <span class="flex-1"></span>
-      <nav aria-label="Footer" class="flex flex-wrap gap-x-1">
+      <span class="flex-1 max-md:hidden"></span>
+      <nav aria-label="Footer" class="-mx-2.5 flex flex-wrap gap-x-1">
         <a href={links.github} class:list={[navLink, "flex items-center gap-1.5"]}><BrandMark name="github" class="size-3.5" />GitHub</a>
         <a href={links.vision} class={navLink}>Vision</a>
         <a href={links.license} class={navLink}>License</a>
