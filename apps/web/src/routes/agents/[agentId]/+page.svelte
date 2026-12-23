@@ -10,6 +10,7 @@
   import Dock from "#lib/page/Dock.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
+  import PageTitle from "#lib/page/PageTitle.svelte";
   import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
   import { followInstall } from "#lib/threads/threads.remote.ts";
 
@@ -26,6 +27,8 @@
 
   const agent = $derived((await listAgents()).find(({ id }) => id === agentId));
 </script>
+
+<PageTitle title={agent?.name ?? agentId} />
 
 <!-- Another agent starts afresh: its box, and how much of its instructions you read. -->
 {#key agentId}

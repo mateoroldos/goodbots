@@ -8,6 +8,7 @@
   import MemoryList from "#lib/memory/MemoryList.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
+  import PageTitle from "#lib/page/PageTitle.svelte";
   import { getProject } from "#lib/projects/projects.remote.ts";
   import { followInstall } from "#lib/threads/threads.remote.ts";
 
@@ -27,6 +28,8 @@
     (await listMemories()).filter((memory) => memory.project?.id === project?.id),
   );
 </script>
+
+<PageTitle title="Memory, {title}" />
 
 <!-- Another place starts afresh: what you look for, and how far back you went. -->
 {#key place}

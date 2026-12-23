@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageTitle from "#lib/page/PageTitle.svelte";
   import {
     MessageScroller,
     MessageScrollerButton,
@@ -84,6 +85,8 @@
 
   const isWriting = $derived((reply.fields.text.value() ?? "").trim() !== "");
 </script>
+
+<PageTitle title={thread.title} />
 
 <!-- Its messages scroll between its header and its box. -->
 <div class="flex h-dvh flex-col">
