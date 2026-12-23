@@ -4,18 +4,22 @@ import { resolve } from "$app/paths";
 interface Place {
   readonly params: {
     readonly projectId?: string | undefined;
+    /** Where memories belong: a project, or "everywhere". */
+    readonly place?: string | undefined;
     readonly threadId?: string | undefined;
   };
   readonly url: { readonly searchParams: Pick<URLSearchParams, "get"> };
 }
 
-/** The page that starts a thread, in the project you are looking at: its page, one of its threads, or a new one. */
+/** The page that starts a thread, in the project you are looking at: its page, its
+ * memories, one of its threads, or a new one. */
 export const newThreadHref = (
   { params, url }: Place,
   threads: ReadonlyArray<{ readonly id: string; readonly projectId: string | undefined }>,
 ) => {
   const projectId =
     params.projectId ??
+    (params.place === "everywhere" ? undefined : params.place) ??
     threads.find(({ id }) => id === params.threadId)?.projectId ??
     url.searchParams.get("projectId");
 

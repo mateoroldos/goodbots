@@ -2,6 +2,7 @@
   import { afterNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import HouseIcon from "phosphor-svelte/lib/HouseIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
@@ -150,6 +151,9 @@
     <SidebarMenu>
       <SidebarLink href={resolve("/agents")} isActive={page.url.pathname.startsWith("/agents")}>
         <RobotIcon />Agents
+      </SidebarLink>
+      <SidebarLink href={resolve("/memory")} isActive={page.url.pathname.startsWith("/memory")}>
+        <BookmarkSimpleIcon />Memory
       </SidebarLink>
       <SidebarLink href={resolve("/activity")} isActive={page.url.pathname === "/activity"}>
         <PulseIcon />Activity
