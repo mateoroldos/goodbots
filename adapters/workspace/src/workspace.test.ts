@@ -1351,7 +1351,7 @@ exec ${Bun.which("git")} "$@"
           Effect.flip(versions.restore(miaId, CommitId.make(first), byYou)),
         ).pipe(Effect.provide(GitWorkspace.layer({ folder })));
 
-        assert.include(Predicate.isTagged(refused, "RestoreRefused") ? refused.reason : "", why);
+        assert.include(Predicate.isTagged(refused, "SaveRefused") ? refused.reason : "", why);
         assert.strictEqual(
           yield* fileSystem.readFileString(`${folder}/agents/mia.md`),
           `${mia}Be kind.\n${edit}`,
@@ -1487,7 +1487,7 @@ exec ${Bun.which("git")} "$@"
       );
 
       assert.include(
-        Predicate.isTagged(refused, "RestoreRefused") ? refused.reason : "",
+        Predicate.isTagged(refused, "SaveRefused") ? refused.reason : "",
         "changed while goodbots was restoring it",
       );
       assert.strictEqual(
