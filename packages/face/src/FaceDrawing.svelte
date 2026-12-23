@@ -3,7 +3,14 @@
   import { cn } from "@goodbots/ui/utils.js";
   import { drawingOf } from "./face-layers.ts";
 
-  let { face, class: className }: { face: Face; class?: string | undefined } = $props();
+  interface Props {
+    face: Face;
+    /** Leaves its background to the place it stands in. */
+    isBare?: boolean;
+    class?: string | undefined;
+  }
+
+  let { face, isBare = false, class: className }: Props = $props();
 
   const id = $props.id();
 
@@ -22,7 +29,7 @@
       <feColorMatrix {values} />
     </filter>
   {/each}
-  <rect width="128" height="128" fill={background} />
+  {#if !isBare}<rect width="128" height="128" fill={background} />{/if}
   {#each images as { name, href, tint } (name)}
     <image {href} width="128" height="128" filter={tint && `url(#${id}-${tint})`} />
   {/each}
