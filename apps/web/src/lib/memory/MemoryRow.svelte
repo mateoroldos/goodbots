@@ -10,13 +10,15 @@
     memory: MemoryView;
     /** Whether it says where it belongs, for a list of more than one place. */
     showsPlace: boolean;
-    /** You forgot it here, and can bring it back. */
+    /** It is forgotten, and can be brought back. */
     isForgotten: boolean;
     /** Runs before it is forgotten, for the list to keep its row. */
-    onforget: () => void;
+    onforget?: () => void;
+    /** Runs once it is back, for a list its row leaves. */
+    onunforget?: () => void;
   }
 
-  let { memory, showsPlace, isForgotten, onforget }: Props = $props();
+  let { memory, showsPlace, isForgotten, onforget, onunforget }: Props = $props();
 
   let isBusy = $state(false);
   let failure = $state<string>();
@@ -29,13 +31,17 @@
     isBusy = true;
 
     if (!isForgotten) {
-      onforget();
+      onforget?.();
     }
 
-    failure = await attempt(
-      () => (isForgotten ? unforgetMemory(memory.id) : forgetMemory(memory.id)),
-      "Try again",
-    );
+    failure = await attempt(async () => {
+      if (isForgotten) {
+        await unforgetMemory(memory.id);
+        onunforget?.();
+      } else {
+        await forgetMemory(memory.id);
+      }
+    }, "Try again");
 
     isBusy = false;
   }

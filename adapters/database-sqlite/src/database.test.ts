@@ -31,6 +31,7 @@ import {
   Schema,
   Stream,
 } from "effect";
+import { TestClock } from "effect/testing";
 import { noon, randal, uuid } from "./test-fixtures.ts";
 
 const database = SqliteDatabase.layer({ filename: ":memory:" });
@@ -802,15 +803,19 @@ it.effect(
       yield* memories.remember(inRio, undefined, byYou(11));
       yield* memories.forget(inRio.id, byYou(12));
       // A forgotten memory can be edited, and stays forgotten.
-      yield* memories.edit(inRio.id, "The hotel is in Ipanema.", undefined, byYou(13));
-      yield* memories.edit(flies.id, "Sofi flies from Cusco.", undefined, byYou(14));
+      yield* memories.edit(inRio.id, "The hotel is in Ipanema.", undefined, byYou(14));
+      yield* memories.edit(flies.id, "Sofi flies from Cusco.", undefined, byYou(13));
 
       const inProject = yield* memories.readableIn(project.id);
+
+      yield* TestClock.adjust("1 second");
+
       const forgotten = yield* memories.forget(flies.id, byYou(15));
       const twice = yield* memories.forget(flies.id, byYou(16));
       const hidden = yield* memories.readableIn(undefined);
       const all = yield* memories.list;
       const remembered = yield* memories.remembered;
+      const toBringBack = yield* memories.forgotten;
       const states = yield* memories.versions(flies.id);
       const back = yield* memories.unforget(flies.id, byYou(17));
       const backTwice = yield* memories.unforget(flies.id, byYou(18));
@@ -839,6 +844,10 @@ it.effect(
       assert.deepStrictEqual(
         Array.map(remembered, ({ text }) => text),
         ["Sofi is vegetarian."],
+      );
+      assert.deepStrictEqual(
+        Array.map(toBringBack, ({ text }) => text),
+        ["Sofi flies from Cusco.", "The hotel is in Ipanema."],
       );
       assert.deepStrictEqual(
         Array.map(states, ({ text }) => text),
