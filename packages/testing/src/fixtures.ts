@@ -34,7 +34,6 @@ export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
     install({}),
     Layer.succeed(Agents.Service)(
       Agents.Service.of({
-        folder: "/workspace/agents",
         list: Effect.succeed(agents),
         get: (agentId) =>
           Effect.fromOption(Array.findFirst(agents, ({ id }) => id === agentId)).pipe(

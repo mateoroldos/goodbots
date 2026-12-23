@@ -247,7 +247,6 @@ export const layer = (options: Options) =>
       );
 
       return Agents.Service.of({
-        folder,
         list: Effect.map(
           readAll,
           Array.map(({ agent }) => agent),

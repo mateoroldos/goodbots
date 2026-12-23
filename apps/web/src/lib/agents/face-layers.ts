@@ -62,6 +62,15 @@ const tint = (color: Rgb, tone: number) =>
     "0 0 0 1 0",
   ].join(" ");
 
+const css = (color: Rgb) => `rgb(${color.join(" ")})`;
+
+/** The colors a face can take, as CSS writes them. */
+export const colorOf = {
+  skin: (name: Skin) => css(skins[name]),
+  tee: (name: Face["tee"]) => css(tees[name]),
+  background: (name: Face["background"]) => css(backgrounds[name]),
+};
+
 /** The address of a layer's file, if there is one: the kind's own, else the human one. */
 const urlOf = (kind: Kind, layer: string) =>
   files[`./face/${kind}/${layer}.png`] ?? files[`./face/${layer}.png`];
@@ -84,7 +93,7 @@ export const drawingOf = ({ kind, head, eyes, face, clothes, skin, tee, backgrou
   ];
 
   return {
-    background: `rgb(${backgrounds[background].join(" ")})`,
+    background: colorOf.background(background),
     tints: { skin: tint(skins[skin], tones[kind].skin), tee: tint(tees[tee], tones[kind].tee) },
     images: layers.flatMap(({ name, tint }) => {
       const href = name && urlOf(kind, name);

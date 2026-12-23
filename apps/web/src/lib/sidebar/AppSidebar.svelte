@@ -154,7 +154,10 @@
 
     <SidebarFooter>
       <SidebarMenu>
-        <SidebarLink href={resolve("/agents")} isActive={page.url.pathname.startsWith("/agents")}>
+        <SidebarLink
+          href={resolve("/agents")}
+          isActive={/^\/(agents|new-agent)/.test(page.url.pathname)}
+        >
           <RobotIcon aria-hidden="true" />Agents
         </SidebarLink>
         <SidebarLink href={resolve("/memory")} isActive={page.url.pathname.startsWith("/memory")}>
