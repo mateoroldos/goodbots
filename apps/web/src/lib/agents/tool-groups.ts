@@ -1,7 +1,7 @@
 import type { Rule } from "@goodbots/domain/rule";
 
 /** A tool as an agent's page reads it. */
-interface Tool {
+export interface Tool {
   readonly name: string;
   readonly rule: Rule;
   /** The service that runs it, when it is one you set up. */
@@ -20,6 +20,8 @@ export interface ToolGroup<T extends Tool = Tool> {
       readonly does: string;
       /** What else decides whether it asks, when something does. */
       readonly note: string | undefined;
+      /** Whether goodbots.yaml decides, whatever line the agent's file has. */
+      readonly isFixed: boolean;
     }
   >;
 }
@@ -37,6 +39,17 @@ export const ruleWords = {
   ask: "Asks first",
   never: "Never",
 } as const satisfies Record<Rule, string>;
+
+/** What a tool's line says, or for no line the rule it then has: "Default: asks first". */
+export const lineWords = (own: Rule | undefined, inherited: Rule) => {
+  if (own !== undefined) {
+    return ruleWords[own];
+  }
+
+  const words = ruleWords[inherited];
+
+  return `Default: ${words.charAt(0).toLowerCase()}${words.slice(1)}`;
+};
 
 const noteOf = ({ name, rule, install }: Tool) => {
   if (install === "unreadable" && rule !== "never") {
@@ -60,6 +73,7 @@ export const toolGroups = <T extends Tool>(
     ...tool,
     does: tool.service === undefined ? words : `${words} with ${tool.service}`,
     note: noteOf(tool),
+    isFixed: tool.install === "unreadable" || (tool.install === "sets" && tool.rule === "never"),
   });
 
   const known = groups.map(({ kind, title, words }) => ({
