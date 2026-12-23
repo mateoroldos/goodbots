@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Predicate } from "effect";
-  import type { Snippet } from "svelte";
   import { Button } from "@goodbots/ui/ui/button";
   import { attempt } from "#lib/attempt.ts";
   import type { checkModel } from "#lib/models/models.remote.ts";
@@ -12,13 +11,11 @@
     form: ReturnType<typeof checkModel.for>;
     /** The page's main button, unless something else is by now. */
     variant?: "default" | "outline";
-    /** What you can do instead. */
-    beside?: Snippet;
     /** Runs once a model answered. */
     onanswered?: () => void;
   }
 
-  let { form, variant = "default", beside, onanswered }: Props = $props();
+  let { form, variant = "default", onanswered }: Props = $props();
 
   const last = $derived((await installModel()).check);
   const isChecking = $derived(form.pending > 0);
@@ -91,6 +88,5 @@
       </span>
       {#if isChecking && !isStopped}<Elapsed {since} />{/if}
     </p>
-    {@render beside?.()}
   </form>
 </div>

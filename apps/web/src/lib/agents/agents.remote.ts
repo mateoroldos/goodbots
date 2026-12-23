@@ -9,7 +9,7 @@ import { Actor } from "@goodbots/domain/activity";
 import { AgentDraft, AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Schema, SchemaGetter } from "effect";
-import { isFirstRun } from "#lib/first-run/first-step.ts";
+import { isFirstRun } from "#lib/first-run/is-first-run.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 
