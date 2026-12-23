@@ -5,7 +5,7 @@ import { choicesOf, parts, shuffled } from "./face-choices.ts";
 
 const isFace = Schema.is(Face);
 
-it("every choice for a face, of either kind, is a face an agent's file can hold", () => {
+it("every choice for a face, of any kind, is a face an agent's file can hold", () => {
   const start: Face = { kind: "human", skin: "tan", tee: "red", background: "blue", head: "cap" };
 
   const each = choicesOf

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 
 /** What a face can be drawn from, by the names an agent's file gives them. A new kind also needs its `skins`. */
-export const kinds = ["human", "alien"] as const;
+export const kinds = ["human", "alien", "robot"] as const;
 
 export type Kind = (typeof kinds)[number];
 
@@ -27,9 +27,10 @@ export const clothes = ["tracksuit", "hoodie", "hawaiian", "suit", "armor"] as c
 export const skins = {
   human: ["amber", "peach", "tan", "brown", "umber", "espresso"],
   alien: ["lime", "mint", "sky", "violet", "silver", "moss"],
+  robot: ["cobalt", "steel", "chrome", "brass", "red", "graphite"],
 } as const satisfies Record<Kind, ReadonlyArray<string>>;
 
-export const Skin = Schema.Literals([...skins.human, ...skins.alien]);
+export const Skin = Schema.Literals([...skins.human, ...skins.alien, ...skins.robot]);
 
 export type Skin = typeof Skin.Type;
 

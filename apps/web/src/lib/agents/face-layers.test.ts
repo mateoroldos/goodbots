@@ -35,6 +35,18 @@ it("draws eyewear's arms under the hair, and a mustache over it, each from the k
   ]);
 });
 
+it("covers a robot's speaker, in its skin's color, under a grin", () => {
+  const { images } = drawingOf({ ...bare("robot"), face: "grin" });
+
+  assert.deepStrictEqual(
+    images.slice(-2).map(({ name, tint }) => ({ name, tint })),
+    [
+      { name: "grin.skin", tint: "skin" },
+      { name: "grin", tint: undefined },
+    ],
+  );
+});
+
 it.each(kinds)("has art for each part an agent's file can name, on the kind %s", (kind) => {
   const plain = filesOf(bare(kind)).length;
 
