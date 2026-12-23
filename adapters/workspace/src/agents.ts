@@ -5,7 +5,7 @@ import { Agent, AgentChanged, AgentId, AgentIdTaken, AgentNotFound } from "@good
 import { Face } from "@goodbots/domain/face";
 import { SaveRefused } from "@goodbots/domain/version";
 import type { RuleChange } from "@goodbots/domain/rule";
-import { defaultKey } from "@goodbots/domain/rule";
+import { defaultKey, Rule } from "@goodbots/domain/rule";
 import {
   Array,
   Effect,
@@ -14,6 +14,7 @@ import {
   Layer,
   Option,
   Path,
+  Predicate,
   Record,
   Ref,
   Result,
@@ -31,11 +32,6 @@ export interface Options {
   /** The workspace folder; agents live in its `agents/` folder. */
   readonly folder: string;
 }
-
-class InvalidAgentFile extends Schema.TaggedError<
-  InvalidAgentFile,
-  { readonly brand: unique symbol }
->()("WorkspaceAgents.InvalidAgentFile", { file: Schema.String, cause: Schema.Defect() }) {}
 
 /** The history holds text: a larger file is left out of it, so the agent reader leaves it out too. */
 export const maxBytes = 1024 * 1024;
@@ -112,15 +108,36 @@ const isSameKey = (one: ParsedNode, other: ParsedNode) =>
 /** The file names the agent, so its front matter holds the rest. A face is read on its own, as far as it can be. */
 const decodeFields = Schema.decodeUnknownEffect(Agent.mapFields(Struct.omit(["id", "face"])));
 
+/** The lines a file can have. */
+const known: ReadonlyArray<string> = Struct.keys(Struct.omit(Agent.fields, ["id"]));
+
+const Lines = Schema.Record(Schema.String, Schema.Unknown);
+
+const decodeLines = Schema.decodeUnknownEffect(Lines);
+
+const RuleWord = Schema.String.check(
+  Schema.isPattern(new RegExp(`^(${Array.join(Rule.literals, "|")})$`, "i")),
+);
+
+/** Whether a line's value is a rule, in any case, or a block or list with one somewhere in it. */
+const holdsRule: Predicate.Predicate<unknown> = Schema.is(
+  Schema.Union([
+    RuleWord,
+    Lines.check(Schema.makeFilter((lines) => Array.some(Record.values(lines), holdsRule))),
+    Schema.Array(Schema.Unknown).check(Schema.makeFilter((items) => Array.some(items, holdsRule))),
+  ]),
+);
+
 const decodeFace = Schema.decodeUnknownEffect(
   Schema.Struct({ face: Schema.optionalKey(Schema.Unknown) }),
 );
 
 /**
  * `agents/<id>.md`: YAML front matter between `---` lines, with `name` and optionally `face`, `model`, `steps` and
- * `rules`, then the instructions. `faults` is what its face says that goodbots can't draw.
+ * `rules`, then the instructions. `faults` is what it says that goodbots doesn't know: a line, or part of its face. But
+ * an unknown line that holds a rule fails, as `Rules:` does: run without it, the agent could lose a `never`.
  */
-const parse = (file: string, id: AgentId, content: string) =>
+const parse = (id: AgentId, content: string) =>
   Effect.gen(function* () {
     const [, header = "", body = ""] = yield* Effect.fromOption(
       Option.fromNullishOr(frontMatter.exec(content)),
@@ -131,11 +148,49 @@ const parse = (file: string, id: AgentId, content: string) =>
       decodeValue(parseYaml(header, { merge: true, uniqueKeys: isSameKey })),
     );
 
+    // Fails on a pointer to a block that holds it, which has no end to read to.
+    yield* Effect.try(() => JSON.stringify(fields));
+
+    const lines = Record.toEntries(yield* decodeLines(fields));
+    const unknown = Array.filter(lines, ([name]) => !known.includes(name));
+
+    // A rule can be under `face:` by a wrong indent.
+    const misplaced = Array.findFirst(
+      lines,
+      ([name, value]) =>
+        (!known.includes(name) && (/^rules?$/i.test(name) || holdsRule(value))) ||
+        (name === "face" && holdsRule(value)),
+    );
+
+    if (Option.isSome(misplaced)) {
+      const [name] = misplaced.value;
+
+      return yield* new Skipped({
+        why: `its line ${name} looks like it holds rules, and goodbots reads them only in the block rules:`,
+      });
+    }
+
     const { face, faults } = WorkspaceFace.parse((yield* decodeFace(fields)).face);
     const agent: Agent = { id, ...(yield* decodeFields(fields)), ...(face && { face }) };
 
-    return { agent, instructions: String.trim(body.replaceAll("\r\n", "\n")), faults };
-  }).pipe(Effect.mapError((cause) => new InvalidAgentFile({ file, cause })));
+    return {
+      agent,
+      instructions: String.trim(body.replaceAll("\r\n", "\n")),
+      faults: [
+        ...Array.map(
+          unknown,
+          ([name]) => `${name}: goodbots doesn't know this line, so it does nothing`,
+        ),
+        ...faults,
+      ],
+    };
+  }).pipe(
+    Effect.mapError((cause) =>
+      Predicate.isTagged(cause, "WorkspaceAgents.Skipped")
+        ? cause
+        : new Skipped({ why: "it doesn't parse", cause }),
+    ),
+  );
 
 /** A new agent's file, which `parse` reads back as `draft`. */
 const written = ({ name, face, instructions }: AgentDraft) =>
@@ -278,10 +333,7 @@ export const read = Effect.fnUntraced(function* (workspace: string) {
 
       const content = yield* readPlain(path.join(folder, name));
 
-      return yield* Effect.mapError(
-        parse(name, id, content),
-        ({ cause }) => new Skipped({ why: "it doesn't parse", cause }),
-      );
+      return yield* parse(id, content);
     }).pipe(
       Effect.map((parsed) => ({ ...parsed, file: `agents/${name}` })),
       Effect.mapError(({ why, cause }) => ({ file: `agents/${name}`, why, cause })),
@@ -300,8 +352,8 @@ export const noTool =
  * `agents/` folder there are none. They are also read once at start, so an unreadable folder stops goodbots there
  * instead of failing every page.
  * A file a version can't hold, that can't be read or that doesn't parse is skipped with a warning, and so is a whole
- * `agents/` that is a link, and a file whose name isn't an agent id. A rule for a name no tool of goodbots' own has, and a part of a face
- * goodbots can't draw, are warnings too, logged when those change.
+ * `agents/` that is a link, and a file whose name isn't an agent id. A rule for a name no tool of goodbots' own has, a line
+ * goodbots doesn't know, and a part of a face it can't draw, are warnings too, logged when those change.
  */
 export const layer = (options: Options) =>
   Layer.effect(
@@ -356,7 +408,7 @@ export const layer = (options: Options) =>
 
         return yield* readPlain(path.join(folder, file)).pipe(
           Effect.flatMap((content) =>
-            Effect.map(parse(file, agentId, content), ({ agent, instructions }) => ({
+            Effect.map(parse(agentId, content), ({ agent, instructions }) => ({
               agent,
               instructions,
               content,
@@ -382,7 +434,7 @@ export const layer = (options: Options) =>
           Effect.flatMap(Effect.fromOption),
           Effect.tap((next) =>
             Effect.filterOrFail(
-              parse(`${agentId}.md`, agentId, next),
+              parse(agentId, next),
               (read) => Equal.equals(read.agent, wanted) && Buffer.byteLength(next) <= maxBytes,
             ),
           ),
