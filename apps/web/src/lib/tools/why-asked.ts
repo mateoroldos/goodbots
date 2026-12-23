@@ -25,6 +25,8 @@ const reasonOf = (ruledBy: RuledBy) =>
     AgentFile: (line) => `Asks because ${lineIn("the agent's file", line)}${after(line.rule)}.`,
     InstallFile: (line) => `Asks because ${lineIn("goodbots.yaml", line)}${after(line.rule)}.`,
     InstallUnreadable: () => "Asks because goodbots.yaml's rules can't be read.",
+    ManyCalls: ({ count }) =>
+      `Asks because this is the ${count}th time in this turn that the agent uses this tool. It asks at every 10th. If you stop here, this call doesn't run and the agent stops.`,
     NewSite: ({ site, foundOn, redirectedFrom }) =>
       redirectedFrom === undefined
         ? `Asks because ${site} is new to this thread: the link was found ${foundOn === undefined ? "in what a tool read" : `on ${foundOn}`}. ${tells}`
@@ -40,6 +42,7 @@ export const whyUnasked = (ruledBy: RuledBy) => {
     AgentFile: (line) => `Allowed because ${lineIn("the agent's file", line)}${until(line.rule)}.`,
     InstallFile: (line) => `Allowed because ${lineIn("goodbots.yaml", line)}${until(line.rule)}.`,
     InstallUnreadable: () => undefined,
+    ManyCalls: () => undefined,
     NewSite: () => undefined,
     NotInThread: () => undefined,
   });

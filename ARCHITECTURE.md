@@ -97,6 +97,7 @@ One adapter runs the git CLI, which the image ships. On a laptop without git 2.2
 ## Approvals
 
 - Every tool call passes a rule first. `allow` runs it, as does no rule at all; `ask-after-outside` asks once the thread has read outside text; `ask` asks every time; `never` keeps the tool from the agent.
+- Of the calls of one tool that would run and change something outside goodbots, every 10th in a turn asks, whatever its number in its step. Every call the turn made of that tool counts, those you approved or denied too. When a model fails in the step that would ask, the next model's call asks. No setting changes it. "Stop here" stops the turn at once, as Stop does: no call of that step that still waited runs, even one you approved.
 - Outside text is what a tool that reaches outside goodbots answers, whether it read or changed something: a page, a search's results, what a tool goodbots didn't write says. The mark it leaves is the thread's and never goes away. It is read from the messages as stored, so a summary doesn't clear it.
 - WebFetch reads on its own an address you wrote or a search gave. A link a page gave runs on its own only on a site the thread trusts: one of an address you wrote or a search gave, or one you allowed for the thread. On a new site it asks once, and approving allows the site for that thread. An address the thread doesn't hold asks, and one that seems to carry a key or token is refused, with no card.
 - A site is a host in full, `docs.example.org`, not the domain above it.

@@ -15,7 +15,7 @@ import type { Settings as Install } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId, titleFrom } from "@goodbots/domain/thread";
 import { Requester } from "@goodbots/domain/approval";
-import { ruleFor } from "@goodbots/domain/rule";
+import { RuledBy, ruleFor } from "@goodbots/domain/rule";
 import type { Approval } from "@goodbots/domain/approval";
 import { Event, Trigger, Turn, TurnId, unfinishedStatuses } from "@goodbots/domain/turn";
 import {
@@ -58,6 +58,7 @@ import { ToolSource } from "../tools/tool-source.ts";
 import { Held } from "../web/held.ts";
 import { Results } from "./results.ts";
 import { Versions } from "../versions/versions.ts";
+import { CallsMade } from "./calls-made.ts";
 import { EmptyReply, Failures, TurnFailed } from "./failures.ts";
 import type { TurnError } from "./failures.ts";
 import { ProjectContext } from "./project-context.ts";
@@ -171,6 +172,13 @@ const gone = "This tool is gone since the user was asked about it. It did not ru
 const unreached =
   "The service this tool comes from didn't answer, so the call the user approved did not run. The tool isn't available for the rest of this turn: tell the user.";
 
+/** What each call that still waited on you answers when you stopped the agent at one of them. */
+const stoppedHere =
+  "The user stopped you here. It did not run. Don't go on with it unless they ask.";
+
+/** Whether a call has this result because you stopped the agent before it ran. */
+export const wasStopped = ({ result }: typeof ToolResultPart.Type) => result === stoppedHere;
+
 /** Whether a call has this result because you denied it. */
 export const wasDenied = ({ result }: typeof ToolResultPart.Type) => result === denied;
 
@@ -239,6 +247,10 @@ const unansweredIn = ({ parts }: Message) => {
     part.type === "tool-call" && !answered.has(part.id) ? Result.succeed(part) : Result.failVoid,
   );
 };
+
+/** Whether you answered "Stop here" when goodbots asked if the agent should go on. */
+export const isStop = ({ status, ruledBy }: Approval) =>
+  status === "denied" && ruledBy !== undefined && RuledBy.guards.ManyCalls(ruledBy);
 
 /** The agent, as who asks for a turn's approvals. */
 const requesterOf = (thread: Thread, turnId: TurnId) =>
@@ -655,6 +667,10 @@ export const layer = Layer.effect(
             // From the thread as stored: an address the model's cut left out is held all the same.
             held: yield* heldIn(thread, stored),
             listed,
+            made: CallsMade.inSteps(
+              stepsIn(stored, turnId),
+              yield* approvals.requestedBy(requesterOf(thread, turnId)),
+            ),
             beforeChange: Effect.fnUntraced(function* ({ id, name, params }, by) {
               yield* log.record(
                 changeStartedUnasked(
@@ -965,12 +981,73 @@ export const layer = Layer.effect(
         return yield* lock.withPermit(Effect.ensuring(resuming, forget(thread.id)));
       }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
 
-    /** Resumes a waiting turn once you decided every call it asked about; until then it waits. */
+    /**
+     * Interrupts the turn's fiber, if it has one, then cancels the turn if it is still unfinished: a fiber already
+     * ending as it was interrupted may have left it waiting. Runs under `control`.
+     */
+    const cancel = (turnId: TurnId) =>
+      Effect.andThen(
+        FiberMap.remove(turns, turnId),
+        advance(turnId, Event.cases.Cancel.make({})).pipe(
+          Effect.catchTag("TurnConflict", () => Effect.void),
+          Effect.orDie,
+        ),
+      );
+
+    /** You stopped the turn, so what it still asks of you is denied, in your name. */
+    const denyAsked = (thread: Thread, turnId: TurnId) =>
+      Effect.gen(function* () {
+        const asked = yield* approvals.requestedBy(requesterOf(thread, turnId));
+
+        yield* Effect.forEach(
+          Array.filter(asked, ({ status }) => status === "pending"),
+          ({ id }) =>
+            approvals.decide(id, "denied", Actor.cases.You.make({})).pipe(
+              // You approved it at the same moment; the turn is stopped either way.
+              Effect.catchTag("ApprovalConflict", () => Effect.void),
+              Effect.orDie,
+            ),
+        );
+      });
+
+    /**
+     * Stops a waiting turn at the call where you chose "Stop here", as `stop` does. None of its step's other waiting
+     * calls runs, even one you approved. The turn ends last, so a start after a crash in between stops it again.
+     */
+    const stopHere = Effect.fnUntraced(function* (thread: Thread, turnId: TurnId) {
+      yield* denyAsked(thread, turnId);
+
+      yield* Option.match(Array.last(stepsIn(yield* store.history(thread.id), turnId)), {
+        onNone: () => Effect.void,
+        onSome: (last) =>
+          store.answer(
+            last.id,
+            Array.map(unansweredIn(last), ({ id, name }) => ({
+              type: "tool-result" as const,
+              id,
+              name,
+              isFailure: true,
+              result: stoppedHere,
+            })),
+          ),
+      });
+
+      yield* cancel(turnId);
+    }, Effect.uninterruptible);
+
+    /**
+     * Resumes a waiting turn once you decided every call it asked about; until then it waits. One "Stop here" stops it
+     * at once, whatever else waits.
+     */
     const tryResume = (turn: Turn): Effect.Effect<void> =>
       Effect.gen(function* () {
         const thread = yield* store.get(turn.threadId);
 
         const asked = yield* approvals.requestedBy(requesterOf(thread, turn.id));
+
+        if (Array.some(asked, isStop)) {
+          return yield* stopHere(thread, turn.id);
+        }
 
         if (Array.some(asked, ({ status }) => status === "pending")) {
           return;
@@ -1079,35 +1156,6 @@ export const layer = Layer.effect(
       );
     });
 
-    /**
-     * Interrupts the turn's fiber, if it has one, then cancels the turn if it is still unfinished: a fiber already
-     * ending as it was interrupted may have left it waiting.
-     */
-    const cancel = (turnId: TurnId) =>
-      Effect.andThen(
-        FiberMap.remove(turns, turnId),
-        advance(turnId, Event.cases.Cancel.make({})).pipe(
-          Effect.catchTag("TurnConflict", () => Effect.void),
-          Effect.orDie,
-        ),
-      ).pipe((effect) => control.withPermit(effect));
-
-    /** You stopped the turn, so what it still asks of you is denied, in your name. */
-    const denyAsked = (thread: Thread, turnId: TurnId) =>
-      Effect.gen(function* () {
-        const asked = yield* approvals.requestedBy(requesterOf(thread, turnId));
-
-        yield* Effect.forEach(
-          Array.filter(asked, ({ status }) => status === "pending"),
-          ({ id }) =>
-            approvals.decide(id, "denied", Actor.cases.You.make({})).pipe(
-              // You approved it at the same moment; the turn is stopped either way.
-              Effect.catchTag("ApprovalConflict", () => Effect.void),
-              Effect.orDie,
-            ),
-        );
-      });
-
     const stop = Effect.fn("Threads.stop")(function* (threadId: ThreadId) {
       const thread = yield* store.get(threadId);
 
@@ -1118,7 +1166,9 @@ export const layer = Layer.effect(
       // Newest first, so stopping the running turn never lets a queued one start. Each turn's cancel and denials go
       // together: a stop cut off between them, by its request ending, would leave approvals nothing settles.
       yield* Effect.forEach(Array.reverse(unfinished), ({ id }) =>
-        Effect.uninterruptible(Effect.andThen(cancel(id), denyAsked(thread, id))),
+        Effect.uninterruptible(
+          Effect.andThen(control.withPermit(cancel(id)), denyAsked(thread, id)),
+        ),
       );
     });
 

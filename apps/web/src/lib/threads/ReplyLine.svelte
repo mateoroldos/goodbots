@@ -27,6 +27,7 @@
   const says: Partial<Record<ToolLine["state"], string>> = {
     failed: "Couldn't:",
     denied: "Denied:",
+    stopped: "Didn't run:",
     unanswered: "No result:",
   };
 </script>

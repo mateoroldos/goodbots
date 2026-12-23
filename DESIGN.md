@@ -14,7 +14,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 ## Agents you can trust
 
 1. **An approval shows exactly what will happen.** Without expanding: the action in words, who it reaches, everything that leaves, who asks, and the rule that made it ask. A message looks the way its reader will see it. The raw call is one click away, and a field the preview can't show is listed, never dropped. A row in a list approves only what it shows whole, in what takes about two lines on a desktop: the action, who asks and every field. Why it asks is one click away, unless that is a warning or allows more than the call: then it says Review.
-2. **Ask rarely.** Identical requests are one decision that lists every item. A tool asks only where your rule says so, and for a page on a new site.
+2. **Ask rarely.** Identical requests are one decision that lists every item. A tool asks only where your rule says so, for a page on a new site, and at every 10th change it makes with one tool in a turn.
 3. **Undo where it happened.** An inside change leaves a line in place that names it, with Undo, and is still there after a reload. A setting you changed yourself keeps its Undo only until you leave the page: it stays in sight to change back, and an agent's Versions hold it. Deleting for good is a separate action that confirms.
 4. **A run is always in one state, in words:** working, waiting on you, done, failed or stopped. Working names the step ("Reading the flights sheet"), not "thinking". Stop is on screen the whole time.
 5. **Everything an agent did says who, when and why,** and links to its thread.
@@ -54,6 +54,7 @@ Sentence case and the vision's nouns. A button names its result, and the result 
 | ---------------------- | ---------------------------------------------------- |
 | Needs you              | the list of everything waiting on you, and its count |
 | Don't send, Don't run  | declining an approval: the action's own verb         |
+| Keep going, Stop here  | answering the 10th change with one tool in a turn    |
 | Undo                   | taking back an inside change                         |
 | Forget, Delete forever | hiding a memory, wiping it                           |
 

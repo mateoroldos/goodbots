@@ -138,6 +138,10 @@ it.each([
     rowOf("WebFetch", { url }, RuledBy.cases.NewSite.make({ site: "booking.example.com" })),
   ],
   [
+    "a call that asks as the agent repeats itself",
+    rowOf("Remember", { text: "Sofi flies" }, RuledBy.cases.ManyCalls.make({ count: 10 })),
+  ],
+  [
     "an address the agent may have made up, under a rule that asks",
     rowOf("WebFetch", { url }, WebTools.fetchRuling(asking, Held.nothing)({ url }).by),
   ],

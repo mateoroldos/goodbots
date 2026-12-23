@@ -16,8 +16,10 @@ export interface ToolLine {
   readonly id: string;
   readonly name: string;
   readonly call: CallLine;
-  /** `unanswered`: its turn ended before it answered, or its service never did, so it may have run. */
-  readonly state: "running" | "waiting" | "done" | "failed" | "denied" | "unanswered";
+  /**
+   * `stopped`: you stopped the agent before it ran. `unanswered`: its turn ended before it answered, or its service never did, so it may have run.
+   */
+  readonly state: "running" | "waiting" | "done" | "failed" | "denied" | "stopped" | "unanswered";
 }
 
 /** What you wrote, what the agent was told with it, or a summary the agent reads in place of the rows before it. */
@@ -65,6 +67,10 @@ const toolsOf = (
       if (result?.type === "tool-result") {
         if (Threads.wasDenied(result)) {
           return "denied";
+        }
+
+        if (Threads.wasStopped(result)) {
+          return "stopped";
         }
 
         if (Threads.mayHaveRun(result)) {

@@ -70,8 +70,14 @@ export const activity = query(
               ),
               why: whyAsked(approval),
               needsYou: approval.status === "pending",
+              isStop: Threads.isStop(approval),
             })),
-            Effect.orElseSucceed(() => ({ call: undefined, why: undefined, needsYou: false })),
+            Effect.orElseSucceed(() => ({
+              call: undefined,
+              why: undefined,
+              needsYou: false,
+              isStop: false,
+            })),
           );
 
         const lineOf = (entry: Activity): Effect.Effect<ActivityLine> =>
@@ -82,9 +88,17 @@ export const activity = query(
               ProjectStatusSet: ({ status }) =>
                 Effect.succeed({ did: `set the status: ${status}` }),
               ApprovalRequested: ({ approvalId }) =>
-                Effect.map(callOf(approvalId), (asked) => ({ did: "asked you first", ...asked })),
+                Effect.map(callOf(approvalId), ({ call, why, needsYou }) => ({
+                  did: "asked you first",
+                  call,
+                  why,
+                  needsYou,
+                })),
               ApprovalDecided: ({ approvalId, decision }) =>
-                Effect.map(callOf(approvalId), ({ call }) => ({ did: decision, call })),
+                Effect.map(callOf(approvalId), ({ call, isStop }) => ({
+                  did: isStop ? "stopped the agent at" : decision,
+                  call,
+                })),
               ThreadStarted: ({ threadId }) =>
                 Effect.succeed({ did: `started ${titleOf(threads, threadId)}` }),
               ChangeStartedUnasked: ({ threadId, call, by }) =>

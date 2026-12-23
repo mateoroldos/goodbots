@@ -95,6 +95,19 @@ it("an outside agent's tool never takes the words of goodbots' tool with the sam
   assert.deepStrictEqual(rest, [{ label: "Status", value: { kind: "text", text: "Booked" } }]);
 });
 
+it("the 10th change of a turn asks whether to go on, whatever its tool", () => {
+  const asked = { isOutside: false, ruledBy: RuledBy.cases.ManyCalls.make({ count: 10 }) };
+
+  for (const name of ["send-mail", "SetProjectStatus"]) {
+    const { approve, decline } = callView(
+      { ...asked, call: { name, params: { status: "a" } } },
+      alone,
+    );
+
+    assert.deepStrictEqual([approve, decline], ["Keep going", "Stop here"]);
+  }
+});
+
 it("what an approval allows beyond its call is on the card: a site for the thread, a memory's readers", () => {
   const link = {
     isOutside: false,

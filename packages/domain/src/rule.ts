@@ -1,7 +1,7 @@
 import { Option, Record, Schema } from "effect";
 
 /**
- * What an agent may do with a tool: run it on its own, ask you once the thread has read text from outside goodbots,
+ * What an agent may do with a tool: run it without asking, ask you once the thread has read text from outside goodbots,
  * ask you every time, or never run it. From the loosest to the strictest.
  */
 export const Rule = Schema.Literals(["allow", "ask-after-outside", "ask", "never"]);
@@ -59,6 +59,8 @@ export const RuledBy = Schema.TaggedUnion({
   InstallFile: { key: Schema.String, rule: Rule },
   /** `goodbots.yaml`'s rules can't be read, so a tool asks unless the agent's file is stricter. */
   InstallUnreadable: {},
+  /** It is the `count`th call in its turn of a tool that changes something outside, which no rule stops: a loop would. */
+  ManyCalls: { count: Schema.Int },
   /** The address a call would read isn't in the thread, so it asks whatever rule there is, but a `never`. */
   NotInThread: {},
   /**
@@ -155,13 +157,26 @@ export const toolRuleOf = (
   inherited: ruleFor({ rules: Record.remove(rules, tool.name), install }, tool).rule,
 });
 
-/** What a call of `tool` does: `ask-after-outside` asks in a thread that has read outside text, and runs in any other. */
-export const decide = (policy: Policy, tool: Subject): Ruling => {
+/** Of the calls of one tool in one turn, each this many asks whether to go on. */
+export const askEvery = 10;
+
+/**
+ * What the `nth` call of `tool` in its turn does. `ask-after-outside` asks in a thread that has read outside text, and
+ * runs in any other. Of the calls that would run and change something outside, every 10th asks, so an agent that
+ * repeats itself stops for you.
+ */
+export const decide = (policy: Policy, tool: Subject, nth: number): Ruling => {
   const { rule, by } = ruleFor(policy, tool);
 
-  if (rule === "ask-after-outside") {
-    return { rule: policy.outside ? "ask" : "allow", by };
+  if (rule === "ask" || rule === "never") {
+    return { rule, by };
   }
 
-  return { rule, by };
+  if (rule === "ask-after-outside" && policy.outside) {
+    return { rule: "ask", by };
+  }
+
+  return tool.changes && nth % askEvery === 0
+    ? { rule: "ask", by: RuledBy.cases.ManyCalls.make({ count: nth }) }
+    : { rule: "allow", by };
 };
