@@ -15,11 +15,13 @@
   interface Props {
     /** The project the thread starts in, until you choose another or none. */
     projectId?: string | undefined;
+    /** The agent the thread starts with, until you choose another. */
+    agentId?: string;
     /** Whether you can type as the page opens. */
     autofocus?: boolean;
   }
 
-  let { projectId, autofocus = false }: Props = $props();
+  let { projectId, agentId: startsWith, autofocus = false }: Props = $props();
 
   const { agentId, projectId: project } = startThread.fields;
 
@@ -40,6 +42,7 @@
     const starting = startingAgent({
       agents,
       writingTo: isWritingFirst() ? agentId.value() : undefined,
+      pageOf: startsWith,
       threads: threads.filter(
         (thread) => projectId === undefined || thread.projectId === projectId,
       ),
@@ -49,6 +52,8 @@
       agentId.set(starting);
     }
   });
+
+  const name = $derived(agents.find(({ id }) => id === agentId.value())?.name);
 
   /** The project chosen, if it exists: an address can name any. */
   const chosen = $derived(projects.find(({ id }) => id === draft.projectId)?.id);
@@ -81,7 +86,7 @@
       form={startThread}
       {draft}
       label="First message"
-      placeholder="Ask something, or hand it over"
+      placeholder={startsWith === undefined ? "Ask something, or hand it over" : `Write to ${name}`}
       {autofocus}
       onsent={open}
     >

@@ -9,6 +9,7 @@ import { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Schema } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
+import { readable } from "#lib/text/agent-text.ts";
 
 /** The agents you can start a thread with. */
 export const listAgents = query(() =>
@@ -20,12 +21,22 @@ export const listAgents = query(() =>
 );
 
 /**
- * The tools a thread offers an agent, as its rules and what the install has set up leave them: each with the
+ * The tools a thread offers an agent, as its rules and what the install has set up leave them: each with its rule, the
  * service that runs it, and whether only a thread in a project has it. Nothing when no agent has this id.
  */
 export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
   CoreRuntime.run(
     Threads.Service.use((threads) => threads.tools(agentId)),
+    () => undefined,
+  ),
+);
+
+/** What an agent's file tells it. Nothing when no agent has this id. */
+export const agentInstructions = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
+  CoreRuntime.run(
+    Agents.Service.use((agents) => agents.get(agentId)).pipe(
+      Effect.map(({ instructions }) => readable(instructions.trim())),
+    ),
     () => undefined,
   ),
 );
@@ -91,6 +102,7 @@ export const restoreVersion = command(
       await Promise.all([
         agentVersions({ agentId, after: undefined }).refresh(),
         listAgents().refresh(),
+        agentInstructions(agentId).refresh(),
         agentTools(agentId).refresh(),
       ]);
 

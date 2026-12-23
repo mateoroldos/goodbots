@@ -6,6 +6,20 @@ const threads = [{ agentId: "gone" }, { agentId: "randal" }, { agentId: "mila" }
 
 it.each([
   { is: "the one you are writing to", writingTo: "mila", threads, starts: "mila" },
+  {
+    is: "the one you are writing to, on another's page",
+    writingTo: "mila",
+    pageOf: "alan",
+    threads,
+    starts: "mila",
+  },
+  {
+    is: "the one whose page you are on",
+    writingTo: undefined,
+    pageOf: "alan",
+    threads,
+    starts: "alan",
+  },
   { is: "your newest thread's", writingTo: undefined, threads, starts: "randal" },
   {
     is: "your newest thread's, when the one you wrote to is gone",
