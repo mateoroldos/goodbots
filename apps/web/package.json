@@ -23,7 +23,7 @@
     "@goodbots/core": "workspace:*",
     "@goodbots/database-sqlite": "workspace:*",
     "@goodbots/domain": "workspace:*",
-    "@goodbots/mcp": "workspace:*",
+    "@goodbots/mcp-server": "workspace:*",
     "@goodbots/models": "workspace:*",
     "@goodbots/ui": "workspace:*",
     "@goodbots/web-http": "workspace:*",

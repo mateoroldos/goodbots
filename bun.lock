@@ -34,8 +34,8 @@
         "vitest": "catalog:",
       },
     },
-    "adapters/mcp": {
-      "name": "@goodbots/mcp",
+    "adapters/mcp-server": {
+      "name": "@goodbots/mcp-server",
       "version": "0.0.0",
       "dependencies": {
         "@goodbots/core": "workspace:*",
@@ -106,7 +106,7 @@
         "@goodbots/core": "workspace:*",
         "@goodbots/database-sqlite": "workspace:*",
         "@goodbots/domain": "workspace:*",
-        "@goodbots/mcp": "workspace:*",
+        "@goodbots/mcp-server": "workspace:*",
         "@goodbots/models": "workspace:*",
         "@goodbots/ui": "workspace:*",
         "@goodbots/web-http": "workspace:*",
@@ -191,7 +191,7 @@
         "@goodbots/core": "workspace:*",
         "@goodbots/database-sqlite": "workspace:*",
         "@goodbots/domain": "workspace:*",
-        "@goodbots/mcp": "workspace:*",
+        "@goodbots/mcp-server": "workspace:*",
         "@types/bun": "1.4.5",
         "effect": "catalog:",
         "vite": "8.4.2",
@@ -455,7 +455,7 @@
 
     "@goodbots/domain": ["@goodbots/domain@workspace:packages/domain"],
 
-    "@goodbots/mcp": ["@goodbots/mcp@workspace:adapters/mcp"],
+    "@goodbots/mcp-server": ["@goodbots/mcp-server@workspace:adapters/mcp-server"],
 
     "@goodbots/models": ["@goodbots/models@workspace:adapters/models"],
 
