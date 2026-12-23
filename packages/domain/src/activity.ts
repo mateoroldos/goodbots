@@ -1,5 +1,5 @@
 import type { DateTime } from "effect";
-import { Schema, Struct } from "effect";
+import { Option, Schema, Struct } from "effect";
 import { AgentId } from "./agent.ts";
 import type { Approval } from "./approval.ts";
 import { ApprovalId, Decision, Requester } from "./approval.ts";
@@ -39,6 +39,8 @@ export const Action = Schema.TaggedUnion({
   ThreadNamed: { threadId: ThreadId, title: Text },
   /** An agent's file written as the version `restored` left it, which made the version `version`. */
   AgentRestored: { agentId: AgentId, restored: CommitId, version: CommitId },
+  /** A new agent's file, which made the version `version`: none with History off. */
+  AgentCreated: { agentId: AgentId, version: Schema.optionalKey(CommitId) },
   /** Names the memory and never what it says, as the four below: deleting one leaves its words nowhere. */
   MemoryRemembered: { memoryId: MemoryId },
   /** A memory given a new text. */
@@ -153,6 +155,23 @@ export const agentRestored = (
     id: by.activityId,
     actor: by.actor,
     action: Action.cases.AgentRestored.make(restore),
+    createdAt: at,
+  });
+
+/** The entry for a new agent, whose file made `version` if History is on, written at `at`. */
+export const agentCreated = (
+  agentId: AgentId,
+  version: Option.Option<CommitId>,
+  at: DateTime.Utc,
+  by: Attribution,
+) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.AgentCreated.make({
+      agentId,
+      ...Option.match(version, { onNone: () => ({}), onSome: (version) => ({ version }) }),
+    }),
     createdAt: at,
   });
 

@@ -90,6 +90,8 @@ export const activity = query(
                 Effect.succeed({
                   did: `restored ${agentName(agents, agentId)} to version ${restored.slice(0, 7)}`,
                 }),
+              AgentCreated: ({ agentId }) =>
+                Effect.succeed({ did: `created ${agentName(agents, agentId)}` }),
               // A memory's words stay out of the log, so deleting it leaves none.
               MemoryRemembered: () => Effect.succeed({ did: "remembered something" }),
               MemoryEdited: () => Effect.succeed({ did: "changed a memory" }),

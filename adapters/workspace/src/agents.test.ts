@@ -1,8 +1,8 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
-import { AgentId } from "@goodbots/domain/agent";
-import { Array, Effect, FileSystem, Layer, Logger, Path, Record } from "effect";
+import { AgentDraft, AgentId } from "@goodbots/domain/agent";
+import { Array, Effect, FileSystem, Layer, Logger, Path, Record, Schema, String } from "effect";
 import { WorkspaceAgents } from "./agents.ts";
 
 const files: Record<string, string> = {
@@ -131,4 +131,27 @@ it.effect(
       );
     }).pipe(Effect.provide(workspace), Effect.provide(Logger.layer([logger])));
   },
+);
+
+it.effect.prop(
+  "reads back an agent it created as you wrote it, whatever its name and instructions hold",
+  // A file holds no half of a character.
+  [
+    AgentDraft.check(
+      Schema.makeFilter((draft) => !/\p{Cs}/u.test(`${draft.name}${draft.instructions}`)),
+    ),
+  ],
+  ([draft]) =>
+    Effect.gen(function* () {
+      const agents = yield* Agents.Service;
+      const id = AgentId.make("new");
+
+      yield* agents.create(id, draft);
+
+      const { instructions, ...rest } = draft;
+      const read = yield* agents.get(id);
+
+      assert.deepStrictEqual(read.agent, { id, ...rest });
+      assert.strictEqual(read.instructions, String.trim(instructions));
+    }).pipe(Effect.provide(workspace)),
 );

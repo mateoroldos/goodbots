@@ -41,6 +41,7 @@ export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
             Effect.map((agent) => ({ agent, instructions: "You plan trips." })),
             Effect.mapError(() => new AgentNotFound({ agentId })),
           ),
+        create: () => Effect.void,
       }),
     ),
   );

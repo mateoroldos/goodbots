@@ -8,7 +8,7 @@ import { Action, ActivityId, Actor, agentRestored } from "@goodbots/domain/activ
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, Effect, Layer, Option, Ref } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
-import { noon, randal, uuid } from "./fixtures.ts";
+import { noon, randal, randalOnly, uuid } from "./fixtures.ts";
 
 const older = CommitId.make("1".repeat(40));
 const same = CommitId.make("2".repeat(40));
@@ -21,10 +21,16 @@ const historyNoting = (asked: Ref.Ref<ReadonlyArray<Attribution>>) =>
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
         layerWebCrypto,
+        randalOnly,
         Layer.succeed(
           Versions.Service,
           Versions.Service.of({
             ...Versions.none,
+            save: (_, by, write) =>
+              Effect.as(
+                Effect.andThen(write, Ref.update(asked, Array.append(by))),
+                Option.some(made),
+              ),
             restore: (_, versionId, by) =>
               Effect.as(
                 Ref.update(asked, Array.append(by)),
@@ -76,6 +82,34 @@ it.effect(
   },
 );
 
+const draft = { name: "Trip planner", instructions: "You plan trips." };
+
+it.effect("records a new agent as your activity, with the version that names it", () => {
+  const asked = Ref.makeUnsafe<ReadonlyArray<Attribution>>([]);
+
+  return Effect.gen(function* () {
+    const history = yield* History.Service;
+    const log = yield* ActivityLog.Service;
+    const you = Actor.cases.You.make({});
+
+    const agentId = yield* history.create(draft, you);
+    const unnamed = yield* Effect.flip(history.create({ ...draft, name: "旅行" }, you));
+
+    const named = Array.map(yield* Ref.get(asked), ({ activityId }) => activityId);
+
+    assert.strictEqual(agentId, "trip-planner");
+    assert.strictEqual(unnamed._tag, "AgentIdMissing");
+    assert.deepStrictEqual(
+      Array.map(yield* log.latest(10), ({ id, actor, action }) => ({ id, actor, action })),
+      Array.map(named, (id) => ({
+        id,
+        actor: you,
+        action: Action.cases.AgentCreated.make({ agentId, version: made }),
+      })),
+    );
+  }).pipe(Effect.provide(historyNoting(asked)));
+});
+
 /** A restore the workspace holds as a version, whose activity the database may lack. */
 const unrecorded = agentRestored({ agentId: randal.id, restored: older, version: made }, noon, {
   activityId: ActivityId.fromUuid(uuid(7)),
@@ -99,6 +133,7 @@ it.effect(
             Layer.mergeAll(
               SqliteDatabase.layer({ filename: ":memory:" }),
               layerWebCrypto,
+              randalOnly,
               Layer.succeed(
                 Versions.Service,
                 Versions.Service.of({ ...Versions.none, recorded: Effect.succeed([unrecorded]) }),
