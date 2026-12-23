@@ -43,6 +43,8 @@ export interface Interface {
   readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
   /** Every memory, the forgotten too, oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Memory>>;
+  /** The state each memory is in, but the forgotten ones, newest first: what it says, and who made it say so and when. */
+  readonly remembered: Effect.Effect<ReadonlyArray<MemoryVersion>>;
   /** The states a memory was in, newest first. */
   readonly versions: (
     memoryId: MemoryId,
