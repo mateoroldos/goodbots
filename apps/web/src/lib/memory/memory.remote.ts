@@ -20,8 +20,8 @@ export interface MemoryView {
   /** Who made it say this, and when. */
   readonly who: string;
   readonly at: string;
-  /** The turn that wrote it held text from the web, which may have asked for it. */
-  readonly isFromWeb: boolean;
+  /** The turn that wrote it held text from outside goodbots, which may have asked for it. */
+  readonly isAfterOutside: boolean;
 }
 
 /** Each as the page shows it. */
@@ -40,7 +40,7 @@ const viewed = Effect.fnUntraced(function* (states: ReadonlyArray<MemoryVersion>
       project: project && { id: project.id, title: readable(project.title) },
       who: readable(actorName(agents, author)),
       at: DateTime.formatIso(createdAt),
-      isFromWeb: source?.fromWeb !== undefined,
+      isAfterOutside: source?.afterOutside !== undefined,
     } satisfies MemoryView;
   });
 });

@@ -1,18 +1,16 @@
 import type { Policy, Ruling, ToolRule } from "@goodbots/domain/rule";
-import type { Thread } from "@goodbots/domain/thread";
-import type { TurnId } from "@goodbots/domain/turn";
-import { Context, Effect, Layer, Schema, Stream } from "effect";
+import { Context, Effect, Layer, Option, Record, Schema, Stream } from "effect";
 import type { AiError, Prompt, Response, Tool, Toolkit } from "effect/ai";
 import { LanguageModel } from "effect/ai";
 import { ThreadTools } from "../tools/thread-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
-import type { Held } from "../web/held.ts";
+import type { ToolSource } from "../tools/tool-source.ts";
 import { Search } from "../web/search.ts";
 
 /** A piece of a step's answer as the model streams it, tool results included. */
 export type Part = Response.StreamPart<Record<string, Tool.Any>> & ReadMark & Ruled;
 
-/** Set on a tool's result when the tool read outside goodbots. */
+/** Set on a tool's result when the tool reaches outside goodbots. */
 interface ReadMark {
   readonly readOutside?: true;
 }
@@ -35,36 +33,24 @@ export interface Interface {
   readonly stream: (
     step: Step,
   ) => Stream.Stream<Part, AiError.AiError, LanguageModel.LanguageModel>;
-  /**
-   * Runs one call a step's model made, once, with the thread's tools: one you approved after the step ended. `held`
-   * and `turnId` are as in `Step`.
-   */
-  readonly call: (
-    thread: Thread,
-    call: Call,
-    held: Held.Addresses,
-    turnId: TurnId,
-  ) => Effect.Effect<Answer, AiError.AiError>;
+  /** Runs one call a step's model made, once, with the thread's tools: one you approved after the step ended. */
+  readonly call: (on: ThreadTools.On, call: Call) => Effect.Effect<Answer, AiError.AiError>;
   /**
    * The tools a thread has for an agent, picked as a step picks them, each with its rule under `policy`: also those it
    * never allows, but not the one that reads a long result again.
    */
-  readonly tools: (policy: Policy) => Effect.Effect<ReadonlyArray<ShownTool>>;
+  readonly tools: (
+    policy: Policy,
+    listed: ReadonlyArray<ToolSource.Listed>,
+  ) => Effect.Effect<ReadonlyArray<ShownTool>>;
 }
 
 /** What a step runs on. */
-export interface Step {
-  readonly thread: Thread;
-  /** The turn the step is in, which a memory it makes names as its source. */
-  readonly turnId: TurnId;
+export interface Step extends ThreadTools.On {
   readonly policy: Policy;
   readonly prompt: Prompt.Prompt;
   /** Whether it is the turn's last step. */
   readonly last: boolean;
-  /**
-   * The addresses the thread holds, as `Held.of` gives them: WebFetch reads those on its own, and asks for any other.
-   */
-  readonly held: Held.Addresses;
 }
 
 /** A tool and its rule, for telling you. A call can still ask for its own reasons, as a page on a new site does. */
@@ -94,9 +80,9 @@ const markOf = (
   { tools }: { readonly tools: Readonly<Record<string, Tool.Any>> },
   name: string,
 ): ReadMark => {
-  const tool = tools[name];
-
-  return tool !== undefined && ToolRules.readsOutside(tool) ? { readOutside: true } : {};
+  return Option.exists(Record.get(tools, name), ToolRules.reachesOutside)
+    ? { readOutside: true }
+    : {};
 };
 
 /** The rule of a call of the tool named `name` under `policy`: `rulings` says, for a tool it names. */
@@ -106,13 +92,12 @@ const ruled = (
   policy: Policy,
   rulings: ThreadTools.Rulings,
 ): Ruled => {
-  const tool = tools[name];
+  const own = Option.map(Record.get(rulings, name), (rulingOf) => rulingOf(params));
 
-  if (tool === undefined) {
-    return {};
-  }
-
-  return { ruling: rulings[name]?.(params) ?? ToolRules.ruleOf(tool, policy) };
+  return Option.match(Record.get(tools, name), {
+    onNone: () => ({}),
+    onSome: (tool) => ({ ruling: Option.getOrElse(own, () => ToolRules.ruleOf(tool, policy)) }),
+  });
 };
 
 /**
@@ -182,18 +167,14 @@ export const layer = Layer.effect(
 
     return Service.of({
       tools: tools.shown,
-      stream: ({ thread, turnId, policy, prompt, last, held }) =>
+      stream: ({ policy, prompt, last, ...on }) =>
         Stream.unwrap(
-          Effect.map(
-            tools.offer(thread, policy, held, turnId),
-            ({ toolkit, policy: allowed, rulings }) =>
-              streamWith(toolkit, allowed, rulings)(prompt, last),
+          Effect.map(tools.offer(on, policy), ({ toolkit, policy: allowed, rulings }) =>
+            streamWith(toolkit, allowed, rulings)(prompt, last),
           ),
         ),
-      call: (thread, call, held, turnId) =>
-        Effect.flatMap(tools.forCall(thread, call, held, turnId), (toolkit) =>
-          callWith(toolkit)(call),
-        ),
+      call: (on, call) =>
+        Effect.flatMap(tools.forCall(on, call), (toolkit) => callWith(toolkit)(call)),
     });
   }),
 );

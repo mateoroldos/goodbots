@@ -17,6 +17,7 @@ import { MemoryTools } from "./memory-tools.ts";
 import { ProjectTools } from "./project-tools.ts";
 import { ResultTools } from "./result-tools.ts";
 import { ToolRules } from "./tool-rules.ts";
+import { ToolSource } from "./tool-source.ts";
 import { WebTools } from "./web-tools.ts";
 
 /** The rule of one call of a tool, from its params, for a tool whose rule depends on them. */
@@ -29,6 +30,19 @@ const reading = (policy: Policy, toolkits: ReadonlyArray<Toolkit.Any>): Policy =
   )
     ? policy
     : { ...policy, rules: { ...policy.rules, [ResultTools.ReadResult.name]: "never" } };
+
+/** What a step's tools run on. */
+export interface On {
+  readonly thread: Thread;
+  /** The turn the step is in, which a memory it makes names as its source. */
+  readonly turnId: TurnId;
+  /**
+   * The addresses the thread holds, as `Held.of` gives them: WebFetch reads those on its own, and asks for any other.
+   */
+  readonly held: Held.Addresses;
+  /** The tools from outside goodbots, as the turn read them. */
+  readonly listed: ReadonlyArray<ToolSource.Listed>;
+}
 
 /** What the tools' handlers need. */
 export type Services =
@@ -65,8 +79,9 @@ const kit = <T extends Record<string, Own>>(
 ): Kit => ({ toolkit, handlers, service, rulings });
 
 /**
- * A thread's tools besides the reader: its project's when it is in one, the memory tools, the page tool, and the
- * search when one is set up. The page tool reads the addresses the thread holds, `held`.
+ * A thread's tools besides the reader: its project's when it is in one, the memory tools, the page tool, the
+ * search when one is set up, and those `listed` from outside goodbots. The page tool reads the addresses the thread
+ * holds, `held`.
  */
 const others = (
   inProject: boolean,
@@ -74,6 +89,7 @@ const others = (
   searcher: Option.Option<Search.Interface>,
   year: number,
   held: Held.Addresses,
+  listed: ReadonlyArray<ToolSource.Listed>,
 ): ReadonlyArray<Kit> => [
   ...(inProject
     ? [
@@ -96,6 +112,9 @@ const others = (
   kit(WebTools.fetchToolkit(policy, held), () => WebTools.fetchHandlers(held), {
     rulings: { [WebTools.WebFetch.name]: WebTools.fetchRuling(policy, held) },
   }),
+  ...Array.map(listed, (given) =>
+    kit(ToolSource.toolkit(given.tools, policy), () => ToolSource.handlers(given)),
+  ),
 ];
 
 /** Offers the search without running one. */
@@ -103,19 +122,19 @@ const anySearch: Search.Interface = { name: "", search: () => Effect.succeed([])
 
 const noRules: Policy = { rules: undefined, install: {}, outside: false };
 
-/** The name of every tool a thread can have, whatever this install sets up. A rule for any other does nothing. */
+/** The name of every tool of goodbots' own, whatever this install sets up. */
 export const allNames: ReadonlySet<string> = new Set([
   ResultTools.ReadResult.name,
   ...Array.flatMap(
-    others(true, noRules, Option.some(anySearch), 1970, Held.nothing),
+    others(true, noRules, Option.some(anySearch), 1970, Held.nothing, []),
     ({ toolkit }) => Record.keys(toolkit.tools),
   ),
 ]);
 
 /**
  * A thread's tools, run with `services` and searching with `searcher`. Every thread's tools come from one list:
- * goodbots' project tools when the thread is in a project, the memory tools, the web tools that are set up, and with any tool at all,
- * the one that reads long results again, from the first step, as a tool added later would cost the provider's cache.
+ * goodbots' project tools when the thread is in a project, the memory tools, the web tools that are set up, those the
+ * turn listed from outside goodbots, and with any tool at all, the one that reads long results again, from the first step, as a tool added later would cost the provider's cache.
  * A thread whose list is empty sends no tools, so a model that takes no tools still holds it.
  */
 export const make = (
@@ -126,8 +145,13 @@ export const make = (
   const thisYear = Effect.map(DateTime.now, DateTime.getPartUtc("year"));
 
   /** The kits of a thread, in a project or not, under `policy`, and that policy with the reader's rule. */
-  const kitsOf = (inProject: boolean, policy: Policy, year: number, held: Held.Addresses) => {
-    const list = others(inProject, policy, searcher, year, held);
+  const kitsOf = (
+    inProject: boolean,
+    policy: Policy,
+    year: number,
+    { held, listed }: Pick<On, "held" | "listed">,
+  ) => {
+    const list = others(inProject, policy, searcher, year, held, listed);
 
     const allowed = reading(
       policy,
@@ -142,14 +166,9 @@ export const make = (
   };
 
   /** The thread's tools as its agent may use them under `policy`, and that policy with the reader's rule. */
-  const toolsOf = (
-    thread: Thread,
-    policy: Policy,
-    year: number,
-    held: Held.Addresses,
-    turnId: TurnId,
-  ) => {
-    const { all, allowed } = kitsOf(thread.projectId !== undefined, policy, year, held);
+  const toolsOf = (on: On, policy: Policy, year: number) => {
+    const { thread, turnId } = on;
+    const { all, allowed } = kitsOf(thread.projectId !== undefined, policy, year, on);
 
     const rulings: Rulings = Record.fromEntries(
       Array.flatMap(all, (kit) => Record.toEntries(kit.rulings)),
@@ -171,36 +190,29 @@ export const make = (
      * The thread's tools as its agent may use them under `policy`, that policy with the reader's rule, and the rules
      * of single calls.
      */
-    offer: (thread: Thread, policy: Policy, held: Held.Addresses, turnId: TurnId) =>
+    offer: (on: On, policy: Policy) =>
       Effect.gen(function* () {
-        const { ready, allowed, rulings } = toolsOf(thread, policy, yield* thisYear, held, turnId);
+        const { ready, allowed, rulings } = toolsOf(on, policy, yield* thisYear);
 
         return { toolkit: yield* ready, policy: allowed, rulings };
       }),
     /** The thread's tools for running `call`, which you approved: no rule holds it back, and it holds its address. */
-    forCall: (
-      thread: Thread,
-      call: Pick<ToolCallPart, "name" | "params">,
-      held: Held.Addresses,
-      turnId: TurnId,
-    ) =>
+    forCall: (on: On, call: Pick<ToolCallPart, "name" | "params">) =>
       Effect.gen(function* () {
-        return yield* toolsOf(
-          thread,
-          noRules,
-          yield* thisYear,
-          WebTools.approving(held, call),
-          turnId,
-        ).ready;
+        const held = WebTools.approving(on.held, call);
+
+        return yield* toolsOf({ ...on, held }, noRules, yield* thisYear).ready;
       }),
     /**
      * Every tool of a project's thread, which has all there are, with its rule under `policy`. But not the reader: it
      * comes with the others, and does nothing you would name.
      */
-    shown: (policy: Policy) =>
+    shown: (policy: Policy, listed: ReadonlyArray<ToolSource.Listed>) =>
       Effect.map(thisYear, (year) =>
-        Array.flatMap(others(true, policy, searcher, year, Held.nothing), ({ toolkit, service }) =>
-          Array.map(ToolRules.ruled(toolkit.tools, policy), (tool) => ({ ...tool, service })),
+        Array.flatMap(
+          others(true, policy, searcher, year, Held.nothing, listed),
+          ({ toolkit, service }) =>
+            Array.map(ToolRules.ruled(toolkit.tools, policy), (tool) => ({ ...tool, service })),
         ),
       ),
   };

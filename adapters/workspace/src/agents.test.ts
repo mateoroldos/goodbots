@@ -126,7 +126,7 @@ it.effect(
         Array.filter(logged.flat(), (line) => `${line}`.startsWith("agents/")),
         [
           [
-            "agents/careful.md, rules.SendEmail: no tool has this name, so it does nothing",
+            `agents/careful.md, rules.SendEmail: ${WorkspaceAgents.noTool}`,
             "agents/mila.md, face.head: goodbots draws only cap, beanie, headphones, afro, mohawk, longhair, bun, cowboy, propeller, so it is left out",
             "agents/mila.md, face.skin: goodbots draws only lime, mint, sky, violet, silver, moss, so it is lime",
             "agents/mila.md, face.wings: a face has no such part, so it does nothing",

@@ -1,10 +1,11 @@
+import { ToolSource } from "@goodbots/core/tool-source";
 import { AgentId } from "@goodbots/domain/agent";
-import type { Part } from "@goodbots/domain/message";
+import type { Part, ToolResultPart } from "@goodbots/domain/message";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { ThreadId } from "@goodbots/domain/thread";
 import type { Status } from "@goodbots/domain/turn";
 import { Trigger, Turn, TurnId } from "@goodbots/domain/turn";
-import { DateTime } from "effect";
+import { DateTime, Schema } from "effect";
 import { assert, it } from "vitest";
 import { linesOf } from "./lines.ts";
 
@@ -39,12 +40,12 @@ const call: Part = {
   params: { text: "Sofi flies" },
 };
 
-const answer = (isFailure: boolean): Part => ({
+const answer = (isFailure: boolean, result: ToolResultPart["result"] = "Remembered."): Part => ({
   type: "tool-result",
   id: "c1",
   name: "Remember",
   isFailure,
-  result: "Remembered.",
+  result,
 });
 
 const lines = (turns: ReadonlyArray<Turn>, messages: ReadonlyArray<Message>) =>
@@ -97,5 +98,21 @@ it("a summary stands before the first message the agent still reads", () => {
   assert.deepStrictEqual(
     rows.map(({ kind }) => kind),
     ["yours", "agent", "summary", "yours", "agent"],
+  );
+});
+
+it("a call that got no answer reads as one that may have run, never as one that failed", () => {
+  const unknown = answer(
+    true,
+    Schema.encodeSync(ToolSource.OutcomeUnknown)(
+      new ToolSource.OutcomeUnknown({ message: "Timed out." }),
+    ),
+  );
+
+  const [reply] = lines([turn(1, "done")], [message(2, 1, agent, call, unknown)]);
+
+  assert.strictEqual(
+    reply !== undefined && "tools" in reply ? reply.tools[0]?.state : "",
+    "unanswered",
   );
 });

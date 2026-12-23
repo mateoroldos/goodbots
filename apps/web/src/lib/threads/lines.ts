@@ -18,7 +18,7 @@ export interface ToolLine {
   readonly callId: string;
   readonly name: string;
   readonly call: CallLine;
-  /** `unanswered`: its turn ended before it answered, so it may have run. */
+  /** `unanswered`: its turn ended before it answered, or its service never did, so it may have run. */
   readonly state: "running" | "waiting" | "done" | "failed" | "denied" | "unanswered";
 }
 
@@ -67,6 +67,10 @@ const toolsOf = (
       if (result?.type === "tool-result") {
         if (Threads.wasDenied(result)) {
           return "denied";
+        }
+
+        if (Threads.mayHaveRun(result)) {
+          return "unanswered";
         }
 
         return result.isFailure ? "failed" : "done";

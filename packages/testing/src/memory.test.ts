@@ -31,7 +31,7 @@ const turnId = TurnId.fromUuid(uuid(1));
 const noon = DateTime.makeUnsafe("2026-12-11T12:00:00Z");
 
 /** The pages the turn in Rio had read before it called the tools: one itself, one by reading on in an earlier turn's long result. */
-const fromWeb = [
+const afterOutside = [
   WebUrl.make("https://travel.example/sofi"),
   WebUrl.make("https://old.example/"),
 ] as const;
@@ -149,7 +149,7 @@ it.effect(
         }),
         stepOf(8, "https://gone.example/", true),
       );
-      yield* threads.append(stepOf(9, fromWeb[0], false));
+      yield* threads.append(stepOf(9, afterOutside[0], false));
       yield* threads.append(
         Message.make({
           id: MessageId.make("msg_0193b2c4-5d6e-7f80-9a1b-00000000000a"),
@@ -218,7 +218,7 @@ it.effect(
         [
           [
             Actor.cases.Agent.make({ agentId: inRio.agentId }),
-            { threadId: inRio.id, turnId, fromWeb },
+            { threadId: inRio.id, turnId, afterOutside },
           ],
         ],
       );

@@ -692,7 +692,7 @@ it.effect(
       const source = {
         threadId: older.id,
         turnId: queued.id,
-        fromWeb: [WebUrl.make("https://travel.example/sofi")],
+        afterOutside: [WebUrl.make("https://travel.example/sofi")],
       };
 
       const byRandal = { ...byYou(5), actor: Actor.cases.Agent.make({ agentId: randal.id }) };
@@ -892,7 +892,7 @@ it.effect(
           const source = {
             threadId: older.id,
             turnId: queued.id,
-            fromWeb: [WebUrl.make("https://travel.example/sofi")],
+            afterOutside: [WebUrl.make("https://travel.example/sofi")],
           };
 
           const byRandal = { ...byYou(2), actor: Actor.cases.Agent.make({ agentId: randal.id }) };

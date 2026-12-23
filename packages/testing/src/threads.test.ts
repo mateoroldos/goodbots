@@ -1863,6 +1863,7 @@ it.effect(
               name: "Book",
               isFailure: false,
               result: "Sofi is booked.",
+              readOutside: true,
             },
           ],
           [{ type: "text", text: "Done, Sofi is booked." }],
@@ -1975,6 +1976,7 @@ it.effect(
               name: "Book",
               isFailure: false,
               result: "Sofi is booked.",
+              readOutside: true,
             },
           ],
           [{ type: "text", text: "Done, Sofi is booked." }],
@@ -2916,6 +2918,7 @@ it.effect(
             name: "Book",
             isFailure: false,
             result: "Sofi is booked.",
+            readOutside: true,
           },
           {
             type: "tool-result",

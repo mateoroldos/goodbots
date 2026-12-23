@@ -69,7 +69,7 @@
               />{:else}Everywhere{/if}</span
           >,&nbsp;{/if}<AgentText text={memory.who} />, <Age
           at={memory.at}
-        />{#if memory.isFromWeb}, from the web{/if}
+        />{#if memory.isAfterOutside}, after outside text{/if}
       {/if}
     </p>
   </div>
