@@ -64,11 +64,7 @@
     {/if}
   {/each}
 
-  {#if reply.kind === "problem"}
-    <p class="wrap-anywhere text-destructive">{text}</p>
-  {:else if reply.kind === "stopped"}
-    <p class="text-muted-foreground">{text}</p>
-  {:else if text !== ""}
+  {#if text !== ""}
     <p
       class="font-serif text-[1.0625rem] leading-normal text-pretty wrap-anywhere whitespace-pre-wrap max-md:text-lg"
     >
@@ -95,6 +91,15 @@
   {:else if reply.kind === "waiting"}
     <p role="status" class="wrap-anywhere text-muted-foreground">
       {agent} is waiting on you. What you send meanwhile goes with it.
+    </p>
+  {:else if reply.ending !== undefined}
+    <p
+      class={[
+        "wrap-anywhere",
+        reply.kind === "problem" ? "text-destructive" : "text-muted-foreground",
+      ]}
+    >
+      {reply.ending}
     </p>
   {/if}
 </div>
