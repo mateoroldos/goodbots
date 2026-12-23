@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from "$app/paths";
   import { Button } from "@goodbots/ui/ui/button";
   import { agentInstructions } from "#lib/agents/agents.remote.ts";
   import AgentText from "#lib/text/AgentText.svelte";
@@ -40,15 +41,22 @@
         {/each}
       </div>
     </div>
+  {/if}
+  <div class="flex gap-2">
     {#if isLong}
       <Button
         variant="outline"
-        class="justify-self-start max-sm:h-11"
+        class="max-sm:h-11"
         aria-expanded={isWhole}
         aria-controls="instructions-text"
         onclick={() => (isWhole = !isWhole)}
         >{isWhole ? "Read less" : `Read all, ${words.toLocaleString()} words`}</Button
       >
     {/if}
-  {/if}
+    <Button
+      href={resolve("/agents/[agentId]/edit", { agentId })}
+      variant="ghost"
+      class={["font-normal text-muted-foreground max-sm:h-11", !isLong && "-ml-2.5"]}>Edit</Button
+    >
+  </div>
 </section>

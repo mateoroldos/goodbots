@@ -81,6 +81,48 @@ export const createAgent = form(Schema.toStandardSchemaV1(Written), (draft, issu
   ),
 );
 
+/** An agent as its file reads now, to edit; none when no file has the name. */
+export const openAgent = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
+  CoreRuntime.run(
+    Agents.Service.use((agents) => agents.open(agentId)).pipe(
+      Effect.map(({ agent: { name, face }, instructions, digest }) => ({
+        name,
+        ...(face && { face }),
+        instructions,
+        digest,
+      })),
+    ),
+    () => undefined,
+  ),
+);
+
+/** Saves what you changed in an agent's file, and goes back to its page. */
+export const editAgent = form(
+  Schema.toStandardSchemaV1(
+    Schema.Struct({ ...Written.fields, agentId: AgentId, digest: Schema.String }),
+  ),
+  ({ agentId, digest, ...draft }) =>
+    CoreRuntime.run(
+      History.Service.use((history) =>
+        history.edit(agentId, draft, digest, Actor.cases.You.make({})),
+      ),
+      (failure) =>
+        Match.valueTags(failure, {
+          AgentNotFound: () =>
+            invalid(`agents/${agentId}.md is gone, so there is nothing to save into.`),
+          AgentChanged: () =>
+            invalid(
+              `agents/${agentId}.md changed since you opened it. Copy what you want to keep, then cancel and open Edit again: it shows what the file says now.`,
+            ),
+          SaveRefused: ({ reason }) => invalid(reason),
+        }),
+    ).then(() =>
+      listAgents()
+        .refresh()
+        .then(() => redirect(303, resolve("/agents/[agentId]", { agentId }))),
+    ),
+);
+
 /** The versions that changed an agent's file, newest first: the first page, or the one after the version `after`. */
 export const agentVersions = query(
   Schema.toStandardSchemaV1(Schema.Struct({ agentId: AgentId, after: Schema.optional(CommitId) })),
