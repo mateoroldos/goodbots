@@ -5,11 +5,19 @@ import { MemoryStore } from "@goodbots/core/memory-store";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { SqliteDatabase } from "./database.ts";
-import { Action, Activity, ActivityId, Actor } from "@goodbots/domain/activity";
+import { AgentId } from "@goodbots/domain/agent";
+import {
+  Action,
+  Activity,
+  ActivityId,
+  Actor,
+  changeStartedUnasked,
+} from "@goodbots/domain/activity";
 import { Approval, ApprovalId, CallIdTaken, Requester } from "@goodbots/domain/approval";
 import { Memory, MemoryId } from "@goodbots/domain/memory";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
+import { RuledBy } from "@goodbots/domain/rule";
 import { CommitId, Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, next, Trigger, Turn, TurnConflict, TurnId } from "@goodbots/domain/turn";
 import { WebUrl } from "@goodbots/domain/web";
@@ -383,6 +391,48 @@ it.effect("counts each change written with its activity, and not one refused", (
 
     assert.deepStrictEqual([before, after], [Option.some(0), Option.some(2)]);
   }).pipe(Effect.provide(database)),
+);
+
+/** The nth activity: `agentId` started a change without asking, `minutes` after noon. */
+const startedUnasked = (n: number, agentId: AgentId, minutes: number) =>
+  changeStartedUnasked(
+    Thread.make({ ...newer, agentId }),
+    {
+      turnId: queued.id,
+      call: { name: "send-mail", params: {} },
+      by: RuledBy.cases.Default.make({}),
+    },
+    DateTime.add(noon, { minutes }),
+    ActivityId.fromUuid(uuid(n)),
+  );
+
+it.effect(
+  "counts what each agent started without asking you from a time on, and lists it alone",
+  () =>
+    Effect.gen(function* () {
+      const log = yield* ActivityLog.Service;
+      const mia = AgentId.make("mia");
+
+      const [before, first, second, hers] = [
+        startedUnasked(4, randal.id, -1),
+        startedUnasked(5, randal.id, 0),
+        startedUnasked(6, randal.id, 1),
+        startedUnasked(7, mia, 1),
+      ];
+
+      yield* Effect.forEach([newerStarted, before, first, second, hers], log.record);
+
+      const counts = yield* log.unaskedSince(noon);
+
+      assert.sameDeepMembers(
+        [...counts],
+        [
+          { actor: Actor.cases.Agent.make({ agentId: randal.id }), count: 2 },
+          { actor: Actor.cases.Agent.make({ agentId: mia }), count: 1 },
+        ],
+      );
+      assert.deepStrictEqual(yield* log.latest(2, "ChangeStartedUnasked"), [hers, second]);
+    }).pipe(Effect.provide(database)),
 );
 
 it.effect("refuses to read a turn or approval row whose fields contradict its status", () =>

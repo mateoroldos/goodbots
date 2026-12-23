@@ -1,8 +1,8 @@
 import { ActivityLog } from "@goodbots/core/activity-log";
-import type { Activity as ActivityType } from "@goodbots/domain/activity";
+import type { Action as ActionType, Activity as ActivityType } from "@goodbots/domain/activity";
 import { Action, Activity, Actor } from "@goodbots/domain/activity";
 import type { TurnId } from "@goodbots/domain/turn";
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, sql } from "drizzle-orm";
 import { Context, DateTime, Effect, Layer, Schema, SubscriptionRef } from "effect";
 import { Drizzle } from "./drizzle.ts";
 import { withoutNulls } from "./rows.ts";
@@ -14,6 +14,8 @@ const Row = Schema.Struct({
   actor: Schema.fromJsonString(Actor),
   action: Schema.fromJsonString(Action),
 });
+
+const actorOf = Schema.decodeUnknownEffect(Schema.fromJsonString(Actor));
 
 const toRow = Schema.encodeEffect(Row);
 
@@ -72,8 +74,16 @@ export const layer = Layer.effect(
     const database = yield* Drizzle.Service;
     const { written } = yield* Writer;
 
-    const latest = Effect.fn("ActivityLog.latest")(function* (count: number) {
-      const rows = yield* database.select().from(table).orderBy(desc(table.id)).limit(count);
+    const latest = Effect.fn("ActivityLog.latest")(function* (
+      count: number,
+      kind?: ActionType["_tag"],
+    ) {
+      const rows = yield* database
+        .select()
+        .from(table)
+        .where(kind === undefined ? undefined : eq(table.kind, kind))
+        .orderBy(desc(table.id))
+        .limit(count);
 
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }, Effect.orDie);
@@ -103,6 +113,23 @@ export const layer = Layer.effect(
       Effect.uninterruptible,
     );
 
+    const unaskedSince = Effect.fn("ActivityLog.unaskedSince")(function* (time: DateTime.Utc) {
+      const rows = yield* database
+        .select({ actor: table.actor, count: count() })
+        .from(table)
+        .where(
+          and(
+            eq(table.kind, "ChangeStartedUnasked"),
+            gte(table.createdAt, DateTime.formatIso(time)),
+          ),
+        )
+        .groupBy(table.actor);
+
+      return yield* Effect.forEach(rows, ({ actor, count }) =>
+        Effect.map(actorOf(actor), (actor) => ({ actor, count })),
+      );
+    }, Effect.orDie);
+
     const unaskedIn = Effect.fn("ActivityLog.unaskedIn")(function* (turnId: TurnId) {
       const rows = yield* database
         .select()
@@ -121,6 +148,7 @@ export const layer = Layer.effect(
     return ActivityLog.Service.of({
       latest,
       countSince,
+      unaskedSince,
       follow: SubscriptionRef.changes(written),
       record,
       unaskedIn,
