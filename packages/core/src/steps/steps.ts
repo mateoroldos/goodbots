@@ -29,22 +29,15 @@ interface Ruled {
 export interface Interface {
   /**
    * Streams the model's answer, offering the thread's tools and running each one it calls, except on the turn's
-   * last step: its calls come back without results. A call `policy` doesn't allow outright doesn't run
-   * either: it comes back with an approval request. A tool its rules never allow isn't offered. `held` is the
-   * addresses the thread holds, as `Held.of` gives them: WebFetch reads those on its own, and asks for any other.
-   * `turnId` is the turn the step is in, which a memory it makes names as its source.
+   * last step: its calls come back without results. A call the policy doesn't allow outright doesn't run
+   * either: it comes back with an approval request. A tool its rules never allow isn't offered.
    */
   readonly stream: (
-    thread: Thread,
-    policy: Policy,
-    prompt: Prompt.Prompt,
-    last: boolean,
-    held: Held.Addresses,
-    turnId: TurnId,
+    step: Step,
   ) => Stream.Stream<Part, AiError.AiError, LanguageModel.LanguageModel>;
   /**
    * Runs one call a step's model made, once, with the thread's tools: one you approved after the step ended. `held`
-   * and `turnId` are as for `stream`.
+   * and `turnId` are as in `Step`.
    */
   readonly call: (
     thread: Thread,
@@ -57,6 +50,21 @@ export interface Interface {
    * long result again.
    */
   readonly offered: (policy: Policy) => Effect.Effect<ReadonlyArray<Offered>>;
+}
+
+/** What a step runs on. */
+export interface Step {
+  readonly thread: Thread;
+  /** The turn the step is in, which a memory it makes names as its source. */
+  readonly turnId: TurnId;
+  readonly policy: Policy;
+  readonly prompt: Prompt.Prompt;
+  /** Whether it is the turn's last step. */
+  readonly last: boolean;
+  /**
+   * The addresses the thread holds, as `Held.of` gives them: WebFetch reads those on its own, and asks for any other.
+   */
+  readonly held: Held.Addresses;
 }
 
 /** A tool an agent can use, for telling you. */
@@ -178,7 +186,7 @@ export const layer = Layer.effect(
 
     return Service.of({
       offered: tools.names,
-      stream: (thread, policy, prompt, last, held, turnId) =>
+      stream: ({ thread, turnId, policy, prompt, last, held }) =>
         Stream.unwrap(
           Effect.map(
             tools.offer(thread, policy, held, turnId),
