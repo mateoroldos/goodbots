@@ -146,8 +146,8 @@ export interface Interface {
   /**
    * Every thread's revision and draft, and which are at work, now, then again after each change: one stream for all threads, so a reader
    * follows any of them at once, and reads a conversation again when its revision moves past it. A draft is the
-   * reply a running turn has written so far, held in memory only: the turn stores the finished reply as a message,
-   * and a turn that ends early drops it.
+   * reply a running turn has written so far, held in memory only: the turn stores each step as a message once it
+   * ends, or what it wrote once it is cut short.
    */
   readonly follow: Stream.Stream<Followed>;
 }
@@ -195,6 +195,8 @@ interface Snapshot {
   readonly agent: Agent;
   readonly instructions: string;
   readonly install: Install;
+  /** What a model cut short had written, until a step is stored: the next model may write its own reply instead. */
+  readonly unkept: Ref.Ref<string>;
 }
 
 /** What the turn runs on, which fails when the agent's file is gone. */
@@ -203,13 +205,11 @@ const snapshotOf = (
   turnId: TurnId,
   { found, install }: AgentRead,
 ): Effect.Effect<Snapshot, AgentNotFound> =>
-  Effect.map(Effect.fromResult(found), ({ agent, instructions }) => ({
-    thread,
-    turnId,
-    agent,
-    instructions,
-    install,
-  }));
+  Effect.gen(function* () {
+    const { agent, instructions } = yield* Effect.fromResult(found);
+
+    return { thread, turnId, agent, instructions, install, unkept: yield* Ref.make("") };
+  });
 
 /** The agent's steps in a turn, oldest first, summaries left out. */
 const stepsIn = (history: ReadonlyArray<Message>, turnId: TurnId) =>
@@ -430,21 +430,15 @@ export const layer = Layer.effect(
       });
     });
 
-    /** Stores what a step cut short already called, as `StepParts.cutShort` keeps it. */
-    const keepRan = (
-      thread: Thread,
-      turnId: TurnId,
-      last: boolean,
-      seen: ReadonlyArray<Steps.Part>,
-    ) =>
+    /** Stores what a step cut short left, as `StepParts.cutShort` gives it. */
+    const keepCut = ({ thread, turnId, unkept }: Snapshot, parts: Message["parts"]) =>
       Effect.gen(function* () {
-        const parts = StepParts.cutShort(seen, last);
-
         if (!Array.isReadonlyArrayNonEmpty(parts)) {
           return;
         }
 
         yield* store.append(yield* agentStep(thread, turnId, parts, Option.none()));
+        yield* Ref.set(unkept, "");
 
         yield* changed(thread.id);
       }).pipe(Effect.orDie);
@@ -629,11 +623,17 @@ export const layer = Layer.effect(
         // The step's calls and results as they arrive: tools run while the model still streams, so a step that
         // fails or stops partway may have run some, which the next model must see.
         const ran = yield* Ref.make<ReadonlyArray<Steps.Part>>([]);
+        const wrote = yield* Ref.make("");
 
         return yield* Stream.unwrap(request).pipe(
           Stream.tap(() => Ref.set(heard, true)),
           Stream.tap((part) =>
-            part.type === "text-delta" ? write(snapshot, part.delta) : Effect.void,
+            part.type === "text-delta"
+              ? Effect.andThen(
+                  Ref.update(wrote, String.concat(part.delta)),
+                  write(snapshot, part.delta),
+                )
+              : Effect.void,
           ),
           Stream.tap((part) =>
             StepParts.tellsCalls(part) ? Ref.update(ran, Array.append(part)) : Effect.void,
@@ -641,7 +641,16 @@ export const layer = Layer.effect(
           Stream.tap((part) => followCall(snapshot, part)),
           Stream.runCollect,
           Effect.onError(() =>
-            Effect.flatMap(Ref.get(ran), (seen) => keepRan(thread, turnId, last, seen)),
+            Effect.gen(function* () {
+              const written = yield* Ref.get(wrote);
+              const text = String.trim(written) === "" ? yield* Ref.get(snapshot.unkept) : written;
+              const parts = StepParts.cutShort(text, yield* Ref.get(ran), last);
+
+              // The next model goes on from the calls that ran, so the words that led to them stay with them.
+              yield* Array.some(parts, ({ type }) => type === "tool-call")
+                ? keepCut(snapshot, parts)
+                : Ref.set(snapshot.unkept, text);
+            }),
           ),
         );
       });
@@ -671,6 +680,8 @@ export const layer = Layer.effect(
           usage,
         ),
       );
+
+      yield* Ref.set(snapshot.unkept, "");
 
       yield* Effect.forEach(asked, ({ id, name, params, ruling }) => {
         const request: Types.Mutable<Approvals.Request> = {
@@ -791,6 +802,12 @@ export const layer = Layer.effect(
               provide,
               while: Failures.providerFailed,
             })),
+          ),
+        ),
+        // No model wrote a reply after it, so what you saw stays.
+        Effect.onError(() =>
+          Effect.flatMap(Ref.get(snapshot.unkept), (text) =>
+            keepCut(snapshot, StepParts.cutShort(text, [], false)),
           ),
         ),
         Effect.ensuring(forget(snapshot.thread.id)),

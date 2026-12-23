@@ -9,15 +9,18 @@ interface Call {
   readonly params: unknown;
 }
 
+/** Why a step never finishes. */
+type Cut = AiError.AiErrorReason | "hangs";
+
 /**
  * What the model answers in one step: text, or calls to tools, with any text it writes first. One call has the id
- * `call-<step>`; of several, each has `call-<step>-<n>`. A step `cut` streams its calls, then its provider fails that
- * way before the step finishes.
+ * `call-<step>`; of several, each has `call-<step>-<n>`. A step `cut` streams its text and calls, then its provider
+ * fails that way before the step finishes, or `hangs`.
  */
 export type Reply =
   | string
-  | (Call & { readonly text?: string; readonly cut?: AiError.AiErrorReason })
-  | { readonly text?: string; readonly calls: ReadonlyArray<Call> };
+  | (Call & { readonly text?: string; readonly cut?: Cut })
+  | { readonly text?: string; readonly calls: ReadonlyArray<Call>; readonly cut?: Cut };
 
 export interface Interface {
   /** Every prompt the model was sent, in order, recorded when each call starts. */
@@ -34,7 +37,7 @@ export class Service extends Context.Service<Service, Interface>()(
   "@goodbots/testing/ScriptedModel",
 ) {}
 
-/** How a reply's provider fails before its step finishes, if it does. */
+/** Why a reply's step never finishes, if it doesn't. */
 const cutOf = (reply: Reply) =>
   Predicate.isString(reply) || !("cut" in reply) ? undefined : reply.cut;
 
@@ -84,7 +87,7 @@ const streamed = (
 
 /**
  * The stream of a reply. A cut step streams more after its calls, so their tools start, as a provider's next chunk
- * starts them; its provider fails once they have run.
+ * starts them; its provider fails, or hangs, once they have run.
  */
 const streamOf = (reply: Reply, parts: ReadonlyArray<Response.StreamPartEncoded>) => {
   const cut = cutOf(reply);
@@ -97,7 +100,9 @@ const streamOf = (reply: Reply, parts: ReadonlyArray<Response.StreamPartEncoded>
           Stream.fromEffect(
             Effect.andThen(
               Effect.yieldNow,
-              Effect.fail(AiError.make({ module: "test", method: "streamText", reason: cut })),
+              cut === "hangs"
+                ? Effect.never
+                : Effect.fail(AiError.make({ module: "test", method: "streamText", reason: cut })),
             ),
           ),
         ),
