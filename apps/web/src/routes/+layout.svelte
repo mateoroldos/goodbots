@@ -28,16 +28,15 @@
   >Skip to content</a
 >
 
-<SidebarProvider class="h-dvh">
+<!-- The window scrolls, not a box in it, so Kit opens each page at its top and Back returns to your place. -->
+<SidebarProvider>
   <AppSidebar />
 
-  <SidebarInset id="content" tabindex={-1} class="min-h-0 min-w-0 outline-none">
+  <SidebarInset id="content" tabindex={-1} class="min-w-0 outline-none">
     <!-- A thread has its own, with a way back, unless it couldn't be read. -->
     {#if page.params.threadId === undefined || page.error}
       <PhoneHeader />
     {/if}
-    <div class="min-h-0 flex-1 overflow-y-auto">
-      {@render children()}
-    </div>
+    {@render children()}
   </SidebarInset>
 </SidebarProvider>

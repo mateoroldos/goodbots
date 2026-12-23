@@ -13,8 +13,8 @@
   const threads = $derived(await listThreads());
 </script>
 
-<!-- Below a tablet's width the sidebar is a sheet; this bar opens it. -->
-<header class="flex h-14 shrink-0 items-center px-2 md:hidden">
+<!-- Below a tablet's width the sidebar is a sheet; this bar opens it. `app.html` keeps what has the focus from under it. -->
+<header class="sticky top-0 z-20 flex h-14 shrink-0 items-center bg-background px-2 md:hidden">
   <Button
     variant="ghost"
     size="icon"

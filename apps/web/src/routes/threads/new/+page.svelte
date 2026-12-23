@@ -6,7 +6,7 @@
   const projectId = $derived(page.url.searchParams.get("projectId") ?? undefined);
 </script>
 
-<div class="flex h-full flex-col">
+<div class="flex flex-1 flex-col">
   <header class="flex items-baseline gap-2 border-b px-8 py-4">
     <h1 class="text-lg font-semibold tracking-tight">New thread</h1>
     <span class="text-sm text-muted-foreground">It is saved with your first message.</span>
