@@ -3,13 +3,13 @@ import { contextOf } from "@goodbots/domain/message";
 import type { Memory } from "@goodbots/domain/memory";
 import type { Project } from "@goodbots/domain/project";
 import { Array, Option } from "effect";
-import { WebTools } from "../tools/web-tools.ts";
+import { OutsideText } from "../tools/outside-text.ts";
 
 /**
  * On one line, without control tokens or hidden characters, and without a tag's opening, so text an agent wrote
  * can't end the block and read as yours, or say to the model what it doesn't show you.
  */
-const plain = (text: string) => WebTools.plain(text).replaceAll("<", "&lt;");
+const plain = (text: string) => OutsideText.plain(text).replaceAll("<", "&lt;");
 
 /** The most characters of notes one context holds, about a thousand tokens: the newest that fit. */
 const notesCap = 4000;
