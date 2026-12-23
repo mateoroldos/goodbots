@@ -81,62 +81,53 @@
 {#if agents.length === 0}
   <FirstAgent />
 {:else}
-  <div class="mt-auto">
-    <MessageBox
-      form={startThread}
-      {draft}
-      label="First message"
-      placeholder={startsWith === undefined ? "Ask something, or hand it over" : `Write to ${name}`}
-      {autofocus}
-      onsent={open}
-    >
-      {#if chosen !== undefined}
-        <input {...project.as("hidden", chosen)} />
+  <MessageBox
+    form={startThread}
+    {draft}
+    label="First message"
+    placeholder={startsWith === undefined ? "Ask something, or hand it over" : `Write to ${name}`}
+    {autofocus}
+    onsent={open}
+  >
+    {#if chosen !== undefined}
+      <input {...project.as("hidden", chosen)} />
+    {/if}
+
+    {#snippet under()}
+      {#if agents.length > 1}
+        <NativeSelect size="sm" class={[width, menu]} aria-label="Agent" {...agentId.as("select")}>
+          {#each agents as agent (agent.id)}
+            <NativeSelectOption value={agent.id}>{agent.name}</NativeSelectOption>
+          {/each}
+        </NativeSelect>
+      {:else}
+        <input {...agentId.as("hidden", agents[0]?.id ?? "")} />
+        <span class="truncate px-2 text-sm text-muted-foreground">{agents[0]?.name}</span>
       {/if}
 
-      {#snippet under()}
-        {#if agents.length > 1}
+      {#if projects.length > 0}
+        <div class={["relative", width]}>
+          {#if chosen === undefined}
+            <PlusIcon
+              aria-hidden="true"
+              class="pointer-events-none absolute top-1/2 left-2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground"
+            />
+          {/if}
           <NativeSelect
             size="sm"
-            class={[width, menu]}
-            aria-label="Agent"
-            {...agentId.as("select")}
+            class={["max-w-full", menu, chosen === undefined && "[&_select]:pl-7"]}
+            aria-label="Project"
+            bind:value={() => chosen ?? "", (id) => (draft.projectId = id === "" ? undefined : id)}
           >
-            {#each agents as agent (agent.id)}
-              <NativeSelectOption value={agent.id}>{agent.name}</NativeSelectOption>
+            <NativeSelectOption value=""
+              >{chosen === undefined ? "Project" : "No project"}</NativeSelectOption
+            >
+            {#each projects as { id, title } (id)}
+              <NativeSelectOption value={id}>{title}</NativeSelectOption>
             {/each}
           </NativeSelect>
-        {:else}
-          <input {...agentId.as("hidden", agents[0]?.id ?? "")} />
-          <span class="truncate px-2 text-sm text-muted-foreground">{agents[0]?.name}</span>
-        {/if}
-
-        {#if projects.length > 0}
-          <div class={["relative", width]}>
-            {#if chosen === undefined}
-              <PlusIcon
-                aria-hidden="true"
-                class="pointer-events-none absolute top-1/2 left-2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground"
-              />
-            {/if}
-            <NativeSelect
-              size="sm"
-              class={["max-w-full", menu, chosen === undefined && "[&_select]:pl-7"]}
-              aria-label="Project"
-              bind:value={
-                () => chosen ?? "", (id) => (draft.projectId = id === "" ? undefined : id)
-              }
-            >
-              <NativeSelectOption value=""
-                >{chosen === undefined ? "Project" : "No project"}</NativeSelectOption
-              >
-              {#each projects as { id, title } (id)}
-                <NativeSelectOption value={id}>{title}</NativeSelectOption>
-              {/each}
-            </NativeSelect>
-          </div>
-        {/if}
-      {/snippet}
-    </MessageBox>
-  </div>
+        </div>
+      {/if}
+    {/snippet}
+  </MessageBox>
 {/if}
