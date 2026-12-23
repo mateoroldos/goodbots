@@ -171,7 +171,7 @@ export const make = (
     const { list, allowed } = kitsOf(inProject, policy, year, Held.nothing);
 
     return Array.flatMap(list, ({ toolkit, service }) =>
-      Array.map(ToolRules.offered(toolkit.tools, allowed), (name) => ({ name, service })),
+      Array.map(ToolRules.ruled(toolkit.tools, allowed), (tool) => ({ ...tool, service })),
     );
   };
 
@@ -202,7 +202,7 @@ export const make = (
           turnId,
         ).ready;
       }),
-    /** What a thread offers an agent under `policy`, but for the reader, and whether only in a project. */
+    /** What a thread offers an agent under `policy`, but for the reader: its rule, and whether only in a project. */
     names: (policy: Policy) =>
       Effect.map(thisYear, (year) => {
         const anywhere = new Set(Array.map(namesOf(false, policy, year), ({ name }) => name));

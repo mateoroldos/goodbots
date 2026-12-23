@@ -1162,10 +1162,10 @@ const withExa = Layer.succeed(
 );
 
 it.effect(
-  "lists the tools a thread offers an agent: with the search service that is set up, marked when only a project's thread has them, and without those a rule never allows",
+  "lists the tools a thread offers an agent: with the search service that is set up, marked when only a project's thread has them, with the rule each follows, and without those a rule never allows",
   () =>
     Effect.gen(function* () {
-      const quiet = Agent.make({ ...tomi, rules: { WebSearch: "never" } });
+      const quiet = Agent.make({ ...tomi, rules: { WebSearch: "never", Forget: "ask" } });
 
       const listed = yield* Effect.forEach(
         [
@@ -1178,8 +1178,8 @@ it.effect(
           Threads.Service.use((threads) => threads.tools(agent.id)).pipe(
             Effect.map(
               Array.map(
-                ({ name, service, inProjectsOnly }) =>
-                  `${name} ${service ?? "-"} ${inProjectsOnly ? "projects" : "anywhere"}`,
+                ({ name, rule, service, inProjectsOnly }) =>
+                  `${name} ${rule} ${service ?? "-"} ${inProjectsOnly ? "projects" : "anywhere"}`,
               ),
             ),
             Effect.provide(
@@ -1190,25 +1190,25 @@ it.effect(
 
       assert.deepStrictEqual(listed, [
         [
-          "SetProjectStatus - projects",
-          "Remember - anywhere",
-          "Forget - anywhere",
-          "WebSearch Exa anywhere",
-          "WebFetch - anywhere",
+          "SetProjectStatus allow - projects",
+          "Remember allow - anywhere",
+          "Forget allow - anywhere",
+          "WebSearch allow Exa anywhere",
+          "WebFetch allow - anywhere",
         ],
         [
-          "SetProjectStatus - projects",
-          "Remember - anywhere",
-          "Forget - anywhere",
-          "WebFetch - anywhere",
+          "SetProjectStatus allow - projects",
+          "Remember allow - anywhere",
+          "Forget allow - anywhere",
+          "WebFetch allow - anywhere",
         ],
         [
-          "SetProjectStatus - projects",
-          "Remember - anywhere",
-          "Forget - anywhere",
-          "WebFetch - anywhere",
+          "SetProjectStatus allow - projects",
+          "Remember allow - anywhere",
+          "Forget ask - anywhere",
+          "WebFetch allow - anywhere",
         ],
-        ["Remember - anywhere", "Forget - anywhere", "WebFetch - anywhere"],
+        ["Remember allow - anywhere", "Forget allow - anywhere", "WebFetch allow - anywhere"],
       ]);
 
       const missing = yield* Threads.Service.use((threads) => threads.tools(lost.id)).pipe(

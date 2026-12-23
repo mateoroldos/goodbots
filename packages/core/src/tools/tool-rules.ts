@@ -25,11 +25,17 @@ export const readsOutside = (tool: Annotated) => reachOf(tool) === "reads";
 export const ruleOf = (tool: Annotated, policy: Policy) =>
   ruleFor(policy, tool.name, reachOf(tool));
 
-/** The names of the `tools` an agent sees under `policy`: all but those its rules never allow. */
+/** The `tools` an agent sees under `policy`, all but those its rules never allow, each with whether it asks first. */
+export const ruled = (tools: Readonly<Record<string, Annotated>>, policy: Policy) =>
+  Array.filterMap(Record.values(tools), (tool) => {
+    const { rule } = ruleOf(tool, policy);
+
+    return rule === "never" ? Result.failVoid : Result.succeed({ name: tool.name, rule });
+  });
+
+/** The names of those tools. */
 export const offered = (tools: Readonly<Record<string, Annotated>>, policy: Policy) =>
-  Array.filterMap(Record.values(tools), (tool) =>
-    ruleOf(tool, policy).rule === "never" ? Result.failVoid : Result.succeed(tool.name),
-  );
+  Array.map(ruled(tools, policy), ({ name }) => name);
 
 /** What a call answers when `ruling` never allows its tool: whose rules they are, and that it didn't run. */
 export const refusal = ({ by }: Ruling) =>
