@@ -29,6 +29,8 @@ export interface Interface {
   readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
   /** Everything remembered, in any project or in none, without the forgotten: as it reads, with who wrote it. Newest first. */
   readonly remembered: Effect.Effect<ReadonlyArray<MemoryVersion>>;
+  /** Everything forgotten, which `unforget` brings back, as it reads. The last forgotten first. */
+  readonly forgotten: Effect.Effect<ReadonlyArray<MemoryVersion>>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Memories") {}
@@ -89,6 +91,7 @@ export const layer = Layer.effect(
       unforget,
       readableIn: store.readableIn,
       remembered: store.remembered,
+      forgotten: store.forgotten,
     });
   }),
 );

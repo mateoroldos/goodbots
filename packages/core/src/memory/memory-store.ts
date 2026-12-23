@@ -45,6 +45,8 @@ export interface Interface {
   readonly list: Effect.Effect<ReadonlyArray<Memory>>;
   /** The state each memory is in, but the forgotten ones, newest first: what it says, and who made it say so and when. */
   readonly remembered: Effect.Effect<ReadonlyArray<MemoryVersion>>;
+  /** The state each forgotten memory is in, the last forgotten first. */
+  readonly forgotten: Effect.Effect<ReadonlyArray<MemoryVersion>>;
   /** The states a memory was in, newest first. */
   readonly versions: (
     memoryId: MemoryId,
