@@ -16,6 +16,11 @@ const files: Record<string, string> = {
   "workspace/agents/mila.md":
     "---\nname: Mila\nface:\n  kind: alien\n  head: crown\n  eyes: visor\n  skin: tan\n  clothes:\n  wings: big\n---\nHi.\n",
   "workspace/agents/plain.md": "---\nname: Plain\nface: pretty\n---\nHi.\n",
+  "workspace/agents/torn.md":
+    "---\nname: Torn\nrules:\n  Forget: never\n  Forget: allow\n---\nHi.\n",
+  "workspace/agents/same.md": '---\nname: Same\nrules:\n  1: never\n  "1": allow\n---\nHi.\n',
+  "workspace/agents/twin.md":
+    "---\nname: Twin\nrules:\n  &f Forget: never\n  *f : allow\n---\nHi.\n",
   "workspace/agents/vague.md": "---\nname: Vague\nrules:\n  SendEmail: sometimes\n---\nHi.\n",
 };
 
@@ -36,7 +41,7 @@ const workspace = Layer.unwrap(
 ).pipe(Layer.provide(BunServices.layer));
 
 it.effect(
-  "names each agent by its file, skipping files that don't parse or aren't named as an id",
+  "names each agent by its file, skipping files that don't parse, hold a line twice or aren't named as an id",
   () =>
     Effect.gen(function* () {
       const agents = yield* Agents.Service;
@@ -272,7 +277,6 @@ it.effect("a new name keeps a face goodbots can't draw", () =>
 it.effect.each([
   { why: "another field points to its name", held: "---\nname: &n Mia\ntitle: *n\n---\nHi.\n" },
   { why: "it isn't UTF-8", held: "---\nname: Mia\n---\nCaf\u00e9.\n" },
-  { why: "a field is written twice", held: "---\nname: Mia\nsteps: 3\nsteps: 4\n---\nHi.\n" },
 ])("refuses an edit that would lose part of a file, when $why", ({ held }) =>
   withMia((file) =>
     Effect.gen(function* () {
