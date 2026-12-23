@@ -62,7 +62,10 @@ export interface Note {
 export interface Reply {
   readonly id: string;
   readonly kind: "working" | "waiting" | "agent" | "problem" | "stopped";
+  /** What the agent wrote. */
   readonly text: string;
+  /** Why it isn't finished, when its turn failed or was stopped. */
+  readonly ending?: string;
   readonly tools: ReadonlyArray<ToolLine>;
   /** What its finished tools did, in one line. */
   readonly done: string;
@@ -199,10 +202,10 @@ const replyOf = (
     Match.when("running", () => Option.some({ kind: "working" as const, text, ...work })),
     Match.when("waiting", () => Option.some({ kind: "waiting" as const, text, ...work })),
     Match.when("failed", () =>
-      Option.some({ kind: "problem" as const, text: problemOf(turn), ...work }),
+      Option.some({ kind: "problem" as const, text, ending: problemOf(turn), ...work }),
     ),
     Match.when("interrupted", () =>
-      Option.some({ kind: "stopped" as const, text: "Stopped.", ...work }),
+      Option.some({ kind: "stopped" as const, text, ending: "Stopped.", ...work }),
     ),
     Match.when(
       () => text !== "" || Array.isReadonlyArrayNonEmpty(tools),
