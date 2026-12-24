@@ -20,7 +20,7 @@
                 ><span class="sr-only">added: </span>{change.text}</ins
               >
             {:else if change.kind === "removed"}
-              <del class="bg-destructive/15 text-muted-foreground"
+              <del class="bg-destructive/15"
                 ><span class="sr-only">removed: </span>{change.text}</del
               >
             {:else}
