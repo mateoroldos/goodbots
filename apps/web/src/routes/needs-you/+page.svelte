@@ -2,6 +2,7 @@
   import ApprovalList from "#lib/approvals/ApprovalList.svelte";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { needsYou } from "#lib/approvals/needs-you.ts";
+  import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
@@ -15,12 +16,11 @@
 <PageTitle title="Needs you" />
 
 <PageColumn>
-  <hgroup class="grid gap-3">
-    <Headline bind:ref={headline} id="headline">{needsYou(waiting.length)}</Headline>
-    {#if waiting.length === 0}
-      <p class="text-sm text-muted-foreground">When an agent needs your yes, it asks you here.</p>
-    {/if}
-  </hgroup>
+  <Headline bind:ref={headline} id="headline">{needsYou(waiting.length)}</Headline>
 
-  <ApprovalList {waiting} labelledby="headline" onleave={() => headline?.focus()} />
+  <ApprovalList {waiting} labelledby="headline" onleave={() => headline?.focus()}>
+    {#snippet empty()}
+      <EmptyScreen>When an agent needs your yes, it asks you here.</EmptyScreen>
+    {/snippet}
+  </ApprovalList>
 </PageColumn>

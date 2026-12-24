@@ -17,6 +17,8 @@
     labelledby: string;
     /** The heading, when it is there only with the list. */
     heading?: Snippet;
+    /** What shows in the list's place while it has no row. */
+    empty?: Snippet;
     /** Takes the focus once you decided one in the sheet, and whether it was the last here. */
     onleave: (isLast: boolean) => void;
   }
@@ -27,6 +29,7 @@
     inProject = false,
     labelledby,
     heading,
+    empty,
     onleave,
   }: Props = $props();
 
@@ -112,6 +115,8 @@
       />
     {/each}
   </ul>
+{:else}
+  {@render empty?.()}
 {/if}
 
 {#if shown}

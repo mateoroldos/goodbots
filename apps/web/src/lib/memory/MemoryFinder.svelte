@@ -26,7 +26,7 @@
 </script>
 
 <header class="flex items-start justify-between gap-x-6 gap-y-4 max-sm:flex-col">
-  <div class="grid min-w-0 grid-cols-1 gap-3 max-sm:max-w-full">{@render headline()}</div>
+  <div class="grid min-w-0 flex-1 grid-cols-1 gap-3 max-sm:w-full">{@render headline()}</div>
   {#if memories.length > 0 || words !== ""}
     <div class="relative w-full shrink-0 sm:mt-1 sm:w-50">
       <MagnifyingGlassIcon

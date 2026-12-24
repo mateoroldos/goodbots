@@ -17,9 +17,11 @@
     label: string;
     /** What stands above it, when it is there only with the list. */
     heading?: Snippet;
+    /** What shows in the list's place while it has no row. */
+    empty?: Snippet;
   }
 
-  let { memories, most, showsPlace = false, label, heading }: Props = $props();
+  let { memories, most, showsPlace = false, label, heading, empty }: Props = $props();
 
   // Those you forgot here. Each keeps its place, to undo, until you leave the page.
   let forgotten = $state.raw<ReadonlyArray<MemoryView>>([]);
@@ -68,4 +70,6 @@
       >Show older</Button
     >
   {/if}
+{:else}
+  {@render empty?.()}
 {/if}

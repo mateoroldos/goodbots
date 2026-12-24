@@ -4,7 +4,7 @@
   import { Button } from "@goodbots/ui/ui/button";
   import AgentTile from "#lib/agents/AgentTile.svelte";
   import { listAgents } from "#lib/agents/agents.remote.ts";
-  import FirstAgent from "#lib/agents/FirstAgent.svelte";
+  import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
@@ -33,7 +33,12 @@
   </header>
 
   {#if agents.length === 0}
-    <FirstAgent />
+    <EmptyScreen>
+      Give one a name, a face and instructions, and start a thread with it.
+      {#snippet action()}
+        <Button href={resolve("/new-agent")} class="max-sm:h-11">Create your first agent</Button>
+      {/snippet}
+    </EmptyScreen>
   {:else}
     <ul class="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6">
       {#each agents as agent (agent.id)}

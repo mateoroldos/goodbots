@@ -16,7 +16,7 @@
   bind:this={ref}
   {id}
   tabindex="-1"
-  class="self-start justify-self-start rounded-sm font-serif text-3xl tracking-tight text-balance wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+  class="self-start justify-self-start rounded-sm font-serif text-3xl tracking-tight text-balance wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50 group-has-data-empty/page:mx-auto group-has-data-empty/page:text-center"
 >
   {@render children()}
 </h1>
