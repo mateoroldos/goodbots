@@ -1,9 +1,6 @@
 @import "@goodbots/ui/theme.css";
 @source "../../../../packages/face/src";
 
-/* The layout sets the class from 1 December to 6 January. */
-@custom-variant christmas (&:is(.christmas *));
-
 /* The page's own tokens on top of the shared theme: muted text one step darker, so it passes 4.5:1 on tinted surfaces. */
 :root {
   --muted-foreground: oklch(0.5 0.021 213.5);

@@ -10,6 +10,9 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* `brand/christmas.js` sets the class. */
+@custom-variant christmas (&:is(.christmas *));
+
 /* shadcn-svelte's mist theme, plus goodbots' brand and success: components read these tokens, pages use their utilities. */
 :root {
   --background: oklch(1 0 0);
