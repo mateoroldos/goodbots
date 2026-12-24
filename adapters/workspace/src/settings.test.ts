@@ -237,6 +237,45 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       ],
     },
     {
+      case: "rules under a misspelt name as unreadable",
+      text: "Rules:\n  WebFetch: nver\n",
+      rules: "unreadable",
+      warnings: [["Rules", 1]],
+    },
+    {
+      case: "rules beside a line outside their block as unreadable",
+      text: "rules:\n  Remember: allow\nWebFetch: Never\n",
+      rules: "unreadable",
+      warnings: [["WebFetch", 3]],
+    },
+    {
+      case: "rules under another setting, by a wrong indent, as unreadable",
+      text: "titleModel:\n  WebFetch: never\n",
+      rules: "unreadable",
+      warnings: [["titleModel", 1]],
+    },
+    {
+      case: "a setting set to a word that is also a rule as no rule",
+      text: "titleModel: never\n",
+      rules: {},
+      warnings: [["titleModel", 1]],
+    },
+    {
+      case: "a setting goodbots doesn't know, or that holds itself, as no rule",
+      text: "theme: dark\nloop: &loop\n  again: *loop\n",
+      rules: {},
+      warnings: [
+        ["theme", 1],
+        ["loop", 2],
+      ],
+    },
+    {
+      case: "a setting of a later format as no rule",
+      text: "version: 2\nupdates: ask\n",
+      rules: {},
+      warnings: [["version", 1]],
+    },
+    {
       case: "an empty file's rules as unreadable",
       text: "",
       rules: "unreadable",

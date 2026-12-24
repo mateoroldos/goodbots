@@ -26,7 +26,7 @@ export interface RuleChange {
 
 /**
  * The install's rules, from `goodbots.yaml`; `unreadable` while goodbots can't tell what they are, because the file
- * or its `rules:` block can't be read. Then every tool asks, unless its agent never may use it, since a `never` may be among the lines it can't see.
+ * or its `rules:` block can't be read, or a rule is outside that block. Then every tool asks, unless its agent never may use it, since a `never` may be among the lines it can't see.
  */
 export const InstallRules = Schema.Union([Rules, Schema.Literal("unreadable")]);
 
