@@ -17,7 +17,7 @@ import {
   Schema,
   String,
 } from "effect";
-import { isMap, isNode, isScalar, LineCounter, parseDocument } from "yaml";
+import { isCollection, isMap, isNode, isScalar, LineCounter, parseDocument } from "yaml";
 import { WorkspaceAgents } from "./agents.ts";
 
 export interface Options {
@@ -110,28 +110,14 @@ const parse = (text: string) => {
     return unusable("it must hold settings as `name: value` lines");
   }
 
-  const unnamed = Array.filterMap(document.contents.items, ({ key }) =>
-    isScalar(key)
-      ? Result.failVoid
-      : Result.succeed<Warning>({
-          field: undefined,
-          line: isNode(key) && key.range ? lines.linePos(key.range[0]).line : undefined,
-          message: "a setting whose name isn't plain text is ignored",
-        }),
-  );
-
   const fields = Array.filterMap(document.contents.items, ({ key, value }) =>
     isScalar(key)
       ? Result.succeed({
           name: `${key.value}`,
-          // Throws for an alias to nothing, for more aliases than a file of settings has, or for a block that holds itself.
-          value: Option.liftThrowable(() => {
-            const read = decodeValue(isNode(value) ? value.toJS(document) : value);
-
-            JSON.stringify(read);
-
-            return read;
-          })(),
+          // Reading a value throws for an alias to nothing, or for more aliases than a file of settings has.
+          value: Option.liftThrowable(() =>
+            decodeValue(isNode(value) ? value.toJS(document) : value),
+          )(),
           line: key.range ? lines.linePos(key.range[0]).line : undefined,
         })
       : Result.failVoid,
@@ -144,18 +130,30 @@ const parse = (text: string) => {
     (written) => written > version,
   );
 
-  // Rules under another name, as `Rules:`, or outside their block, as a tool's line without its indent. A later format
-  // may use the same words for settings of its own.
-  const isStray = ({ name, value }: (typeof fields)[number]) => {
-    const written = Option.getOrUndefined(value);
+  const unnamed = Array.filterMap(document.contents.items, ({ key }) =>
+    isScalar(key)
+      ? Result.failVoid
+      : Result.succeed<Warning>({
+          field: undefined,
+          line: isNode(key) && key.range ? lines.linePos(key.range[0]).line : undefined,
+          message: isLater
+            ? "a setting whose name isn't plain text is ignored"
+            : "a setting whose name isn't plain text may be a rule, so every tool asks",
+        }),
+  );
 
-    return (
-      !isLater &&
-      name !== "rules" &&
-      !(takesWord.has(name) && String.isString(written)) &&
-      (WorkspaceAgents.isRulesName(name) || WorkspaceAgents.holdsRule(written))
-    );
-  };
+  // Rules under another name, as `Rules:`, or outside their block, as a tool's line without its indent. A later format
+  // may use the same words for settings of its own. What can't be read may hold a rule, unless it should be a word.
+  const isStray = ({ name, value }: (typeof fields)[number]) =>
+    !isLater &&
+    name !== "rules" &&
+    (WorkspaceAgents.isRulesName(name) ||
+      Option.match(value, {
+        onNone: () => !takesWord.has(name),
+        onSome: (written) =>
+          !(takesWord.has(name) && String.isString(written)) &&
+          Option.getOrElse(Option.liftThrowable(WorkspaceAgents.holdsRule)(written), () => true),
+      }));
 
   // The first `rules` block as written: a pointer to another block isn't read, so it gets a warning rather than no
   // rules.
@@ -176,12 +174,13 @@ const parse = (text: string) => {
       : Result.failVoid,
   );
 
-  // A block goodbots can't read whole may hold any rule for any tool: one that isn't lines, one written twice, or a
-  // line whose tool it can't name, as a pointer or a merge of another block.
+  // A block goodbots can't read whole may hold any rule for any tool: one that isn't lines, one written twice, one
+  // with a block or list in it, or a line whose tool it can't name, as a pointer or a merge of another block.
   const isWhole =
     (section === undefined || isMap(section) || (isScalar(section) && section.value === null)) &&
     Array.filter(fields, ({ name }) => name === "rules").length <= 1 &&
     pairs.length === ruleLines.length &&
+    !Array.some(pairs, ({ value }) => isCollection(value)) &&
     !Array.some(ruleLines, ({ tool }) => tool === "<<");
 
   // Of two lines for one tool, the strictest applies.
@@ -315,7 +314,7 @@ const parse = (text: string) => {
     isModelOpen: Option.isNone(firstOf("model")),
     model: Option.map(model, (names) => (String.isString(names) ? Array.of(names) : names)),
     rules:
-      isWhole && isDefaultRead && !Array.some(fields, isStray)
+      isWhole && isDefaultRead && !Array.some(fields, isStray) && (isLater || unnamed.length === 0)
         ? Record.fromEntries(Array.map(ruleLines, ({ tool }) => [tool, strictest(tool)]))
         : unreadable,
     warnings: [...warnings, ...unnamed, ...faulty],
