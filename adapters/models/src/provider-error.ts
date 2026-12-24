@@ -83,7 +83,8 @@ export const failing = (model: LanguageModel.LanguageModel) =>
 
 /**
  * `client`, whose stream fails on a chunk with an `error`, which the adapter for compatible servers drops. The adapter
- * finishes a reply only at `[DONE]`, which some servers never send: a reply that gave its `finish_reason` gets one.
+ * finishes a reply only at `[DONE]`, which some servers never send: a reply that gave its `finish_reason` gets one. A blank one,
+ * as some send with every chunk, isn't a finish.
  */
 export const failingClient = (client: OpenAiClient.Service): OpenAiClient.Service => ({
   ...client,
@@ -95,9 +96,7 @@ export const failingClient = (client: OpenAiClient.Service): OpenAiClient.Servic
         if (event === "[DONE]") {
           owesDone = false;
         } else if ("choices" in event) {
-          owesDone ||= Array.some(event.choices, (choice) =>
-            Predicate.isNotNullish(choice.finish_reason),
-          );
+          owesDone ||= Array.some(event.choices, (choice) => Boolean(choice.finish_reason));
         }
 
         // A chunk that is only an error comes as unknown `data`; some servers add it to an ordinary chunk.

@@ -466,6 +466,21 @@ it.effect.each(
   }),
 );
 
+it.effect("fails a reply cut short whose every chunk has a blank finish_reason", () =>
+  Effect.gen(function* () {
+    const failure = yield* Effect.flip(
+      answered("openai/gpt-x", [
+        {
+          ...begun.chat[0],
+          choices: [{ index: 0, delta: { content: "Sofi" }, finish_reason: "" }],
+        },
+      ]),
+    );
+
+    assert.include(failure.message, "The reply was cut short");
+  }),
+);
+
 /** The last chunk of a reply that calls `called`. */
 const calling = (called: { readonly name?: string; readonly arguments: string }) => ({
   ...begun.chat[0],
