@@ -5,18 +5,18 @@ import { Author, Message, MessageIdTaken, Part, textOf, Usage } from "@goodbots/
 import type { MessageId, ToolResultPart } from "@goodbots/domain/message";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
-import type { TurnId } from "@goodbots/domain/turn";
 import {
   Event,
   Trigger,
   Turn,
   turnFailsOnlyWhenFailed,
   TurnConflict,
+  TurnId,
   TurnNotFound,
   next,
   unfinishedStatuses,
 } from "@goodbots/domain/turn";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { Array, DateTime, Effect, Equal, Layer, Option, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
@@ -277,6 +277,64 @@ export const layer = Layer.effect(
         .pipe(Effect.catchTag("SqlError", Effect.die));
     });
 
+    const take = Effect.fn("ThreadStore.take")(function* (threadId: ThreadId) {
+      return yield* database.transaction(() =>
+        Effect.gen(function* () {
+          const open = yield* database
+            .select({ id: turn.id, status: turn.status })
+            .from(turn)
+            .where(and(eq(turn.threadId, threadId), inArray(turn.status, unfinishedStatuses)))
+            .orderBy(asc(turn.id));
+
+          const queued = Array.map(
+            Array.filter(open, ({ status }) => status === "queued"),
+            ({ id }) => id,
+          );
+
+          const taker = open.find(({ status }) => status !== "queued") ?? open[0];
+
+          if (taker === undefined || !Array.isReadonlyArrayNonEmpty(queued)) {
+            return Option.none();
+          }
+
+          const rows = yield* database
+            .select({ id: message.id, turnId: message.turnId, createdAt: message.createdAt })
+            .from(message)
+            .where(eq(message.threadId, threadId))
+            .orderBy(asc(message.createdAt), asc(message.id));
+
+          const isQueued = ({ turnId }: (typeof rows)[number]) => Array.contains(queued, turnId);
+          const unread = Array.filter(rows, isQueued);
+          const isInPlace = Array.every(Array.takeRight(rows, unread.length), isQueued);
+
+          // A step is stored when it ends: a message sent while it ran has an earlier time, though the step never read it.
+          const lastRead = isInPlace
+            ? Option.none()
+            : Array.findLast(rows, (row) => !isQueued(row));
+
+          yield* Effect.forEach(unread, ({ id, createdAt }, i) =>
+            database
+              .update(message)
+              .set({
+                turnId: taker.id,
+                createdAt: Option.match(lastRead, {
+                  onNone: () => createdAt,
+                  onSome: (last) =>
+                    DateTime.formatIso(
+                      DateTime.add(DateTime.makeUnsafe(last.createdAt), { milliseconds: i + 1 }),
+                    ),
+                }),
+              })
+              .where(eq(message.id, id)),
+          );
+
+          yield* database.delete(turn).where(and(inArray(turn.id, queued), ne(turn.id, taker.id)));
+
+          return Option.some(TurnId.make(taker.id));
+        }),
+      );
+    }, Effect.orDie);
+
     const advance = Effect.fn("ThreadStore.advance")(function* (turnId: TurnId, event: Event) {
       const updatedAt = yield* DateTime.now;
 
@@ -384,6 +442,7 @@ export const layer = Layer.effect(
       answer,
       history,
       queue,
+      take,
       advance,
       unfinished,
       turns,

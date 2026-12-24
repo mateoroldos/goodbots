@@ -52,6 +52,12 @@ export interface Interface {
    * then the same message answers as stored, and another message fails.
    */
   readonly join: (message: Message) => Effect.Effect<Message, ThreadNotFound | MessageIdTaken>;
+  /**
+   * Gives every message of the thread's queued turns to its running or waiting turn, else to its oldest queued one, in
+   * one write: after what the thread holds, in the order you sent them. The turns they came from are gone. Answers the
+   * turn that has them; none when no turn was queued.
+   */
+  readonly take: (threadId: ThreadId) => Effect.Effect<Option.Option<TurnId>>;
   /** Moves a turn by `event`, only from the status it is in when the write lands. Answers the moved turn. */
   readonly advance: (
     turnId: TurnId,

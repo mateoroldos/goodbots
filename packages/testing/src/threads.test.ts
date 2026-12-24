@@ -174,6 +174,44 @@ const settled = (threadId: ThreadId, text: string) =>
 /** How a turn ended: its status, and why it failed. */
 const outcome = ({ status, failure }: Turn) => `${status} ${failure ?? ""}`;
 
+/**
+ * A reply whose model waits, once asked, until the test lets it go on, and takes a second to write it: so a test can
+ * send a message while the step runs.
+ */
+const paused = (reply: Effect.Effect<ScriptedModel.Reply, AiError.AiError>) => {
+  const asked = Latch.makeUnsafe();
+  const goOn = Latch.makeUnsafe();
+
+  return {
+    asked: asked.await,
+    goOn: goOn.open,
+    reply: asked.open.pipe(
+      Effect.andThen(goOn.await),
+      Effect.andThen(TestClock.adjust("1 second")),
+      Effect.andThen(reply),
+    ),
+  };
+};
+
+/** Waits until every turn of the thread ended, then gives how each did. */
+const allEnded = (threadId: ThreadId) =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+
+    const found = yield* threads.follow.pipe(
+      Stream.mapEffect(() => threads.conversation(threadId)),
+      Stream.filter(({ turns }) =>
+        Array.every(turns, ({ status }) => ["done", "failed", "interrupted"].includes(status)),
+      ),
+      Stream.runHead,
+    );
+
+    return Array.map(
+      Option.match(found, { onNone: () => [], onSome: ({ turns }) => turns }),
+      outcome,
+    );
+  });
+
 it.effect(
   "sends the agent's instructions and the whole thread, and stores both sides in their turn",
   () =>
@@ -487,7 +525,7 @@ it.effect("refuses a blank reply as EmptyReply", () =>
 );
 
 it.effect.prop(
-  "runs a thread's turns one at a time, keeps every message you send, and ends each turn done or failed",
+  "runs a thread's turns one at a time, keeps every message you send, has each turn answer all it took, and ends each done or failed",
   [Schema.Array(Schema.Boolean)],
   ([answers]) =>
     Effect.gen(function* () {
@@ -500,7 +538,8 @@ it.effect.prop(
           const now = yield* Ref.updateAndGet(running, (n) => n + 1);
 
           yield* Ref.update(most, (n) => Math.max(n, now));
-          yield* Effect.yieldNow;
+          // It takes a second, so the reply is stored later than the messages it read.
+          yield* TestClock.adjust("1 second");
 
           return yield* answer ? Effect.succeed("Noted.") : rateLimited;
         }).pipe(Effect.ensuring(Ref.update(running, (n) => n - 1)));
@@ -511,30 +550,34 @@ it.effect.prop(
 
         const sent = Array.map(answers, (_, n) => `Message ${n}`);
 
-        yield* Effect.forEach(sent, (text) => settled(thread.id, text), {
-          concurrency: "unbounded",
-        });
+        // A yield between two, so some are sent while a turn starts, asks the model or ends.
+        yield* Effect.forEach(sent, (text) =>
+          Effect.andThen(post(thread.id, text), Effect.yieldNow),
+        );
 
+        const outcomes = yield* allEnded(thread.id);
         const history = yield* threads.history(thread.id);
+        const prompts = yield* (yield* ScriptedModel.Service).prompts;
 
         assert.strictEqual(yield* Ref.get(most), Math.min(answers.length, 1));
-        assert.sameMembers(
+        // In the order sent, each read by a step: a prompt ends with the newest it was asked for.
+        assert.deepStrictEqual(
           Array.map(
             Array.filter(history, ({ author }) => Author.guards.You(author)),
             textOf,
           ),
           sent,
         );
-        assert.strictEqual(
-          Array.filter(history, ({ author }) => Author.guards.Agent(author)).length,
-          Array.filter(answers, Boolean).length,
+        assert.isTrue(Array.every(prompts, ({ content }) => content.at(-1)?.role === "user"));
+        assert.deepStrictEqual(
+          Array.last(Array.flatMap(prompts, said)),
+          Option.map(Array.last(sent), (text) => ["user", text]),
         );
-
-        const turns = yield* (yield* ThreadStore.Service).turns(thread.id);
-
-        assert.sameMembers(
-          Array.map(turns, outcome),
-          Array.map(answers, (answer) => (answer ? "done " : "failed limited")),
+        assert.deepStrictEqual(
+          outcomes,
+          Array.map(Array.take(answers, prompts.length), (answer) =>
+            answer ? "done " : "failed limited",
+          ),
         );
       }).pipe(Effect.provide(threadsWith(Array.map(answers, tracked))));
     }),
@@ -786,7 +829,7 @@ it.effect(
 );
 
 it.effect(
-  "on start, ends a turn left running as interrupted without asking again, and runs queued ones in order",
+  "on start, ends a turn left running as interrupted without asking again, and answers the queued ones in order",
   () =>
     Effect.gen(function* () {
       const store = yield* ThreadStore.Service;
@@ -836,8 +879,7 @@ it.effect(
       // goodbots starts again at noon, after the last run left these turns.
       yield* TestClock.setTime(DateTime.toEpochMillis(noon));
 
-      // Your next message queues behind the resumed turns, so its reply means they are done.
-      yield* settled(flights.id, "Fourth").pipe(Effect.provide(Threads.layer));
+      yield* allEnded(flights.id).pipe(Effect.provide(Threads.layer));
 
       const turns = yield* store.turns(flights.id);
 
@@ -847,21 +889,17 @@ it.effect(
 
       assert.deepStrictEqual(
         Array.map(turns, ({ status }) => status),
-        ["interrupted", "done", "done", "done"],
+        ["interrupted", "done"],
       );
-      assert.deepStrictEqual(
-        Array.map(replies, (reply) => [reply.turnId, textOf(reply)]),
-        Array.zip(
-          Array.map(Array.drop(turns, 1), ({ id }) => id),
-          ["Two", "Three", "Four"],
-        ),
-      );
-      assert.strictEqual((yield* (yield* ScriptedModel.Service).prompts).length, 3);
-    }).pipe(
-      Effect.provide(
-        servicesWith([Effect.succeed("Two"), Effect.succeed("Three"), Effect.succeed("Four")]),
-      ),
-    ),
+      const [prompt] = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.deepStrictEqual(Array.map(replies, textOf), ["Both."]);
+      assert.deepStrictEqual(Array.drop(said(prompt), 1), [
+        ["user", "First"],
+        ["user", "Second"],
+        ["user", "Third"],
+      ]);
+    }).pipe(Effect.provide(servicesWith([Effect.succeed("Both.")]))),
 );
 
 it.effect("stops the running turn and the ones queued behind it", () => {
@@ -1744,6 +1782,9 @@ it.effect(
             told,
           );
 
+          yield* store.advance(turnId, Event.cases.Start.make({}));
+          yield* store.advance(turnId, Event.cases.Finish.make({}));
+
           yield* store.append(
             Message.make({
               ...told,
@@ -2120,6 +2161,9 @@ it.effect(
       const threads = yield* Threads.Service;
       const store = yield* ThreadStore.Service;
       const projects = yield* ProjectStore.Service;
+
+      // The summary below is stored at noon.
+      yield* TestClock.setTime(DateTime.toEpochMillis(noon));
 
       yield* projects.add(rio, {
         activityId: ActivityId.fromUuid(uuid(1)),
@@ -4164,4 +4208,180 @@ it.effect("counts no summary among a turn's steps", () =>
       ),
     ),
   ),
+);
+
+it.effect(
+  "reads the messages you send while the agent works at its next step, after that step's results, and answers them once, in the same turn, though you send one again",
+  () => {
+    const first = paused(Effect.succeed({ tool: "Book", params: { name: "Sofi" } }));
+    const second = paused(Effect.succeed("Sofi has a window seat in the morning."));
+
+    return Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* startFlights;
+      const { turnId } = yield* post(thread.id, "Book Sofi");
+
+      yield* first.asked;
+      const window = yield* post(thread.id, "By the window.");
+      yield* post(thread.id, "And in the morning.");
+      yield* first.goOn;
+      yield* second.asked;
+
+      // Sent again, as after an answer that got lost: the turn that read it has it, and no other starts.
+      const again = yield* threads.post(thread.id, window.id, "By the window.");
+
+      assert.deepStrictEqual([again.id, again.turnId], [window.id, turnId]);
+
+      yield* second.goOn;
+
+      assert.deepStrictEqual(yield* allEnded(thread.id), ["done "]);
+
+      const history = yield* threads.history(thread.id);
+      const prompts = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.deepStrictEqual(said(prompts[1]), [
+        ["system", ""],
+        ["user", "Book Sofi"],
+        ["assistant", ""],
+        ["tool", ""],
+        ["user", "By the window."],
+        ["user", "And in the morning."],
+      ]);
+      assert.deepStrictEqual(transcript(history), [
+        ["You", "Book Sofi"],
+        ["Agent", ""],
+        ["You", "By the window."],
+        ["You", "And in the morning."],
+        ["Agent", "Sofi has a window seat in the morning."],
+      ]);
+      assert.isTrue(Array.every(history, (message) => message.turnId === turnId));
+      assert.lengthOf(prompts, 2);
+    }).pipe(Effect.provide(threadsWith([first.reply, second.reply], booking)));
+  },
+);
+
+it.effect.each([
+  { case: "answers", ends: Effect.succeed("Booked."), turn: "done ", said: ["assistant"] },
+  { case: "fails", ends: rateLimited, turn: "failed limited", said: [] },
+])(
+  "answers a message you send during a turn's last step in a turn of its own, when that step $case",
+  ({ ends, turn, said: between }) => {
+    const only = paused(ends);
+
+    return Effect.gen(function* () {
+      const thread = yield* startFlights;
+
+      yield* post(thread.id, "Book Sofi");
+      yield* only.asked;
+      yield* post(thread.id, "By the window.");
+      yield* only.goOn;
+
+      assert.deepStrictEqual(yield* allEnded(thread.id), [turn, "done "]);
+
+      const prompts = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.lengthOf(prompts, 2);
+      assert.deepStrictEqual(
+        Array.map(prompts[1]?.content ?? [], ({ role }) => role),
+        ["system", "user", ...between, "user"],
+      );
+    }).pipe(Effect.provide(threadsWith([only.reply, Effect.succeed("Window it is.")])));
+  },
+);
+
+it.effect(
+  "leaves a message for a turn of its own when the running one has only its last step",
+  () => {
+    const first = paused(Effect.succeed({ tool: "Book", params: { name: "Sofi" } }));
+
+    return Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: sofi.id, title: "Flights" });
+
+      yield* post(thread.id, "Book Sofi");
+      yield* first.asked;
+      yield* post(thread.id, "By the window.");
+      yield* first.goOn;
+
+      assert.deepStrictEqual(yield* allEnded(thread.id), ["done ", "done "]);
+
+      const [, last, own] = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.notInclude(JSON.stringify(last), "By the window.");
+      assert.deepStrictEqual(Array.last(said(own)), Option.some(["user", "By the window."]));
+    }).pipe(
+      Effect.provide(
+        threadsAmong(
+          [sofi],
+          [first.reply, Effect.succeed("Booked."), Effect.succeed("Window it is.")],
+          booking,
+        ),
+      ),
+    );
+  },
+);
+
+it.effect("has the next model read what you sent while the one before it failed", () => {
+  const first = paused(rateLimited);
+
+  return Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: juli.id, title: "Flights" });
+
+    yield* post(thread.id, "Book Sofi");
+    yield* first.asked;
+    yield* post(thread.id, "By the window.");
+    yield* first.goOn;
+
+    assert.deepStrictEqual(yield* allEnded(thread.id), ["done "]);
+
+    const [, second] = yield* (yield* ScriptedModel.Service).prompts;
+
+    assert.deepStrictEqual(Array.drop(said(second), 1), [
+      ["user", "Book Sofi"],
+      ["user", "By the window."],
+    ]);
+  }).pipe(Effect.provide(threadsAmong([juli], [first.reply, Effect.succeed("Noted.")], booking)));
+});
+
+it.effect(
+  "keeps a message you send while a step asks you for the turn that waits, and reads it after what you decide",
+  () => {
+    const first = paused(Effect.succeed({ tool: "Book", params: { name: "Sofi" } }));
+
+    return Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const store = yield* ThreadStore.Service;
+      const model = yield* ScriptedModel.Service;
+      const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
+      const { turnId } = yield* post(thread.id, "Book Sofi");
+
+      yield* first.asked;
+      yield* post(thread.id, "By the window.");
+      yield* first.goOn;
+
+      // The message's own turn is gone once the waiting one has it.
+      yield* threads.follow.pipe(
+        Stream.mapEffect(() => store.turns(thread.id)),
+        Stream.filter((turns) => turns.length === 1 && turns[0]?.status === "waiting"),
+        Stream.runHead,
+      );
+
+      assert.lengthOf(yield* model.prompts, 1);
+
+      yield* approveAll;
+      yield* ended(thread.id, turnId);
+
+      const prompts = yield* model.prompts;
+
+      assert.lengthOf(prompts, 2);
+      assert.deepStrictEqual(
+        Array.map(prompts[1]?.content ?? [], ({ role }) => role),
+        ["system", "user", "assistant", "tool", "user"],
+      );
+    }).pipe(
+      Effect.provide(Threads.layer),
+      Effect.provide(carefulWith([first.reply, Effect.succeed("Window it is.")])),
+    );
+  },
 );
