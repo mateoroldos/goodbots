@@ -21,8 +21,10 @@ import { Event, Trigger, Turn, TurnId, unfinishedStatuses } from "@goodbots/doma
 import {
   Array,
   Cause,
+  Clock,
   Context,
   DateTime,
+  Duration,
   Effect,
   Equal,
   ExecutionPlan,
@@ -237,6 +239,8 @@ interface Snapshot {
   readonly listed: ReadonlyArray<ToolSource.Listed>;
   /** What a model cut short had written, until a step is stored: the next model may write its own reply instead. */
   readonly unkept: Ref.Ref<string>;
+  /** When the models were last asked for the step the turn is on, in milliseconds, and how often again. */
+  readonly asked: Ref.Ref<{ readonly at: number; readonly waited: number }>;
 }
 
 /** The agent's steps in a turn, oldest first, summaries left out. */
@@ -387,6 +391,7 @@ export const layer = Layer.effect(
           install,
           listed,
           unkept: yield* Ref.make(""),
+          asked: yield* Ref.make({ at: 0, waited: 0 }),
         };
       });
 
@@ -792,6 +797,7 @@ export const layer = Layer.effect(
       yield* store.append(stored);
 
       yield* Ref.set(snapshot.unkept, "");
+      yield* Ref.set(snapshot.asked, { at: yield* Clock.currentTimeMillis, waited: 0 });
 
       yield* Effect.forEach(asked, ({ id, name, params, ruling }) => {
         const request: Types.Mutable<Approvals.Request> = {
@@ -911,19 +917,52 @@ export const layer = Layer.effect(
         return yield* reply(yield* snapshotOf(thread, turnId, agentRead));
       }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
 
-    /** The turn's next steps, from those stored, with the agent's models in turn. */
+    /**
+     * The turn's next steps, from those stored, with the agent's models in turn. When the last one fails too, for a
+     * reason that may pass, the turn waits, then asks them all again.
+     */
+    const askModels: (
+      snapshot: Snapshot,
+    ) => Effect.Effect<"done" | "waiting", Exclude<TurnError, AgentNotFound>> = Effect.fnUntraced(
+      function* (snapshot: Snapshot) {
+        const now = yield* Clock.currentTimeMillis;
+
+        yield* Ref.update(snapshot.asked, ({ waited }) => ({ at: now, waited }));
+
+        return yield* answer(snapshot).pipe(
+          // The next model answers when one fails; a turn fails only when the last one does.
+          Effect.withExecutionPlan(
+            ExecutionPlan.make(
+              ...Array.map(models.chain(modelsOf(snapshot.agent, snapshot.install)), (provide) => ({
+                provide,
+                while: Failures.providerFailed,
+              })),
+            ),
+          ),
+          Effect.catch((error) =>
+            Effect.gen(function* () {
+              const { at, waited } = yield* Ref.get(snapshot.asked);
+              const took = Duration.millis((yield* Clock.currentTimeMillis) - at);
+              const wait = Failures.waitAfter(error, { waited, took });
+
+              if (Option.isNone(wait)) {
+                return yield* error;
+              }
+
+              yield* Ref.set(snapshot.asked, { at, waited: waited + 1 });
+              yield* Effect.sleep(wait.value);
+
+              return yield* askModels(snapshot);
+            }),
+          ),
+        );
+      },
+    );
+
+    /** The turn's reply, or as much of it as was written. */
     const reply = (snapshot: Snapshot) =>
       // The draft goes once the reply is stored, or the turn ends without one.
-      answer(snapshot).pipe(
-        // The next model answers when one fails; a turn fails only when the last one does.
-        Effect.withExecutionPlan(
-          ExecutionPlan.make(
-            ...Array.map(models.chain(modelsOf(snapshot.agent, snapshot.install)), (provide) => ({
-              provide,
-              while: Failures.providerFailed,
-            })),
-          ),
-        ),
+      askModels(snapshot).pipe(
         // No model wrote a reply after it, so what you saw stays.
         Effect.onError(() =>
           Effect.flatMap(Ref.get(snapshot.unkept), (text) =>

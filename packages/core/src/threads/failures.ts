@@ -3,7 +3,7 @@ import type { ThreadNotFound } from "@goodbots/domain/thread";
 import { ThreadId } from "@goodbots/domain/thread";
 import { Event } from "@goodbots/domain/turn";
 import type { TurnFailure } from "@goodbots/domain/turn";
-import { Cause, Match, Option, Schema } from "effect";
+import { Array, Cause, Duration, Match, Option, Schema } from "effect";
 import { AiError } from "effect/ai";
 
 export class TurnFailed extends Schema.TaggedError<TurnFailed, { readonly brand: unique symbol }>()(
@@ -66,5 +66,41 @@ export const overflowed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
 /** Whether the next model should answer: its provider failed, not a tool, which would fail the next model too. */
 export const providerFailed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
   Schema.is(TurnFailed)(error) && !toolReasons.has(error.reason._tag);
+
+/** How long to wait before each time in a row the models are asked again. */
+const waits = Array.map([1, 3, 9], Duration.seconds);
+
+/** The longest a provider may have goodbots wait: past it the turn fails, and you decide. */
+const longest = Duration.minutes(1);
+
+/** An ask that took this long isn't repeated: a provider that sends nothing holds it for five minutes, Bun's limit. */
+const tooSlow = Duration.minutes(4);
+
+/**
+ * How long to wait before asking the models again for a step, once `error` failed the last of them: none unless its
+ * provider was busy, broke or dropped the connection. The models were asked again `waited` times, and last `took` this long.
+ */
+export const waitAfter = (
+  error: TurnError,
+  { waited, took }: { readonly waited: number; readonly took: Duration.Duration },
+) => {
+  if (
+    !Schema.is(TurnFailed)(error) ||
+    !error.reason.isRetryable ||
+    providerFailure(error.reason) === "refused" ||
+    Duration.isGreaterThanOrEqualTo(took, tooSlow)
+  ) {
+    return Option.none();
+  }
+
+  const asked = Schema.is(AiError.RateLimitError)(error.reason)
+    ? error.reason.retryAfter
+    : undefined;
+
+  return Array.get(waits, waited).pipe(
+    Option.map((wait) => Duration.max(wait, asked ?? Duration.zero)),
+    Option.filter(Duration.isLessThanOrEqualTo(longest)),
+  );
+};
 
 export * as Failures from "./failures.ts";

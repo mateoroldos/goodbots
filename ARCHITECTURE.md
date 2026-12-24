@@ -25,6 +25,7 @@ Domain and core never import SQL, git, a model SDK or a provider's client.
 - The server is the only writer of the database: a second goodbots on the same one refuses to start. The workspace's files you can also edit, and commit, yourself. Every client goes through core in that process: the web app through remote functions, agents goodbots doesn't run through MCP at `/mcp`, the CLI and integrations through `/api`. `/mcp` and `/api` take the bearer token in `GOODBOTS_API_TOKEN`.
 - Each thread runs one turn at a time. A message that arrives during a turn joins it at the agent's next step, or once you decide when it waits on you. One that arrives as the turn takes its last step starts the next turn.
 - A turn runs on when the page that sent it closes; it ends interrupted only when you stop it or goodbots stops, and keeps what the agent had written.
+- When the last model in an agent's list fails for a reason that may pass, the turn waits a little and asks them all again, from the steps stored: goodbots itself never runs a call twice.
 - Schedules live in the database and run inside the server.
 - Connections sit behind ports, so one that needs its own process can move out without changing core.
 
