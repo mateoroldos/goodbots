@@ -6,6 +6,7 @@
   import ActivityLine from "#lib/activity/ActivityLine.svelte";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { byDay } from "#lib/activity/days.ts";
+  import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import { showMore } from "#lib/page/show-more.ts";
   import { clock } from "#lib/time/clock.ts";
 
@@ -57,11 +58,13 @@
 </script>
 
 {#if shown.lines.length === 0}
-  <p class="text-muted-foreground">
-    {unasked
-      ? "What agents change outside goodbots without asking you shows here, whether or not it worked."
-      : "What you and your agents change shows here."}
-  </p>
+  {#if unasked}
+    <p class="text-sm text-muted-foreground">
+      What agents change outside goodbots without asking you shows here, whether or not it worked.
+    </p>
+  {:else}
+    <EmptyScreen>What you and your agents change shows here, with who did it and when.</EmptyScreen>
+  {/if}
 {/if}
 
 {#each byDay(shown.lines, clock.now) as [day, lines] (day)}

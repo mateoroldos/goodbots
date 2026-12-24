@@ -9,14 +9,16 @@
   import PageTitle from "#lib/page/PageTitle.svelte";
   import { clock } from "#lib/time/clock.ts";
 
+  const newest = { count: 1, unasked: false };
   const newestUnasked = { count: 1, unasked: true };
 
   const dayStart = $derived(midnight(clock.now));
 
   // Before the read below, so a change while it loads reads it again.
-  afterActivity(() => [countSince(dayStart), activity(newestUnasked)]);
+  afterActivity(() => [countSince(dayStart), activity(newest), activity(newestUnasked)]);
 
   const today = $derived(await countSince(dayStart));
+  const hasAny = $derived((await activity(newest)).lines.length > 0);
   const hasUnasked = $derived((await activity(newestUnasked)).lines.length > 0);
 </script>
 
@@ -25,7 +27,9 @@
 <PageColumn>
   <div class="grid gap-2">
     <Headline>
-      {#if today === 0}
+      {#if !hasAny}
+        Nothing has happened yet
+      {:else if today === 0}
         Nothing happened today
       {:else if today === 1}
         One thing happened today
