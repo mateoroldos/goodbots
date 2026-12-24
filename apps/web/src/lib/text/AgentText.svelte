@@ -9,4 +9,4 @@
 
 <!-- On one line: the text keeps its spaces, so any here would show. -->
 <!-- prettier-ignore -->
-<bdi {dir}>{#each pieces as piece, index (index)}{#if piece.apart}<bdi>{piece.text}</bdi>{:else}{piece.text}{/if}{/each}</bdi>
+<span {dir}>{#each pieces as piece, index (index)}{#if piece.apart}<bdi>{piece.text}</bdi>{:else}{piece.text}{/if}{/each}</span>
