@@ -129,14 +129,20 @@ const RuleWord = Schema.String.check(
   Schema.isPattern(new RegExp(`^(${Array.join(Rule.literals, "|")})$`, "i")),
 );
 
-/** Whether a line's value is a rule, in any case, or a block or list with one somewhere in it. */
-const holdsRule: Predicate.Predicate<unknown> = Schema.is(
+/**
+ * Whether a line's value is a rule, in any case, or a block or list with one somewhere in it. It never ends for a block
+ * that holds itself.
+ */
+export const holdsRule: Predicate.Predicate<unknown> = Schema.is(
   Schema.Union([
     RuleWord,
     Lines.check(Schema.makeFilter((lines) => Array.some(Record.values(lines), holdsRule))),
     Schema.Array(Schema.Unknown).check(Schema.makeFilter((items) => Array.some(items, holdsRule))),
   ]),
 );
+
+/** Whether a line's name is `rules`, or a near miss such as `Rules` or `rule`. */
+export const isRulesName = (name: string) => /^rules?$/i.test(name);
 
 const decodeFace = Schema.decodeUnknownEffect(
   Schema.Struct({ face: Schema.optionalKey(Schema.Unknown) }),
@@ -220,7 +226,7 @@ const parse = (id: AgentId, content: string) =>
     const misplaced = Array.findFirst(
       lines,
       ([name, value]) =>
-        (!known.includes(name) && (/^rules?$/i.test(name) || holdsRule(value))) ||
+        (!known.includes(name) && (isRulesName(name) || holdsRule(value))) ||
         (name === "face" && holdsRule(value)),
     );
 

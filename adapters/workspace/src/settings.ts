@@ -31,6 +31,9 @@ export const file = "goodbots.yaml";
 /** The format this goodbots writes. A file with a later one is read as far as this goodbots knows it. */
 const version = 1;
 
+/** The settings that take a word, so one that is also a rule, as in `titleModel: never`, is no lost rule. */
+const takesWord = new Set(["version", "model", "titleModel"]);
+
 const decodeModel = Schema.decodeUnknownOption(Model);
 
 /** `off`, or models as `model` names them. */
@@ -121,10 +124,14 @@ const parse = (text: string) => {
     isScalar(key)
       ? Result.succeed({
           name: `${key.value}`,
-          // Reading a value throws for an alias to nothing, or for more aliases than a file of settings has.
-          value: Option.liftThrowable(() =>
-            decodeValue(isNode(value) ? value.toJS(document) : value),
-          )(),
+          // Throws for an alias to nothing, for more aliases than a file of settings has, or for a block that holds itself.
+          value: Option.liftThrowable(() => {
+            const read = decodeValue(isNode(value) ? value.toJS(document) : value);
+
+            JSON.stringify(read);
+
+            return read;
+          })(),
           line: key.range ? lines.linePos(key.range[0]).line : undefined,
         })
       : Result.failVoid,
@@ -136,6 +143,19 @@ const parse = (text: string) => {
     Option.flatMap(firstOf("version"), ({ value }) => Option.flatMap(value, decodeVersion)),
     (written) => written > version,
   );
+
+  // Rules under another name, as `Rules:`, or outside their block, as a tool's line without its indent. A later format
+  // may use the same words for settings of its own.
+  const isStray = ({ name, value }: (typeof fields)[number]) => {
+    const written = Option.getOrUndefined(value);
+
+    return (
+      !isLater &&
+      name !== "rules" &&
+      !(takesWord.has(name) && String.isString(written)) &&
+      (WorkspaceAgents.isRulesName(name) || WorkspaceAgents.holdsRule(written))
+    );
+  };
 
   // The first `rules` block as written: a pointer to another block isn't read, so it gets a warning rather than no
   // rules.
@@ -218,6 +238,12 @@ const parse = (text: string) => {
   const problemWith = (field: (typeof fields)[number]) => {
     const { name, value } = field;
 
+    if (isStray(field)) {
+      return Option.some(
+        "it looks like it holds rules, and goodbots reads them only in the block `rules:`, so every tool asks",
+      );
+    }
+
     if (Option.exists(firstOf(name), (first) => first !== field)) {
       return Option.some("it is set twice: the first one applies");
     }
@@ -289,7 +315,7 @@ const parse = (text: string) => {
     isModelOpen: Option.isNone(firstOf("model")),
     model: Option.map(model, (names) => (String.isString(names) ? Array.of(names) : names)),
     rules:
-      isWhole && isDefaultRead
+      isWhole && isDefaultRead && !Array.some(fields, isStray)
         ? Record.fromEntries(Array.map(ruleLines, ({ tool }) => [tool, strictest(tool)]))
         : unreadable,
     warnings: [...warnings, ...unnamed, ...faulty],
