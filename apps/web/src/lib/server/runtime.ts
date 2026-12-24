@@ -2,7 +2,7 @@ import { error } from "@sveltejs/kit";
 import { getRequestEvent } from "$app/server";
 import type { Context } from "effect";
 import type { Layer } from "effect";
-import { Cause, Effect, Exit, ManagedRuntime, Result, Schedule, Stream } from "effect";
+import { Cause, Effect, Exit, ManagedRuntime, Result, Schedule, Semaphore, Stream } from "effect";
 import { Core } from "./core.ts";
 import { Mcp } from "./mcp.ts";
 
@@ -13,6 +13,8 @@ type Runtime = ManagedRuntime.ManagedRuntime<Services, Layer.Error<typeof Core.l
 declare global {
   /** Kept on `globalThis` so a dev reload of this module replaces the runtime instead of starting a second one. */
   var goodbotsRuntime: Runtime | undefined;
+  /** Lets one start run at a time: two quick dev reloads would otherwise open the database twice. */
+  var goodbotsStarts: Semaphore.Semaphore | undefined;
   /** Aborted as the runtime starts to stop, so live streams on it end instead of waiting on services it closes. */
   var goodbotsStopping: AbortController | undefined;
   /** Built with the runtime, and disposed before it. */
@@ -51,8 +53,10 @@ const install = (runtime: Runtime, context: Context.Context<Services>) => {
  * Builds core's one runtime for this process, replacing any earlier one, and disposes it when the server shuts down.
  * Built eagerly, so a broken config or database stops the server at start instead of failing the first request.
  */
-export const start = () =>
-  Effect.runPromise(
+export const start = () => {
+  const starts = (globalThis.goodbotsStarts ??= Semaphore.makeUnsafe(1));
+
+  return Effect.runPromise(
     Effect.gen(function* () {
       if (globalThis.goodbotsRuntime === undefined) {
         const services = yield* Effect.context<never>();
@@ -67,8 +71,9 @@ export const start = () =>
       const context = yield* Effect.promise(() => runtime.context());
 
       install(runtime, context);
-    }),
+    }).pipe(Semaphore.withPermit(starts)),
   );
+};
 
 const current = () => {
   const runtime = globalThis.goodbotsRuntime;

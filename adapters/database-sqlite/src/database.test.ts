@@ -367,6 +367,27 @@ it.effect(
     }),
 );
 
+it.effect("refuses a database another goodbots has open, until that one closes", () =>
+  Effect.gen(function* () {
+    const folder = yield* Effect.acquireRelease(
+      Effect.promise(() => mkdtemp(join(tmpdir(), "goodbots-"))),
+      (path) => Effect.promise(() => rm(path, { recursive: true })),
+    );
+
+    const filename = join(folder, "goodbots.sqlite");
+    const open = Layer.build(SqliteDatabase.layer({ filename }));
+
+    const second = yield* Effect.scoped(Effect.andThen(open, Effect.exit(Effect.scoped(open))));
+
+    assert.deepStrictEqual(
+      second,
+      Exit.die(new Error(`Another goodbots is running on ${filename}. Stop it first.`)),
+    );
+
+    yield* Effect.scoped(open);
+  }),
+);
+
 it.effect("counts each change written with its activity, and not one refused", () =>
   Effect.gen(function* () {
     const projects = yield* ProjectStore.Service;
