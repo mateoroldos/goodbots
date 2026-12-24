@@ -8,10 +8,13 @@
   import type { RuleChange } from "@goodbots/domain/rule";
   import { ruleWords, toolGroups } from "#lib/agents/tool-groups.ts";
   import PageSection from "#lib/page/PageSection.svelte";
+  import AgentText from "#lib/text/AgentText.svelte";
 
   let { agent }: { agent: { readonly id: string; readonly name: string } } = $props();
 
-  const groups = $derived(toolGroups((await agentTools(agent.id)) ?? []));
+  const read = $derived(await agentTools(agent.id));
+  const groups = $derived(toolGroups(read?.tools ?? []));
+  const faults = $derived(read?.faults ?? []);
 
   async function change(change: RuleChange) {
     try {
@@ -35,6 +38,16 @@
 </script>
 
 <PageSection title="What {agent.name} can use">
+  {#if faults.length > 0}
+    <div class="grid gap-1 py-2.5 text-sm wrap-anywhere">
+      <p>goodbots can't read the rules in goodbots.yaml, so tools ask first until you fix it:</p>
+      <ul class="grid gap-1 text-muted-foreground">
+        {#each faults as fault, index (index)}
+          <li><AgentText text={fault} /></li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
   <ul class="divide-y text-sm">
     {#each groups as { kind, title, tools } (kind)}
       {@const Icon = icons[kind]}

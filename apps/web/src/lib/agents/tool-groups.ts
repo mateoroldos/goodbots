@@ -1,4 +1,6 @@
 import type { Rule } from "@goodbots/domain/rule";
+import type { Warning } from "@goodbots/domain/settings";
+import { readable } from "#lib/text/agent-text.ts";
 
 /** A tool as an agent's page reads it. */
 export interface Tool {
@@ -52,10 +54,6 @@ export const lineWords = (own: Rule | undefined, inherited: Rule) => {
 };
 
 const noteOf = ({ name, rule, install }: Tool) => {
-  if (install === "unreadable" && rule !== "never") {
-    return "goodbots.yaml's rules can't be read";
-  }
-
   if (install === "sets") {
     return "Set in goodbots.yaml";
   }
@@ -93,4 +91,27 @@ export const toolGroups = <T extends Tool>(
   };
 
   return [...known, other].filter(({ tools }) => tools.length > 0);
+};
+
+/** How many faults a page lists, and how much of each: a name in the file can be of any length. */
+const most = 5;
+const faultChars = 200;
+
+/** What in goodbots.yaml keeps its rules from being read, each as a sentence with its line. None when they can be. */
+export const ruleFaults = (warnings: ReadonlyArray<Warning>) => {
+  const faults = warnings.flatMap(({ field, line, message, hidesRules }) => {
+    if (!hidesRules) {
+      return [];
+    }
+
+    const place = [line && `line ${line}`, field].filter(Boolean).join(", ");
+    const said = place === "" ? message : `${place}: ${message}`;
+    const text = said.length > faultChars ? `${said.slice(0, faultChars)}…` : said;
+
+    return [readable(`${text.charAt(0).toUpperCase()}${text.slice(1)}`)];
+  });
+
+  const more = faults.length - most;
+
+  return more > 0 ? [...faults.slice(0, most), `${more} more, in the server log`] : faults;
 };

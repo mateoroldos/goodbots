@@ -15,6 +15,8 @@ export const Warning = Schema.Struct({
   /** The line it is on, counted from 1, when the file says. */
   line: Schema.UndefinedOr(Schema.Int),
   message: Schema.String,
+  /** Whether it may hold a rule goodbots can't tell, which makes the install's rules `unreadable`. */
+  hidesRules: Schema.Boolean,
 });
 
 export type Warning = typeof Warning.Type;

@@ -3,6 +3,7 @@ import { resolve } from "$app/paths";
 import { command, form, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { History } from "@goodbots/core/history";
+import { Settings } from "@goodbots/core/settings";
 import { Threads } from "@goodbots/core/threads";
 import { Versions } from "@goodbots/core/versions";
 import { Actor } from "@goodbots/domain/activity";
@@ -10,6 +11,7 @@ import { AgentDraft, AgentId, visible } from "@goodbots/domain/agent";
 import { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Schema, SchemaGetter } from "effect";
+import { ruleFaults } from "#lib/agents/tool-groups.ts";
 import { isFirstRun } from "#lib/first-run/is-first-run.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
@@ -43,13 +45,19 @@ export type ListedAgent = Awaited<ReturnType<typeof listAgents>>["agents"][numbe
 /**
  * The tools a thread has for an agent, with what the install has set up: each with its rule, its own line in the
  * agent's file and the rule it has without it, the service that runs it, and what goodbots.yaml has to do with the
- * rule. Nothing when no agent has this id.
+ * rule. `faults` says what keeps goodbots.yaml's rules from being read. Nothing when no agent has this id.
  */
 export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
   CoreRuntime.run(
-    Threads.Service.use((threads) => threads.tools(agentId)).pipe(
-      Effect.map(
-        Array.map(({ name, service, rule, own, inherited, by }) => ({
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const settings = yield* Settings.Service;
+
+      const tools = yield* threads.tools(agentId);
+      const { warnings } = yield* settings.current;
+
+      return {
+        tools: Array.map(tools, ({ name, service, rule, own, inherited, by }) => ({
           name,
           service,
           rule,
@@ -62,8 +70,9 @@ export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
             AgentFile: () => undefined,
           }),
         })),
-      ),
-    ),
+        faults: ruleFaults(warnings),
+      };
+    }),
     () => undefined,
   ),
 );
