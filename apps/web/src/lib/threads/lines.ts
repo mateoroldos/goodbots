@@ -159,7 +159,7 @@ const problemOf = ({ failure, failureDetail }: Turn) =>
     ),
     Match.when(
       "unreachable",
-      () => "The model's provider is down or unreachable. Send it again in a moment.",
+      () => "The model's provider is down or isn't answering. Send it again in a moment.",
     ),
     Match.when("agentMissing", () => "This thread's agent had no file goodbots could read."),
     Match.when(

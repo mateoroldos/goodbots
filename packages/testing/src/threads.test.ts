@@ -27,7 +27,9 @@ import { CommitId, Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import {
   Array,
+  Clock,
   DateTime,
+  Duration,
   Effect,
   Exit,
   Fiber,
@@ -99,6 +101,15 @@ const threadsWith = (
 
 const rateLimited = Effect.fail(
   AiError.make({ module: "test", method: "generateText", reason: new AiError.RateLimitError({}) }),
+);
+
+/** A failure that won't pass, so the turn doesn't ask again. */
+const outOfCredit = Effect.fail(
+  AiError.make({
+    module: "test",
+    method: "streamText",
+    reason: new AiError.QuotaExhaustedError({}),
+  }),
 );
 
 /** Anthropic's answer to a prompt longer than the model holds. */
@@ -541,7 +552,7 @@ it.effect.prop(
           // It takes a second, so the reply is stored later than the messages it read.
           yield* TestClock.adjust("1 second");
 
-          return yield* answer ? Effect.succeed("Noted.") : rateLimited;
+          return yield* answer ? Effect.succeed("Noted.") : outOfCredit;
         }).pipe(Effect.ensuring(Ref.update(running, (n) => n - 1)));
 
       yield* Effect.gen(function* () {
@@ -1379,7 +1390,7 @@ it.effect(
             cutAfter("Let me", new AiError.RateLimitError({})),
             Effect.succeed("Yes."),
             cutAfter("Let me", new AiError.RateLimitError({})),
-            cutAfter("Juli flies ", new AiError.RateLimitError({})),
+            cutAfter("Juli flies ", new AiError.QuotaExhaustedError({})),
           ],
         ),
       ),
@@ -1387,7 +1398,7 @@ it.effect(
 );
 
 it.effect.each([
-  { how: "fails", next: rateLimited, ends: "failed limited" },
+  { how: "fails", next: outOfCredit, ends: "failed limited" },
   { how: "writes nothing", next: Effect.succeed(""), ends: "failed emptyReply" },
 ])("keeps what a model cut short wrote when the next one $how", ({ next, ends }) =>
   Effect.gen(function* () {
@@ -1491,7 +1502,7 @@ it.effect("stores what a model cut short wrote once, with the call the next one 
             params: { text: "Sofi flies." },
             cut: new AiError.RateLimitError({}),
           }),
-          rateLimited,
+          outOfCredit,
         ],
       ),
     ),
@@ -1518,7 +1529,7 @@ it.effect(
           [
             cutAfter("Sofi flies ", new AiError.RateLimitError({})),
             Effect.succeed({ text: "Noted.", tool: "Remember", params: { text: "Sofi flies." } }),
-            rateLimited,
+            outOfCredit,
           ],
         ),
       ),
@@ -2617,12 +2628,38 @@ it.effect(
 const failingWith = (reason: AiError.AiErrorReason) =>
   Effect.fail(AiError.make({ module: "test", method: "streamText", reason }));
 
+const dropped = new AiError.NetworkError({
+  reason: "TransportError",
+  method: "POST",
+  url: "https://example.com",
+});
+
+const unreachable = failingWith(dropped);
+
+const overloaded = failingWith(new AiError.InternalProviderError({ description: "Overloaded" }));
+
+/** Waits until the thread's turn waits to ask again: its model wrote, failed, and nothing else is left to run. */
+const failedOnce = (threadId: ThreadId) =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+
+    yield* threads.follow.pipe(
+      Stream.filter(({ drafts }) => (drafts.get(threadId)?.text ?? "") === "Sofi flies "),
+      Stream.runHead,
+    );
+    yield* TestClock.adjust(0);
+  });
+
+/** Runs `effect` while time moves on, so no wait holds it up. */
+const hurried = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.raceFirst(effect, Effect.forever(TestClock.adjust("1 second")));
+
 it.effect("says why the model's provider failed a turn, in goodbots' words", () =>
   Effect.gen(function* () {
     const thread = yield* startFlights;
 
-    const turns = yield* Effect.forEach(["One", "Two", "Three", "Four"], (text) =>
-      settled(thread.id, text),
+    const turns = yield* hurried(
+      Effect.forEach(["One", "Two", "Three", "Four"], (text) => settled(thread.id, text)),
     );
 
     assert.deepStrictEqual(Array.map(turns, outcome), [
@@ -2636,15 +2673,199 @@ it.effect("says why the model's provider failed a turn, in goodbots' words", () 
       threadsWith([
         failingWith(new AiError.AuthenticationError({ kind: "InvalidKey" })),
         failingWith(new AiError.QuotaExhaustedError({})),
-        failingWith(
-          new AiError.NetworkError({
-            reason: "TransportError",
-            method: "POST",
-            url: "https://example.com",
-          }),
-        ),
-        failingWith(new AiError.InternalProviderError({ description: "Overloaded" })),
+        ...Array.replicate(unreachable, 4),
+        ...Array.replicate(overloaded, 4),
       ]),
+    ),
+  ),
+);
+
+/** Runs a turn of Booker's two models on `replies`: how it ended, and at which seconds each was asked for. */
+const askedFor = (replies: ReadonlyArray<Effect.Effect<ScriptedModel.Reply, AiError.AiError>>) => {
+  const at: Array<number> = [];
+
+  const noted = Array.map(replies, (reply) =>
+    Effect.andThen(
+      Effect.map(Clock.currentTimeMillis, (now) => at.push(now / 1000)),
+      reply,
+    ),
+  );
+
+  return Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
+    const turn = yield* hurried(settled(thread.id, "Is Sofi booked?"));
+
+    return [outcome(turn), at] as const;
+  }).pipe(Effect.provide(threadsAmong([booker], noted, booking)));
+};
+
+it.effect.each([
+  {
+    how: "after 1, 3 and 9 seconds",
+    asks: Array.replicate(overloaded, 8),
+    at: [0, 0, 1, 1, 4, 4, 13, 13],
+  },
+  {
+    how: "when the last one said to wait, up to a minute",
+    asks: Array.map([60, 60, 61, 61], (seconds) =>
+      failingWith(new AiError.RateLimitError({ retryAfter: Duration.seconds(seconds) })),
+    ),
+    at: [0, 0, 60, 60],
+  },
+  {
+    how: "unless one took minutes to fail",
+    asks: [Effect.andThen(Effect.sleep("5 minutes"), overloaded), overloaded],
+    at: [0, 300],
+  },
+])("asks every model again $how, then fails the turn", ({ asks, at }) =>
+  Effect.gen(function* () {
+    const [ended, asked] = yield* askedFor(asks);
+
+    assert.include(ended, "failed");
+    assert.notInclude(ended, "bug");
+    assert.deepStrictEqual(asked, at);
+  }),
+);
+
+it.effect("starts the waits over with each step stored", () =>
+  Effect.gen(function* () {
+    const booked = Effect.succeed({ tool: "Book", params: { name: "Sofi" } });
+
+    assert.deepStrictEqual(
+      yield* askedFor([
+        ...Array.replicate(overloaded, 4),
+        booked,
+        overloaded,
+        overloaded,
+        Effect.succeed("Yes."),
+      ]),
+      ["done ", [0, 0, 1, 1, 4, 4, 4, 5]],
+    );
+  }),
+);
+
+it.effect("asks again with what you sent while it waited, and stores the reply once", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const model = yield* ScriptedModel.Service;
+    const thread = yield* startFlights;
+
+    yield* post(thread.id, "Is Sofi booked?");
+    yield* failedOnce(thread.id);
+    yield* post(thread.id, "And Juli?");
+    yield* TestClock.adjust("1 second");
+
+    assert.deepStrictEqual(yield* allEnded(thread.id), ["done "]);
+    assert.deepStrictEqual(Array.drop(said((yield* model.prompts)[1]), 1), [
+      ["user", "Is Sofi booked?"],
+      ["user", "And Juli?"],
+    ]);
+    assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+      ["You", "Is Sofi booked?"],
+      ["You", "And Juli?"],
+      ["Agent", "Both fly on Tuesday."],
+    ]);
+  }).pipe(
+    Effect.provide(
+      threadsWith([cutAfter("Sofi flies ", dropped), Effect.succeed("Both fly on Tuesday.")]),
+    ),
+  ),
+);
+
+it.effect("stops at once while it waits to ask again, keeping what the agent wrote", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+
+    yield* post(thread.id, "Is Sofi booked?");
+    yield* failedOnce(thread.id);
+    yield* threads.stop(thread.id);
+
+    assert.deepStrictEqual(yield* allEnded(thread.id), ["interrupted "]);
+    assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+      ["You", "Is Sofi booked?"],
+      ["Agent", "Sofi flies"],
+    ]);
+  }).pipe(Effect.provide(threadsWith([cutAfter("Sofi flies ", dropped)]))),
+);
+
+it.effect("tells the model it asks again that a call cut off while it ran may have run", () => {
+  const ran: Array<string> = [];
+
+  const stuck = Layer.effect(
+    Steps.Service,
+    Effect.map(Booking, (ready) =>
+      Steps.Service.of({
+        stream: ({ policy, prompt, last }) => Steps.streamWith(ready, policy)(prompt, last),
+        call: (_, call) => Steps.callWith(ready)(call),
+        tools: () => Effect.succeed([]),
+      }),
+    ),
+  ).pipe(
+    Layer.provide(
+      Booking.toLayer({
+        Book: ({ name }) =>
+          Effect.andThen(
+            Effect.sync(() => ran.push(name)),
+            Effect.never,
+          ),
+      }),
+    ),
+  );
+
+  return Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
+
+    assert.strictEqual(outcome(yield* hurried(settled(thread.id, "Book Sofi"))), "done ");
+
+    const [, again] = yield* (yield* ScriptedModel.Service).prompts;
+
+    const mayHaveRun =
+      "The turn stopped before this call had a result: it may not have run, or it may have. Check before you repeat it.";
+
+    assert.deepStrictEqual(ran, ["Sofi"]);
+    assert.deepStrictEqual(toolResults(yield* threads.history(thread.id)), [[true, mayHaveRun]]);
+    assert.deepStrictEqual(
+      Array.map(again?.content ?? [], ({ role }) => role),
+      ["system", "user", "assistant", "tool"],
+    );
+    assert.include(JSON.stringify(again), mayHaveRun);
+  }).pipe(
+    Effect.provide(
+      threadsAmong(
+        [Agent.make({ ...booker, model: "anthropic/claude-opus-5-5" })],
+        [
+          Effect.succeed({ tool: "Book", params: { name: "Sofi" }, cut: dropped }),
+          Effect.succeed("Check whether Sofi is booked."),
+        ],
+        stuck,
+      ),
+    ),
+  );
+});
+
+it.effect("asks you once about a call the model makes again after its connection dropped", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
+    const { turnId } = yield* post(thread.id, "Book Sofi");
+
+    yield* hurried(reached(thread.id, turnId, (status) => status === "waiting"));
+
+    assert.lengthOf(yield* (yield* ScriptedModel.Service).prompts, 2);
+    assert.lengthOf(yield* (yield* Approvals.Service).pending, 1);
+  }).pipe(
+    Effect.provide(
+      Threads.layer.pipe(
+        Layer.provideMerge(
+          carefulWith([
+            Effect.succeed({ tool: "Book", params: { name: "Sofi" }, cut: dropped }),
+            Effect.succeed({ tool: "Book", params: { name: "Sofi" } }),
+          ]),
+        ),
+      ),
     ),
   ),
 );
@@ -4181,7 +4402,7 @@ it.effect("stores nothing of a call its rules held back when its step fails part
             Effect.succeed({
               tool: "Book",
               params: { name: "Sofi" },
-              cut: new AiError.RateLimitError({}),
+              cut: new AiError.QuotaExhaustedError({}),
             }),
           ]),
         ),
@@ -4213,7 +4434,7 @@ it.effect("says the tool didn't run for a call that a failed last step made", ()
             params: { name: "Sofi" },
             cut: new AiError.RateLimitError({}),
           }),
-          rateLimited,
+          outOfCredit,
         ],
         booking,
       ),
@@ -4309,7 +4530,7 @@ it.effect(
 
 it.effect.each([
   { case: "answers", ends: Effect.succeed("Booked."), turn: "done ", said: ["assistant"] },
-  { case: "fails", ends: rateLimited, turn: "failed limited", said: [] },
+  { case: "fails", ends: outOfCredit, turn: "failed limited", said: [] },
 ])(
   "answers a message you send during a turn's last step in a turn of its own, when that step $case",
   ({ ends, turn, said: between }) => {
