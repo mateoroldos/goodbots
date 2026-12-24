@@ -105,22 +105,24 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
 
 /**
  * What changed in this run of goodbots, kept current while a page is open: every thread's revision, the reply each
- * agent is writing with what it does meanwhile, the threads whose agent is at work, and how many changes with activity were written. It takes no argument, so a tab holds one
- * connection for it, opened by the layout: Kit closes a live query's connection only once the browser collects it,
- * and the browser allows six per address. Sent at most every 100ms.
+ * agent is writing with what it does meanwhile, the threads whose agent is at work, how many changes with activity were
+ * written, and the agents' files that are broken. It takes no argument, so a tab holds one connection for it, opened by
+ * the layout: Kit closes a live query's connection only once the browser collects it, and the browser allows six per
+ * address. Sent at most every 100ms.
  */
 export const followInstall = query.live(() =>
   CoreRuntime.live(
     Effect.gen(function* () {
       const threads = yield* Threads.Service;
       const log = yield* ActivityLog.Service;
+      const agents = yield* Agents.Service;
 
-      return Stream.zipLatest(threads.follow, log.follow);
+      return Stream.zipLatestAll(threads.follow, log.follow, agents.followBroken);
     }).pipe(
       Stream.unwrap,
       Stream.buffer({ capacity: 1, strategy: "sliding" }),
       Stream.throttle({ cost: () => 1, units: 1, duration: "100 millis" }),
-      Stream.map(([{ run, revisions, drafts, working }, activity]) => ({
+      Stream.map(([{ run, revisions, drafts, working }, activity, broken]) => ({
         run,
         revisions: Object.fromEntries(revisions),
         // The first call running names what the agent does.
@@ -139,6 +141,7 @@ export const followInstall = query.live(() =>
         ),
         working: Array.fromIterable(working),
         activity,
+        broken,
       })),
     ),
     absurd,
@@ -156,8 +159,7 @@ export const startThread = form(
       Threads.Service.use((threads) => threads.startWith(input)),
       (failure) =>
         Match.valueTags(failure, {
-          AgentNotFound: () =>
-            invalid(issue.agentId("That agent's file is gone from the workspace.")),
+          AgentNotFound: () => invalid(issue.agentId("That agent has no file goodbots can read.")),
           ProjectNotFound: () => error(404, "That project doesn't exist."),
           MessageIdTaken: () => error(422, "This message's id belongs to another message."),
         }),
@@ -184,7 +186,7 @@ export const sendMessage = form(
         Match.valueTags(failure, {
           ThreadNotFound: () => error(404, "This thread doesn't exist."),
           AgentNotFound: () =>
-            invalid(issue.text("This thread's agent is gone from the workspace.")),
+            invalid(issue.text("This thread's agent has no file goodbots can read.")),
           MessageIdTaken: () => error(422, "This message's id belongs to another message."),
         }),
     ).then(() => conversation(threadId).refresh()),

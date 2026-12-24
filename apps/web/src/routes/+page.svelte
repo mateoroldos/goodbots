@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { afterNavigate } from "$app/navigation";
   import UnaskedToday from "#lib/activity/UnaskedToday.svelte";
+  import BrokenFiles from "#lib/agents/BrokenFiles.svelte";
   import NewAgentForm from "#lib/agents/NewAgentForm.svelte";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
@@ -15,7 +16,7 @@
 
   const threads = $derived(await listThreads());
 
-  const agents = $derived(await listAgents());
+  const { agents } = $derived(await listAgents());
 
   // Read again only as you come here: the box you write your first message in stays until it opens the thread.
   let isStarting = $state(untrack(() => isFirstRun({ agents, threads })));
@@ -36,6 +37,7 @@
     <div class="grid grid-cols-1 gap-8 max-sm:gap-6">
       {#if agents.length === 0}
         <Headline bind:ref={headline}>No agent works for you</Headline>
+        <BrokenFiles />
         <NewAgentForm />
       {:else}
         <Headline bind:ref={headline}>What should we work on?</Headline>

@@ -7,21 +7,27 @@ interface Read {
   readonly refresh: () => Promise<void>;
 }
 
+/** What of the install it follows. */
+interface Followed {
+  readonly run: string;
+  readonly activity: number;
+  readonly broken: ReadonlyArray<unknown>;
+}
+
 /**
  * Keeps `reads` current: reads each again when `followed` shows a change with activity, made anywhere, by you in
- * another tab, by an agent, or over MCP. Call it before the page reads them, so a change during them counts too.
- * After a restart the count starts over in a new run, so a different run counts as a change too. `followed` is the
- * tab's one connection, which the layout opens and keeps.
+ * another tab, by an agent, or over MCP, or an agent's file that broke or was fixed by hand. Call it before the page
+ * reads them, so a change during them counts too. After a restart the count starts over in a new run, so a different
+ * run counts as a change too. `followed` is the tab's one connection, which the layout opens and keeps.
  */
 export const afterActivity = (
   reads: () => ReadonlyArray<Read>,
-  followed: () => { readonly run: string; readonly activity: number } | undefined = () =>
-    followInstall().current,
+  followed: () => Followed | undefined = () => followInstall().current,
 ) => {
   const now = () => {
     const at = followed();
 
-    return at && `${at.run}/${at.activity}`;
+    return at && `${at.run}/${at.activity}/${JSON.stringify(at.broken)}`;
   };
 
   let seen = untrack(now);

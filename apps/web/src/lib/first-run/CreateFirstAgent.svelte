@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BrokenFiles from "#lib/agents/BrokenFiles.svelte";
   import NewAgentForm from "#lib/agents/NewAgentForm.svelte";
   import Headline from "#lib/page/Headline.svelte";
 </script>
@@ -10,4 +11,5 @@
   </p>
 </div>
 
+<BrokenFiles />
 <NewAgentForm />

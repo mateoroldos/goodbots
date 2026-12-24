@@ -9,7 +9,7 @@
   // The newest started: nothing stores when a thread was last used.
   const threads = $derived((await listThreads()).slice(0, 5));
 
-  const agents = $derived(await listAgents());
+  const { agents } = $derived(await listAgents());
   const projects = $derived(await listProjects());
 </script>
 

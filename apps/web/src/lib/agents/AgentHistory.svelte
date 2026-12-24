@@ -37,7 +37,7 @@
 
   /** The newest, as long as the agent has its file. */
   const inUse = $derived(
-    (await listAgents()).some(({ id }) => id === agentId) ? newest : undefined,
+    (await listAgents()).agents.some(({ id }) => id === agentId) ? newest : undefined,
   );
 
   let list = $state<HTMLElement>();

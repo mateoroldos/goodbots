@@ -37,7 +37,7 @@ export const unfinishedStatuses: ReadonlyArray<Status> = ["queued", "running", "
  * - `unreachable`: the provider is down, or the network is.
  * - `refused`: the provider refused the request for another reason, which `detail` gives.
  * - `emptyReply`: the agent answered with nothing.
- * - `agentMissing`: the thread's agent is gone from the workspace.
+ * - `agentMissing`: the thread's agent has no file goodbots can read.
  * - `modelUnknown`: the agent's model isn't one goodbots knows.
  * - `bug`: a bug in goodbots; the log has it.
  */

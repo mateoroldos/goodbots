@@ -5,7 +5,7 @@ import { afterActivity } from "./after-activity.svelte.ts";
 
 /** Follows a count that starts at 1, over a read that is `ready` when the page still has it, and gives how often it refreshed. */
 const following = (ready = false) => {
-  const install = $state({ run: "one", activity: 1 });
+  const install = $state({ run: "one", activity: 1, broken: new Array<string>() });
   let refreshes = 0;
 
   const stop = $effect.root(() =>
@@ -37,6 +37,10 @@ it("reads again after each change, and not before one", () => {
   // After a restart, the count can be the one it had.
   flushSync(() => (install.run = "two"));
   assert.strictEqual(refreshes(), 2);
+
+  // An agent's file, edited by hand.
+  flushSync(() => (install.broken = ["agents/randal.md"]));
+  assert.strictEqual(refreshes(), 3);
 
   stop();
 });
@@ -71,7 +75,7 @@ it("reads again what is left of an earlier visit when the page turns to it", () 
 
         return [{ ready: project === "lima", refresh: async () => void refreshed.push(project) }];
       },
-      () => ({ run: "one", activity: 1 }),
+      () => ({ run: "one", activity: 1, broken: [] }),
     ),
   );
 

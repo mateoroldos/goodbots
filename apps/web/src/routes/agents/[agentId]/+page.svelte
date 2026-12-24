@@ -6,6 +6,7 @@
   import AgentThreads from "#lib/agents/AgentThreads.svelte";
   import AgentTools from "#lib/agents/AgentTools.svelte";
   import AgentVersions from "#lib/agents/AgentVersions.svelte";
+  import BrokenFiles from "#lib/agents/BrokenFiles.svelte";
   import { agentInstructions, agentTools, listAgents } from "#lib/agents/agents.remote.ts";
   import Dock from "#lib/page/Dock.svelte";
   import Headline from "#lib/page/Headline.svelte";
@@ -19,7 +20,7 @@
   // change while they load counts.
   afterActivity(() => [agentInstructions(agentId), agentTools(agentId)]);
 
-  const agent = $derived((await listAgents()).find(({ id }) => id === agentId));
+  const agent = $derived((await listAgents()).agents.find(({ id }) => id === agentId));
 </script>
 
 <PageTitle title={agent?.name ?? agentId} />
@@ -33,16 +34,15 @@
         class="size-14 rounded-lg"
         letter="font-serif text-3xl font-normal"
       />
-      <hgroup class="grid min-w-0 flex-1 gap-1">
-        <Headline>{agent?.name ?? agentId}</Headline>
-        {#if !agent}
-          <p class="text-sm text-muted-foreground">
-            No file in the workspace has this name: renamed or removed.
-          </p>
-        {/if}
-      </hgroup>
+      <div class="grid min-w-0 flex-1"><Headline>{agent?.name ?? agentId}</Headline></div>
       <AgentVersions {agentId} name={agent?.name ?? agentId} />
     </header>
+
+    <BrokenFiles {agentId}>
+      <p class="text-sm text-muted-foreground">
+        No file in the workspace has this name: renamed or removed.
+      </p>
+    </BrokenFiles>
 
     {#if agent}
       <Dock><NewThreadBox {agentId} /></Dock>
