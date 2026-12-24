@@ -1,5 +1,5 @@
 import type { OpenAiClient } from "@effect/ai-openai-compat";
-import { Effect, Option, Predicate, Schema, Stream } from "effect";
+import { Array, Effect, Option, Predicate, Schema, Stream, String } from "effect";
 import { AiError, LanguageModel } from "effect/ai";
 
 /** What a provider says went wrong, only as far as goodbots reads it. `code` is an HTTP status or a name. */
@@ -41,9 +41,13 @@ const failure = (reported: Option.Option<typeof Reported.Type>) => {
   });
 };
 
+/** What a reply that never finished counts as: the provider's own fault. */
+const cutShort = failure(Option.some({ message: "The reply was cut short" }));
+
 /**
  * `model`, whose stream fails when its provider does. Effect's adapters give an error that comes once the reply has
- * begun as a part of it, and then end the stream as if the reply were whole.
+ * begun as a part of it, and then end the stream as if the reply were whole, as they do when the connection closes
+ * before the reply finished.
  */
 export const failing = (model: LanguageModel.LanguageModel) =>
   LanguageModel.LanguageModel.of({
@@ -51,26 +55,51 @@ export const failing = (model: LanguageModel.LanguageModel) =>
     // SAFETY: the options go to `model` as they came, and its parts come back as they are.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- no one function type checks against the overloads.
     streamText: ((options: Parameters<typeof model.streamText>[0]) =>
-      model
-        .streamText(options)
-        .pipe(
-          Stream.tap((part) =>
-            part.type === "error"
+      Stream.suspend(() => {
+        let isFinished = false;
+
+        return model.streamText(options).pipe(
+          // A connection that breaks reads as an invalid reply from Effect's client; one from its model is the reply's own.
+          Stream.mapError((error) =>
+            AiError.isAiError(error) &&
+            Schema.is(AiError.InvalidOutputError)(error.reason) &&
+            String.endsWith("Client")(error.module)
+              ? cutShort
+              : error,
+          ),
+          Stream.tap((part) => {
+            isFinished ||= part.type === "finish";
+
+            return part.type === "error"
               ? Effect.fail(failure(readReported(part.error)))
               : part.type === "finish" && part.reason === "error"
                 ? Effect.fail(failure(Option.none()))
-                : Effect.void,
-          ),
-        )) as LanguageModel.LanguageModel["streamText"],
+                : Effect.void;
+          }),
+          Stream.concat(Stream.suspend(() => (isFinished ? Stream.empty : Stream.fail(cutShort)))),
+        );
+      })) as LanguageModel.LanguageModel["streamText"],
   });
 
-/** `client`, whose stream fails on a chunk with an `error`, which the adapter for compatible servers drops. */
+/**
+ * `client`, whose stream fails on a chunk with an `error`, which the adapter for compatible servers drops. The adapter
+ * finishes a reply only at `[DONE]`, which some servers never send: a reply that gave its `finish_reason` gets one.
+ */
 export const failingClient = (client: OpenAiClient.Service): OpenAiClient.Service => ({
   ...client,
   createResponseStream: (payload) =>
-    Effect.map(client.createResponseStream(payload), ([response, events]) => [
-      response,
-      Stream.tap(events, (event) => {
+    Effect.map(client.createResponseStream(payload), ([response, events]) => {
+      let owesDone = false;
+
+      const failing = Stream.tap(events, (event) => {
+        if (event === "[DONE]") {
+          owesDone = false;
+        } else if ("choices" in event) {
+          owesDone ||= Array.some(event.choices, (choice) =>
+            Predicate.isNotNullish(choice.finish_reason),
+          );
+        }
+
         // A chunk that is only an error comes as unknown `data`; some servers add it to an ordinary chunk.
         const chunk = Predicate.hasProperty(event, "data") ? event.data : event;
 
@@ -83,8 +112,16 @@ export const failingClient = (client: OpenAiClient.Service): OpenAiClient.Servic
         return Effect.fail(
           failure(readReported(Predicate.isString(error) ? { message: error } : error)),
         );
-      }),
-    ]),
+      });
+
+      return [
+        response,
+        Stream.concat(
+          failing,
+          Stream.suspend(() => (owesDone ? Stream.make("[DONE]" as const) : Stream.empty)),
+        ),
+      ];
+    }),
 });
 
 export * as ProviderError from "./provider-error.ts";

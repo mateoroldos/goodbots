@@ -409,3 +409,99 @@ it.effect.each([
     assert.strictEqual(failure.message, `ProviderModels.streamText: ${why}`);
   }).pipe(Effect.provide(modelsWith(fetch)));
 });
+
+/** Asks `model`, with Book to call, when its server sends `events`, then closes the connection or breaks it. */
+const answered = (model: string, events: ReadonlyArray<unknown>, breaks = false) => {
+  const sent = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+
+  const { fetch } = providers(
+    () =>
+      new Response(
+        new ReadableStream({
+          start: (controller) => controller.enqueue(new TextEncoder().encode(sent)),
+          pull: (controller) =>
+            breaks ? controller.error(new Error("socket closed")) : controller.close(),
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+  );
+
+  return Effect.gen(function* () {
+    const models = yield* Models.Service;
+
+    const toolkit = yield* Toolkit.make(Book).pipe(
+      Effect.provide(
+        Toolkit.make(Book).toLayer({ Book: ({ name }) => Effect.succeed(`${name} is booked.`) }),
+      ),
+    );
+
+    return yield* LanguageModel.streamText({ prompt: "Hi", toolkit }).pipe(
+      Stream.runCollect,
+      Effect.provide(Array.headNonEmpty(models.chain([model]))),
+    );
+  }).pipe(Effect.provide(modelsWith(fetch)));
+};
+
+it.effect.each(
+  Array.flatMap(
+    [
+      { model: "anthropic/claude-x", start: begun.anthropic },
+      { model: "chatgpt/gpt-x", start: begun.chatgpt },
+      { model: "openrouter/moonshotai/kimi-k2", start: begun.chat },
+      { model: "openai/gpt-x", start: begun.chat },
+    ],
+    (reply) => [
+      { ...reply, how: "closes" },
+      { ...reply, how: "breaks" },
+    ],
+  ),
+)("fails $model's stream when its connection $how mid-reply", ({ model, start, how }) =>
+  Effect.gen(function* () {
+    const failure = yield* Effect.flip(answered(model, start, how === "breaks"));
+
+    assert.strictEqual(
+      failure.message,
+      "ProviderModels.streamText: Internal provider error: The reply was cut short",
+    );
+  }),
+);
+
+/** The last chunk of a reply that calls `called`. */
+const calling = (called: { readonly name?: string; readonly arguments: string }) => ({
+  ...begun.chat[0],
+  choices: [
+    {
+      index: 0,
+      delta: { tool_calls: [{ index: 0, id: "call-1", type: "function", function: called }] },
+      finish_reason: "tool_calls",
+    },
+  ],
+});
+
+it.effect(
+  "runs the calls of a compatible server that finishes its reply but never says [DONE]",
+  () =>
+    Effect.gen(function* () {
+      const parts = yield* answered("openai/gpt-x", [
+        ...begun.chat,
+        calling({ name: "Book", arguments: '{"name":"Sofi"}' }),
+      ]);
+
+      assert.deepStrictEqual(
+        Array.filterMap(parts, (part) =>
+          part.type === "tool-result" ? Result.succeed(part.result) : Result.failVoid,
+        ),
+        ["Sofi is booked."],
+      );
+    }),
+);
+
+it.effect("keeps why a call the model wrote wrong can't be read", () =>
+  Effect.gen(function* () {
+    const failure = yield* Effect.flip(
+      answered("openrouter/moonshotai/kimi-k2", [calling({ arguments: "{}" })]),
+    );
+
+    assert.include(failure.message, "Received tool call delta without a tool call name");
+  }),
+);
