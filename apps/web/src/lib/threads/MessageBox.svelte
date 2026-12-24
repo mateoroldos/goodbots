@@ -7,6 +7,7 @@
   import { Button } from "@goodbots/ui/ui/button";
   import { Textarea } from "@goodbots/ui/ui/textarea";
   import { attempt } from "#lib/attempt.ts";
+  import { nextMessageId } from "#lib/threads/message-id.ts";
   import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
   import type { Unsent } from "#lib/threads/unsent.svelte.ts";
 
@@ -45,11 +46,13 @@
   let failure = $state<string>();
 
   // What you write before the page's scripts load is only in the box: the form hears no key until then. The box has
-  // `autocomplete="off"`, or on Back the browser fills it with words you may have sent since.
+  // `autocomplete="off"`, or on Back the browser fills it with words you may have sent since. Words other than the
+  // draft's are another message, so they get an id of their own.
   onMount(() => {
     const early = form.element?.querySelector("textarea")?.value;
 
-    if (early) {
+    if (early && early !== form.fields.text.value()) {
+      draft.messageId = nextMessageId();
       form.fields.text.set(early);
     }
   });

@@ -2,7 +2,7 @@ import { isHttpError } from "@sveltejs/kit";
 import { nextMessageId } from "#lib/threads/message-id.ts";
 
 /** Where a form keeps the words you write. */
-interface Words {
+export interface Words {
   readonly value: () => string | undefined;
   readonly set: (words: string) => void;
 }
