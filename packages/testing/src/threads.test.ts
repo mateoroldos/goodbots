@@ -2686,13 +2686,17 @@ const askedFor = (replies: ReadonlyArray<Effect.Effect<ScriptedModel.Reply, AiEr
 
   const noted = Array.map(replies, (reply) =>
     Effect.andThen(
-      Effect.map(Clock.currentTimeMillis, (now) => at.push(now / 1000)),
+      Effect.map(Clock.currentTimeMillis, (now) => at.push(now / 1000 - 3600)),
       reply,
     ),
   );
 
   return Effect.gen(function* () {
     const threads = yield* Threads.Service;
+
+    // A clock at zero would hide a step that counts from no start.
+    yield* TestClock.adjust("1 hour");
+
     const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
     const turn = yield* hurried(settled(thread.id, "Is Sofi booked?"));
 
@@ -2717,6 +2721,11 @@ it.effect.each([
     how: "unless one took minutes to fail",
     asks: [Effect.andThen(Effect.sleep("5 minutes"), overloaded), overloaded],
     at: [0, 300],
+  },
+  {
+    how: "until four minutes passed since the first ask",
+    asks: Array.replicate(Effect.andThen(Effect.sleep("50 seconds"), overloaded), 6),
+    at: [0, 50, 101, 151, 204, 254],
   },
 ])("asks every model again $how, then fails the turn", ({ asks, at }) =>
   Effect.gen(function* () {
@@ -2818,7 +2827,24 @@ it.effect("tells the model it asks again that a call cut off while it ran may ha
     const threads = yield* Threads.Service;
     const thread = yield* threads.start({ agentId: booker.id, title: "Flights" });
 
-    assert.strictEqual(outcome(yield* hurried(settled(thread.id, "Book Sofi"))), "done ");
+    const { turnId } = yield* post(thread.id, "Book Sofi");
+
+    // Once the call it cut off is stored, the turn waits to ask again, and shows no call running.
+    yield* threads.follow.pipe(
+      Stream.mapEffect(() => threads.history(thread.id)),
+      Stream.filter((messages) => messages.length === 2),
+      Stream.runHead,
+    );
+    yield* TestClock.adjust(0);
+
+    const shown = yield* Stream.runHead(threads.follow);
+
+    assert.deepStrictEqual(
+      Option.map(shown, ({ drafts }) => drafts.get(thread.id)?.calls),
+      Option.some([]),
+    );
+
+    assert.strictEqual(outcome(yield* hurried(ended(thread.id, turnId))), "done ");
 
     const [, again] = yield* (yield* ScriptedModel.Service).prompts;
 

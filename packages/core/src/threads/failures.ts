@@ -73,12 +73,13 @@ const waits = Array.map([1, 3, 9], Duration.seconds);
 /** The longest a provider may have goodbots wait: past it the turn fails, and you decide. */
 const longest = Duration.minutes(1);
 
-/** An ask that took this long isn't repeated: a provider that sends nothing holds it for five minutes, Bun's limit. */
+/** A step asked for this long ago isn't asked for again: a silent provider holds one ask for five minutes, Bun's limit. */
 const tooSlow = Duration.minutes(4);
 
 /**
  * How long to wait before asking the models again for a step, once `error` failed the last of them: none unless its
- * provider was busy, broke or dropped the connection. The models were asked again `waited` times, and last `took` this long.
+ * provider was busy, broke or dropped the connection. The models were asked again `waited` times, and `took` this long
+ * since they were first asked.
  */
 export const waitAfter = (
   error: TurnError,
