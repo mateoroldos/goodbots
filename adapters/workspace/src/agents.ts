@@ -130,8 +130,8 @@ const RuleWord = Schema.String.check(
 );
 
 /**
- * Whether a line's value is a rule, in any case, or a block or list with one somewhere in it. It never ends for a block
- * that holds itself.
+ * Whether a line's value is a rule, in any case, or a block or list with one somewhere in it. Throws for one too
+ * deep to look through, as one that holds itself.
  */
 export const holdsRule: Predicate.Predicate<unknown> = Schema.is(
   Schema.Union([
@@ -141,8 +141,8 @@ export const holdsRule: Predicate.Predicate<unknown> = Schema.is(
   ]),
 );
 
-/** Whether a line's name is `rules`, or a near miss such as `Rules` or `rule`. */
-export const isRulesName = (name: string) => /^rules?$/i.test(name);
+/** Whether a line's name says it holds rules: `rules`, a near miss such as `Rules`, or a rule, as in `never: [WebFetch]`. */
+export const isRulesName = (name: string) => /^rules?$/i.test(name) || Schema.is(RuleWord)(name);
 
 const decodeFace = Schema.decodeUnknownEffect(
   Schema.Struct({ face: Schema.optionalKey(Schema.Unknown) }),

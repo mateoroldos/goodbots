@@ -261,13 +261,37 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       warnings: [["titleModel", 1]],
     },
     {
-      case: "a setting goodbots doesn't know, or that holds itself, as no rule",
-      text: "theme: dark\nloop: &loop\n  again: *loop\n",
-      rules: {},
+      case: "rules nested too deep in their block as unreadable",
+      text: "rules:\n  tools:\n    WebFetch: never\n",
+      rules: "unreadable",
       warnings: [
-        ["theme", 1],
-        ["loop", 2],
+        ["rules", 1],
+        ["rules.tools", 2],
       ],
+    },
+    {
+      case: "tools listed under a rule as unreadable",
+      text: "never: [WebFetch]\n",
+      rules: "unreadable",
+      warnings: [["never", 1]],
+    },
+    {
+      case: "a setting whose value can't be read, which may hold a rule, as unreadable",
+      text: "tools:\n  WebFetch: never\n  Remember: *gone\n",
+      rules: "unreadable",
+      warnings: [["tools", 1]],
+    },
+    {
+      case: "a setting that holds itself as unreadable",
+      text: "loop: &loop\n  again: *loop\n",
+      rules: "unreadable",
+      warnings: [["loop", 1]],
+    },
+    {
+      case: "a setting goodbots doesn't know as no rule",
+      text: "theme: dark\n",
+      rules: {},
+      warnings: [["theme", 1]],
     },
     {
       case: "a setting of a later format as no rule",
@@ -294,9 +318,9 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       warnings: [[undefined, undefined]],
     },
     {
-      case: "a setting named by a pointer as ignored",
+      case: "a setting named by a pointer as unreadable",
       text: "name: &key titleModel\n*key : off\n",
-      rules: {},
+      rules: "unreadable",
       warnings: [
         ["name", 1],
         [undefined, 2],
