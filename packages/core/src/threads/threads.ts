@@ -125,7 +125,8 @@ export interface Interface {
    * Stores your message and queues the turn it starts, then returns your message: `follow` shows the turn run.
    * You name the message, so posting it again stores and runs it once.
    * The turn asks the agent and stores its reply; your message stays if it fails. It ends interrupted only when
-   * you stop it or goodbots stops. While a turn waits on you, your message joins it instead, and starts no turn.
+   * you stop it or goodbots stops. A turn that runs already takes your message at its next step, and the queued turn
+   * is gone. While a turn waits on you, your message joins it instead, and starts no turn.
    */
   readonly post: (
     threadId: ThreadId,
@@ -520,12 +521,29 @@ export const layer = Layer.effect(
         return Held.of(stored, Held.allowed(Array.flatten(asked)));
       });
 
-    /** The thread's messages as the agent's models read them, and the smallest window among those models. */
+    /** Gives the messages you sent since the last step to the thread's turn, and answers which that is. */
+    const take = (threadId: ThreadId) =>
+      Effect.tap(store.take(threadId), (taker) =>
+        Option.isSome(taker) ? changed(threadId) : Effect.void,
+      );
+
+    /**
+     * The thread's messages as the agent's models read them, but those a queued turn holds, and the smallest window
+     * among those models.
+     */
     const readable = ({ thread, agent, install }: Snapshot) =>
       Effect.gen(function* () {
         const window = yield* models.window(modelsOf(agent, install));
 
-        const stored = yield* store.history(thread.id);
+        const all = yield* store.history(thread.id);
+        // Read after the messages, so each one's turn is here.
+        const turns = yield* store.turns(thread.id);
+
+        const stored = Array.filter(
+          all,
+          ({ turnId }) =>
+            !Array.some(turns, ({ id, status }) => id === turnId && status === "queued"),
+        );
 
         return { history: Results.bounded(stored, window), window, stored };
       });
@@ -644,6 +662,11 @@ export const layer = Layer.effect(
     > = Effect.fnUntraced(function* (snapshot: Snapshot, n: number) {
       const { thread, agent, instructions, turnId, install, listed } = snapshot;
       const last = agent.steps !== undefined && n >= agent.steps;
+
+      // On the last step, a message waits for a turn of its own, which can use tools.
+      if (!last) {
+        yield* take(thread.id);
+      }
 
       yield* compact(snapshot, false);
 
@@ -833,6 +856,8 @@ export const layer = Layer.effect(
             ? Effect.forkIn(tryResume(ended).pipe(Effect.catchCause(Effect.logError)), scope)
             : Effect.void,
         ),
+        // Another turn took its message.
+        Effect.catchTag("TurnNotFound", () => Effect.void),
         Effect.orDie,
       );
 
@@ -844,29 +869,33 @@ export const layer = Layer.effect(
       Effect.gen(function* () {
         const lock = yield* RcMap.get(locks, threadId);
 
-        const running = Effect.gen(function* () {
-          const read = yield* Effect.exit(
-            Effect.gen(function* () {
-              const thread = yield* store.get(threadId);
+        // Until the scope closes, after `end`: the next turn must see whether this one waits on you.
+        yield* lock.takeScoped(1);
 
-              return { thread, ...(yield* readAgent(thread.agentId)) };
-            }),
-          );
+        // The message goes to another turn when one waits on you, or goes on but is behind this one for the lock.
+        if (!Option.contains(yield* take(threadId), turnId)) {
+          return "done" as const;
+        }
 
-          const version = Exit.match(read, {
-            onFailure: () => Option.none(),
-            onSuccess: ({ version }) => version,
-          });
+        const read = yield* Effect.exit(
+          Effect.gen(function* () {
+            const thread = yield* store.get(threadId);
 
-          // Before whatever went wrong in the read fails the turn: only a turn that started can fail.
-          yield* advance(turnId, Event.cases.Start.make(startedOn(version))).pipe(Effect.orDie);
+            return { thread, ...(yield* readAgent(thread.agentId)) };
+          }),
+        );
 
-          const { thread, ...agentRead } = yield* read;
-
-          return yield* reply(yield* snapshotOf(thread, turnId, agentRead));
+        const version = Exit.match(read, {
+          onFailure: () => Option.none(),
+          onSuccess: ({ version }) => version,
         });
 
-        return yield* lock.withPermit(running);
+        // Before whatever went wrong in the read fails the turn: only a turn that started can fail.
+        yield* advance(turnId, Event.cases.Start.make(startedOn(version))).pipe(Effect.orDie);
+
+        const { thread, ...agentRead } = yield* read;
+
+        return yield* reply(yield* snapshotOf(thread, turnId, agentRead));
       }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
 
     /** The turn's next steps, from those stored, with the agent's models in turn. */
@@ -904,6 +933,8 @@ export const layer = Layer.effect(
     ) =>
       Effect.gen(function* () {
         const lock = yield* RcMap.get(locks, thread.id);
+
+        yield* lock.takeScoped(1);
 
         const resuming = Effect.gen(function* () {
           const stored = yield* store.history(thread.id);
@@ -978,7 +1009,7 @@ export const layer = Layer.effect(
           return yield* reply(snapshot);
         });
 
-        return yield* lock.withPermit(Effect.ensuring(resuming, forget(thread.id)));
+        return yield* Effect.ensuring(resuming, forget(thread.id));
       }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
 
     /**
@@ -989,7 +1020,7 @@ export const layer = Layer.effect(
       Effect.andThen(
         FiberMap.remove(turns, turnId),
         advance(turnId, Event.cases.Cancel.make({})).pipe(
-          Effect.catchTag("TurnConflict", () => Effect.void),
+          Effect.catchTags({ TurnConflict: () => Effect.void, TurnNotFound: () => Effect.void }),
           Effect.orDie,
         ),
       );
