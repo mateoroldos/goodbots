@@ -398,7 +398,14 @@ export const layer = (options: Options) =>
           ? unusable("it is larger than 1 MiB, so every setting takes its default")
           : parse(yield* fileSystem.readFileString(target));
       }).pipe(
-        Effect.catch((error) => Effect.succeed(unusable(`it can't be read: ${error.message}`))),
+        Effect.catchReason("PlatformError", "NotFound", () =>
+          Effect.succeed(unusable("it is missing, so every setting takes its default")),
+        ),
+        Effect.catch(({ reason }) =>
+          Effect.succeed(
+            unusable(`it can't be read (${reason._tag}), so every setting takes its default`),
+          ),
+        ),
       );
 
       const current = Effect.gen(function* () {

@@ -93,9 +93,13 @@ export const toolGroups = <T extends Tool>(
   return [...known, other].filter(({ tools }) => tools.length > 0);
 };
 
-/** How many faults a page lists, and how much of each: a name in the file can be of any length. */
+/** How many faults a page lists, and how much of each and of a name from the file, so what is wrong stays in sight. */
 const most = 5;
 const faultChars = 200;
+const nameChars = 60;
+
+const cut = (text: string, chars: number) =>
+  text.length > chars ? `${text.slice(0, chars)}…` : text;
 
 /** What in goodbots.yaml keeps its rules from being read, each as a sentence with its line. None when they can be. */
 export const ruleFaults = (warnings: ReadonlyArray<Warning>) => {
@@ -104,11 +108,11 @@ export const ruleFaults = (warnings: ReadonlyArray<Warning>) => {
       return [];
     }
 
-    const place = [line && `line ${line}`, field].filter(Boolean).join(", ");
-    const said = place === "" ? message : `${place}: ${message}`;
-    const text = said.length > faultChars ? `${said.slice(0, faultChars)}…` : said;
+    const name = field && cut(readable(field), nameChars);
+    const place = [line && `line ${line}`, name].filter(Boolean).join(", ");
+    const said = readable(place === "" ? message : `${place}: ${message}`);
 
-    return [readable(`${text.charAt(0).toUpperCase()}${text.slice(1)}`)];
+    return [cut(`${said.charAt(0).toUpperCase()}${said.slice(1)}`, faultChars)];
   });
 
   const more = faults.length - most;

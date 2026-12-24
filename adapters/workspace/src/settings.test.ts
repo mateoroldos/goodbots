@@ -456,7 +456,7 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
     }),
   );
 
-  it.effect("says what isn't YAML in one line, without the file's text", () =>
+  it.effect("says what isn't YAML in one line, without quoting the lines around it", () =>
     Effect.gen(function* () {
       const { warnings } = yield* settingsOf(
         yield* folderWith("rules:\n  WebFetch: never\nnote: [unclosed\n"),
@@ -494,11 +494,16 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
             [...first.model],
             [...second.model],
             [...gone.model],
-            [`${gone.warnings.length}`],
+            gone.warnings.map(({ message }) => message),
           ];
         }).pipe(Effect.provide(WorkspaceSettings.layer({ folder })));
 
-        assert.deepStrictEqual(models, [["openai/gpt-x"], ["openai/gpt-y"], usual, ["1"]]);
+        assert.deepStrictEqual(models, [
+          ["openai/gpt-x"],
+          ["openai/gpt-y"],
+          usual,
+          ["it is missing, so every setting takes its default"],
+        ]);
       }),
   );
 
