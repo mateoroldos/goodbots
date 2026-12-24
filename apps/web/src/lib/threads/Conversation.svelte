@@ -101,18 +101,20 @@
           class="mx-auto w-full max-w-176 gap-6.5 px-8 py-7 max-md:gap-5 max-md:px-5 max-md:py-3"
         >
           {#each thread.lines as line (line.id)}
-            <!-- Your message anchors its turn at the reading line; the reply grows below it.
-              An item cuts what reaches past it, so it leaves room for a focus ring. -->
+            <!-- Your message anchors its turn at the reading line; the reply grows below it. One sent while a card
+              waits doesn't, as the card stands above it.
+              An item cuts what reaches past it, so it leaves room for a focus ring. One that isn't a reply is
+              measured as it appears: guessed too tall, your message would stand off the line until the reply starts. -->
             <MessageScrollerItem
               messageId={line.id}
-              scrollAnchor={line.kind === "yours"}
-              class="-m-1 p-1"
+              scrollAnchor={line.kind === "yours" && open.length === 0}
+              class={["-m-1 p-1", !("tools" in line) && "[content-visibility:visible]"]}
             >
               <ThreadLine
                 {threadId}
                 {line}
                 agent={thread.agent}
-                draft={shown?.turnId === line.id ? shown : undefined}
+                draft={"tools" in line && shown?.turnId === line.turnId ? shown : undefined}
                 {asking}
               />
             </MessageScrollerItem>

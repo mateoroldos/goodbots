@@ -22,7 +22,7 @@
 
   // A reply that works holds only its stored steps' text: the draft goes on from it.
   const text = $derived(
-    reply.kind === "working" ? (draft?.text ?? reply.text).trimEnd() : reply.text,
+    reply.kind === "working" ? (draft?.text.slice(reply.from) ?? reply.text).trimEnd() : reply.text,
   );
 
   const done = $derived(reply.tools.filter(({ state }) => state === "done"));
