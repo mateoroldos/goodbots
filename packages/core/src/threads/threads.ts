@@ -521,9 +521,9 @@ export const layer = Layer.effect(
         return Held.of(stored, Held.allowed(Array.flatten(asked)));
       });
 
-    /** Gives the messages you sent since the last step to the thread's turn, and answers which that is. */
-    const take = (threadId: ThreadId) =>
-      Effect.tap(store.take(threadId), (taker) =>
+    /** Gives the messages you sent since the last step to the thread's turn, `turnId` if none began, and answers which. */
+    const take = (threadId: ThreadId, turnId: TurnId) =>
+      Effect.tap(store.take(threadId, turnId), (taker) =>
         Option.isSome(taker) ? changed(threadId) : Effect.void,
       );
 
@@ -665,7 +665,7 @@ export const layer = Layer.effect(
 
       // On the last step, a message waits for a turn of its own, which can use tools.
       if (!last) {
-        yield* take(thread.id);
+        yield* take(thread.id, turnId);
       }
 
       yield* compact(snapshot, false);
@@ -873,7 +873,7 @@ export const layer = Layer.effect(
         yield* lock.takeScoped(1);
 
         // The message goes to another turn when one waits on you, or goes on but is behind this one for the lock.
-        if (!Option.contains(yield* take(threadId), turnId)) {
+        if (!Option.contains(yield* take(threadId, turnId), turnId)) {
           return "done" as const;
         }
 
@@ -1168,7 +1168,14 @@ export const layer = Layer.effect(
           // A turn that waits on you takes your message too: once you decide, its next step reads the results, then
           // your message, and answers both. Its approvals stay yours to decide; Stop is how you drop them.
           if (Option.isSome(waiting)) {
-            const stored = yield* store.join(Message.make({ ...yours, turnId: waiting.value.id }));
+            const stored = yield* store.join(
+              Message.make({
+                ...yours,
+                turnId: waiting.value.id,
+                // Now, as the step that asks may have been stored since `now`.
+                createdAt: yield* DateTime.now,
+              }),
+            );
 
             yield* changed(threadId);
 

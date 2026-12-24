@@ -277,21 +277,21 @@ export const layer = Layer.effect(
         .pipe(Effect.catchTag("SqlError", Effect.die));
     });
 
-    const take = Effect.fn("ThreadStore.take")(function* (threadId: ThreadId) {
+    const take = Effect.fn("ThreadStore.take")(function* (threadId: ThreadId, turnId: TurnId) {
       return yield* database.transaction(() =>
         Effect.gen(function* () {
           const open = yield* database
             .select({ id: turn.id, status: turn.status })
             .from(turn)
-            .where(and(eq(turn.threadId, threadId), inArray(turn.status, unfinishedStatuses)))
-            .orderBy(asc(turn.id));
+            .where(and(eq(turn.threadId, threadId), inArray(turn.status, unfinishedStatuses)));
 
           const queued = Array.map(
             Array.filter(open, ({ status }) => status === "queued"),
             ({ id }) => id,
           );
 
-          const taker = open.find(({ status }) => status !== "queued") ?? open[0];
+          const taker =
+            open.find(({ status }) => status !== "queued") ?? open.find(({ id }) => id === turnId);
 
           if (taker === undefined || !Array.isReadonlyArrayNonEmpty(queued)) {
             return Option.none();

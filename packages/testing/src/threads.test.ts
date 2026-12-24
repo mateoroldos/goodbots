@@ -4293,3 +4293,102 @@ it.effect(
     );
   },
 );
+
+it.effect(
+  "reads a message after the call that waits on you, when the turn starts waiting while the message is being sent",
+  () => {
+    const first = paused(Effect.succeed({ tool: "Book", params: { name: "Sofi" } }));
+    const sending = Latch.makeUnsafe();
+    const send = Latch.makeUnsafe();
+    let isHeld = false;
+
+    // Sending reads what is remembered, after it reads the time.
+    const slowMemories = Layer.effect(
+      MemoryStore.Service,
+      Effect.map(MemoryStore.Service, (store) =>
+        MemoryStore.Service.of({
+          ...store,
+          readableIn: (projectId) =>
+            Effect.suspend(() =>
+              isHeld
+                ? Effect.andThen(
+                    Effect.andThen(sending.open, send.await),
+                    store.readableIn(projectId),
+                  )
+                : store.readableIn(projectId),
+            ),
+        }),
+      ),
+    );
+
+    return Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
+      const { turnId } = yield* post(thread.id, "Book Sofi");
+
+      yield* first.asked;
+      isHeld = true;
+
+      const late = yield* Effect.forkChild(post(thread.id, "By the window."));
+
+      yield* sending.await;
+      yield* first.goOn;
+      yield* reached(thread.id, turnId, (status) => status === "waiting");
+      yield* TestClock.adjust("1 second");
+      yield* send.open;
+      yield* Fiber.join(late);
+      yield* approveAll;
+      yield* ended(thread.id, turnId);
+
+      const [, second] = yield* (yield* ScriptedModel.Service).prompts;
+
+      assert.deepStrictEqual(
+        Array.map(second?.content ?? [], ({ role }) => role),
+        ["system", "user", "assistant", "tool", "user"],
+      );
+    }).pipe(
+      Effect.provide(Threads.layer.pipe(Layer.provide(slowMemories))),
+      Effect.provide(carefulWith([first.reply, Effect.succeed("Window it is.")])),
+    );
+  },
+);
+
+it.effect("answers your next message, and one whose queued turn nothing runs, in one turn", () =>
+  Effect.gen(function* () {
+    const store = yield* ThreadStore.Service;
+    const thread = yield* startFlights;
+    const turnId = TurnId.fromUuid(uuid(1));
+
+    // As a write that failed before the turn started leaves it.
+    yield* store.queue(
+      Turn.make({
+        id: turnId,
+        threadId: thread.id,
+        trigger: Trigger.cases.You.make({}),
+        status: "queued",
+        createdAt: DateTime.makeUnsafe(0),
+        updatedAt: DateTime.makeUnsafe(0),
+      }),
+      Message.make({
+        id: MessageId.fromUuid(uuid(2)),
+        threadId: thread.id,
+        turnId,
+        author: Author.cases.You.make({}),
+        parts: [{ type: "text", text: "Book Sofi" }],
+        createdAt: DateTime.makeUnsafe(0),
+      }),
+    );
+    // Later than the stranded turn, by its id too.
+    yield* TestClock.setTime(DateTime.toEpochMillis(noon));
+    yield* post(thread.id, "By the window.");
+
+    assert.deepStrictEqual(yield* allEnded(thread.id), ["done "]);
+
+    const [prompt] = yield* (yield* ScriptedModel.Service).prompts;
+
+    assert.deepStrictEqual(Array.drop(said(prompt), 1), [
+      ["user", "Book Sofi"],
+      ["user", "By the window."],
+    ]);
+  }).pipe(Effect.provide(threadsWith([Effect.succeed("Booked, by the window.")]))),
+);
