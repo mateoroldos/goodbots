@@ -8,6 +8,7 @@ import PlusIcon from "phosphor-svelte/lib/PlusIcon";
 import PulseIcon from "phosphor-svelte/lib/PulseIcon";
 import RobotIcon from "phosphor-svelte/lib/RobotIcon";
 import TrayIcon from "phosphor-svelte/lib/TrayIcon";
+import Wordmark from "../components/Wordmark.astro";
 import YourFace from "../agent/YourFace.svelte";
 import YourName from "../agent/YourName.svelte";
 
@@ -35,7 +36,7 @@ const label = "text-xs font-medium text-muted-foreground";
 >
   <div class="hidden flex-col gap-6 border-r bg-sidebar px-2 py-4 md:flex">
     <div class="grid gap-4">
-      <p class="px-2 font-serif text-xl leading-none font-medium tracking-[-0.01em]">goodbots</p>
+      <p class="px-2"><Wordmark class="h-6.5" /></p>
       <p class="flex h-8 items-center gap-2 rounded-lg border bg-background px-2 font-medium"><PlusIcon class="size-4" />New thread<span class="ml-auto text-xs text-muted-foreground">C</span></p>
       <ul>
         <li class={nav}><HouseIcon class="size-4" />Home</li>

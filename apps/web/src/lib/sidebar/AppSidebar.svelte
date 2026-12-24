@@ -28,6 +28,7 @@
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import { isNewThreadKey, newThreadHref } from "#lib/sidebar/new-thread.ts";
   import SidebarLink from "#lib/sidebar/SidebarLink.svelte";
+  import Wordmark from "#lib/sidebar/Wordmark.svelte";
   import { followInstall, listThreads, startThread } from "#lib/threads/threads.remote.ts";
   import Age from "#lib/time/Age.svelte";
 
@@ -64,9 +65,7 @@
 <Sidebar>
   <nav aria-label="Main" class="flex min-h-0 flex-1 flex-col">
     <SidebarHeader class="gap-4 p-2 pt-4">
-      <a href={resolve("/")} class="w-fit px-2 font-serif text-xl font-medium tracking-tight"
-        >goodbots</a
-      >
+      <a href={resolve("/")} class="w-fit px-2"><Wordmark /></a>
       <Button
         href={newThreadHref(page, threads)}
         variant="outline"

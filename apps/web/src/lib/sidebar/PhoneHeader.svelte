@@ -4,6 +4,7 @@
   import EqualsIcon from "phosphor-svelte/lib/EqualsIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
   import { newThreadHref } from "#lib/sidebar/new-thread.ts";
+  import Wordmark from "#lib/sidebar/Wordmark.svelte";
   import { listThreads } from "#lib/threads/threads.remote.ts";
   import { Button } from "@goodbots/ui/ui/button";
   import { useSidebar } from "@goodbots/ui/ui/sidebar";
@@ -24,7 +25,7 @@
     aria-expanded={sidebar.openMobile}
     onclick={() => sidebar.toggle()}><EqualsIcon aria-hidden="true" class="size-5" /></Button
   >
-  <a href={resolve("/")} class="font-serif text-xl tracking-tight">goodbots</a>
+  <a href={resolve("/")}><Wordmark /></a>
   <Button
     href={newThreadHref(page, threads)}
     variant="ghost"
