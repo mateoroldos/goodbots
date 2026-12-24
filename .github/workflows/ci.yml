@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
     # `edited` re-checks a renamed title.
     types: [opened, synchronize, reopened, edited]
 
@@ -25,6 +24,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: bun run check
+      - run: bun run --filter '*' build
 
   conventions:
     if: github.event_name == 'pull_request'
