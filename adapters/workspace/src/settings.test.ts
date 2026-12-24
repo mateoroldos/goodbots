@@ -270,6 +270,21 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       ],
     },
     {
+      case: "a rule where the tool should be as unreadable",
+      text: "rules:\n  never: WebFetch\n",
+      rules: "unreadable",
+      warnings: [
+        ["rules", 1],
+        ["rules.never", 2],
+      ],
+    },
+    {
+      case: "tools listed under a rule in another block as unreadable",
+      text: "tools:\n  never: [WebFetch]\n",
+      rules: "unreadable",
+      warnings: [["tools", 1]],
+    },
+    {
       case: "tools listed under a rule as unreadable",
       text: "never: [WebFetch]\n",
       rules: "unreadable",
