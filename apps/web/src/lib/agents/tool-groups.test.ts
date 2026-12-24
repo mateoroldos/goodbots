@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { lineWords, toolGroups } from "#lib/agents/tool-groups.ts";
+import { lineWords, ruleFaults, toolGroups } from "#lib/agents/tool-groups.ts";
 
 type Tool = Parameters<typeof toolGroups>[0][number];
 
@@ -45,15 +45,40 @@ it("says that a page on a new site asks, unless every page does or none is read"
   ]);
 });
 
-it("says when goodbots.yaml sets a rule, or can't be read", () => {
-  expect(
-    said(
-      tool("Remember", { rule: "never", install: "sets" }),
-      tool("Forget", { rule: "ask", install: "unreadable" }),
-    ),
-  ).toEqual([
-    "Memory: Remember (Set in goodbots.yaml), Forget (goodbots.yaml's rules can't be read)",
+it("says when goodbots.yaml sets a rule", () => {
+  expect(said(tool("Remember", { rule: "never", install: "sets" }))).toEqual([
+    "Memory: Remember (Set in goodbots.yaml)",
   ]);
+});
+
+const fault = (field: string | undefined, line: number | undefined, hidesRules = true) => ({
+  field,
+  line,
+  message: "it is wrong",
+  hidesRules,
+});
+
+it("says which lines keep goodbots.yaml's rules from being read, and leaves out what doesn't", () => {
+  expect(
+    ruleFaults([
+      fault("theme", 1, false),
+      fault("Rules", 3),
+      fault(undefined, 4),
+      fault(undefined, undefined),
+    ]),
+  ).toEqual(["Line 3, Rules: it is wrong", "Line 4: it is wrong", "It is wrong"]);
+});
+
+it("keeps what it says of goodbots.yaml short and readable, whatever the file holds", () => {
+  const [long, hidden, ...rest] = ruleFaults([
+    fault("a".repeat(1000), 1),
+    fault("Ru\u202eles", 2),
+    ...Array.from({ length: 6 }, () => fault("Rules", 3)),
+  ]);
+
+  expect(long).toBe(`Line 1, ${"a".repeat(192)}…`);
+  expect(hidden).toBe(String.raw`Line 2, Ru\u202eles: it is wrong`);
+  expect(rest.slice(-2)).toEqual(["Line 3, Rules: it is wrong", "3 more, in the server log"]);
 });
 
 it("leaves a rule to goodbots.yaml when no line in the agent's file would change what the tool does", () => {

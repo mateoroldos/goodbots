@@ -203,10 +203,7 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "rules written twice as unreadable",
       text: "rules:\n  Remember: allow\nrules:\n  WebFetch: never\n",
       rules: "unreadable",
-      warnings: [
-        ["rules", 1],
-        ["rules", 3],
-      ],
+      warnings: [["rules", 3]],
     },
     {
       case: "rules with a tool named by a pointer as unreadable",
@@ -214,17 +211,14 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       rules: "unreadable",
       warnings: [
         ["name", 1],
-        ["rules", 2],
+        ["rules", 3],
       ],
     },
     {
       case: "rules with a tagged merge as unreadable",
       text: "rules:\n  !!merge <<: { WebFetch: never }\n",
       rules: "unreadable",
-      warnings: [
-        ["rules", 1],
-        ["rules.<<", 2],
-      ],
+      warnings: [["rules.<<", 2]],
     },
     {
       case: "rules that merge another block as unreadable",
@@ -232,7 +226,6 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       rules: "unreadable",
       warnings: [
         ["base", 1],
-        ["rules", 3],
         ["rules.<<", 4],
       ],
     },
@@ -264,19 +257,13 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "rules nested too deep in their block as unreadable",
       text: "rules:\n  tools:\n    WebFetch: never\n",
       rules: "unreadable",
-      warnings: [
-        ["rules", 1],
-        ["rules.tools", 2],
-      ],
+      warnings: [["rules.tools", 2]],
     },
     {
       case: "a rule where the tool should be as unreadable",
       text: "rules:\n  never: WebFetch\n",
       rules: "unreadable",
-      warnings: [
-        ["rules", 1],
-        ["rules.never", 2],
-      ],
+      warnings: [["rules.never", 2]],
     },
     {
       case: "tools listed under a rule in another block as unreadable",
@@ -378,7 +365,7 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "a rule for a name no tool has, in rules it can't read whole, with one warning for them all",
       text: "rules:\n  SendEmail: never\n  <<: ask\n",
       rules: "unreadable",
-      warnings: [["rules", 1]],
+      warnings: [["rules.<<", 3]],
     },
     { case: "no rules yet", text: "rules:\n", rules: {}, warnings: [] },
     {
@@ -430,6 +417,56 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       assert.deepStrictEqual(
         settings.warnings.map(({ field, line }) => [field, line]),
         warnings,
+      );
+    }),
+  );
+
+  it.effect.each([
+    {
+      case: "a misspelt name, and not of a setting that holds none",
+      text: "theme: dark\nRules:\n  WebFetch: never\n",
+      hiding: [["Rules", 2]],
+    },
+    {
+      case: "each line nested too deep, and not of one that only counts as ask",
+      text: "rules:\n  web:\n    WebFetch: never\n  Remember: nver\n  memory:\n    Forget: never\n",
+      hiding: [
+        ["rules.web", 2],
+        ["rules.memory", 5],
+      ],
+    },
+    {
+      case: "the default it can't read, and not of the one it can",
+      text: "rules:\n  default: allow\n  default: nevr\n",
+      hiding: [["rules.default", 3]],
+    },
+    {
+      case: "a second block, whatever is in the first",
+      text: "rules:\n  Remember: allow\nrules:\n  WebFetch: never\n",
+      hiding: [["rules", 3]],
+    },
+  ])("says which lines hide the rules: $case", ({ text, hiding }) =>
+    Effect.gen(function* () {
+      const { warnings } = yield* settingsOf(yield* folderWith(text));
+
+      assert.deepStrictEqual(
+        warnings.filter(({ hidesRules }) => hidesRules).map(({ field, line }) => [field, line]),
+        hiding,
+      );
+    }),
+  );
+
+  it.effect("says what isn't YAML in one line, without the file's text", () =>
+    Effect.gen(function* () {
+      const { warnings } = yield* settingsOf(
+        yield* folderWith("rules:\n  WebFetch: never\nnote: [unclosed\n"),
+      );
+
+      assert.deepStrictEqual(
+        warnings.map(({ message }) => message),
+        [
+          "it isn't YAML, so every setting takes its default: Flow sequence in block collection must be sufficiently indented and end with a ]",
+        ],
       );
     }),
   );

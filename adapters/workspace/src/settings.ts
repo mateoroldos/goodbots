@@ -78,7 +78,9 @@ const unusable = (message: string, line?: number) => ({
   ...nothing,
   isModelOpen: false,
   rules: unreadable,
-  warnings: [{ field: undefined, line, message }] satisfies ReadonlyArray<Warning>,
+  warnings: [
+    { field: undefined, line, message, hidesRules: true },
+  ] satisfies ReadonlyArray<Warning>,
 });
 
 /**
@@ -93,6 +95,8 @@ const parse = (text: string) => {
     uniqueKeys: false,
     // A merge tagged `!!merge` has a symbol for a name. Untagged, it is a name like any other.
     resolveKnownTags: false,
+    // A pretty one quotes the file over several lines.
+    prettyErrors: false,
   });
 
   const [broken] = document.errors;
@@ -100,13 +104,13 @@ const parse = (text: string) => {
   if (broken !== undefined) {
     return unusable(
       `it isn't YAML, so every setting takes its default: ${broken.message}`,
-      broken.linePos?.[0].line,
+      lines.linePos(broken.pos[0]).line,
     );
   }
 
   // goodbots writes `version:` there, so an empty file is one being written, or one emptied by mistake.
   if (String.isEmpty(String.trim(text))) {
-    return unusable("it is empty, so every setting takes its default and every tool asks");
+    return unusable("it is empty, so every setting takes its default");
   }
 
   if (document.contents === null) {
@@ -145,7 +149,8 @@ const parse = (text: string) => {
           line: isNode(key) && key.range ? lines.linePos(key.range[0]).line : undefined,
           message: isLater
             ? "a setting whose name isn't plain text is ignored"
-            : "a setting whose name isn't plain text may be a rule, so every tool asks",
+            : "a setting whose name isn't plain text may be a rule",
+          hidesRules: !isLater,
         }),
   );
 
@@ -170,26 +175,29 @@ const parse = (text: string) => {
 
   const pairs = isMap(section) ? section.items : [];
 
-  const ruleLines = Array.filterMap(pairs, ({ key, value }) =>
-    isScalar(key)
-      ? Result.succeed({
-          tool: `${key.value}`,
+  // A line may hold any rule for any tool when it has a block or list in it, or a tool goodbots can't name, as a
+  // pointer, a merge of another block, or a rule where the tool should be.
+  const [ruleLines, unplaced] = Array.partition(pairs, ({ key, value }) => {
+    const tool = isScalar(key) ? `${key.value}` : undefined;
+    const line = isNode(key) && key.range ? lines.linePos(key.range[0]).line : undefined;
+
+    return tool === undefined ||
+      tool === "<<" ||
+      WorkspaceAgents.isRulesName(tool) ||
+      isCollection(value)
+      ? Result.fail<Warning>({
+          field: tool === undefined ? "rules" : `rules.${tool}`,
+          line,
+          message: "it must be one plain line for one tool, such as WebFetch: ask",
+          hidesRules: true,
+        })
+      : Result.succeed({
+          tool,
           // A line goodbots can't read asks: leaving it out would drop a `never` without a word.
           rule: decodeRule(isScalar(value) ? value.value : undefined),
-          line: key.range ? lines.linePos(key.range[0]).line : undefined,
-        })
-      : Result.failVoid,
-  );
-
-  // A block goodbots can't read whole may hold any rule for any tool: one that isn't lines, one written twice, one
-  // with a block or list in it, or a line whose tool it can't name, as a pointer, a merge of another block, or a rule
-  // where the tool should be.
-  const isWhole =
-    (section === undefined || isMap(section) || (isScalar(section) && section.value === null)) &&
-    Array.filter(fields, ({ name }) => name === "rules").length <= 1 &&
-    pairs.length === ruleLines.length &&
-    !Array.some(pairs, ({ value }) => isCollection(value)) &&
-    !Array.some(ruleLines, ({ tool }) => tool === "<<" || WorkspaceAgents.isRulesName(tool));
+          line,
+        });
+  });
 
   // Of two lines for one tool, the strictest applies.
   const strictest = (tool: string) =>
@@ -218,18 +226,25 @@ const parse = (text: string) => {
       return Result.succeed<Warning>({
         field: `rules.${tool}`,
         line,
-        message: `it must be written ${known.value}, so every tool asks`,
+        message: `it must be written ${known.value}`,
+        hidesRules: true,
       });
     }
 
     const isOnly = Array.filter(ruleLines, (other) => other.tool === tool).length === 1;
 
-    // A later format may know more tools, and a block that isn't whole has a warning of its own.
-    if (isWhole && !isLater && tool !== defaultKey && !ThreadTools.allNames.has(tool)) {
+    // A later format may know more tools, and in a block with a line goodbots can't place, that line comes first.
+    if (
+      unplaced.length === 0 &&
+      !isLater &&
+      tool !== defaultKey &&
+      !ThreadTools.allNames.has(tool)
+    ) {
       return Result.succeed<Warning>({
         field: `rules.${tool}`,
         line,
         message: WorkspaceAgents.noTool,
+        hidesRules: false,
       });
     }
 
@@ -237,12 +252,12 @@ const parse = (text: string) => {
       return Result.failVoid;
     }
 
-    if (tool === defaultKey && !isDefaultRead) {
+    if (tool === defaultKey && !isDefaultRead && Option.isNone(rule)) {
       return Result.succeed<Warning>({
         field: `rules.${tool}`,
         line,
-        message:
-          "a `default` line can't be read, so every tool asks: it must be allow, ask-after-outside, ask or never",
+        message: "it must be allow, ask-after-outside, ask or never",
+        hidesRules: true,
       });
     }
 
@@ -252,17 +267,33 @@ const parse = (text: string) => {
       message: Option.isSome(rule)
         ? "it is written twice, so the strictest line applies"
         : "it must be allow, ask-after-outside, ask or never, so it counts as ask",
+      hidesRules: false,
     });
   });
 
-  const problemWith = (field: (typeof fields)[number]) => {
-    const { name, value } = field;
-
+  /** Why a field may hold rules goodbots can't tell, when it may. */
+  const hiddenIn = (field: (typeof fields)[number]) => {
     if (isStray(field)) {
       return Option.some(
-        "it looks like it holds rules, and goodbots reads them only in the block `rules:`, so every tool asks",
+        "it looks like it holds rules, and goodbots reads them only in the rules: block",
       );
     }
+
+    if (field.name !== "rules") {
+      return Option.none();
+    }
+
+    if (Option.exists(firstOf("rules"), (first) => first !== field)) {
+      return Option.some("it is written twice, and goodbots reads rules only in one block");
+    }
+
+    return section === undefined || isMap(section) || (isScalar(section) && section.value === null)
+      ? Option.none()
+      : Option.some("it must hold one plain line per tool, such as WebFetch: ask");
+  };
+
+  const problemWith = (field: (typeof fields)[number]) => {
+    const { name, value } = field;
 
     if (Option.exists(firstOf(name), (first) => first !== field)) {
       return Option.some("it is set twice: the first one applies");
@@ -300,24 +331,30 @@ const parse = (text: string) => {
           );
     }
 
-    if (name === "rules") {
-      return isWhole
-        ? Option.none()
-        : Option.some(
-            "it must hold one plain `Tool: rule` line per tool, and may hold a `default`, so every tool asks",
-          );
-    }
-
-    return isLater ? Option.none() : Option.some("goodbots doesn't know this setting");
+    return isLater || name === "rules"
+      ? Option.none()
+      : Option.some("goodbots doesn't know this setting");
   };
 
-  const warnings = Array.filterMap(fields, (field) =>
-    Option.match(problemWith(field), {
-      onNone: () => Result.failVoid,
-      onSome: (message): Result.Result<Warning, void> =>
-        Result.succeed({ field: field.name, line: field.line, message }),
-    }),
-  );
+  const wrong = Array.filterMap(fields, (field) => {
+    const hidden = hiddenIn(field);
+
+    return Option.match(
+      Option.orElse(hidden, () => problemWith(field)),
+      {
+        onNone: () => Result.failVoid,
+        onSome: (message): Result.Result<Warning, void> =>
+          Result.succeed({
+            field: field.name,
+            line: field.line,
+            message,
+            hidesRules: Option.isSome(hidden),
+          }),
+      },
+    );
+  });
+
+  const warnings = [...wrong, ...unnamed, ...unplaced, ...faulty];
 
   const model = Option.flatMap(firstOf("model"), ({ value }) => Option.flatMap(value, decodeModel));
 
@@ -334,15 +371,10 @@ const parse = (text: string) => {
     }),
     isModelOpen: Option.isNone(firstOf("model")),
     model: Option.map(model, (names) => (String.isString(names) ? Array.of(names) : names)),
-    rules:
-      isWhole &&
-      isDefaultRead &&
-      !Array.some(ruleLines, ({ tool }) => Option.isSome(miscased(tool))) &&
-      !Array.some(fields, isStray) &&
-      (isLater || unnamed.length === 0)
-        ? Record.fromEntries(Array.map(ruleLines, ({ tool }) => [tool, strictest(tool)]))
-        : unreadable,
-    warnings: [...warnings, ...unnamed, ...faulty],
+    rules: Array.some(warnings, ({ hidesRules }) => hidesRules)
+      ? unreadable
+      : Record.fromEntries(Array.map(ruleLines, ({ tool }) => [tool, strictest(tool)])),
+    warnings,
   };
 };
 
@@ -375,8 +407,8 @@ export const layer = (options: Options) =>
         const lines = Array.join(
           Array.map(
             warnings,
-            ({ field, line, message }) =>
-              `${file}${line === undefined ? "" : ` line ${line}`}${field === undefined ? "" : `, ${field}`}: ${message}`,
+            ({ field, line, message, hidesRules }) =>
+              `${file}${line === undefined ? "" : ` line ${line}`}${field === undefined ? "" : `, ${field}`}: ${message}${hidesRules ? ". Every tool asks until it is fixed." : ""}`,
           ),
           "\n",
         );
