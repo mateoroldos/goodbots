@@ -175,13 +175,14 @@ const parse = (text: string) => {
   );
 
   // A block goodbots can't read whole may hold any rule for any tool: one that isn't lines, one written twice, one
-  // with a block or list in it, or a line whose tool it can't name, as a pointer or a merge of another block.
+  // with a block or list in it, or a line whose tool it can't name, as a pointer, a merge of another block, or a rule
+  // where the tool should be.
   const isWhole =
     (section === undefined || isMap(section) || (isScalar(section) && section.value === null)) &&
     Array.filter(fields, ({ name }) => name === "rules").length <= 1 &&
     pairs.length === ruleLines.length &&
     !Array.some(pairs, ({ value }) => isCollection(value)) &&
-    !Array.some(ruleLines, ({ tool }) => tool === "<<");
+    !Array.some(ruleLines, ({ tool }) => tool === "<<" || WorkspaceAgents.isRulesName(tool));
 
   // Of two lines for one tool, the strictest applies.
   const strictest = (tool: string) =>
