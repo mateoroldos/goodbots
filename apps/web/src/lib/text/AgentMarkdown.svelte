@@ -50,7 +50,7 @@
       title={href}
       target="_blank"
       rel="noopener noreferrer"
-      class="rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      class="rounded-sm wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       ><span class="underline underline-offset-3">{@render all(piece.inside)}</span
       ><!-- Its words can name another site than the one it goes to. -->{#if wordsOf(piece) !== href || !href.startsWith(origin)}&nbsp;<span
           class="font-sans text-xs wrap-anywhere whitespace-normal text-muted-foreground"

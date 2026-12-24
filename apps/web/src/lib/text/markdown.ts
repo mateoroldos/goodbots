@@ -5,7 +5,7 @@ import MarkdownIt from "markdown-it";
 /** The parser drops what is nested deeper. */
 const maxNesting = 20;
 
-/** More than a long reply holds. A table of a few letters can ask for many more cells, and showing them holds the page. */
+/** About 70 KB of headings, lists and tables. A table of a few letters can ask for many more cells, and showing them holds the page. */
 const maxTokens = 10_000;
 
 /**
