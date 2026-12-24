@@ -2406,9 +2406,10 @@ it.effect(
             part.type === "tool-result" ? Result.succeed(part.isFailure) : Result.failVoid,
           ),
         ),
-        [true, false],
+        [true, true, false],
       );
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
         ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
         ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
         ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
@@ -2418,6 +2419,7 @@ it.effect(
       Effect.provide(
         threadsWith([
           Effect.succeed({ tool: "SetProjectStatus", params: { status: "  " } }),
+          Effect.succeed({ tool: "SetProjectStatus", params: { status: "x".repeat(501) } }),
           Effect.succeed({ tool: "SetProjectStatus", params: { status: "All three booked." } }),
           Effect.succeed("Done."),
           Effect.succeed("Hi."),
