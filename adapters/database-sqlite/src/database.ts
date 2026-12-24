@@ -1,4 +1,5 @@
 import { SqliteClient } from "@effect/sql-sqlite-bun";
+import { Database, SQLiteError } from "bun:sqlite";
 import { Config, Effect, Layer } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { SqliteApprovalStore } from "./approval-store.ts";
@@ -12,6 +13,33 @@ export interface Options {
   readonly filename: string;
 }
 
+/**
+ * Makes this process the database's only goodbots, for as long as the layer lives, or stops the open at once. The lock
+ * is SQLite's own, on an empty file beside the database, so other tools can still read the database itself. The system
+ * drops it however the process ends. The file stays: deleting it could take it from under a goodbots that just started.
+ */
+const onlyOne = ({ filename }: Options) =>
+  filename === ":memory:"
+    ? Layer.empty
+    : Layer.effectDiscard(
+        Effect.gen(function* () {
+          const lock = yield* Effect.acquireRelease(
+            Effect.sync(() => new Database(`${filename}.lock`)),
+            (opened) => Effect.sync(() => opened.close()),
+          );
+
+          yield* Effect.sync(() => lock.run("BEGIN EXCLUSIVE")).pipe(
+            Effect.catchDefect((defect) =>
+              Effect.die(
+                defect instanceof SQLiteError && defect.code === "SQLITE_BUSY"
+                  ? new Error(`Another goodbots is running on ${filename}. Stop it first.`)
+                  : defect,
+              ),
+            ),
+          );
+        }),
+      );
+
 /** Every core store on one SQLite file, migrated on open. Drizzle and the client stay inside. */
 export const layer = (options: Options) =>
   Layer.mergeAll(
@@ -24,6 +52,8 @@ export const layer = (options: Options) =>
     Layer.provide(SqliteActivityLog.Writer.layer),
     Layer.provide(Drizzle.layer),
     Layer.provide(SqliteClient.layer(options)),
+    // Held before the file is opened, so a second goodbots changes nothing in it.
+    Layer.provide(onlyOne(options)),
     Layer.orDie,
   );
 

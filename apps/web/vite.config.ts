@@ -32,8 +32,14 @@ export default defineConfig({
       // One Bun process serves the pages and runs core. `GOODBOTS_HTTP_HOST` and `GOODBOTS_HTTP_PORT` override the address; `GOODBOTS_HTTP_ORIGIN` must match it.
       adapter: adapter({
         envPrefix: "GOODBOTS_HTTP_",
-        // Room for the longest instructions an agent can have, each character percent-encoded.
-        serverOptions: { hostname: "127.0.0.1", port: 4321, maxRequestBodySize: 2 * 1024 * 1024 },
+        serverOptions: {
+          hostname: "127.0.0.1",
+          port: 4321,
+          // On Linux, Bun would otherwise share a port another goodbots already serves.
+          reusePort: false,
+          // Room for the longest instructions an agent can have, each character percent-encoded.
+          maxRequestBodySize: 2 * 1024 * 1024,
+        },
       }),
       experimental: { remoteFunctions: true },
       // A form's redirect would otherwise be relative to the page that sent it, and you may be on another by then.
