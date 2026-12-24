@@ -1341,8 +1341,9 @@ it.effect(
         ],
         ({ agent, search, rules }) =>
           Threads.Service.use((threads) => threads.tools(agent.id)).pipe(
-            Effect.map(
+            Effect.map(({ tools }) =>
               Array.map(
+                tools,
                 ({ name, rule, own, inherited, service }) =>
                   `${name} ${rule}${own === undefined ? "" : ` own ${own} else ${inherited}`}${service === undefined ? "" : ` with ${service}`}`,
               ),
@@ -1376,6 +1377,24 @@ it.effect(
           "WebFetch allow",
         ],
       ]);
+
+      const warnings = [
+        { field: "Rules", line: 1, message: "It looks like it holds rules.", hidesRules: true },
+      ];
+
+      const unread = yield* Threads.Service.use((threads) => threads.tools(randal.id)).pipe(
+        Effect.provide(
+          threadsAmong(
+            [randal],
+            [],
+            Steps.layer,
+            undefined,
+            install({ rules: "unreadable", warnings }),
+          ),
+        ),
+      );
+
+      assert.deepStrictEqual(unread.warnings, warnings);
 
       const missing = yield* Threads.Service.use((threads) => threads.tools(lost.id)).pipe(
         Effect.flip,

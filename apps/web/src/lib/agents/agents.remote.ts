@@ -3,7 +3,6 @@ import { resolve } from "$app/paths";
 import { command, form, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { History } from "@goodbots/core/history";
-import { Settings } from "@goodbots/core/settings";
 import { Threads } from "@goodbots/core/threads";
 import { Versions } from "@goodbots/core/versions";
 import { Actor } from "@goodbots/domain/activity";
@@ -49,14 +48,8 @@ export type ListedAgent = Awaited<ReturnType<typeof listAgents>>["agents"][numbe
  */
 export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
   CoreRuntime.run(
-    Effect.gen(function* () {
-      const threads = yield* Threads.Service;
-      const settings = yield* Settings.Service;
-
-      const tools = yield* threads.tools(agentId);
-      const { warnings } = yield* settings.current;
-
-      return {
+    Threads.Service.use((threads) => threads.tools(agentId)).pipe(
+      Effect.map(({ tools, warnings }) => ({
         tools: Array.map(tools, ({ name, service, rule, own, inherited, by }) => ({
           name,
           service,
@@ -71,8 +64,8 @@ export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
           }),
         })),
         faults: ruleFaults(warnings),
-      };
-    }),
+      })),
+    ),
     () => undefined,
   ),
 );

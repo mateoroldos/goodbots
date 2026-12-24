@@ -144,10 +144,16 @@ export interface Interface {
   readonly rename: (threadId: ThreadId, title: string) => Effect.Effect<Thread, ThreadNotFound>;
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
-  /** The tools a thread in a project has for this agent now, each with its rule: also those it never allows. */
+  /**
+   * The tools a thread in a project has for this agent now, each with its rule: also those it never allows. With the
+   * warnings of the settings those rules come from.
+   */
   readonly tools: (
     agentId: AgentId,
-  ) => Effect.Effect<ReadonlyArray<Steps.ShownTool>, AgentNotFound>;
+  ) => Effect.Effect<
+    { readonly tools: ReadonlyArray<Steps.ShownTool> } & Pick<Install, "warnings">,
+    AgentNotFound
+  >;
   /** Oldest first. */
   readonly history: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Message>, ThreadNotFound>;
   /** The thread as stored now. */
@@ -1463,10 +1469,12 @@ export const layer = Layer.effect(
         const { agent } = yield* agents.get(agentId);
         const install = yield* settings.current;
 
-        return yield* steps.tools(
+        const tools = yield* steps.tools(
           { rules: agent.rules, install: install.rules, outside: false },
           yield* ToolSource.listed(sources, ThreadTools.allNames),
         );
+
+        return { tools, warnings: install.warnings };
       }),
       history: store.history,
       conversation: read,

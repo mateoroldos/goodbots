@@ -69,14 +69,14 @@ it("says which lines keep goodbots.yaml's rules from being read, and leaves out 
   ).toEqual(["Line 3, Rules: it is wrong", "Line 4: it is wrong", "It is wrong"]);
 });
 
-it("keeps what it says of goodbots.yaml short and readable, whatever the file holds", () => {
+it("keeps what is wrong in sight, however long a name in goodbots.yaml is, and says how many more there are", () => {
   const [long, hidden, ...rest] = ruleFaults([
     fault("a".repeat(1000), 1),
     fault("Ru\u202eles", 2),
     ...Array.from({ length: 6 }, () => fault("Rules", 3)),
   ]);
 
-  expect(long).toBe(`Line 1, ${"a".repeat(192)}…`);
+  expect(long).toBe(`Line 1, ${"a".repeat(60)}…: it is wrong`);
   expect(hidden).toBe(String.raw`Line 2, Ru\u202eles: it is wrong`);
   expect(rest.slice(-2)).toEqual(["Line 3, Rules: it is wrong", "3 more, in the server log"]);
 });
@@ -97,6 +97,12 @@ it("leaves a rule to goodbots.yaml when no line in the agent's file would change
     [false, true],
     [true, false],
   ]);
+});
+
+it("bounds what it says of goodbots.yaml as shown, with what hides written out", () => {
+  const [said] = ruleFaults([{ ...fault(undefined, 3), message: "\u202e".repeat(1000) }]);
+
+  expect(said).toHaveLength(201);
 });
 
 it("says the rule a tool has without a line of its own", () => {
