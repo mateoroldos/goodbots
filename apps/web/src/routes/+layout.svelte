@@ -8,9 +8,15 @@
   import AppSidebar from "#lib/sidebar/AppSidebar.svelte";
   import PhoneHeader from "#lib/sidebar/PhoneHeader.svelte";
   import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
+  import christmasMark from "@goodbots/ui/brand/mark-christmas.svg?url&no-inline";
+  import christmas from "@goodbots/ui/brand/christmas.js?raw";
+  import mark from "@goodbots/ui/brand/mark.svg?url&no-inline";
   import { SidebarInset, SidebarProvider } from "@goodbots/ui/ui/sidebar";
 
   let { children } = $props();
+
+  // As text, since the script changes the link before Svelte takes over the page.
+  const tabIcon = `<link rel="icon" type="image/svg+xml" href="${mark}" data-christmas="${christmasMark}"><script>${christmas}</${"script"}>`;
 
   // Live, over the tab's one connection: an agent renamed, a project or thread made anywhere, or a request of an agent,
   // shows at once.
@@ -21,6 +27,9 @@
     () => followed,
   );
 </script>
+
+<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own files -->
+<svelte:head>{@html tabIcon}</svelte:head>
 
 <a
   href="#content"
