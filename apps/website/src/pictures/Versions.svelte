@@ -64,9 +64,7 @@
             ><span class="shrink-0 text-xs font-medium text-brand">Coming next</span>
           </p>
           <p class={diff}>
-            Compare <span class="bg-destructive/15 text-muted-foreground line-through"
-              >every option.</span
-            >
+            Compare <span class="bg-destructive/15 line-through">every option.</span>
             <span class="bg-success/15 underline decoration-success/60"
               >three options, cheapest first.</span
             >
@@ -89,9 +87,8 @@
       </p>
       <p class="text-xs text-muted-foreground">Today, 10:12</p>
       <p class={diff}>
-        Answer in <span class="bg-destructive/15 text-muted-foreground line-through"
-          >a few sentences.</span
-        > <span class="bg-success/15 underline decoration-success/60">one line, always.</span>
+        Answer in <span class="bg-destructive/15 line-through">a few sentences.</span>
+        <span class="bg-success/15 underline decoration-success/60">one line, always.</span>
       </p>
     </li>
     <li class={row}>
