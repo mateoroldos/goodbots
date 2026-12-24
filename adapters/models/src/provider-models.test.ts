@@ -273,3 +273,139 @@ it.effect("asks Anthropic to cache the prompt", () => {
     ]);
   }).pipe(Effect.provide(modelsWith(fetch)));
 });
+
+/** How each provider's reply begins, on its own wire: enough for its adapter to stream `Sofi`. */
+const begun = {
+  anthropic: [
+    {
+      type: "message_start",
+      message: {
+        id: "msg_1",
+        type: "message",
+        role: "assistant",
+        model: "claude-x",
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage: { input_tokens: 1, output_tokens: 1 },
+      },
+    },
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Sofi" } },
+  ],
+  chatgpt: [
+    { type: "response.created", response: { id: "resp_1", model: "gpt-x", created_at: 1 } },
+    {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { type: "message", id: "msg_1", role: "assistant", status: "in_progress", content: [] },
+    },
+    {
+      type: "response.output_text.delta",
+      item_id: "msg_1",
+      output_index: 0,
+      content_index: 0,
+      delta: "Sofi",
+    },
+  ],
+  chat: [
+    {
+      id: "chatcmpl-1",
+      object: "chat.completion.chunk",
+      created: 1,
+      model: "a",
+      choices: [{ index: 0, delta: { role: "assistant", content: "Sofi" }, finish_reason: null }],
+    },
+  ],
+};
+
+/** ChatGPT's word that its reply failed. */
+const failed = (error: { code: string; message: string } | null) => ({
+  type: "response.failed",
+  response: { id: "resp_1", model: "gpt-x", created_at: 1, output: [], error },
+});
+
+it.effect.each([
+  [
+    "anthropic/claude-x",
+    "Internal provider error: Overloaded",
+    begun.anthropic,
+    { type: "error", error: { type: "overloaded_error", message: "Overloaded" }, request_id: null },
+  ],
+  [
+    "chatgpt/gpt-x",
+    "Rate limit exceeded",
+    begun.chatgpt,
+    failed({ code: "rate_limit_exceeded", message: "Slow down" }),
+  ],
+  ["chatgpt/gpt-x", "Internal provider error: Server error", begun.chatgpt, failed(null)],
+  [
+    "chatgpt/gpt-x",
+    "Invalid request. Your input exceeds the context window",
+    begun.chatgpt,
+    {
+      type: "error",
+      code: "context_length_exceeded",
+      message: "Your input exceeds the context window",
+      param: null,
+    },
+  ],
+  [
+    "openrouter/moonshotai/kimi-k2",
+    "Internal provider error: Provider disconnected",
+    begun.chat,
+    {
+      ...begun.chat[0],
+      error: { code: 502, message: "Provider disconnected" },
+      choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }],
+    },
+  ],
+  [
+    "openai/gpt-x",
+    "InvalidKey: Verify your API key is correct. Wrong key",
+    begun.chat,
+    { error: { type: "invalid_request_error", code: "invalid_api_key", message: "Wrong key" } },
+  ],
+  [
+    "openai/gpt-x",
+    "Quota exhausted. Check your account billing and usage limits.",
+    begun.chat,
+    { error: { type: "insufficient_quota", code: "insufficient_quota", message: "No credit" } },
+  ],
+  [
+    "openai/gpt-x",
+    "Rate limit exceeded",
+    begun.chat,
+    { ...begun.chat[0], choices: [], error: { type: "None", code: "429", message: "Slow down" } },
+  ],
+  [
+    "openai/gpt-x",
+    "Internal provider error: out of memory",
+    begun.chat,
+    { error: "out of memory" },
+  ],
+] as const)("fails %s's stream mid-reply, and says %s", ([model, why, start, error]) => {
+  const { fetch } = providers(
+    () =>
+      new Response(
+        [...start, error].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+  );
+
+  return Effect.gen(function* () {
+    const models = yield* Models.Service;
+    const heard: Array<string> = [];
+
+    const failure = yield* LanguageModel.streamText({ prompt: "Hi" }).pipe(
+      Stream.runForEach((part) =>
+        Effect.sync(() => part.type === "text-delta" && heard.push(part.delta)),
+      ),
+      Effect.provide(Array.headNonEmpty(models.chain([model]))),
+      Effect.flip,
+    );
+
+    assert.deepStrictEqual(heard, ["Sofi"]);
+    assert.strictEqual(failure.message, `ProviderModels.streamText: ${why}`);
+  }).pipe(Effect.provide(modelsWith(fetch)));
+});

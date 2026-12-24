@@ -25,6 +25,7 @@ import {
 import { LanguageModel } from "effect/ai";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChatGpt } from "./chatgpt.ts";
+import { ProviderError } from "./provider-error.ts";
 
 const key = (name: string) =>
   Config.Redacted(name).pipe(Config.option, Config.map(Option.getOrUndefined));
@@ -64,6 +65,7 @@ const languageModel = (name: string, chatGpt: Effect.Success<typeof ChatGpt.make
     ),
     Match.when("openai", () =>
       OpenAiLanguageModel.layer({ model }).pipe(
+        Layer.updateService(OpenAiClient.OpenAiClient, ProviderError.failingClient),
         Layer.provide(
           OpenAiClient.layerConfig({
             apiKey: key("OPENAI_API_KEY"),
@@ -210,11 +212,17 @@ export const layer = Layer.effect(
             Effect.fail(new ModelNotFound({ model: name })),
           ),
         onSome: (chosen) =>
-          Layer.orDie(
-            Option.match(offline, {
-              onNone: () => chosen,
-              onSome: (apiUrl) => standIn(name, apiUrl),
-            }),
+          Layer.effect(
+            LanguageModel.LanguageModel,
+            Effect.map(LanguageModel.LanguageModel, ProviderError.failing),
+          ).pipe(
+            Layer.provide(
+              Option.match(offline, {
+                onNone: () => chosen,
+                onSome: (apiUrl) => standIn(name, apiUrl),
+              }),
+            ),
+            Layer.orDie,
           ),
       }),
     );
