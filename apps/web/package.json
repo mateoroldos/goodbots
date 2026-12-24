@@ -30,6 +30,7 @@
     "@goodbots/web-http": "workspace:*",
     "@goodbots/workspace": "workspace:*",
     "effect": "catalog:",
+    "markdown-it": "15.0.3",
     "uuid": "14.0.3"
   },
   "devDependencies": {
