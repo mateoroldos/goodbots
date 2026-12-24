@@ -3,6 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Runs before first paint: the theme follows the system. -->
+    <script>
+      const system = matchMedia("(prefers-color-scheme: dark)");
+
+      const apply = () => document.documentElement.classList.toggle("dark", system.matches);
+
+      apply();
+
+      system.addEventListener("change", apply);
+    </script>
     %sveltekit.head%
   </head>
   <body>
