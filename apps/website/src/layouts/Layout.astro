@@ -1,4 +1,5 @@
 ---
+import christmas from "@goodbots/ui/brand/christmas.js?raw";
 import { preloadFonts } from "@goodbots/ui/fonts";
 import "../styles/global.css";
 
@@ -22,7 +23,7 @@ const { title, description } = Astro.props;
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#090b0c" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" data-christmas="/favicon-christmas.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- Runs before first paint: the stored choice wins, otherwise the theme follows the system. -->
     <script is:inline>
@@ -38,16 +39,7 @@ const { title, description } = Astro.props;
 
       system.addEventListener("change", apply);
     </script>
-    <!-- The page is built once and read all year, so the reader's date decides, also before first paint. -->
-    <script is:inline>
-      const today = new Date();
-      const isChristmas = today.getMonth() === 11 || (today.getMonth() === 0 && today.getDate() <= 6);
-
-      if (isChristmas) {
-        document.documentElement.classList.add("christmas");
-        document.querySelector('link[type="image/svg+xml"]').href = "/favicon-christmas.svg";
-      }
-    </script>
+    <script is:inline set:html={christmas} />
   </head>
   <body class="font-sans antialiased">
     <a
