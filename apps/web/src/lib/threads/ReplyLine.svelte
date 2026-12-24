@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import AgentMarkdown from "#lib/text/AgentMarkdown.svelte";
   import type { Reply, ToolLine } from "#lib/threads/lines.ts";
   import type { Draft } from "#lib/threads/threads.remote.ts";
   import Elapsed from "#lib/time/Elapsed.svelte";
@@ -67,11 +68,9 @@
   {/each}
 
   {#if text !== ""}
-    <p
-      class="font-serif text-[1.0625rem] leading-normal text-pretty wrap-anywhere whitespace-pre-wrap max-md:text-lg"
-    >
-      {text}
-    </p>
+    <div class="font-serif text-[1.0625rem] leading-normal text-pretty max-md:text-lg">
+      <AgentMarkdown {text} />
+    </div>
   {/if}
 
   <!-- After what the agent said, which says what it asks for. -->
