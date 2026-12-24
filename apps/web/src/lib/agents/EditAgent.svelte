@@ -2,8 +2,10 @@
   import { untrack } from "svelte";
   import { resolve } from "$app/paths";
   import { Button } from "@goodbots/ui/ui/button";
+  import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import AgentForm from "#lib/agents/AgentForm.svelte";
   import { editAgent, openAgent } from "#lib/agents/agents.remote.ts";
+  import BrokenFiles from "#lib/agents/BrokenFiles.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
 
@@ -19,6 +21,9 @@
 
   const opened = $derived(await reading);
 
+  // Until its file is one goodbots can read again. Then what you edit stays as you opened it.
+  afterActivity(() => (opened ? [] : [reading]));
+
   // Of this agent on this page alone, so what you typed goes when you leave it.
   const form = $derived(editAgent.for(agentId));
   const { digest } = $derived(form.fields);
@@ -28,11 +33,11 @@
 
 <hgroup class="grid min-w-0 gap-1">
   <Headline>Edit {opened?.name ?? agentId}</Headline>
-  {#if !opened}
+  <BrokenFiles {agentId}>
     <p class="text-sm text-muted-foreground">
       No file in the workspace has this name: renamed or removed.
     </p>
-  {/if}
+  </BrokenFiles>
 </hgroup>
 
 {#if opened}

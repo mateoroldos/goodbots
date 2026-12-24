@@ -5,7 +5,7 @@
   import CreateFirstAgent from "#lib/first-run/CreateFirstAgent.svelte";
   import SayHello from "#lib/first-run/SayHello.svelte";
 
-  const agent = $derived((await listAgents())[0]);
+  const agent = $derived((await listAgents()).agents[0]);
 
   let step = $state<HTMLElement>();
   let isAgentThere = untrack(() => agent !== undefined);

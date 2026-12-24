@@ -11,7 +11,7 @@
     (await listThreads()).filter((thread) => thread.projectId === projectId),
   );
 
-  const agents = $derived(await listAgents());
+  const { agents } = $derived(await listAgents());
 </script>
 
 {#if threads.length > 0}

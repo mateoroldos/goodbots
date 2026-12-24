@@ -10,7 +10,7 @@
 
   const start = {
     // The server's choice, so the page the browser takes over shows the same one.
-    name: await hydratable("agent-name", async () => startingName(await listAgents())),
+    name: await hydratable("agent-name", async () => startingName((await listAgents()).agents)),
     face: shuffled(),
     instructions:
       "You are my personal agent. You help plan trips, keep projects moving and draft messages.\n\nAnswer in the language you are written to. Be brief: a few sentences, unless asked for more.",

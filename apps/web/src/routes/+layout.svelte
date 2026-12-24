@@ -26,6 +26,21 @@
     () => [listAgents(), listProjects(), listThreads(), waitingOnYou()],
     () => followed,
   );
+
+  const listed = $derived(JSON.stringify(listAgents().current?.broken));
+  const isBehind = $derived(listed !== undefined && listed !== JSON.stringify(followed.broken));
+
+  // The agents can be read while a file is half-saved, which the connection, looking every two seconds, never sees. So
+  // when the two still disagree after it looked again, the agents are read again.
+  $effect(() => {
+    if (isBehind) {
+      const again = setInterval(() => void listAgents().refresh(), 2500);
+
+      return () => clearInterval(again);
+    }
+
+    return undefined;
+  });
 </script>
 
 <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own files -->

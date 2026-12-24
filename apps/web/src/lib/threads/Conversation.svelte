@@ -9,6 +9,8 @@
     MessageScrollerViewport,
   } from "@goodbots/ui/ui/message-scroller";
   import { untrack } from "svelte";
+  import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
+  import BrokenFiles from "#lib/agents/BrokenFiles.svelte";
   import ApprovalInThread from "#lib/approvals/ApprovalInThread.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
@@ -37,6 +39,11 @@
     () => thread.revision,
     () => void conversation(threadId).refresh(),
   );
+
+  const isGone = $derived(thread.agentIsGone);
+
+  // Until its agent's file is one goodbots can read again.
+  afterActivity(() => (isGone ? [conversation(threadId)] : []));
 
   // The draft can go before the stored reply shows. A turn's row keeps its last draft until then, instead of falling
   // back to "thinking".
@@ -121,6 +128,10 @@
       <MessageScrollerButton />
     </MessageScroller>
   </MessageScrollerProvider>
+
+  <div class="mx-auto w-full max-w-176 px-8 has-[p]:pb-3 max-md:px-5">
+    <BrokenFiles agentId={thread.agentId} />
+  </div>
 
   <ReplyBox {threadId} isWaiting={open.length > 0} />
 </div>

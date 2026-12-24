@@ -5,14 +5,18 @@
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
   import { Button } from "@goodbots/ui/ui/button";
+  import { listAgents } from "#lib/agents/agents.remote.ts";
   import RenameThread from "#lib/threads/RenameThread.svelte";
   import { conversation } from "#lib/threads/threads.remote.ts";
 
   let { threadId }: { threadId: string } = $props();
 
-  const { title, isUnnamed, project, agentId, agent, agentIsGone, readOutside } = $derived(
+  const { title, isUnnamed, project, agentId, agent, readOutside } = $derived(
     await conversation(threadId),
   );
+
+  // As the notice above the reply box says it: a file can break while the thread is open.
+  const isGone = $derived(!(await listAgents()).agents.some(({ id }) => id === agentId));
 
   let renaming = $state(false);
 
@@ -78,7 +82,7 @@
     <a
       href={resolve("/agents/[agentId]", { agentId })}
       class={["ml-auto max-w-2/5 shrink-0 truncate pl-2", quiet]}
-      >{agent}{#if agentIsGone}&nbsp;(renamed or removed){/if}</a
+      >{agent}{#if isGone}&nbsp;(unavailable){/if}</a
     >
   {/if}
 </header>

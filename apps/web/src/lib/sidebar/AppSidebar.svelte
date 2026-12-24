@@ -37,7 +37,7 @@
   // Kept current by the layout: the counts change as your agents ask and as you decide, from any tab.
   const waiting = $derived(await waitingOnYou());
   const working = $derived((await followInstall()).working);
-  const agents = $derived(await listAgents());
+  const { agents } = $derived(await listAgents());
   const projects = $derived(await listProjects());
   const threads = $derived(await listThreads());
 

@@ -14,23 +14,31 @@ import { isFirstRun } from "#lib/first-run/is-first-run.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 
-/** The agents you can start a thread with, each with its face, if its file has one, and whether it names its model. */
+/**
+ * The agents you can start a thread with, each with its face, if its file has one, and whether it names its model; and
+ * the files goodbots can't read one from. Read together, so a file you fix is never missing from both.
+ */
 export const listAgents = query(() =>
   CoreRuntime.run(
-    Agents.Service.use((agents) => agents.list).pipe(
-      Effect.map(
-        Array.map(({ id, name, face, model }) => ({
+    Effect.gen(function* () {
+      const agents = yield* Agents.Service;
+
+      const broken = yield* agents.broken;
+
+      return {
+        agents: Array.map(yield* agents.list, ({ id, name, face, model }) => ({
           id,
           name,
           face,
           hasOwnModel: model !== undefined,
         })),
-      ),
-    ),
+        broken,
+      };
+    }),
   ),
 );
 
-export type ListedAgent = Awaited<ReturnType<typeof listAgents>>[number];
+export type ListedAgent = Awaited<ReturnType<typeof listAgents>>["agents"][number];
 
 /**
  * The tools a thread has for an agent, with what the install has set up: each with its rule, its own line in the
@@ -181,7 +189,7 @@ export const editAgent = form(
       (failure) =>
         Match.valueTags(failure, {
           AgentNotFound: () =>
-            invalid(`agents/${agentId}.md is gone, so there is nothing to save into.`),
+            invalid(`goodbots can't read agents/${agentId}.md any more, so nothing was saved.`),
           AgentChanged: () =>
             invalid(
               `agents/${agentId}.md changed since you opened it. Copy what you want to keep, then cancel and open Edit again: it shows what the file says now.`,

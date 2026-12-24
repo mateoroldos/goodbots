@@ -36,7 +36,7 @@
     }
   });
 
-  const agents = $derived(await listAgents());
+  const { agents } = $derived(await listAgents());
   const projects = $derived(await listProjects());
   const threads = $derived(await listThreads());
 
