@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { onMount } from "svelte";
   import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
   import type { RemoteForm } from "$app/server";
   import { navigating } from "$app/state";
@@ -42,6 +43,16 @@
   const isEmpty = $derived((form.fields.text.value() ?? "").trim() === "");
 
   let failure = $state<string>();
+
+  // What you write before the page's scripts load is only in the box: the form hears no key until then. The box has
+  // `autocomplete="off"`, or on Back the browser fills it with words you may have sent since.
+  onMount(() => {
+    const early = form.element?.querySelector("textarea")?.value;
+
+    if (early) {
+      form.fields.text.set(early);
+    }
+  });
 </script>
 
 <form
@@ -84,6 +95,7 @@
         under ? "pt-4 md:text-base" : "min-h-0 flex-1 py-3.5",
       ]}
       required
+      autocomplete="off"
       {autofocus}
       onkeydown={(event) =>
         sendOnEnter(event, {
