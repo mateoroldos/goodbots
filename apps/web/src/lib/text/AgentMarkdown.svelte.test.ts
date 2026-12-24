@@ -39,6 +39,8 @@ it("a link says the site it goes to, unless its words are its address", () => {
       "https://аpple.com",
       "https://xn--pple-43d.com",
       "https://bank.com@evil.com",
+      "[https://bank.com%2eevil.com](https://bank.com%2eevil.com)",
+      "[Pay <https://bank.com>](https://evil.com)",
       "![Chart](https://evil.com/a.png)",
     ].join("\n"),
   );
@@ -53,6 +55,8 @@ it("a link says the site it goes to, unless its words are its address", () => {
     ["https://аpple.com → xn--pple-43d.com", "https://xn--pple-43d.com"],
     ["https://аpple.com → xn--pple-43d.com", "https://xn--pple-43d.com"],
     ["https://bank.com", "https://bank.com"],
+    ["https://bank.com%2eevil.com → bank.com.evil.com", "https://bank.com%2eevil.com"],
+    ["Pay <https://bank.com> → evil.com", "https://evil.com"],
     ["Chart → evil.com", "https://evil.com/a.png"],
   ]);
 
@@ -74,9 +78,14 @@ it("what isn't markup here stays as it was written", () => {
     "two  spaces",
     "**half",
     `${"> ".repeat(300)}deep`,
+    // Few letters, and 100,000 cells over ten tables.
+    Array.from(
+      { length: 10 },
+      () => `${"|a".repeat(100)}\n${"|-".repeat(100)}${"\n|b".repeat(100)}`,
+    ).join("\n\n"),
   ]) {
     assert.strictEqual(show(text), text);
-    assert.isNull(document.querySelector("a, img"));
+    assert.isNull(document.querySelector("a, img, table"));
   }
 });
 
@@ -97,7 +106,7 @@ it("each piece is its own element, with no space added inside a word", () => {
   );
 
   assert.deepStrictEqual(
-    [...document.querySelectorAll("div > *, div * > *:not(bdi, bdo)")].map(
+    [...document.querySelectorAll("div > *, div * > *:not(span, bdi, bdo)")].map(
       ({ localName, textContent }) => `${localName} ${textContent.trim()}`,
     ),
     [

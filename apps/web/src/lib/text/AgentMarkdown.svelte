@@ -2,7 +2,7 @@
   import AgentText from "#lib/text/AgentText.svelte";
   import { directed, exact, readable } from "#lib/text/agent-text.ts";
   import type { Piece } from "#lib/text/markdown.ts";
-  import { piecesOf, wordsOf } from "#lib/text/markdown.ts";
+  import { blocksOf, piecesOf, wordsOf } from "#lib/text/markdown.ts";
 
   /** Markdown an agent wrote. */
   let { text }: { text: string } = $props();
@@ -43,6 +43,7 @@
     <svelte:element this={piece.tag} />
   {:else if piece.tag === "a"}
     {@const href = String(piece.attributes["href"])}
+    {@const { host, origin } = new URL(href)}
     <!-- eslint-disable svelte/no-navigation-without-resolve -->
     <a
       {href}
@@ -51,8 +52,9 @@
       rel="noopener noreferrer"
       class="rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       ><span class="underline underline-offset-3">{@render all(piece.inside)}</span
-      ><!-- Its words can name another site than the one it goes to. -->{#if wordsOf(piece) !== href}&nbsp;<span
-          class="font-sans text-xs text-muted-foreground">{new URL(href).host}</span
+      ><!-- Its words can name another site than the one it goes to. -->{#if wordsOf(piece) !== href || !href.startsWith(origin)}&nbsp;<span
+          class="font-sans text-xs wrap-anywhere whitespace-normal text-muted-foreground"
+          >{host}</span
         >{/if}</a
     >
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -86,5 +88,5 @@
 {/snippet}
 
 <div class="grid grid-cols-1 gap-3 wrap-anywhere whitespace-pre-wrap">
-  {@render all(piecesOf(text))}
+  {#each blocksOf(text) as block, index (index)}{@render all(piecesOf(block))}{/each}
 </div>
