@@ -98,6 +98,26 @@ it("a reply the model's limit cut says so, and one that failed says why it faile
   ]);
 });
 
+it("a reply the limit cut says so above the message you sent meanwhile, and the next one doesn't", () => {
+  const rows = lines(
+    [turn(1, "done")],
+    [
+      message(1, 1, agent, { type: "text", text: "Sofi flies on", isCut: true }),
+      message(2, 1, you, text("Hurry")),
+      message(3, 1, agent, text("Friday.")),
+    ],
+  );
+
+  assert.deepStrictEqual(
+    rows.map((row) => [row.text, "tools" in row ? row.ending : undefined]),
+    [
+      ["Sofi flies on", "Cut short: the model reached its limit for one reply."],
+      ["Hurry", undefined],
+      ["Friday.", undefined],
+    ],
+  );
+});
+
 it("a summary stands before the first message the agent still reads", () => {
   const rows = lines(
     [turn(1, "done"), turn(2, "done")],
@@ -144,6 +164,109 @@ it.each([
   );
 
   assert.strictEqual(reply !== undefined && "tools" in reply ? reply.tools[0]?.why : "", why);
+});
+
+const told = (rows: ReturnType<typeof lines>) => rows.map(({ id, kind, text }) => [id, kind, text]);
+
+it("a message sent while the agent works stands where it was sent, also once it is read and answered", () => {
+  const first = [message(1, 1, you, text("Go")), message(2, 1, agent, text("On it"), call)];
+  const above = [messageId(1), "yours", "Go"];
+  const sent = [messageId(3), "yours", "Hurry"];
+
+  const queued = lines(
+    [turn(1, "running"), turn(2, "queued")],
+    [...first, message(3, 2, you, text("Hurry"))],
+  );
+
+  const read = lines([turn(1, "running")], [...first, message(3, 1, you, text("Hurry"))]);
+
+  const answered = lines(
+    [turn(1, "done")],
+    [...first, message(3, 1, you, text("Hurry")), message(4, 1, agent, text("Done"))],
+  );
+
+  assert.deepStrictEqual(told(queued), [above, [turnId(1), "working", "On it"], sent]);
+
+  assert.deepStrictEqual(told(read), [
+    above,
+    [turnId(1), "agent", "On it"],
+    sent,
+    [`${turnId(1)}/3`, "working", ""],
+  ]);
+
+  assert.deepStrictEqual(told(answered), [
+    above,
+    [turnId(1), "agent", "On it"],
+    sent,
+    [`${turnId(1)}/3`, "agent", "Done"],
+  ]);
+});
+
+it("messages read before the agent wrote anything share the reply below them", () => {
+  const rows = lines(
+    [turn(1, "running")],
+    [message(1, 1, you, text("Go")), message(2, 1, you, text("Hurry"))],
+  );
+
+  assert.deepStrictEqual(told(rows), [
+    [messageId(1), "yours", "Go"],
+    [messageId(2), "yours", "Hurry"],
+    [turnId(1), "working", ""],
+  ]);
+});
+
+it("a reply goes on from where the turn's draft held the replies above it", () => {
+  const rows = lines(
+    [turn(1, "running")],
+    [
+      message(1, 1, you, text("Go")),
+      message(2, 1, agent, call, answer(false)),
+      message(3, 1, agent, text("On it")),
+      message(4, 1, agent, text("Still")),
+      message(5, 1, you, text("Hurry")),
+    ],
+  );
+
+  const reply = rows.at(-1);
+  const draft = "On it\n\nStill\n\nFas";
+
+  assert.strictEqual(reply !== undefined && "from" in reply ? draft.slice(reply.from) : "", "Fas");
+});
+
+it("a call that waits on you stays above the message you send meanwhile", () => {
+  const rows = lines(
+    [turn(1, "waiting")],
+    [message(1, 1, you, text("Go")), message(2, 1, agent, call), message(3, 1, you, text("Hurry"))],
+  );
+
+  assert.deepStrictEqual(
+    rows.map((row) => [row.kind, "tools" in row ? row.tools.map(({ state }) => state) : []]),
+    [
+      ["yours", []],
+      ["agent", ["waiting"]],
+      ["yours", []],
+      ["waiting", []],
+    ],
+  );
+});
+
+it("a summary stands before the reply that holds the first step the agent still reads", () => {
+  const rows = lines(
+    [turn(1, "done")],
+    [
+      message(1, 1, you, text("Go")),
+      message(2, 1, agent, text("One")),
+      message(3, 1, you, text("Hurry")),
+      message(4, 1, agent, text("Two")),
+      message(5, 1, agent, { type: "summary", text: "Short", keptFrom: messageId(4) }),
+      message(6, 1, agent, text("Three")),
+    ],
+  );
+
+  assert.deepStrictEqual(
+    rows.map(({ kind }) => kind),
+    ["yours", "agent", "yours", "summary", "agent"],
+  );
 });
 
 it("a call that got no answer reads as one that may have run, never as one that failed", () => {

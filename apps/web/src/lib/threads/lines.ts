@@ -56,12 +56,18 @@ export interface Note {
   readonly text: string;
 }
 
-/** What a turn answered so far. It stays one row while the turn runs, with the tools it called. */
+/**
+ * What a turn answered, up to your next message in it, with the tools it called. Only a turn's last reply says how far
+ * the turn is; it stays one row while the turn runs.
+ */
 export interface Reply {
   readonly id: string;
+  readonly turnId: string;
   readonly kind: "working" | "waiting" | "agent" | "problem" | "stopped";
   /** What the agent wrote. */
   readonly text: string;
+  /** Where `text` starts in the turn's draft, which holds all the turn wrote. */
+  readonly from: number;
   /** Why it isn't finished: its turn failed or was stopped, or the model reached its limit. */
   readonly ending?: string;
   readonly tools: ReadonlyArray<ToolLine>;
@@ -177,19 +183,39 @@ const problemOf = ({ failure, failureDetail }: Turn) =>
     Match.exhaustive,
   );
 
-/**
- * Where a turn's reply goes: the reply, how the turn ended without one, or that it is running. Takes the turn's
- * messages.
- */
+/** What each step in `messages` wrote; a step that only called tools adds nothing. */
+const saidIn = (messages: ReadonlyArray<Message>) =>
+  Array.filter(
+    Array.filterMap(messages, (message) =>
+      Author.guards.Agent(message.author) ? Result.succeed(textOf(message)) : Result.failVoid,
+    ),
+    (step) => step !== "",
+  );
+
+/** A stretch of a turn between two of your messages: the agent's steps in it, and the turn's messages before them. */
+interface Stretch {
+  readonly id: string;
+  readonly steps: ReadonlyArray<Message>;
+  readonly before: ReadonlyArray<Message>;
+  /** The turn's own for its last stretch; one before it is done. */
+  readonly status: Turn["status"];
+}
+
+/** Where a stretch's reply goes: the reply, how the turn ended without one, or that it is running. */
 const replyOf = (
   turn: Turn,
-  messages: ReadonlyArray<Message>,
+  { id, steps, before, status }: Stretch,
   project: Project | undefined,
 ): Option.Option<Reply> => {
-  const tools = toolsOf(turn, messages, project);
+  const tools = toolsOf(turn, steps, project);
 
   const work = {
-    id: turn.id,
+    id,
+    turnId: turn.id,
+    from: Array.join(
+      Array.map(saidIn(before), (text) => `${text}\n\n`),
+      "",
+    ).length,
     tools,
     done: callsDone(
       Array.filterMap(tools, ({ name, state }) =>
@@ -199,23 +225,14 @@ const replyOf = (
     since: DateTime.formatIso(turn.updatedAt),
   };
 
-  // A reply is its steps' text; a step that only called tools adds none.
-  const text = Array.join(
-    Array.filter(
-      Array.filterMap(messages, (message) =>
-        Author.guards.Agent(message.author) ? Result.succeed(textOf(message)) : Result.failVoid,
-      ),
-      (step) => step !== "",
-    ),
-    "\n\n",
-  );
+  const text = Array.join(saidIn(steps), "\n\n");
 
-  const isCut = Array.some(messages, ({ parts }) =>
+  const isCut = Array.some(steps, ({ parts }) =>
     Array.some(parts, (part) => part.type === "text" && part.isCut === true),
   );
 
   // How the turn ended comes first: a turn stopped or failed after some steps is not a finished reply.
-  return Match.value(turn.status).pipe(
+  return Match.value(status).pipe(
     Match.when("running", () => Option.some({ kind: "working" as const, text, ...work })),
     Match.when("waiting", () => Option.some({ kind: "waiting" as const, text, ...work })),
     Match.when("failed", () =>
@@ -238,41 +255,54 @@ const replyOf = (
   );
 };
 
+/** A row, with the messages it shows. */
+interface Row {
+  readonly line: Line;
+  readonly shows: ReadonlyArray<Message>;
+}
+
 /**
  * Each summary as a row, before the row of the first message the agent still reads word for word: your message's
  * row, or the reply its step is part of. A summary whose cut names no message goes where it was written.
  */
-const withSummaries = (lines: ReadonlyArray<Line>, messages: ReadonlyArray<Message>) =>
-  Array.reduce(messages, lines, (rows, message) =>
-    Array.reduce(message.parts, rows, (placed, part) => {
+const withSummaries = (rows: ReadonlyArray<Row>, messages: ReadonlyArray<Message>) =>
+  Array.reduce(messages, rows, (all, message) =>
+    Array.reduce(message.parts, all, (placed, part) => {
       if (part.type !== "summary") {
         return placed;
       }
 
-      const target = Option.match(
-        Array.findFirst(messages, ({ id }) => id === part.keptFrom),
-        {
-          onNone: () => message.turnId,
-          onSome: (kept) => (Author.guards.You(kept.author) ? kept.id : kept.turnId),
-        },
+      const showing = (messageId: string) =>
+        Array.findFirstIndex(placed, ({ shows }) =>
+          Array.some(shows, ({ id }) => id === messageId),
+        );
+
+      const at = showing(part.keptFrom).pipe(
+        Option.orElse(() => showing(message.id)),
+        Option.getOrElse(() => placed.length),
       );
 
-      const at = Option.getOrElse(
-        // Before what the agent saw with that message, which is the row above it.
-        Array.findFirstIndex(placed, ({ id }) => id === `${target}/sees` || id === target),
-        () => placed.length,
-      );
+      const line = { id: message.id, kind: "summary" as const, text: part.text };
 
-      const row = { id: message.id, kind: "summary" as const, text: part.text };
-
-      return [...Array.take(placed, at), row, ...Array.drop(placed, at)];
+      return [...Array.take(placed, at), { line, shows: [] }, ...Array.drop(placed, at)];
     }),
   );
 
+const isYours = ({ author }: Message) => Author.guards.You(author);
+
+/** Your message as a row, after what the agent was told about the project with it, word for word. */
+const yoursOf = (message: Message): ReadonlyArray<Row> => [
+  ...Array.map(Option.toArray(contextOf(message)), (text) => ({
+    line: { id: `${message.id}/sees`, kind: "sees" as const, text },
+    shows: [message],
+  })),
+  { line: { id: message.id, kind: "yours", text: textOf(message) }, shows: [message] },
+];
+
 /**
- * Each turn's message from you, then its reply, with each summary before the rows it didn't cover. The reply's row
- * keeps the turn's id from "working" to the reply, so the page changes one row in place: the scroller jumps to the
- * top when one row replaces another.
+ * Each turn's messages from you and what the agent answered, in the order they happened, with each summary before the
+ * rows it didn't cover. A row keeps its id from when it shows, a reply's from "working" to done, so the page changes
+ * it in place: the scroller jumps to the top when one row replaces another.
  */
 export const linesOf = (
   { messages, turns }: Pick<Threads.Conversation, "messages" | "turns">,
@@ -281,26 +311,37 @@ export const linesOf = (
   // Each turn's messages, found once, so a long thread costs one pass rather than one per turn.
   const byTurn = Array.groupBy(messages, ({ turnId }) => turnId);
 
-  const lines = Array.flatMap(turns, (turn): ReadonlyArray<Line> => {
+  const rows = Array.flatMap(turns, (turn) => {
     const own = byTurn[turn.id] ?? [];
 
-    return [
-      ...Array.flatMap(own, (message): ReadonlyArray<Line> =>
-        Author.guards.You(message.author)
-          ? [
-              // What the agent was told about the project with this message, word for word.
-              ...Array.map(Option.toArray(contextOf(message)), (text) => ({
-                id: `${message.id}/sees`,
-                kind: "sees" as const,
-                text,
-              })),
-              { id: message.id, kind: "yours", text: textOf(message) },
-            ]
-          : [],
-      ),
-      ...Option.toArray(replyOf(turn, own, project)),
-    ];
+    const runs = Array.isReadonlyArrayNonEmpty(own)
+      ? Array.groupWith(own, (one, other) => isYours(one) === isYours(other))
+      : [];
+
+    // After your last message stands how far the turn is, before the agent wrote anything there.
+    const parts = Array.every(Array.takeRight(own, 1), isYours) ? [...runs, []] : runs;
+
+    return Array.flatMap(parts, (part, i): ReadonlyArray<Row> =>
+      Option.exists(Array.head(part), isYours)
+        ? Array.flatMap(part, yoursOf)
+        : Array.map(
+            Option.toArray(
+              replyOf(
+                turn,
+                {
+                  // The place among the turn's parts, as a message can join before the agent wrote anything.
+                  id: i < 2 ? turn.id : `${turn.id}/${i}`,
+                  steps: part,
+                  before: Array.flatten(Array.take(runs, i)),
+                  status: i === parts.length - 1 ? turn.status : "done",
+                },
+                project,
+              ),
+            ),
+            (line) => ({ line, shows: part }),
+          ),
+    );
   });
 
-  return withSummaries(lines, messages);
+  return Array.map(withSummaries(rows, messages), ({ line }) => line);
 };
