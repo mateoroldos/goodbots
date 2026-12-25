@@ -12,18 +12,23 @@ import {
   ConfigProvider,
   Effect,
   Exit,
+  Fiber,
   FileSystem,
   Match,
   Option,
   Path,
   Record,
   Result,
+  Semaphore,
 } from "effect";
 import { ToolProcess } from "./tool-process.ts";
 import { ToolsFolder } from "./tools-folder.ts";
 
 /** Files read at once: each takes a process and about 45 MB. */
 const readAtOnce = 4;
+
+/** How long a turn waits for files being read. Core gives up on the whole source after five seconds. */
+const toList = "4 seconds";
 
 /** Whether `problemOf` repeats what the file said or printed. */
 const repeatsFile = ToolProcess.Unreadable.isAnyOf(["Refused", "Stopped"]);
@@ -73,7 +78,7 @@ const unusable = ({
 
 /**
  * The tools in `folder`, a workspace's `tools/`: each file there is one. A file is read again when anything in the
- * folder changes. Both folders are absolute.
+ * folder changes. The scope this is made in ends whatever is still being read. Both folders are absolute.
  */
 export const make = Effect.fn("OwnTools.make")(function* ({
   folder,
@@ -87,10 +92,12 @@ export const make = Effect.fn("OwnTools.make")(function* ({
   const path = yield* Path.Path;
   const config = yield* ConfigProvider.ConfigProvider;
   const processes = yield* ToolProcess.make(folder);
+  const scope = yield* Effect.scope;
+  const slots = yield* Semaphore.make(readAtOnce);
 
   const described = yield* Cache.makeWith(
     ({ file }: { readonly file: string; readonly stamp: string }) =>
-      Effect.result(processes.describe(file)),
+      Semaphore.withPermit(slots, Effect.result(processes.describe(file))),
     {
       capacity: 512,
       // A process that couldn't start says nothing of the file.
@@ -174,7 +181,19 @@ export const make = Effect.fn("OwnTools.make")(function* ({
       const file = entry.name;
       const from = `tools/${file}`;
 
-      const { description, parameters, readOnly, secrets } = yield* read(entry, stamp);
+      // Read in the source's own scope: a slow file is ready for the next turn when this one goes on without it.
+      const reading = yield* Effect.forkIn(read(entry, stamp), scope);
+      const inTime = yield* Effect.timeoutOption(Fiber.join(reading), toList);
+
+      if (Option.isNone(inTime)) {
+        return yield* Effect.fail<SourceProblem>({
+          file: from,
+          why: "It is still loading.",
+          fix: "If this stays, move slow work inside `execute`.",
+        });
+      }
+
+      const { description, parameters, readOnly, secrets } = inTime.value;
 
       const lacking = yield* Effect.forEach(secrets, (name) => Effect.result(secretOf(file, name)));
 
@@ -193,7 +212,7 @@ export const make = Effect.fn("OwnTools.make")(function* ({
   /** The tools the folder gives, and what is wrong with the others. */
   const list = look.pipe(
     Effect.flatMap(({ files, stamp }) =>
-      Effect.forEach(files, (entry) => given(entry, stamp), { concurrency: readAtOnce }),
+      Effect.forEach(files, (entry) => given(entry, stamp), { concurrency: "unbounded" }),
     ),
     Effect.map((all) => ({
       tools: Array.flatMap(all, ({ tools }) => tools),
