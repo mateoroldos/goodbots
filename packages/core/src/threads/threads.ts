@@ -172,7 +172,7 @@ const gone = "This tool is gone since the user was asked about it. It did not ru
 const unreached =
   "The service this tool comes from didn't answer, so the call the user approved did not run. The tool isn't available for the rest of this turn: tell the user.";
 
-/** What each call that still waited on you answers when you stopped the agent at one of them. */
+/** What each call that still waited on you answers when you stopped the agent. */
 const stoppedHere =
   "The user stopped you here. It did not run. Don't go on with it unless they ask.";
 
@@ -1011,29 +1011,71 @@ export const layer = Layer.effect(
       });
 
     /**
-     * Stops a waiting turn at the call where you chose "Stop here", as `stop` does. None of its step's other waiting
-     * calls runs, even one you approved. The turn ends last, so a start after a crash in between stops it again.
+     * Answers each call the turn asked you about that it didn't run, but those in `mayHaveRun`, by their approvals' call
+     * ids. A stored step has a result for every other call.
      */
-    const stopHere = Effect.fnUntraced(function* (thread: Thread, turnId: TurnId) {
-      yield* denyAsked(thread, turnId);
-
+    const leaveUnrun = Effect.fnUntraced(function* (
+      thread: Thread,
+      turnId: TurnId,
+      mayHaveRun: ReadonlySet<string | undefined>,
+    ) {
       yield* Option.match(Array.last(stepsIn(yield* store.history(thread.id), turnId)), {
         onNone: () => Effect.void,
         onSome: (last) =>
           store.answer(
             last.id,
-            Array.map(unansweredIn(last), ({ id, name }) => ({
-              type: "tool-result" as const,
-              id,
-              name,
-              isFailure: true,
-              result: stoppedHere,
-            })),
+            Array.filterMap(unansweredIn(last), ({ id, name }) =>
+              mayHaveRun.has(callIdIn(last.id, id))
+                ? Result.failVoid
+                : Result.succeed({
+                    type: "tool-result" as const,
+                    id,
+                    name,
+                    isFailure: true,
+                    result: stoppedHere,
+                  }),
+            ),
           ),
       });
 
+      yield* changed(thread.id);
+    });
+
+    /**
+     * Stops a waiting turn at the call where you chose "Stop here", as `stop` does. None of its step's other waiting
+     * calls runs, even one you approved. The turn ends last, so a start after a crash in between stops it again.
+     */
+    const stopHere = Effect.fnUntraced(function* (thread: Thread, turnId: TurnId) {
+      yield* denyAsked(thread, turnId);
+      yield* leaveUnrun(thread, turnId, new Set());
       yield* cancel(turnId);
     }, Effect.uninterruptible);
+
+    /**
+     * Ends the turn and says which of its calls never ran: all of a turn that waits, and in one that went on, those you
+     * hadn't approved. The turn ends first, as nothing else keeps that you stopped it if goodbots stops in between.
+     */
+    const stopTurn = Effect.fnUntraced(function* (thread: Thread, turnId: TurnId) {
+      // Its fiber may be about to make it wait, so its status is read once that ended.
+      yield* FiberMap.remove(turns, turnId);
+
+      const isWaiting = Array.some(
+        yield* store.turns(thread.id),
+        ({ id, status }) => id === turnId && status === "waiting",
+      );
+
+      const asked = yield* approvals.requestedBy(requesterOf(thread, turnId));
+
+      yield* cancel(turnId);
+
+      const approved = Array.filter(asked, ({ status }) => status === "approved");
+
+      yield* leaveUnrun(
+        thread,
+        turnId,
+        new Set(isWaiting ? [] : Array.map(approved, ({ call }) => call.callId)),
+      );
+    });
 
     /**
      * Resumes a waiting turn once you decided every call it asked about; until then it waits. One "Stop here" stops it
@@ -1167,7 +1209,7 @@ export const layer = Layer.effect(
       // together: a stop cut off between them, by its request ending, would leave approvals nothing settles.
       yield* Effect.forEach(Array.reverse(unfinished), ({ id }) =>
         Effect.uninterruptible(
-          Effect.andThen(control.withPermit(cancel(id)), denyAsked(thread, id)),
+          Effect.andThen(control.withPermit(stopTurn(thread, id)), denyAsked(thread, id)),
         ),
       );
     });
