@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { flushSync } from "svelte";
+import { flushSync, settled } from "svelte";
 import { assert, it } from "vitest";
 import { afterActivity, afterTries } from "./after-activity.svelte.ts";
 
@@ -69,16 +69,19 @@ it("reads again after a change that lands while the page still loads", () => {
   stop();
 });
 
-it("reads again at once what is left of an earlier visit", () => {
+it("reads again what is left of an earlier visit, once the page stands", async () => {
   const { stop, refreshes } = following(true);
 
   flushSync();
+  assert.strictEqual(refreshes(), 0);
+
+  await settled();
   assert.strictEqual(refreshes(), 1);
 
   stop();
 });
 
-it("reads again what is left of an earlier visit when the page turns to it", () => {
+it("reads again what is left of an earlier visit when the page turns to it", async () => {
   const visited = $state({ project: "rio" });
   const refreshed: Array<string> = [];
 
@@ -95,6 +98,7 @@ it("reads again what is left of an earlier visit when the page turns to it", () 
 
   flushSync();
   flushSync(() => (visited.project = "lima"));
+  await settled();
   assert.deepStrictEqual(refreshed, ["lima"]);
 
   stop();

@@ -110,9 +110,12 @@ it.effect("offers 100 tools of a source, not counting those goodbots.yaml never 
       Array.take(names, 101),
     );
     assert.deepStrictEqual(
-      Array.map(listed?.problems ?? [], ({ why }) => why),
+      Array.map(listed?.problems ?? [], ({ why, isLimit }) => [why, isLimit]),
       [
-        "goodbots offers 100 tools of one source at most, and 200,000 characters of what they say. Left out: tool-102, tool-103.",
+        [
+          "goodbots offers 100 tools of one source at most, and 200,000 characters of what they say. Left out: tool-102, tool-103.",
+          true,
+        ],
       ],
     );
   }),

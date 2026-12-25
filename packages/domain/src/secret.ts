@@ -33,10 +33,16 @@ export type SecretFault = typeof SecretFault.Type;
 
 /** What is wrong with a secret something needs, and what to do about it. Secrets are saved in `folder`, an absolute path. */
 export const secretProblem = ({ name, why }: SecretFault, folder: string): SourceProblem => {
-  const save = `run \`${saveCommand(folder, name)}\`, paste it, then press Enter and Ctrl D.`;
+  const command = saveCommand(folder, name);
+  const save = `run \`${command}\`, paste it, then press Enter and Ctrl D.`;
+  const paste = { first: "Run this, then paste the key:", command };
 
   return {
-    missing: { why: `It needs ${name}, and goodbots can't find it.`, fix: `To save it, ${save}` },
+    missing: {
+      why: `It needs ${name}, and goodbots can't find it.`,
+      fix: `To save it, ${save}`,
+      save: paste,
+    },
     reserved: {
       why: `${name} is a key goodbots itself uses, so nothing else gets it.`,
       fix: "Save the one it needs under a name of its own, such as LINEAR_TOKEN, and write that name in its place.",
@@ -48,7 +54,12 @@ export const secretProblem = ({ name, why }: SecretFault, folder: string): Sourc
     malformed: {
       why: `${name} holds something no key has, such as a space or a line break.`,
       fix: `To save the key alone, ${save}`,
+      save: paste,
     },
-    refused: { why: `It refused ${name}.`, fix: `Make a new one there. To save it, ${save}` },
+    refused: {
+      why: `It refused ${name}.`,
+      fix: `Make a new one there. To save it, ${save}`,
+      save: { first: "Make a new one there, run this, then paste it:", command },
+    },
   }[why];
 };
