@@ -40,7 +40,8 @@ data/
 ├── workspace/            a git repository
 │   ├── goodbots.yaml     settings, such as the default model; marks the folder as a workspace
 │   ├── agents/*.md
-│   └── skills/
+│   ├── skills/
+│   └── tools/*.ts        your own tools
 ├── goodbots.sqlite
 ├── goodbots.sqlite.lock  empty; held while goodbots runs
 ├── secrets/              keys and sign-ins, readable only by the user goodbots runs as
@@ -97,6 +98,20 @@ One adapter runs the git CLI, which the image ships. On a laptop without git 2.2
 - A version holds what the agent read. The agent reader reads only what a version can hold: a plain file of at most 1 MiB, never a link or a pipe, and no `agents/` that is a link. When the version doesn't hold a file it reads, because git ignores it or was told not to watch it, you stopped tracking it, it isn't text or its name says it holds a secret, the turn runs and records no version.
 - goodbots commits only what a workspace is made of: `goodbots.yaml`, `.gitignore`, `.gitattributes`, and text files under a size cap in `agents/`, `skills/`, `memory/` and `tools/`. It leaves out `node_modules/`, and the files goodbots wrote in `tools/` until you change them. A file whose name says it holds a secret (`.env`, `*.pem`, `id_rsa`, `credentials*.json`) is never committed, since a version can't be taken back. Neither is `goodbots.yaml` while goodbots can't read all of it, a connection or a setting, as a secret may be written there: turns go on without a version until it is fixed. When `goodbots.yaml` is a link, a version holds where it leads, not the settings there.
 - A daily job runs `git commit-graph write --reachable --changed-paths`, which keeps a file's History fast, then `git gc --auto`.
+
+## Your own tools
+
+A file in the workspace's `tools/` is a tool: `adapters/own-tools` gives them to core as one `ToolSource`. They are read when a turn starts, and again only once something in the folder changed.
+
+- Each call, and each reading of a file, runs in a Bun process of its own, in `tools/`: a crash or a loop there costs no more than that call. The server never imports a tool.
+- The process gets only the variables a program needs to run, and by its input the secrets the tool names. No key of goodbots' is in its environment, and a `.env` or `bunfig.toml` there is not read.
+- It isn't a sandbox. A tool runs as goodbots' user and can read what that user can, `data/secrets/` and the database included. A package it imports can too. No agent's tool writes in `tools/`.
+- A call has two minutes and a file ten seconds to load; then the process is killed with all it started. Stop and goodbots' own shutdown do the same, one second after they ask through `signal`. When goodbots itself is killed, a running tool notices within a second and ends the same way, unless it is stuck in a loop: that one runs until you end it. What a tool starts in a session of its own (`detached`) always escapes.
+- A field the input's schema doesn't have is refused before the tool runs, unless the schema allows others: a misspelt `dryRun` can't be dropped without a word.
+- A call that threw failed. One that ended without an answer after `execute` started, or returned what no text holds, may have done what it was asked: the agent reads that, unless the tool is `readOnly`.
+- A secret's value is replaced by its name in answers, errors and what a tool prints, before anything is stored or logged. That catches a value repeated as it is, URL-encoded or inside JSON, of four characters or more; not one a tool splits, hashes or encodes another way.
+- What a tool prints goes to goodbots' log, its first 64,000 characters.
+- goodbots writes `tools/node_modules/goodbots`, which holds `goodbots/tool`, its zod at this goodbots' version, and a `package.json` and `tsconfig.json` where there are none. It installs nothing: a missing package is a problem that names the command.
 
 ## Approvals
 

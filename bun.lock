@@ -144,6 +144,7 @@
         "@goodbots/mcp-client": "workspace:*",
         "@goodbots/mcp-server": "workspace:*",
         "@goodbots/models": "workspace:*",
+        "@goodbots/own-tools": "workspace:*",
         "@goodbots/ui": "workspace:*",
         "@goodbots/web-http": "workspace:*",
         "@goodbots/workspace": "workspace:*",

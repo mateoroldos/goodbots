@@ -34,7 +34,7 @@ const textOf = (content: typeof Content.Type | undefined) =>
 
 /** One tool call for each `call Name {json}` line of `text`. */
 const callsIn = (text: string) =>
-  [...text.matchAll(/^call (\w+) (\{.*\})$/gm)].map(([, name, json], index) => ({
+  [...text.matchAll(/^call ([\w-]+) (\{.*\})$/gm)].map(([, name, json], index) => ({
     index,
     id: `call_${crypto.randomUUID()}`,
     type: "function",

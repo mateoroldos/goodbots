@@ -34,16 +34,49 @@ Open <http://localhost:5173>, start a thread with Randal and write to it. Randal
 - **Thread titles:** a new thread is named by its agent's model, from your first message: one more small request per thread, to the same provider. Set `titleModel:` in `goodbots.yaml` to a cheaper model, or to `off` to keep the first message as the title.
 - **Tools from a service:** name it under `connections:` in `data/workspace/goodbots.yaml`, such as `notes: { url: https://notes.example/mcp, token: NOTES_TOKEN }`, and [save the token](#environment) as `NOTES_TOKEN`. It has to speak MCP. Your agents have its tools from their next turn.
 
+## Your own tools
+
+A tool is one file, `data/workspace/tools/<name>.ts`. Agents have it from their next turn, with no install and no restart:
+
+```ts
+import { tool, z } from "goodbots/tool";
+
+export default tool({
+  description: "Adds a client to the list, and says how many there are.",
+  input: z.object({ name: z.string() }),
+  secrets: ["CLIENTS_KEY"],
+  execute: async ({ name }, { secrets, signal }) => {
+    const response = await fetch("https://clients.example/api", {
+      method: "POST",
+      headers: { authorization: `Bearer ${secrets.CLIENTS_KEY}` },
+      body: JSON.stringify({ name }),
+      signal,
+    });
+
+    if (!response.ok) throw new Error(await response.text());
+
+    return await response.json();
+  },
+});
+```
+
+- **Secrets:** a tool gets only the ones it names, [saved as files or set in the environment](#environment). An agent sees `[CLIENTS_KEY]` in place of the value.
+- **Rules:** a tool runs without asking, unless `goodbots.yaml` says `default: ask`. To make one ask, write its name under `rules:` there, as `add-client: ask`.
+- **Packages:** run `bun add <package>` in `data/workspace/tools/`, once goodbots has read your first tool.
+- **Problems:** a file goodbots can't load costs no other. The thread says what is wrong, and what to do.
+
+A tool runs as you: it can read what goodbots can. Write it, or read it, before you add it.
+
 ## Your data
 
 `bun run dev` keeps everything in `data/`, which git ignores:
 
-| Path                   | Holds                                                                     |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `data/workspace/`      | Your agents and `goodbots.yaml`, as a git repository: each edit a version |
-| `data/goodbots.sqlite` | Threads, projects, approvals and activity                                 |
-| `data/secrets/`        | The keys you saved as files                                               |
-| `data/chatgpt.json`    | Your ChatGPT sign-in, if you ran `bun run login:chatgpt`                  |
+| Path                   | Holds                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `data/workspace/`      | Your agents, your tools and `goodbots.yaml`, as a git repository: each edit a version |
+| `data/goodbots.sqlite` | Threads, projects, approvals and activity                                             |
+| `data/secrets/`        | The keys you saved as files                                                           |
+| `data/chatgpt.json`    | Your ChatGPT sign-in, if you ran `bun run login:chatgpt`                              |
 
 Delete `data/workspace` to start the workspace over, or `data/` to start everything over, keys included. The layout of a full install is in [ARCHITECTURE.md](ARCHITECTURE.md#install).
 
