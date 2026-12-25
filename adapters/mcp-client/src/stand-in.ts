@@ -1,4 +1,5 @@
 import { Predicate, Schema } from "effect";
+import { StandInSignIn } from "./stand-in-sign-in.ts";
 
 /** What a client sends, as far as the stand-in reads it. */
 const Sent = Schema.Struct({
@@ -84,7 +85,14 @@ interface State {
  * An MCP server on this machine that keeps notes in memory, for tests and `dev:offline`. Set what it does next on what
  * it returns, and read there what reached it.
  */
-export const serve = (options: { readonly port?: number; readonly version?: string } = {}) => {
+export const serve = (
+  options: {
+    readonly port?: number;
+    readonly version?: string;
+    /** Asks for a sign-in, and does it itself. */
+    readonly signsIn?: boolean;
+  } = {},
+) => {
   const sessions = new Set<string>();
 
   const state: State = {
@@ -126,6 +134,15 @@ export const serve = (options: { readonly port?: number; readonly version?: stri
       const session = request.headers.get("mcp-session-id") ?? "";
       const document = state.documents.get(new URL(request.url).pathname);
 
+      const signedIn = await signIn?.answer({
+        url: request.url,
+        text: () => request.text(),
+      });
+
+      if (signedIn !== undefined) {
+        return signedIn;
+      }
+
       if (request.method === "GET" && document !== undefined) {
         return Predicate.isString(document)
           ? new Response(null, { status: 302, headers: { location: document } })
@@ -133,8 +150,9 @@ export const serve = (options: { readonly port?: number; readonly version?: stri
       }
 
       if (
-        state.token !== undefined &&
-        request.headers.get("authorization") !== `Bearer ${state.token}`
+        (state.token !== undefined &&
+          request.headers.get("authorization") !== `Bearer ${state.token}`) ||
+        signIn?.knows(request.headers.get("authorization")) === false
       ) {
         state.refused += 1;
 
@@ -202,8 +220,19 @@ export const serve = (options: { readonly port?: number; readonly version?: stri
     },
   });
 
+  const origin: string = `http://127.0.0.1:${server.port}`;
+
+  const signIn: StandInSignIn.SignIn | undefined =
+    options.signsIn === true ? StandInSignIn.make(origin, `${origin}/mcp`) : undefined;
+
+  for (const [path, document] of signIn?.documents ?? []) {
+    state.documents.set(path, document);
+  }
+
   return Object.assign(state, {
-    url: `http://127.0.0.1:${server.port}/mcp`,
+    url: `${origin}/mcp`,
+    /** Who signs you in, when it asks for that. */
+    signIn,
     sessions,
     /** Drops every connection. It isn't waited for: Bun waits for an answer that never comes. */
     stop: () => {
