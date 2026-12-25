@@ -514,12 +514,13 @@ it.effect.each([
   { header: "Rules:\n  Forget: never" },
   { header: "rule:" },
   { header: "rules:\nForget: never" },
+  { header: "rules:\n  linear_*: never" },
   { header: "agent:\n  rules:\n    Forget: never" },
   { header: "tools:\n  - Forget: Never" },
   { header: "tools: &all\n  - *all" },
   { header: "face:\n  rules:\n    Forget: never" },
 ])(
-  "skips a file with a rule outside its rules block, or a block with no end: $header",
+  "skips a file with a rule outside its rules block, one for unclear tools, or a block with no end: $header",
   ({ header }) =>
     withMia((file) =>
       Effect.gen(function* () {

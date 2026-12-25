@@ -5,7 +5,7 @@ import { Agent, AgentChanged, AgentId, AgentIdTaken, AgentNotFound } from "@good
 import { Face } from "@goodbots/domain/face";
 import { SaveRefused } from "@goodbots/domain/version";
 import type { RuleChange } from "@goodbots/domain/rule";
-import { defaultKey, Rule } from "@goodbots/domain/rule";
+import { connectionKeyOf, defaultKey, isUnclearKey, Rule } from "@goodbots/domain/rule";
 import {
   Array,
   Effect,
@@ -255,6 +255,13 @@ const parse = (id: AgentId, content: string) =>
 
     const { face, faults } = WorkspaceFace.parse((yield* decodeFace(fields)).face);
     const agent: Agent = { id, ...(yield* decodeFields(fields)), ...(face && { face }) };
+    const unclear = Array.findFirst(Record.keys(agent.rules ?? {}), isUnclearKey);
+
+    if (Option.isSome(unclear)) {
+      return yield* new Skipped({
+        why: `its rule for ${unclear.value} may cover any tool: a * stands only for a connection's tools, as in linear__*`,
+      });
+    }
 
     const miscased = Array.findFirst(Record.keys(agent.rules ?? {}), (tool) =>
       Option.map(knownAs(tool), (written) => ({ tool, written })),
@@ -479,7 +486,10 @@ export const layer = (options: Options) =>
         const lines = Array.join(
           Array.flatMap(agents, ({ agent, file, faults }) => [
             ...Array.filterMap(Record.keys(agent.rules ?? {}), (tool) =>
-              tool === defaultKey || ThreadTools.allNames.has(tool)
+              // An agent's file can't tell which connections there are, so a line for one says nothing here.
+              tool === defaultKey ||
+              ThreadTools.allNames.has(tool) ||
+              Option.isSome(connectionKeyOf(tool))
                 ? Result.failVoid
                 : Result.succeed(`${file}, rules.${tool}: ${noTool}`),
             ),

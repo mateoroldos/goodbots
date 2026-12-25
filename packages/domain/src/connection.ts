@@ -8,6 +8,9 @@ export const ConnectionId = Schema.String.pipe(
 
 export type ConnectionId = typeof ConnectionId.Type;
 
+/** What the names of a connection's tools start with: `linear__`. */
+export const toolPrefix = (id: string) => `${id}__`;
+
 /** The name a secret is saved under, such as `LINEAR_TOKEN`. It needs a `_`, which few keys pasted here by mistake fit. */
 export const SecretName = Schema.String.check(
   Schema.isPattern(/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/),
