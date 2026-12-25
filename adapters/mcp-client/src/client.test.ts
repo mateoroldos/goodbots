@@ -148,7 +148,7 @@ it.layer(Layer.merge(FetchHttpClient.layer, BunServices.layer))("an MCP server",
           reasonAt("http://93.184.215.14/mcp"),
         ]),
         [
-          Disconnected.cases.NeedsSignIn.make({}),
+          Disconnected.cases.NeedsSignIn.make({ why: "never" }),
           Disconnected.cases.NeedsSecret.make({ name: "NOTES_TOKEN", why: "refused" }),
           Disconnected.cases.NeedsSecret.make({ name: "TORN_TOKEN", why: "malformed" }),
           Disconnected.cases.NoAnswer.make({}),

@@ -61,7 +61,7 @@ const refusedBy = (reach: Reach, status: number) =>
     ? Option.some(
         Predicate.isTagged(reach, "Web") && Predicate.isTagged(reach.signsIn, "Token")
           ? Disconnected.cases.NeedsSecret.make({ name: reach.signsIn.name, why: "refused" })
-          : Disconnected.cases.NeedsSignIn.make({}),
+          : Disconnected.cases.NeedsSignIn.make({ why: "never" }),
       )
     : Option.none();
 
