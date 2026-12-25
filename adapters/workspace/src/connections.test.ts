@@ -2,11 +2,14 @@ import { assert, it } from "@effect/vitest";
 import { ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
 import { WorkspaceSettings } from "./settings.ts";
 
-it("reads a web address, one with a token, and a program", () => {
+it("reads a web address, one with a token, one with your own client, and a program", () => {
   const { connections, warnings } = WorkspaceSettings.parse(`
 connections:
   linear: https://mcp.linear.app/mcp
   github: { url: https://api.githubcopilot.com/mcp/, token: GITHUB_TOKEN, enabled: false }
+  gmail:
+    url: https://gmailmcp.googleapis.com/mcp/v1self
+    client: { id: 123-abc.apps.googleusercontent.com, secret: GOOGLE_CLIENT_SECRET }
   files: { command: [bunx, some-server, --header, "Authorization: Bearer \${FILES_KEY}"], env: [FILES_KEY] }
 `);
 
@@ -29,6 +32,17 @@ connections:
       }),
     },
     {
+      id: ConnectionId.make("gmail"),
+      enabled: true,
+      reach: Reach.cases.Web.make({
+        url: "https://gmailmcp.googleapis.com/mcp/v1self",
+        signsIn: SignsIn.cases.Client.make({
+          id: "123-abc.apps.googleusercontent.com",
+          secret: "GOOGLE_CLIENT_SECRET",
+        }),
+      }),
+    },
+    {
       id: ConnectionId.make("files"),
       enabled: true,
       reach: Reach.cases.Program.make({
@@ -42,6 +56,16 @@ connections:
 const secret = "sk-placeholder-not-a-key";
 
 it.each([
+  {
+    given: "a client's secret itself",
+    line: `{ url: https://a.example/mcp, client: { id: mine, secret: ${secret} } }`,
+    says: "`client`",
+  },
+  {
+    given: "a client's secret in place of its id",
+    line: `{ url: https://a.example/mcp, client: { id: GOCSPX-${secret} } }`,
+    says: "`client`",
+  },
   {
     given: "a token itself",
     line: `{ url: https://a.example/mcp, token: ${secret} }`,
@@ -110,6 +134,11 @@ it.each([
   {
     given: "a model provider's key",
     line: "{ command: [a], env: [A_KEY, ANTHROPIC_API_KEY] }",
+    says: "goodbots itself uses",
+  },
+  {
+    given: "goodbots' own token as a client's secret",
+    line: "{ url: https://a.example, client: { id: goodbots, secret: GOODBOTS_API_TOKEN } }",
     says: "goodbots itself uses",
   },
   { given: "a program as one line", line: "{ command: bunx some-server }", says: "list" },

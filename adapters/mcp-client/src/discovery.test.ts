@@ -46,6 +46,7 @@ it.layer(FetchHttpClient.layer)("discovery", (it) => {
 
       assert.deepStrictEqual(yield* Discovery.discover(standIn.url), {
         issuer: origin,
+        takesHeader: true,
         namesItself: false,
         authorizeUrl: `${origin}/authorize`,
         tokenUrl: `${origin}/token`,

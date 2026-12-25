@@ -44,12 +44,20 @@ export const Address = Schema.String.check(
   }),
 );
 
+/** What a service calls an app you registered there yourself. It is no secret, and Google's secrets are refused by sight. */
+export const ClientId = Schema.String.check(
+  Schema.isPattern(/^(?!GOCSPX-)[\w.~:/-]+$/),
+  Schema.isMaxLength(256),
+);
+
 /** How a service on the web knows it's you. */
 export const SignsIn = Schema.TaggedUnion({
   /** Its line says nothing of it: the service asks nothing, or says what it wants. */
   AsItAsks: {},
   /** With a token you made there. */
   Token: { name: SecretName },
+  /** With your browser, as an app you registered there: some services let none register itself. */
+  Client: { id: ClientId, secret: Schema.optionalKey(SecretName) },
 });
 
 export type SignsIn = typeof SignsIn.Type;

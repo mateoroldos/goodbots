@@ -1,8 +1,14 @@
 import { Connections } from "@goodbots/core/connections";
 import { SavedSecret } from "@goodbots/core/saved-secret";
 import { ToolSource } from "@goodbots/core/tool-source";
-import type { Connection, ConnectionId } from "@goodbots/domain/connection";
-import { ConnectionState, Disconnected, problemOf, Reach } from "@goodbots/domain/connection";
+import type { Connection, ConnectionId, WebReach } from "@goodbots/domain/connection";
+import {
+  ConnectionState,
+  Disconnected,
+  problemOf,
+  Reach,
+  SignsIn,
+} from "@goodbots/domain/connection";
 import type { ToolCallPart } from "@goodbots/domain/message";
 import type { SecretFault } from "@goodbots/domain/secret";
 import type { Settings } from "@goodbots/domain/settings";
@@ -17,7 +23,6 @@ import {
   Effect,
   Layer,
   Option,
-  Predicate,
   RcMap,
   Path,
   RcRef,
@@ -27,6 +32,7 @@ import {
   SubscriptionRef,
 } from "effect";
 import { FetchHttpClient } from "effect/http";
+import { SignInHttp } from "./sign-in-http.ts";
 import { Client } from "./client.ts";
 import { SavedSignIns } from "./saved-sign-ins.ts";
 import { Reaching } from "./reaching.ts";
@@ -210,7 +216,12 @@ const kept = Effect.fnUntraced(function* (
 /** The names of the secrets a server at `reach` is given. */
 const secretsAt = (reach: Reach) =>
   Reach.match(reach, {
-    Web: ({ signsIn }) => (Predicate.isTagged(signsIn, "Token") ? [signsIn.name] : []),
+    Web: ({ signsIn }) =>
+      SignsIn.match(signsIn, {
+        AsItAsks: () => [],
+        Token: ({ name }) => [name],
+        Client: ({ secret }) => Array.fromNullishOr(secret),
+      }),
     Program: ({ env }) => env,
   });
 
@@ -288,6 +299,25 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
   const secretNamed = (name: string) =>
     Effect.provideService(SavedSecret.named(name), ConfigProvider.ConfigProvider, config);
 
+  /** The app of yours that `reach` names, with its secret, for a service to know goodbots as. */
+  const ownClient = Effect.fnUntraced(function* ({ signsIn }: WebReach) {
+    if (!SignsIn.guards.Client(signsIn)) {
+      return Option.none();
+    }
+
+    const { id, secret: name } = signsIn;
+
+    if (name === undefined) {
+      return Option.some({ id });
+    }
+
+    const secret = yield* Effect.mapError(secretNamed(name), () =>
+      SignInHttp.unsuitable(`goodbots can't read its secret ${name}`),
+    );
+
+    return Option.some({ id, secret });
+  });
+
   const keyOf = Effect.fnUntraced(function* ({ id, reach }: Connection) {
     const secrets = yield* Effect.all(
       Record.fromIterableWith(secretsAt(reach), (name) => [name, Effect.result(secretNamed(name))]),
@@ -361,7 +391,8 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
             Web: ({ url }) => signIns.isSignedIn(id, url),
             Program: () => Effect.succeed(false),
           }),
-        signIn: signIns.start,
+        signIn: (id, reach, returnTo) =>
+          Effect.flatMap(ownClient(reach), (own) => signIns.start(id, reach.url, returnTo, own)),
         finishSignIn: (answer, browser) => Effect.tap(signIns.finish(answer, browser), tryNow),
         signOut: (id) => Effect.andThen(signIns.forget(id), tryNow(id)),
         checkPublic: Reaching.checkPublic,

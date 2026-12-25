@@ -5,6 +5,7 @@ import { ToolSource } from "@goodbots/core/tool-source";
 import type { Connection } from "@goodbots/domain/connection";
 import { ConnectionId, ConnectionState, Reach, SignsIn } from "@goodbots/domain/connection";
 import type { Settings } from "@goodbots/domain/settings";
+import { NoSignIn } from "@goodbots/domain/sign-in";
 import {
   Array,
   Config,
@@ -470,7 +471,7 @@ it.effect(
 
         const { goTo, browser } = yield* connections.signIn(
           notes.id,
-          server.url,
+          Reach.cases.Web.make({ url: server.url, signsIn: SignsIn.cases.AsItAsks.make({}) }),
           "http://127.0.0.1:4321/connections/callback",
         );
 
@@ -505,6 +506,47 @@ it.effect(
         assert.deepStrictEqual(yield* givenBy(sources), before);
       }).pipe(Effect.scoped, Effect.provide(withSecrets(new Map(), folder)));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+);
+
+it.effect("signs in as an app of your own with its secret as it is saved then", () =>
+  Effect.gen(function* () {
+    const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    const saved = new Map<string, string>();
+
+    yield* Effect.gen(function* () {
+      const connections = yield* Connections.Service;
+      const server = yield* serving({ signsIn: true });
+      const service = yield* Effect.orDie(Effect.fromNullishOr(server.signIn));
+      const { id } = line("notes", server.url);
+      const returnTo = "http://127.0.0.1:4321/connections/callback";
+
+      const start = connections.signIn(
+        id,
+        Reach.cases.Web.make({
+          url: server.url,
+          signsIn: SignsIn.cases.Client.make({ id: "yours", secret: "NOTES_SECRET" }),
+        }),
+        returnTo,
+      );
+
+      service.allow("yours", "sk-placeholder-not-a-key", returnTo, ["client_secret_basic"]);
+
+      const { why } = yield* Effect.flip(start);
+
+      assert.deepStrictEqual(
+        why,
+        NoSignIn.cases.Unsuitable.make({ what: "goodbots can't read its secret NOTES_SECRET" }),
+      );
+
+      saved.set("NOTES_SECRET", "sk-placeholder-not-a-key");
+      const { goTo, browser } = yield* start;
+
+      assert.strictEqual(
+        yield* connections.finishSignIn(service.answerTo(goTo, true) ?? "", browser),
+        id,
+      );
+    }).pipe(Effect.scoped, Effect.provide(withSecrets(saved, folder)));
+  }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
 );
 
 it.effect("says that a service wants a sign-in once it refuses a call, though it still lists", () =>

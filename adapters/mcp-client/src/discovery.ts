@@ -15,6 +15,7 @@ const Server = Schema.Struct({
   authorization_endpoint: Schema.String,
   token_endpoint: Schema.String,
   registration_endpoint: Schema.optionalKey(Schema.String),
+  token_endpoint_auth_methods_supported: Schema.optionalKey(Schema.Array(Schema.String)),
   scopes_supported: Schema.optionalKey(Schema.Array(Schema.String)),
   code_challenge_methods_supported: Schema.optionalKey(Schema.Array(Schema.String)),
   authorization_response_iss_parameter_supported: Schema.optionalKey(Schema.Boolean),
@@ -31,6 +32,8 @@ export interface Discovered {
   readonly tokenUrl: string;
   /** Where goodbots registers itself. A service without one wants a client you made there. */
   readonly registerUrl: Option.Option<string>;
+  /** Whether it takes a client's secret in a header, as it has to unless it says how else (RFC 8414 §2). */
+  readonly takesHeader: boolean;
   /** What the token is for. */
   readonly resource: string;
   readonly scopes: ReadonlyArray<string>;
@@ -184,6 +187,8 @@ export const discover = Effect.fn("Discovery.discover")(function* (url: string) 
     authorizeUrl: said.authorization_endpoint,
     tokenUrl: said.token_endpoint,
     registerUrl: Option.fromUndefinedOr(said.registration_endpoint),
+    takesHeader:
+      said.token_endpoint_auth_methods_supported?.includes("client_secret_basic") !== false,
     resource: resource.value.resource,
     // Without it some give a sign-in that ends within the hour.
     scopes: Array.dedupe([...wanted, ...(lasting ? ["offline_access"] : [])]),

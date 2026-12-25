@@ -118,6 +118,22 @@ it.layer(Layer.merge(FetchHttpClient.layer, BunServices.layer))("an MCP server",
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "wants your sign-in for a client of yours, though the server lists its tools to anyone",
+    () =>
+      Effect.gen(function* () {
+        const { url } = yield* serving();
+        const signsIn = SignsIn.cases.Client.make({ id: "yours" });
+
+        assert.deepStrictEqual(
+          yield* Effect.flip(
+            Client.connect(notes, Reach.cases.Web.make({ url, signsIn }), {}, folders, noSignIn),
+          ),
+          Disconnected.cases.NeedsSignIn.make({ why: "never" }),
+        );
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("says what keeps it from being used", () =>
     Effect.gen(function* () {
       const server = yield* serving();

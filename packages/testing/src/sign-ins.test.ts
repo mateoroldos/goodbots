@@ -47,7 +47,7 @@ it.effect("signs in only to a connection without a token of its own, and records
           layerWebCrypto,
           Layer.succeed(Connections.Service, {
             ...noConnections,
-            signIn: (_, url) => Effect.succeed({ goTo: url, browser: "browser" }),
+            signIn: (_, { url }) => Effect.succeed({ goTo: url, browser: "browser" }),
             finishSignIn: () => Effect.succeed(notes),
           }),
           install({

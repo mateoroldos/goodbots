@@ -40,7 +40,12 @@ const early = Duration.toMillis("1 minute");
 const Secret = Schema.RedactedFromValue(Schema.NonEmptyString);
 
 /** goodbots, as a service knows it. */
-const Client = Schema.Struct({ id: Schema.NonEmptyString, secret: Schema.optional(Secret) });
+const Client = Schema.Struct({
+  id: Schema.NonEmptyString,
+  secret: Schema.optional(Secret),
+  /** Whether the secret goes in a header, not among the fields. */
+  inHeader: Schema.Boolean,
+});
 
 type Client = typeof Client.Type;
 
@@ -65,6 +70,7 @@ const SavedText = Schema.fromJsonString(Saved);
 const Registered = Schema.Struct({
   client_id: Schema.NonEmptyString,
   client_secret: Schema.optionalKey(Secret),
+  token_endpoint_auth_method: Schema.optionalKey(Schema.String),
 });
 
 const Granted = Schema.Struct({
@@ -110,16 +116,29 @@ const ended = Disconnected.cases.NeedsSignIn.make({ why: "ended" });
 const scopeOf = (scopes: ReadonlyArray<string>) =>
   scopes.length === 0 ? undefined : scopes.join(" ");
 
-/** The client's own fields of a request for a token. A secret goes in the body, which every server here takes. */
-const fieldsOf = ({ id, secret }: Client) => ({
-  client_id: id,
-  client_secret: secret,
-});
+/** A request for a token, which says who asks the way the service wants. */
+const grant = (
+  tokenUrl: string,
+  { id, secret, inHeader }: Client,
+  params: UrlParams.CoercibleRecord,
+) => {
+  const request = HttpClientRequest.post(tokenUrl, { acceptJson: true });
 
-const grant = (tokenUrl: string, client: Client, params: UrlParams.CoercibleRecord) =>
-  HttpClientRequest.post(tokenUrl, { acceptJson: true }).pipe(
-    HttpClientRequest.bodyUrlParams({ ...params, ...fieldsOf(client) }),
-  );
+  return secret !== undefined && inHeader
+    ? request.pipe(
+        // Each encoded first (RFC 6749 §2.3.1).
+        HttpClientRequest.basicAuth(
+          encodeURIComponent(id),
+          encodeURIComponent(Redacted.value(secret)),
+        ),
+        HttpClientRequest.bodyUrlParams(params),
+      )
+    : HttpClientRequest.bodyUrlParams(request, {
+        ...params,
+        client_id: id,
+        client_secret: secret,
+      });
+};
 
 /** The tokens of one connection at one address, as each request needs them. */
 export interface Tokens {
@@ -239,22 +258,28 @@ export const make = Effect.fnUntraced(function* (folder: string) {
         : refused(NoSignIn.cases.NeedsClient.make({}));
     }
 
-    const { client_id: id, client_secret: secret } = body.value;
+    const { client_id: id, client_secret: secret, token_endpoint_auth_method: how } = body.value;
 
-    return { id, secret } satisfies Client;
+    return { id, secret, inHeader: how === "client_secret_basic" } satisfies Client;
   });
 
   /**
    * Starts a sign-in to the service at `url`, which sends your browser back to `returnTo`. `goTo` is where the browser
-   * goes, and `browser` is what it must show when it comes back.
+   * goes, and `browser` is what it must show when it comes back. goodbots registers itself there, unless you made it a
+   * client of your `own`.
    */
   const start = Effect.fn("SavedSignIns.start")(function* (
     id: ConnectionId,
     url: string,
     returnTo: string,
+    own: Option.Option<Pick<Client, "id" | "secret">>,
   ) {
     const service = yield* Effect.provideContext(Discovery.discover(url), context);
-    const client = yield* registered(url, service, returnTo);
+
+    const client = Option.isSome(own)
+      ? { ...own.value, inHeader: service.takesHeader }
+      : yield* registered(url, service, returnTo);
+
     const [state, verifier, browser] = yield* Effect.all([secret, secret, secret]);
     const now = yield* Clock.currentTimeMillis;
 

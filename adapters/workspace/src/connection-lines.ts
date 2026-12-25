@@ -15,8 +15,15 @@ import { Yaml } from "./yaml.ts";
 const oneLine = { collectionStyle: "flow", lineWidth: 0 } as const;
 
 /** The line that connects `id` to `reach`, as you would write it under `connections:`. */
-export const lineOf = (id: ConnectionId, { url, signsIn }: WebReach) =>
-  `${id}: ${stringify(SignsIn.guards.Token(signsIn) ? { url, token: signsIn.name } : url, oneLine).trimEnd()}`;
+export const lineOf = (id: ConnectionId, { url, signsIn }: WebReach) => {
+  const line = SignsIn.match(signsIn, {
+    AsItAsks: () => stringify(url, oneLine),
+    Token: ({ name }) => stringify({ url, token: name }, oneLine),
+    Client: ({ id, secret }) => stringify({ url, client: { id, secret } }, oneLine),
+  });
+
+  return `${id}: ${line.trimEnd()}`;
+};
 
 const newlineIn = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
 

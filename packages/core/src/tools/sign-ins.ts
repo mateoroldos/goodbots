@@ -53,15 +53,15 @@ export const layer = Layer.effect(
         const install = yield* settings.current;
         const connection = Array.findFirst(install.connections, ({ id }) => id === connectionId);
 
-        const url = Option.flatMap(connection, ({ reach }) =>
-          Predicate.isTagged(reach, "Web") && Predicate.isTagged(reach.signsIn, "AsItAsks")
-            ? Option.some(reach.url)
+        const web = Option.flatMap(connection, ({ reach }) =>
+          Predicate.isTagged(reach, "Web") && !Predicate.isTagged(reach.signsIn, "Token")
+            ? Option.some(reach)
             : Option.none(),
         );
 
-        return yield* Option.match(url, {
+        return yield* Option.match(web, {
           onNone: () => Effect.fail(new ConnectionNotFound({ connectionId })),
-          onSome: (url) => connections.signIn(connectionId, url, returnTo),
+          onSome: (reach) => connections.signIn(connectionId, reach, returnTo),
         });
       }),
       finishSignIn: Effect.fn("SignIns.finishSignIn")(function* (answer, browser, actor) {

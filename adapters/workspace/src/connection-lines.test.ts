@@ -43,6 +43,20 @@ it.each([
     to: "connections:\n    a:\n        command: [bunx,  a]\n        # env: [A_KEY]\n    notes: { url: https://n.example/mcp, token: NOTES_TOKEN }\n",
   },
   {
+    does: "adds one with your own client",
+    edit: (text: string) =>
+      ConnectionLines.added(
+        text,
+        notes,
+        Reach.cases.Web.make({
+          url: "https://n.example/mcp",
+          signsIn: SignsIn.cases.Client.make({ id: "mine", secret: "NOTES_SECRET" }),
+        }),
+      ),
+    from: "connections:\n",
+    to: "connections:\n  notes: { url: https://n.example/mcp, client: { id: mine, secret: NOTES_SECRET } }\n",
+  },
+  {
     does: "fills an empty block",
     edit: add,
     from: "connections: # None yet.\n",

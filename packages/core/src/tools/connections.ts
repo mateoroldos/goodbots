@@ -4,6 +4,7 @@ import type {
   Connection,
   ConnectionId,
   ConnectionState,
+  WebReach,
 } from "@goodbots/domain/connection";
 import type { SignInRefused } from "@goodbots/domain/sign-in";
 import type { Effect, Stream } from "effect";
@@ -23,12 +24,12 @@ export interface Interface {
   /** Whether you are signed in to `connection` with your browser. */
   readonly isSignedIn: (connection: Connection) => Effect.Effect<boolean>;
   /**
-   * Starts a sign-in to the service of `connectionId` at `url`, which sends your browser back to `returnTo`. The browser
+   * Starts a sign-in to the service of `connectionId` at `reach`, which sends your browser back to `returnTo`. The browser
    * goes to `goTo`, and has to bring `browser` back with the answer.
    */
   readonly signIn: (
     connectionId: ConnectionId,
-    url: string,
+    reach: WebReach,
     returnTo: string,
   ) => Effect.Effect<{ readonly goTo: string; readonly browser: string }, SignInRefused>;
   /** Ends the sign-in that `answer`, the address the service sent your browser to, is for, and says which it was. */

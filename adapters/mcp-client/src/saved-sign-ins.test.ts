@@ -26,7 +26,7 @@ const signing = Effect.gen(function* () {
   const service = yield* Effect.orDie(Effect.fromNullishOr(server.signIn));
   const signIns = yield* SavedSignIns.make(folder);
 
-  const start = signIns.start(notes, server.url, returnTo);
+  const start = signIns.start(notes, server.url, returnTo, Option.none());
 
   const back = (goTo: string, isAllowed = true) => service.answerTo(goTo, isAllowed) ?? "";
 
@@ -398,5 +398,30 @@ it.layer(layer)("signing in", (it) => {
       assert.deepStrictEqual(yield* Effect.flip(after(token)), ended);
       assert.deepStrictEqual(yield* Effect.flip(now), ended);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([{ methods: ["client_secret_basic"] }, { methods: ["client_secret_post"] }])(
+    "signs in as an app of your own, its secret given the way the service takes it: $methods",
+    ({ methods }) =>
+      Effect.gen(function* () {
+        const { server, service, signIns, back } = yield* signing;
+        const own = { id: "yours", secret: Redacted.make("sk-placeholder: not a key") };
+
+        service.allow(own.id, "sk-placeholder: not a key", returnTo, methods);
+
+        const { goTo, browser } = yield* signIns.start(
+          notes,
+          server.url,
+          returnTo,
+          Option.some(own),
+        );
+
+        yield* signIns.finish(back(goTo), browser);
+
+        const { now, after } = signIns.tokensOf(notes, server.url);
+
+        yield* after(Option.getOrThrow(yield* now));
+        assert.strictEqual(service.renewed, 1);
+      }).pipe(Effect.scoped),
   );
 });
