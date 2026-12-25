@@ -39,6 +39,8 @@ export interface Interface {
   ) => Effect.Effect<ConnectionId, SignInRefused>;
   /** Deletes your sign-in here. The service may still list goodbots. */
   readonly signOut: (connectionId: ConnectionId) => Effect.Effect<void>;
+  /** Has a connection tried again at its next use, without its pause. */
+  readonly tryNow: (connectionId: ConnectionId) => Effect.Effect<void>;
   /** How many times goodbots has tried a connection, from now on: one may stand otherwise after each. */
   readonly follow: Stream.Stream<number>;
 }

@@ -34,14 +34,25 @@ const placeOf = ({ reach }: Connection) =>
     Program: ({ command }) => Array.join(command, " "),
   });
 
-/** What a connection waits for you to do, if anything. */
-const waitsFor = (state: ConnectionState) => {
-  if (!ConnectionState.guards.NeedsSignIn(state)) {
-    return undefined;
-  }
+const tryAgain = () => "TryAgain" as const;
 
-  return state.why === "ended" ? "SignInAgain" : "SignIn";
-};
+/** What a connection waits for you to do, if anything. A secret you save has goodbots try at once, so it needs no button. */
+const waitsFor = (state: ConnectionState) =>
+  ConnectionState.match(state, {
+    Off: () => undefined,
+    Connecting: () => undefined,
+    Connected: () => undefined,
+    NeedsSecret: () => undefined,
+    NeedsSignIn: ({ why }) => (why === "ended" ? ("SignInAgain" as const) : ("SignIn" as const)),
+    NoAnswer: tryAgain,
+    BadAnswer: tryAgain,
+    Moved: tryAgain,
+    Blocked: tryAgain,
+    NeedsHttps: tryAgain,
+    CannotStart: tryAgain,
+    Stopped: tryAgain,
+    Broke: tryAgain,
+  });
 
 const shownTool = ({ name, description, rule, readOnly }: Toolbox.Source["tools"][number]) => ({
   name,
@@ -198,6 +209,13 @@ export const changeConnection = command(
           SaveRefused: ({ reason }) => error(409, reason),
         }),
     ).then(() => listToolSources().refresh()),
+);
+
+/** Has goodbots try a connection again without its pause. */
+export const tryConnection = command(Schema.toStandardSchemaV1(ConnectionId), (connectionId) =>
+  CoreRuntime.run(Connections.Service.use((connections) => connections.tryNow(connectionId))).then(
+    () => listToolSources().refresh(),
+  ),
 );
 
 /**

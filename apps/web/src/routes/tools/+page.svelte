@@ -11,6 +11,7 @@
   import { listToolSources, listUnreadLines } from "#lib/tools/tools.remote.ts";
   import SignIn from "#lib/connections/SignIn.svelte";
   import SourceRow from "#lib/tools/SourceRow.svelte";
+  import TryAgain from "#lib/connections/TryAgain.svelte";
   import UnreadLines from "#lib/tools/UnreadLines.svelte";
 
   afterTries(() => [listToolSources(), listUnreadLines()]);
@@ -53,6 +54,9 @@
       entering = undefined;
     }
   });
+
+  /** The connection you had goodbots try again: its button stays while it tries. */
+  let tried = $state<string>();
 
   // One that works without a sign-in opens none by itself should it want one later.
   $effect(() => {
@@ -129,6 +133,7 @@
       {#each sources as { id, title, connection, tools, limits, problems } (id)}
         {@const waitsFor = connection?.waitsFor}
         {@const wantsSignIn = waitsFor === "SignIn" || waitsFor === "SignInAgain"}
+        {@const isTrying = connection?.isConnecting ?? false}
         {#snippet signInButton()}
           <SignIn
             connectionId={id}
@@ -137,6 +142,14 @@
             opensAtOnce={id === added}
             onOpened={() => (added = undefined)}
             onSignedIn={() => enter(id)}
+          />
+        {/snippet}
+        {#snippet tryButton()}
+          <TryAgain
+            connectionId={id}
+            {isTrying}
+            onTry={() => (tried = id)}
+            onGone={() => enter(id)}
           />
         {/snippet}
         <SourceRow
@@ -148,7 +161,11 @@
           {tools}
           {limits}
           problems={wantsSignIn ? [] : problems}
-          button={wantsSignIn ? signInButton : undefined}
+          button={wantsSignIn
+            ? signInButton
+            : waitsFor === "TryAgain" || (isTrying && tried === id)
+              ? tryButton
+              : undefined}
         >
           {#snippet actions()}
             {#if connection}
