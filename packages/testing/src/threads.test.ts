@@ -448,31 +448,39 @@ it.effect(
     ),
 );
 
-it.effect("sends the whole thread when the model can't summarise it, and stores no summary", () =>
-  Effect.gen(function* () {
-    const threads = yield* Threads.Service;
-    const thread = yield* nearlyFull;
+it.effect.each([
+  { case: "can't write it", summary: rateLimited },
+  {
+    case: "is cut by its limit",
+    summary: Effect.succeed({ text: "Sofi is", calls: [], cut: "length" as const }),
+  },
+])(
+  "sends the whole thread, and stores no summary, when the model that summarises it $case",
+  ({ summary }) =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* nearlyFull;
 
-    const turn = yield* settled(thread.id, "Thanks.");
-    const [, , , next] = yield* (yield* ScriptedModel.Service).prompts;
+      const turn = yield* settled(thread.id, "Thanks.");
+      const [, , , next] = yield* (yield* ScriptedModel.Service).prompts;
 
-    assert.strictEqual(outcome(turn), "done ");
-    assert.strictEqual(said(next).length, 6);
-    assert.lengthOf(yield* threads.history(thread.id), 6);
-  }).pipe(
-    Effect.provide(
-      threadsWith(
-        [
-          Effect.succeed("Yes."),
-          Effect.succeed("Not yet."),
-          rateLimited,
-          Effect.succeed("Booking Juli."),
-        ],
-        undefined,
-        { window: 8 },
+      assert.strictEqual(outcome(turn), "done ");
+      assert.strictEqual(said(next).length, 6);
+      assert.lengthOf(yield* threads.history(thread.id), 6);
+    }).pipe(
+      Effect.provide(
+        threadsWith(
+          [
+            Effect.succeed("Yes."),
+            Effect.succeed("Not yet."),
+            summary,
+            Effect.succeed("Booking Juli."),
+          ],
+          undefined,
+          { window: 8 },
+        ),
       ),
     ),
-  ),
 );
 
 it.effect(
