@@ -109,6 +109,7 @@
               class="-m-1 p-1"
             >
               <ThreadLine
+                {threadId}
                 {line}
                 agent={thread.agent}
                 draft={shown?.turnId === line.id ? shown : undefined}

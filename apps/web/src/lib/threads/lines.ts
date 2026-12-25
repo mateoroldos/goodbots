@@ -5,7 +5,7 @@ import { Author, callIdIn, contextOf, textOf } from "@goodbots/domain/message";
 import type { Project } from "@goodbots/domain/project";
 import type { Turn } from "@goodbots/domain/turn";
 import { Array, DateTime, Match, Option, Result } from "effect";
-import { readable, startOf } from "#lib/text/agent-text.ts";
+import { oneLine, readable, startOf } from "#lib/text/agent-text.ts";
 import type { CallLine } from "#lib/tools/call-view.ts";
 import { callLine } from "#lib/tools/call-view.ts";
 import { callsDone } from "#lib/tools/calls-done.ts";
@@ -43,7 +43,7 @@ const failureOf = (result: ToolResultPart) => {
     );
   }
 
-  const said = text.trim().replaceAll(/\s+/g, " ");
+  const said = oneLine(text);
 
   // Whose words they are: a tool can say what goodbots would, such as that you denied it.
   return said === "" ? "It didn't say why." : `It said: ${readable(startOf(said, whyChars))}`;

@@ -18,7 +18,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 3. **Undo where it happened.** An inside change leaves a line in place that names it, with Undo, and is still there after a reload. A setting you changed yourself keeps its Undo only until you leave the page: it stays in sight to change back, and an agent's Versions hold it. Deleting for good is a separate action that confirms.
 4. **A run is always in one state, in words:** working, waiting on you, done, failed or stopped. Working names the step ("Reading the flights sheet"), not "thinking". Stop is on screen the whole time.
 5. **Everything an agent did says who, when and why,** and links to its thread.
-6. **A thread shows the outcome, with the work folded.** Finished steps fold into one line. What failed or waits stays open. You decide an approval where you read it, without leaving the thread.
+6. **A thread shows the outcome, with the work folded.** Finished steps fold into one line. What failed or waits stays open. A call of a tool goodbots didn't write opens on its exact name, what it was given and what came back, as plain text. You decide an approval where you read it, without leaving the thread.
 7. **What you need to find again has a page.** Status, approvals, memories and rules never live only in a chat message.
 
 ## A place to work

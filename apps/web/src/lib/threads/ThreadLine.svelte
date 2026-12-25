@@ -6,6 +6,7 @@
   import type { Draft } from "#lib/threads/threads.remote.ts";
 
   interface Props {
+    threadId: string;
     line: Line;
     /** The name of the thread's agent. */
     agent: string;
@@ -15,7 +16,7 @@
     asking: Snippet<[ToolLine]>;
   }
 
-  let { line, agent, draft, asking }: Props = $props();
+  let { threadId, line, agent, draft, asking }: Props = $props();
 </script>
 
 {#snippet aside(summary: string, text: string)}
@@ -28,7 +29,7 @@
 {/snippet}
 
 {#if "tools" in line}
-  <ReplyLine reply={line} {agent} {draft} {asking} />
+  <ReplyLine {threadId} reply={line} {agent} {draft} {asking} />
 {:else if line.kind === "yours"}
   <Bubble variant="muted" align="end" class="ml-auto max-w-[78%] max-md:max-w-[86%]">
     <BubbleContent class="px-3.5 py-2.5 leading-normal whitespace-pre-wrap max-md:text-base"
