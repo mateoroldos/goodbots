@@ -77,7 +77,14 @@ const unusable = (message: string, line?: number) => ({
  */
 const parse = (text: string) => {
   const lines = new LineCounter();
-  const document = parseDocument(text, { lineCounter: lines, uniqueKeys: false });
+
+  const document = parseDocument(text, {
+    lineCounter: lines,
+    uniqueKeys: false,
+    // A merge tagged `!!merge` has a symbol for a name. Untagged, it is a name like any other.
+    resolveKnownTags: false,
+  });
+
   const [broken] = document.errors;
 
   if (broken !== undefined) {
