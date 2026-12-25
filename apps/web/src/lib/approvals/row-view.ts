@@ -1,9 +1,8 @@
 import { RuledBy } from "@goodbots/domain/rule";
 import type { Asked, CallView } from "#lib/tools/call-view.ts";
-import { isFields, isItems, jsonOf } from "#lib/tools/params.ts";
-import type { Schema } from "effect";
-import { Array, Option, Order, Predicate } from "effect";
-import { readable } from "#lib/text/agent-text.ts";
+import { aboutOf } from "#lib/tools/about.ts";
+import { jsonOf } from "#lib/tools/params.ts";
+import { Array, Predicate } from "effect";
 
 /** What an approval's row in the list shows besides the call's title. */
 export type RowView = Approve | Review;
@@ -48,46 +47,6 @@ const isRoutine = (ruledBy: RuledBy | undefined) =>
     NotInThread: () => false,
   });
 
-/** Params that say what will run, and those that only tell of it, in the agent's own words. */
-const runs = /^(?:command|cmd|code|script)$/i;
-const tells = /^(?:description|explanation|reason)$/i;
-
-const byUse = Order.mapInput(Order.Number, ([key]: readonly [string, Schema.Json]) =>
-  runs.test(key) ? 0 : tells.test(key) ? 2 : 1,
-);
-
-/**
- * The text that says what a call does: what will run, else the first text in its params, as an agent names what a tool
- * acts on, such as its file, before the rest.
- */
-const mainText = (value: Schema.Json): Option.Option<string> => {
-  if (Predicate.isString(value)) {
-    return Option.filter(Option.some(value), (text) => text.trim() !== "");
-  }
-
-  // Words in a list, such as a command and its arguments.
-  if (isItems(value) && Array.every(value, Predicate.isString)) {
-    return mainText(value.join(" "));
-  }
-
-  const inside = isItems(value)
-    ? value
-    : isFields(value)
-      ? Array.map(Array.sort(Object.entries(value), byUse), ([, param]) => param)
-      : [];
-
-  return Array.findFirst(inside, mainText);
-};
-
-/** `text` in one line, without its middle when it is long: paths and commands differ at their ends. */
-const inShort = (text: string) => {
-  const letters = Array.fromIterable(text.trim().replaceAll(/\s+/g, " "));
-
-  return letters.length > 40
-    ? `${letters.slice(0, 16).join("")}…${letters.slice(-23).join("")}`
-    : letters.join("");
-};
-
 /**
  * The row of a call, from its words and what the row says `beside` them: who asks, and the project. It can be approved
  * there only when goodbots knows the tool, nothing is left that the row doesn't show, and it all fits.
@@ -116,10 +75,6 @@ export const rowView = (
     ? { kind: "approve", detail, isAddress: words === undefined, on: alsoOn }
     : {
         kind: "review",
-        about: Option.getOrUndefined(
-          Option.map(mainText(words ?? on ?? jsonOf(asked.call.params)), (text) =>
-            readable(inShort(text)),
-          ),
-        ),
+        about: aboutOf(words ?? on ?? jsonOf(asked.call.params)),
       };
 };
