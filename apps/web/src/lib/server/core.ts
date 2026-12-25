@@ -14,6 +14,7 @@ import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { ProviderModels } from "@goodbots/models/provider-models";
 import { HttpSearch } from "@goodbots/web-http/http-search";
 import { HttpWeb } from "@goodbots/web-http/http-web";
+import { Secrets } from "./secrets.ts";
 
 const Database = SqliteDatabase.layerConfig({
   filename: Config.String("GOODBOTS_DATABASE").pipe(Config.withDefault("data/goodbots.sqlite")),
@@ -43,6 +44,8 @@ export const layer = Threads.layer.pipe(
     HttpWeb.layer,
     layerWebCrypto,
   ]),
+  // Merged, not only provided: `/mcp` reads its token from it, outside these layers.
+  Layer.provideMerge(Secrets.layer),
   Layer.provide(BunServices.layer),
 );
 
