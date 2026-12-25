@@ -101,10 +101,13 @@ const nameChars = 60;
 const cut = (text: string, chars: number) =>
   text.length > chars ? `${text.slice(0, chars)}…` : text;
 
-/** What in goodbots.yaml keeps its rules from being read, each as a sentence with its line. None when they can be. */
-export const ruleFaults = (warnings: ReadonlyArray<Warning>) => {
-  const faults = warnings.flatMap(({ field, line, message, hidesRules }) => {
-    if (!hidesRules) {
+/**
+ * What goodbots can't tell in goodbots.yaml, each as a sentence with its line, and what that costs until you fix it: its
+ * rules can't be read, or no version holds it, as a secret may be there.
+ */
+export const settingsFaults = (warnings: ReadonlyArray<Warning>) => {
+  const faults = warnings.flatMap(({ field, line, message, hidesRules, mayHoldSecret }) => {
+    if (!hidesRules && !mayHoldSecret) {
       return [];
     }
 
@@ -117,5 +120,9 @@ export const ruleFaults = (warnings: ReadonlyArray<Warning>) => {
 
   const more = faults.length - most;
 
-  return more > 0 ? [...faults.slice(0, most), `${more} more, in the server log`] : faults;
+  return {
+    lines: more > 0 ? [...faults.slice(0, most), `${more} more, in the server log`] : faults,
+    hideRules: warnings.some(({ hidesRules }) => hidesRules),
+    stopVersions: warnings.some(({ mayHoldSecret }) => mayHoldSecret),
+  };
 };

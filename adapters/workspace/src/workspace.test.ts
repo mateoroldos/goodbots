@@ -1007,6 +1007,42 @@ exec ${Bun.which("git")} "$@"
     }),
   );
 
+  it.effect("never saves settings with a token itself in them, at the first start or later", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const token = "sk-placeholder-not-a-key";
+      const written = `version: 1\nconnections:\n  a: { url: https://a.example, token: ${token} }\n`;
+      const folder = yield* folderWith({ "goodbots.yaml": written, "agents/mia.md": mia });
+
+      yield* start(folder);
+
+      const first = yield* current(folder);
+
+      yield* fileSystem.writeFileString(`${folder}/goodbots.yaml`, "version: 1\n");
+
+      const fixed = yield* current(folder);
+
+      yield* fileSystem.writeFileString(`${folder}/goodbots.yaml`, written);
+      yield* fileSystem.writeFileString(`${folder}/agents/mia.md`, `${mia}One.\n`);
+
+      const again = yield* current(folder);
+
+      assert.deepStrictEqual(
+        [first, Option.isSome(fixed), again],
+        [Option.none(), true, Option.none()],
+      );
+      assert.notInclude(
+        yield* git(folder, "log", "--all", "-p").pipe(Effect.map(Array.join("\n"))),
+        token,
+      );
+      // Everything else you edited is saved all the same.
+      assert.strictEqual(
+        Array.last(yield* git(folder, "show", "HEAD:agents/mia.md")).pipe(Option.getOrThrow),
+        "One.",
+      );
+    }),
+  );
+
   it.effect("answers a version when the only file left out is one the agent reader skips", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

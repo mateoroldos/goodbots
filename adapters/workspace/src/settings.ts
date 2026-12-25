@@ -458,7 +458,7 @@ export const layer = (options: Options) =>
           Array.map(
             warnings,
             ({ field, line, message, hidesRules, mayHoldSecret }) =>
-              `${file}${line === undefined ? "" : ` line ${line}`}${field === undefined ? "" : `, ${field}`}: ${message}${hidesRules ? ". Every tool asks until it is fixed." : ""}${mayHoldSecret ? ". If a secret is there, take it out and make a new one." : ""}`,
+              `${file}${line === undefined ? "" : ` line ${line}`}${field === undefined ? "" : `, ${field}`}: ${message}${hidesRules ? ". Every tool asks until it is fixed." : ""}${mayHoldSecret ? ". If a secret is there, take it out and make a new one. Until this is fixed, goodbots saves no version of the file, as a version is for good." : ""}`,
           ),
           "\n",
         );

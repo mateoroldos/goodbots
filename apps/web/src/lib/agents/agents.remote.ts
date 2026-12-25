@@ -10,7 +10,7 @@ import { AgentDraft, AgentId, visible } from "@goodbots/domain/agent";
 import { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Schema, SchemaGetter } from "effect";
-import { ruleFaults } from "#lib/agents/tool-groups.ts";
+import { settingsFaults } from "#lib/agents/tool-groups.ts";
 import { isFirstRun } from "#lib/first-run/is-first-run.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
@@ -44,7 +44,7 @@ export type ListedAgent = Awaited<ReturnType<typeof listAgents>>["agents"][numbe
 /**
  * The tools a thread has for an agent, with what the install has set up: each with its rule, its own line in the
  * agent's file and the rule it has without it, the service that runs it, and what goodbots.yaml has to do with the
- * rule. `faults` says what keeps goodbots.yaml's rules from being read. Nothing when no agent has this id.
+ * rule. `faults` says what goodbots can't tell in goodbots.yaml. Nothing when no agent has this id.
  */
 export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
   CoreRuntime.run(
@@ -63,7 +63,7 @@ export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
             AgentFile: () => undefined,
           }),
         })),
-        faults: ruleFaults(warnings),
+        faults: settingsFaults(warnings),
       })),
     ),
     () => undefined,

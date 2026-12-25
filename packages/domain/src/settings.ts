@@ -18,7 +18,7 @@ export const Warning = Schema.Struct({
   message: Schema.String,
   /** Whether it may hold a rule goodbots can't tell, which makes the install's rules `unreadable`. */
   hidesRules: Schema.Boolean,
-  /** Whether a secret may be written there, as goodbots can't tell what it is. */
+  /** Whether a secret may be written there, as goodbots can't tell what it is: no version holds the file until it is fixed. */
   mayHoldSecret: Schema.Boolean,
 });
 

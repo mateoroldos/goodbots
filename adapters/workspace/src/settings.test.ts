@@ -562,7 +562,7 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
 
         assert.deepStrictEqual(logged.flat(), [
           "goodbots.yaml line 1, model: it must be provider/model, or a list of them, so the default applies",
-          "goodbots.yaml line 1, model: it must be provider/model, or a list of them, so the default applies\ngoodbots.yaml line 2, modle: goodbots doesn't know this setting. If a secret is there, take it out and make a new one.",
+          "goodbots.yaml line 1, model: it must be provider/model, or a list of them, so the default applies\ngoodbots.yaml line 2, modle: goodbots doesn't know this setting. If a secret is there, take it out and make a new one. Until this is fixed, goodbots saves no version of the file, as a version is for good.",
         ]);
       }),
   );
