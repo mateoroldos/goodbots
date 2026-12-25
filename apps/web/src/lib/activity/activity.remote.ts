@@ -8,6 +8,7 @@ import type { Activity } from "@goodbots/domain/activity";
 import { Action } from "@goodbots/domain/activity";
 import type { ApprovalId } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
+import type { ThreadId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Number, Option, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
 import { agentName } from "#lib/agents/agent-name.ts";
@@ -27,7 +28,7 @@ export interface ActivityLine {
   /** What made a call ask you, or let it run without. */
   readonly why?: string | undefined;
   /** The thread it happened in, when the sentence doesn't show the whole of it. */
-  readonly thread?: { readonly id: string; readonly title: string };
+  readonly thread?: { readonly id: string; readonly title: string } | undefined;
   /** It asked you, and still waits. */
   readonly needsYou?: boolean;
   /** The project it happened in. */
@@ -66,6 +67,8 @@ export const activity = query(
           Threads.Service.use((threads) => threads.list),
         ]);
 
+        const threadOf = (id: ThreadId) => ({ id, title: readable(titleOf(threads, id)) });
+
         const callOf = (approvalId: ApprovalId) =>
           approvals.get(approvalId).pipe(
             Effect.map((approval) => ({
@@ -79,12 +82,16 @@ export const activity = query(
               why: whyAsked(approval),
               needsYou: approval.status === "pending",
               isStop: Threads.isStop(approval),
+              thread: Requester.guards.Agent(approval.requester)
+                ? threadOf(approval.requester.threadId)
+                : undefined,
             })),
             Effect.orElseSucceed(() => ({
               call: undefined,
               why: undefined,
               needsYou: false,
               isStop: false,
+              thread: undefined,
             })),
           );
 
@@ -96,16 +103,18 @@ export const activity = query(
               ProjectStatusSet: ({ status }) =>
                 Effect.succeed({ did: `set the status: ${status}` }),
               ApprovalRequested: ({ approvalId }) =>
-                Effect.map(callOf(approvalId), ({ call, why, needsYou }) => ({
+                Effect.map(callOf(approvalId), ({ call, why, needsYou, thread }) => ({
                   did: "asked you first",
                   call,
                   why,
                   needsYou,
+                  thread,
                 })),
               ApprovalDecided: ({ approvalId, decision }) =>
-                Effect.map(callOf(approvalId), ({ call, isStop }) => ({
+                Effect.map(callOf(approvalId), ({ call, isStop, thread }) => ({
                   did: isStop ? "stopped the agent at" : decision,
                   call,
+                  thread,
                 })),
               ThreadStarted: ({ threadId }) =>
                 Effect.succeed({ did: `started ${titleOf(threads, threadId)}` }),
@@ -117,7 +126,7 @@ export const activity = query(
                     { project: undefined, memory: undefined },
                   ),
                   why: whyUnasked(by),
-                  thread: { id: threadId, title: readable(titleOf(threads, threadId)) },
+                  thread: threadOf(threadId),
                 }),
               ThreadNamed: ({ title }) => Effect.succeed({ did: `named a thread "${title}"` }),
               AgentRestored: ({ agentId, restored }) =>
