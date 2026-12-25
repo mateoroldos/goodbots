@@ -1,15 +1,28 @@
-import type { Asked, Described } from "@goodbots/tool/messages";
+import type { Asked, Described, NoTool } from "@goodbots/tool/messages";
 import { ProgramVariables } from "@goodbots/core/program-variables";
 import { ByteSize, Effect, Fiber, Option, Path, Ref, Schema, Stream } from "effect";
 import type { Duration } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-const Description = Schema.TaggedStruct("Described", {
-  description: Schema.String,
-  parameters: Schema.Record(Schema.String, Schema.Unknown),
-  readOnly: Schema.Boolean,
-  secrets: Schema.Array(Schema.String),
-}) satisfies Schema.Schema<Described>;
+/** The fields of each reply the runner has, so that none it can say is missing here. */
+type Fields<Said extends { readonly _tag: string }> = {
+  readonly [Tag in Said["_tag"]]: Schema.Struct.Fields;
+};
+
+const noTool = {
+  MissingPackage: { name: Schema.String, isListed: Schema.Boolean },
+  Refused: { why: Schema.String, fix: Schema.String },
+} satisfies Fields<NoTool>;
+
+const Description = Schema.TaggedUnion({
+  Described: {
+    description: Schema.String,
+    parameters: Schema.Record(Schema.String, Schema.Unknown),
+    readOnly: Schema.Boolean,
+    secrets: Schema.Array(Schema.String),
+  },
+  ...noTool,
+} satisfies Fields<Described | NoTool>) satisfies Schema.Schema<Described | NoTool>;
 
 /** A tool can write where the runner does, so each line is decoded, and any other is passed over. */
 const decodeDescription = Schema.decodeResult(Schema.fromJsonString(Description));
@@ -18,6 +31,7 @@ const encodeRequest = (request: Asked) => new TextEncoder().encode(JSON.stringif
 
 /** Why a tool file gives no tool. */
 export const Unreadable = Schema.TaggedUnion({
+  ...noTool,
   TookTooLong: {},
   /** It ended the process as it loaded. `printed` is what it said before. */
   Stopped: { printed: Schema.String },
@@ -132,7 +146,9 @@ export const make = Effect.fnUntraced(function* (folder: string) {
       );
     }
 
-    return reply.value;
+    return yield* Description.guards.Described(reply.value)
+      ? Effect.succeed(reply.value)
+      : Effect.fail(reply.value);
   });
 
   return { describe };
