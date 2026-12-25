@@ -23,18 +23,21 @@ export interface Field {
 const quotedIfUnclear = (text: string) =>
   /^(?:\s*|null|empty|true|false)$/.test(text) ? JSON.stringify(text) : text;
 
-/** `file_path` and `filePath` read as "File path". A key that isn't such a name may be data, so it stays as written. */
-const labelOf = (key: string) =>
-  /^[a-z][a-zA-Z\d]*(_[a-z\d]+)*$/.test(key)
+/** `file_path` and `filePath` as "File path". Nothing for a name that isn't spelt so. */
+export const inWords = (name: string) =>
+  /^[a-z][a-zA-Z\d]*(_[a-z\d]+)*$/.test(name)
     ? String.capitalize(
-        key
+        name
           .replaceAll("_", " ")
           .replaceAll(
             /([a-z\d])([A-Z])(?![A-Z])/g,
             (_, before: string, after: string) => `${before} ${after.toLowerCase()}`,
           ),
       )
-    : quotedIfUnclear(readable(key));
+    : undefined;
+
+/** A param's name in words. One that isn't spelt as a name may be data, so it stays as written. */
+const labelOf = (key: string) => inWords(key) ?? quotedIfUnclear(readable(key));
 
 /** How many levels of lists and objects are laid out: more leave no room for the words on a phone. */
 const levels = 3;

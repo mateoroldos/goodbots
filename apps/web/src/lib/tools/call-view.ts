@@ -10,14 +10,18 @@ import { Match, Option, Schema } from "effect";
 import { exact, readable } from "#lib/text/agent-text.ts";
 import type { Field } from "#lib/tools/params.ts";
 import { jsonOf, restOf } from "#lib/tools/params.ts";
+import { toolWords } from "#lib/tools/tool-words.ts";
 
 /** A call in words. Every param is in `on`, `words` or `rest`. */
 export interface CallView {
   readonly title: string;
   /** What the agent is doing while it runs: "Searching the web". */
   readonly doing: string;
-  /** The exact name of the tool the title ends with, when goodbots has no words for it. */
-  readonly tool?: string | undefined;
+  /**
+   * The exact name of a tool goodbots has no words of its own for, as two names can read alike, and whether the title
+   * gives it in words.
+   */
+  readonly others?: { readonly name: string; readonly inTitle: boolean } | undefined;
   /** What it acts on, when the title doesn't say it whole. */
   readonly on?: string | undefined;
   /** What it sends or keeps, to read as its reader will. */
@@ -54,15 +58,25 @@ export const forgets = ({ call }: Pick<Approval, "call">) =>
       )
     : Option.none();
 
-/** A tool goodbots has no words for, by its exact name: another spelling could pass for another tool. */
-const unknown = (name: string, params: Schema.Json): CallView => ({
-  title: "Run",
-  doing: `Running ${exact(name)}`,
-  tool: exact(name),
-  rest: restOf(params),
-  approve: "Run",
-  decline: "Don't run",
-});
+/**
+ * A tool goodbots didn't write, with its name in words when it has them. An outside agent's keeps its exact name: goodbots
+ * doesn't know whose it is.
+ */
+const unknown = (name: string, params: Schema.Json, isOutside: boolean): CallView => {
+  const named = isOutside ? undefined : toolWords(name);
+
+  // No name can hold a "·", so none reads as goodbots' own words, as `search-the-web` alone would.
+  const title = named && `${named.words} · ${named.of ?? "your tool"}`;
+
+  return {
+    title: title ?? "Run",
+    others: { name: exact(name), inTitle: title !== undefined },
+    doing: `Running ${title ?? exact(name)}`,
+    rest: restOf(params),
+    approve: "Run",
+    decline: "Don't run",
+  };
+};
 
 const readPage = (
   params: typeof WebTools.WebFetch.parametersSchema.Type,
@@ -169,7 +183,7 @@ export const callView = ({ call, isOutside, ruledBy }: Asked, around: Around): C
 
   const view = Option.getOrElse(
     isOutside ? Option.none() : own(call.name, params, ruledBy, around),
-    () => unknown(call.name, params),
+    () => unknown(call.name, params, isOutside),
   );
 
   // What you decide is whether the agent goes on, not only this call.
@@ -183,7 +197,7 @@ export const callDoing = (call: Asked["call"]) =>
   callView({ call, isOutside: false }, { project: undefined, memory: undefined }).doing;
 
 /** A call in one line, for a list of what happened. */
-export interface CallLine extends Pick<CallView, "title" | "tool"> {
+export interface CallLine extends Pick<CallView, "title" | "others"> {
   /** What it sends, keeps or acts on. */
   readonly detail: string | undefined;
 }
@@ -193,7 +207,7 @@ const paramChars = 200;
 
 /** A call that went ahead without asking in one line, with its params as they were sent: you didn't see them before. */
 export const unaskedLine = (call: Asked["call"]): CallLine => {
-  const { title, tool } = callView(
+  const { title, others } = callView(
     { call, isOutside: false },
     { project: undefined, memory: undefined },
   );
@@ -202,13 +216,13 @@ export const unaskedLine = (call: Asked["call"]): CallLine => {
 
   return {
     title,
-    tool,
+    others,
     detail: params.length > paramChars ? `${params.slice(0, paramChars)}…` : params,
   };
 };
 
 export const callLine = (asked: Asked, around: Around): CallLine => {
-  const { title, tool, words, on } = callView(asked, around);
+  const { title, others, words, on } = callView(asked, around);
 
-  return { title, tool, detail: words ?? on };
+  return { title, others, detail: words ?? on };
 };

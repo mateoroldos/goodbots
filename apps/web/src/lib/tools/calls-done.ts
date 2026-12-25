@@ -3,6 +3,7 @@ import { ProjectTools } from "@goodbots/core/project-tools";
 import { ResultTools } from "@goodbots/core/result-tools";
 import { WebTools } from "@goodbots/core/web-tools";
 import { Array, Record } from "effect";
+import { toolWords } from "#lib/tools/tool-words.ts";
 
 /** What `count` finished calls of each of goodbots' own tools did. */
 const own = new Map<string, (count: number) => string>([
@@ -27,14 +28,25 @@ const own = new Map<string, (count: number) => string>([
   ],
 ]);
 
-const usedOthers = (count: number) => (count === 1 ? "used a tool" : `used tools ${count} times`);
+/** What calls of the tools `names` did, which goodbots didn't write: named when they are all of one. */
+const usedOthers = (names: Array.NonEmptyReadonlyArray<string>) => {
+  const [name, ...others] = names;
+  const named = others.every((other) => other === name) ? toolWords(name) : undefined;
+  const words = named?.of === undefined ? named?.words : `${named.words} · ${named.of}`;
+
+  if (others.length === 0) {
+    return `used ${words ?? "a tool"}`;
+  }
+
+  return `used ${words ?? "tools"} ${names.length} times`;
+};
 
 /** Finished calls in one line, by the names of their tools: "Searched the web, read 4 pages". */
 export const callsDone = (names: ReadonlyArray<string>) => {
   const byTool = Array.groupBy(names, (name) => (own.has(name) ? name : ""));
 
   const line = Array.join(
-    Record.collect(byTool, (name, calls) => (own.get(name) ?? usedOthers)(calls.length)),
+    Record.collect(byTool, (name, calls) => own.get(name)?.(calls.length) ?? usedOthers(calls)),
     ", ",
   );
 

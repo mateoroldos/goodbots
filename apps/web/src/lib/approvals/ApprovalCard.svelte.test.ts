@@ -13,7 +13,7 @@ const approval: WaitingApproval = {
   call: {
     title: "Run",
     doing: "Running Bash",
-    tool: "Bash",
+    others: { name: "Bash", inTitle: false },
     rest: [],
     approve: "Run",
     decline: "Don't run",

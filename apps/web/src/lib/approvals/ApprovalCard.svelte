@@ -47,6 +47,11 @@
     >
       <CallTitle call={approval.call} />
     </h2>
+    {#if approval.call.others?.inTitle}
+      <p class="font-mono text-xs wrap-anywhere text-muted-foreground">
+        <bdo dir="ltr">{approval.call.others.name}</bdo>
+      </p>
+    {/if}
     {#if approval.call.on}
       <p class="wrap-anywhere text-muted-foreground"><AgentText text={approval.call.on} /></p>
     {/if}
@@ -65,7 +70,7 @@
 
   {#if approval.call.rest.length > 0}
     <ParamValue value={{ kind: "fields", fields: approval.call.rest }} />
-  {:else if approval.call.tool !== undefined}
+  {:else if approval.call.others}
     <p class="text-muted-foreground">No params</p>
   {/if}
 
