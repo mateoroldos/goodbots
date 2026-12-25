@@ -27,12 +27,12 @@ const calls = new Map<string, Schema.JsonObject>([
 ]);
 
 it.each([...ThreadTools.allNames])("goodbots has words for its own %s", (name) => {
-  const { title, tool } = callView(
+  const { title, others } = callView(
     { isOutside: false, call: { name, params: calls.get(name) ?? {} } },
     alone,
   );
 
-  assert.isUndefined(tool);
+  assert.isUndefined(others);
   assert.notStrictEqual(title, "Run");
 });
 
@@ -85,13 +85,13 @@ it("a forget shows the memory's words, or its id once they can't be read", () =>
 });
 
 it("an outside agent's tool never takes the words of goodbots' tool with the same name", () => {
-  const { title, tool, rest } = callView(
+  const { title, others, rest } = callView(
     { isOutside: true, call: { name: "SetProjectStatus", params: { status: "Booked" } } },
     alone,
   );
 
   assert.strictEqual(title, "Run");
-  assert.strictEqual(tool, "SetProjectStatus");
+  assert.deepStrictEqual(others, { name: "SetProjectStatus", inTitle: false });
   assert.deepStrictEqual(rest, [{ label: "Status", value: { kind: "text", text: "Booked" } }]);
 });
 
@@ -148,5 +148,14 @@ it("a value or name that would read as another shows as it is written", () => {
       { label: "filePath", value: text("a") },
       { label: "file_path", value: text("b") },
     ],
+  );
+});
+
+it("a tool of yours never reads as goodbots' own words", () => {
+  const call = { name: "search-the-web", params: {} };
+
+  assert.strictEqual(
+    callView({ isOutside: false, call }, alone).title,
+    "Search the web · your tool",
   );
 });
