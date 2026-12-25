@@ -235,6 +235,9 @@ export const layer = Layer.effect(
         actor,
         settings.addConnection(connectionId, reach),
       );
+
+      // A line deleted in the file leaves its sign-in behind.
+      yield* connections.signOut(connectionId);
     }, Effect.uninterruptible);
 
     const changeConnection = Effect.fn("History.changeConnection")(function* (
@@ -247,6 +250,10 @@ export const layer = Layer.effect(
         actor,
         settings.changeConnection(connectionId, change),
       );
+
+      if (change === "removed") {
+        yield* connections.signOut(connectionId);
+      }
     }, Effect.uninterruptible);
 
     return Service.of({ create, edit, setRule, addConnection, changeConnection, restore });

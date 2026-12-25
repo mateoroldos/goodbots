@@ -3,9 +3,20 @@ import { assert, it } from "@effect/vitest";
 import { Connections } from "@goodbots/core/connections";
 import { ToolSource } from "@goodbots/core/tool-source";
 import type { Connection } from "@goodbots/domain/connection";
-import { ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
+import { ConnectionId, ConnectionState, Reach, SignsIn } from "@goodbots/domain/connection";
 import type { Settings } from "@goodbots/domain/settings";
-import { Array, Config, ConfigProvider, Effect, Fiber, Layer, Option, Result } from "effect";
+import {
+  Array,
+  Config,
+  ConfigProvider,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  Result,
+} from "effect";
+import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { TestClock } from "effect/testing";
 import { McpConnections } from "./connections.ts";
 import { StandInServer } from "./stand-in.ts";
@@ -105,12 +116,12 @@ const having = (server: { readonly sessions: ReadonlySet<string> }, count: numbe
   );
 
 /** The connections, with the secrets in `saved`, which a test can add to. */
-const withSecrets = (saved: Map<string, string> = new Map()) =>
+const withSecrets = (saved: Map<string, string> = new Map(), secrets = "/s") =>
   McpConnections.layerConfig({
     workspace: Config.succeed("."),
-    secrets: Config.succeed("/s"),
+    secrets: Config.succeed(secrets),
   }).pipe(
-    Layer.provide(BunServices.layer),
+    Layer.provide([BunServices.layer, layerWebCrypto]),
     Layer.provide(
       ConfigProvider.layer(
         ConfigProvider.make((path) => {
@@ -440,4 +451,87 @@ it.effect(
       assert.strictEqual(yield* finding(sources, "chat"), "");
     }).pipe(Effect.scoped, Effect.provide(withSecrets(programSecrets()))),
   toStart,
+);
+
+it.effect(
+  "uses your sign-in from when you give it, renews it, and leaves the service with it",
+  () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* fileSystem.makeTempDirectoryScoped();
+
+      yield* Effect.gen(function* () {
+        const connections = yield* Connections.Service;
+        const server = yield* serving({ signsIn: true });
+        const service = yield* Effect.orDie(Effect.fromNullishOr(server.signIn));
+        const notes = line("notes", server.url);
+        const sources = yield* sourcesOf(notes);
+        const before = yield* givenBy(sources);
+
+        const { goTo, browser } = yield* connections.signIn(
+          notes.id,
+          server.url,
+          "http://127.0.0.1:4321/connections/callback",
+        );
+
+        yield* connections.finishSignIn(service.answerTo(goTo, true) ?? "", browser);
+
+        assert.isTrue(yield* connections.isSignedIn(notes));
+        assert.deepStrictEqual(yield* givenBy(sources), [3]);
+
+        // The service takes the old token no more: the call goes again with another, and runs once.
+        service.access.clear();
+        assert.strictEqual(yield* adding(sources, "one"), "Added.");
+        assert.deepStrictEqual([server.notes, service.renewed], [["one"], 1]);
+
+        server.answer = (_, id) =>
+          Response.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text: `Got ${[...service.access].join(" ")}.` }] },
+          });
+        assert.strictEqual(yield* adding(sources, "two"), "Got [your sign-in].");
+
+        // It takes no renewal either, which only a call finds out.
+        service.access.clear();
+        service.renewals.clear();
+        assert.strictEqual(yield* adding(sources, "three"), "ToolFailed");
+        assert.deepStrictEqual(yield* connections.states([notes]), [
+          ConnectionState.cases.NeedsSignIn.make({ why: "ended" }),
+        ]);
+
+        yield* connections.signOut(notes.id);
+        assert.isFalse(yield* connections.isSignedIn(notes));
+        assert.deepStrictEqual(yield* givenBy(sources), before);
+      }).pipe(Effect.scoped, Effect.provide(withSecrets(new Map(), folder)));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+);
+
+it.effect("says that a service wants a sign-in once it refuses a call, though it still lists", () =>
+  Effect.gen(function* () {
+    const connections = yield* Connections.Service;
+    const server = yield* serving({ signsIn: true });
+
+    server.isListOpen = true;
+
+    const notes = line("notes", server.url);
+    const sources = yield* sourcesOf(notes);
+
+    assert.deepStrictEqual(yield* givenBy(sources), [3]);
+    assert.strictEqual(yield* adding(sources, "one"), "ToolFailed");
+
+    // Read again, its list proves nothing.
+    server.others.push({ name: "other", inputSchema: { type: "object" } });
+    yield* TestClock.adjust("10 minutes");
+
+    const [given] = yield* Effect.repeat(
+      Effect.forEach(sources, ({ list }) => list),
+      { until: ([given]) => given?.tools.length === 4 },
+    );
+
+    assert.strictEqual(given?.problems.length, 1);
+    assert.deepStrictEqual(yield* connections.states([notes]), [
+      ConnectionState.cases.NeedsSignIn.make({ why: "never" }),
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(withSecrets(new Map()))),
 );

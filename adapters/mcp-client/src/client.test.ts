@@ -18,6 +18,7 @@ import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import { Client } from "./client.ts";
 import { Reaching } from "./reaching.ts";
+import type { SavedSignIns } from "./saved-sign-ins.ts";
 import { StandInServer } from "./stand-in.ts";
 import { toolName } from "./tool-name.ts";
 
@@ -46,12 +47,18 @@ const secrets = {
 
 const folders = { workspace: ".", secrets: "/s" };
 
+/** You never signed in. */
+const noSignIn = (): SavedSignIns.Tokens => ({
+  now: Effect.succeedNone,
+  after: () => Effect.die("There is none to renew."),
+});
+
 const reasonAt = (url: string, token?: string) =>
-  Effect.flip(Client.connect(notes, web(url, token), secrets, folders));
+  Effect.flip(Client.connect(notes, web(url, token), secrets, folders, noSignIn));
 
 /** Starts with the server at `url`, and answers what runs one of its tools, by the name goodbots gives it. */
 const using = Effect.fnUntraced(function* (url: string, token?: string) {
-  const server = yield* Client.connect(notes, web(url, token), secrets, folders);
+  const server = yield* Client.connect(notes, web(url, token), secrets, folders, noSignIn);
   const { tools, unreadable } = yield* server.list;
 
   return {
@@ -475,6 +482,7 @@ it.layer(Layer.merge(FetchHttpClient.layer, BunServices.layer))("an MCP server",
           Reach.cases.Program.make({ command, env: ["NOTES_TOKEN"] }),
           { NOTES_TOKEN: secrets.NOTES_TOKEN },
           { ...folders, workspace: folder },
+          noSignIn,
         );
 
       const { list, call } = yield* running(

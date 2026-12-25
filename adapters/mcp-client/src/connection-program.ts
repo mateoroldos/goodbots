@@ -105,6 +105,7 @@ export const make = Effect.fnUntraced(function* (
       McpClient.stdio({ command, protocol }).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, listening),
       ),
+    known: () => secrets,
     whyGone,
     /** Fails once the program ends by itself, or can't be understood any more. */
     gone: Effect.suspend(() =>

@@ -9,8 +9,8 @@ import {
   Reach,
   SignsIn,
 } from "@goodbots/domain/connection";
-import { Array, Effect, Layer, Stream } from "effect";
-import { install } from "./fixtures.ts";
+import { Array, Effect, Layer } from "effect";
+import { install, noConnections } from "./fixtures.ts";
 
 const connection = (id: string, enabled = true) =>
   Connection.make({
@@ -86,7 +86,7 @@ it.effect(
           ),
           Layer.provide(
             Layer.succeed(Connections.Service, {
-              checkPublic: () => Effect.void,
+              ...noConnections,
               states: (connections) =>
                 Effect.succeed(
                   Array.map(
@@ -94,7 +94,6 @@ it.effect(
                     ({ id }) => states.get(id) ?? ConnectionState.cases.Connected.make({}),
                   ),
                 ),
-              follow: Stream.never,
             }),
           ),
           Layer.provide(

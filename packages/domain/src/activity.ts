@@ -57,6 +57,9 @@ export const Action = Schema.TaggedUnion({
     change: ConnectionChange,
     version: Schema.optionalKey(CommitId),
   },
+  /** You signed goodbots in to a service with your browser, or out of it. */
+  ConnectionSignedIn: { connectionId: ConnectionId },
+  ConnectionSignedOut: { connectionId: ConnectionId },
   /** Names the memory and never what it says, as the four below: deleting one leaves its words nowhere. */
   MemoryRemembered: { memoryId: MemoryId },
   /** A memory given a new text. */

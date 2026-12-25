@@ -28,6 +28,7 @@ import {
 } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Client } from "./client.ts";
+import { SavedSignIns } from "./saved-sign-ins.ts";
 import { Reaching } from "./reaching.ts";
 
 /** How long a list is offered before it is read again. */
@@ -44,7 +45,8 @@ interface ServerKey {
 /** What goodbots has of a server. */
 type State = Data.TaggedEnum<{
   Connecting: Record<never, never>;
-  Connected: Client.Listed;
+  /** `lacks` is the sign-in a call was refused for, though the service lists its tools without it. */
+  Connected: Client.Listed & { readonly lacks: Option.Option<Disconnected> };
   Failing: { readonly why: Disconnected };
 }>;
 
@@ -63,6 +65,7 @@ const pauses = Schedule.min([Schedule.exponential("5 seconds"), Schedule.spaced(
  */
 const kept = Effect.fnUntraced(function* (
   { id, reach, secrets }: ServerKey,
+  signInAt: (url: string) => SavedSignIns.Tokens,
   folders: Client.Folders,
   tries: SubscriptionRef.SubscriptionRef<number>,
 ) {
@@ -78,14 +81,16 @@ const kept = Effect.fnUntraced(function* (
   const connected = yield* RcRef.make({
     acquire: Effect.all(Record.map(secrets, Effect.fromResult)).pipe(
       Effect.mapError((fault) => Disconnected.cases.NeedsSecret.make(fault)),
-      Effect.flatMap((secrets) => Client.connect(id, reach, secrets, folders)),
+      Effect.flatMap((secrets) => Client.connect(id, reach, secrets, folders, signInAt)),
     ),
     idleTimeToLive: Duration.infinity,
   });
 
+  let lacks = Option.none<Disconnected>();
+
   const read = RcRef.get(connected).pipe(
     Effect.flatMap(({ list }) => list),
-    Effect.flatMap((listed) => settle(State.Connected(listed))),
+    Effect.flatMap((listed) => settle(State.Connected({ ...listed, lacks }))),
     Effect.scoped,
     Effect.catchDefect((defect) =>
       Effect.andThen(
@@ -152,6 +157,17 @@ const kept = Effect.fnUntraced(function* (
         ),
   );
 
+  /** Has the page and the next turns say that a call wanted a sign-in, until there is another. */
+  const missSignIn = Effect.fnUntraced(function* (why: Disconnected) {
+    const now = yield* SubscriptionRef.get(state);
+
+    lacks = Option.some(why);
+
+    if (State.$is("Connected")(now)) {
+      yield* settle({ ...now, lacks });
+    }
+  });
+
   const call = Effect.fnUntraced(function* (name: string, params: ToolCallPart["params"]) {
     const state = yield* settled;
 
@@ -182,6 +198,9 @@ const kept = Effect.fnUntraced(function* (
       Effect.catchTag("Client.SessionEnded", () =>
         Effect.fail(Client.didNotRun(id, Disconnected.cases.NoAnswer.make({}), folders.secrets)),
       ),
+      Effect.catchTag("Client.SignInNeeded", ({ why }) =>
+        Effect.andThen(missSignIn(why), Effect.fail(Client.didNotRun(id, why, folders.secrets))),
+      ),
     );
   });
 
@@ -200,10 +219,12 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
   const config = yield* ConfigProvider.ConfigProvider;
   const scope = yield* Effect.scope;
   const tries = yield* SubscriptionRef.make(0);
+  const path = yield* Path.Path;
+  const signIns = yield* SavedSignIns.make(path.join(folders.secrets, "connections"));
 
   // Kept while its line is in the file.
   const servers = yield* RcMap.make({
-    lookup: (key: ServerKey) => kept(key, folders, tries),
+    lookup: (key: ServerKey) => kept(key, (url) => signIns.tokensOf(key.id, url), folders, tries),
     idleTimeToLive: Duration.infinity,
   });
 
@@ -222,16 +243,18 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
             tools: [],
             problems: [{ why: "goodbots is still connecting to it." }],
           }),
-          Connected: ({ tools, unreadable }) => ({
+          Connected: ({ tools, unreadable, lacks }) => ({
             tools,
-            problems:
-              unreadable.length > 0
+            problems: [
+              ...Array.map(Option.toArray(lacks), (why) => problemOf(key.id, why, folders.secrets)),
+              ...(unreadable.length > 0
                 ? [
                     {
                       why: `Left out: ${ToolSource.firstOf(unreadable)}. goodbots can't read what each says it takes.`,
                     },
                   ]
-                : [],
+                : []),
+            ],
           }),
           Failing: ({ why }) => ({
             tools: [],
@@ -305,7 +328,8 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
               Effect.map(
                 State.$match({
                   Connecting: (): ConnectionState => ConnectionState.cases.Connecting.make({}),
-                  Connected: () => ConnectionState.cases.Connected.make({}),
+                  Connected: ({ lacks }) =>
+                    Option.getOrElse(lacks, () => ConnectionState.cases.Connected.make({})),
                   Failing: ({ why }) => why,
                 }),
               ),
@@ -316,11 +340,30 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
     );
   });
 
+  /** Has the server of `id` connect again at its next use, with the sign-in as it is then. */
+  const tryNow = Effect.fnUntraced(function* (id: ConnectionId) {
+    const keys = Array.filter(
+      Array.fromIterable(yield* RcMap.keys(servers)),
+      (key) => key.id === id,
+    );
+
+    yield* Effect.forEach(keys, (key) => RcMap.invalidate(servers, key));
+    yield* SubscriptionRef.update(tries, (count) => count + 1);
+  });
+
   return Context.make(ToolSource.Sources, sources).pipe(
     Context.add(
       Connections.Service,
       Connections.Service.of({
         states,
+        isSignedIn: ({ id, reach }) =>
+          Reach.match(reach, {
+            Web: ({ url }) => signIns.isSignedIn(id, url),
+            Program: () => Effect.succeed(false),
+          }),
+        signIn: signIns.start,
+        finishSignIn: (answer, browser) => Effect.tap(signIns.finish(answer, browser), tryNow),
+        signOut: (id) => Effect.andThen(signIns.forget(id), tryNow(id)),
         checkPublic: Reaching.checkPublic,
         follow: SubscriptionRef.changes(tries),
       }),

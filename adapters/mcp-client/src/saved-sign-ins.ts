@@ -487,7 +487,14 @@ export const make = Effect.fnUntraced(function* (folder: string) {
       return Effect.orDie(fileSystem.remove(fileOf(id), { force: true }));
     }).pipe(alone(id));
 
-  return { start, finish, tokensOf, forget };
+  /** Whether a sign-in of `id` at `url` lasts. */
+  const isSignedIn = (id: ConnectionId, url: string) =>
+    Effect.map(
+      read(id, url),
+      Option.exists(({ access }) => access !== undefined),
+    );
+
+  return { start, finish, tokensOf, isSignedIn, forget };
 });
 
 export * as SavedSignIns from "./saved-sign-ins.ts";
