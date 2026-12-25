@@ -1,7 +1,10 @@
 import type { ToolCallPart, ToolResultPart } from "@goodbots/domain/message";
 import type { Policy } from "@goodbots/domain/rule";
+import type { SourceProblem, ToolProblem } from "@goodbots/domain/tool-problem";
 import { defaultKey } from "@goodbots/domain/rule";
-import { Array, Cause, Context, Deferred, Effect, Predicate, Record, Schema } from "effect";
+import type { InstallRules } from "@goodbots/domain/rule";
+import type { Settings } from "@goodbots/domain/settings";
+import { Array, Context, Deferred, Effect, Predicate, Record, Result, Schema } from "effect";
 import type { JsonSchema } from "effect";
 import { Tool as AiTool, Toolkit } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
@@ -36,10 +39,20 @@ export interface Tool {
   readonly from: string;
 }
 
-/** Where tools goodbots didn't write come from. */
+/** What a source gives. */
+export interface Given {
+  /** Always in the same order, so a provider's cache holds. */
+  readonly tools: ReadonlyArray<Tool>;
+  /** What is wrong with a tool it gives, or with one it couldn't load. */
+  readonly problems: ReadonlyArray<SourceProblem>;
+}
+
+/** Where tools goodbots didn't write come from: the workspace's own, or one connection. */
 export interface Interface {
-  /** Its tools now, always in the same order, so a provider's cache holds. What can't load is left out. */
-  readonly list: Effect.Effect<ReadonlyArray<Tool>>;
+  /** Its name in a problem: `tools/`, `linear`. */
+  readonly name: string;
+  /** Can be stopped at any point: a turn waits for it to stop. What mustn't be cut short runs in a fiber of the source's own. */
+  readonly list: Effect.Effect<Given>;
   /**
    * Runs a tool `list` gave, with params as the model wrote them, which the source checks. The source ends each call
    * and caps its answer: goodbots waits for it, and stores it whole.
@@ -50,33 +63,39 @@ export interface Interface {
   ) => Effect.Effect<string, ToolFailed | OutcomeUnknown>;
 }
 
-/** The install's sources. */
-export const Sources = Context.Reference<ReadonlyArray<Interface>>(
+/** The install's sources, under the settings a turn read. */
+export const Sources = Context.Reference<(install: Settings) => ReadonlyArray<Interface>>(
   "@goodbots/core/ToolSource/Sources",
-  { defaultValue: () => [] },
+  { defaultValue: () => () => [] },
 );
 
-/** A source and the tools it gave when a turn read them, none when it couldn't be reached: every step of the turn offers these. */
-export interface Listed {
+/** A source and what it gave when a turn read it: every step of the turn offers these tools. */
+export interface Listed extends Given {
   readonly source: Interface;
-  readonly tools: ReadonlyArray<Tool>;
-  readonly isReached: boolean;
+  readonly problems: ReadonlyArray<ToolProblem>;
 }
 
-/** What `source` gives now: no tools, with a warning, when it breaks or `tooLate` fails first, so none holds up a turn. */
-const askedFor = (
-  source: Interface,
-  tooLate: Effect.Effect<never, Cause.TimeoutError>,
-): Effect.Effect<Listed> =>
+/** A source that gave nothing, and why. */
+const without = (source: Interface, why: string): Listed => ({
+  source,
+  tools: [],
+  problems: [{ source: source.name, why }],
+});
+
+/** What `source` gives now: a problem and no tools when it breaks or `tooLate` ends first, so none holds up a turn. */
+const askedFor = (source: Interface, tooLate: Effect.Effect<void>) =>
   source.list.pipe(
-    Effect.raceFirst(tooLate),
-    Effect.map((tools) => ({ source, tools, isReached: true })),
+    Effect.map((given): Listed => ({
+      ...given,
+      source,
+      problems: Array.map(given.problems, (problem) => ({ ...problem, source: source.name })),
+    })),
+    Effect.raceFirst(Effect.as(tooLate, without(source, "It took too long to answer."))),
     Effect.catchCause((cause) =>
-      Effect.as(Effect.logWarning("A source gave no tools for this turn", cause), {
-        source,
-        tools: [],
-        isReached: false,
-      }),
+      Effect.as(
+        Effect.logWarning(`${source.name} broke`, cause),
+        without(source, "It broke, and the log says how."),
+      ),
     ),
   );
 
@@ -87,14 +106,19 @@ const askedFor = (
 const isUsable = (name: string) =>
   /^[\w-]{1,64}$/.test(name) && name !== defaultKey && !(name in Object.prototype);
 
+/** The most tools of one source an agent is offered: each one's description is sent with every step. */
+const mostTools = 100;
+
 /**
  * What each of `sources` gives now, each waited for five seconds, or for up to a minute while a tool in `awaited` is
- * missing: you approved a call of it, and an approval is used once. A tool is left out with a warning when no provider would
- * take its name, or when its name is in `taken` or another tool's too: nothing would tell which one a call means.
+ * missing: you approved a call of it, and an approval is used once. A tool is left out, as a problem, when no provider would
+ * take its name, or when its name is in `taken` or another tool's too: nothing would tell which one a call means. So
+ * are those of one source past the 100th, not counting the ones `rules` never allow.
  */
 export const listed = Effect.fn("ToolSource.listed")(function* (
   sources: ReadonlyArray<Interface>,
   taken: ReadonlySet<string>,
+  rules: InstallRules,
   awaited: ReadonlyArray<string> = [],
 ) {
   const missing = new Set(Array.filter(awaited, (name) => !taken.has(name)));
@@ -112,40 +136,67 @@ export const listed = Effect.fn("ToolSource.listed")(function* (
 
   const tooLate = Effect.sleep("5 seconds").pipe(
     Effect.andThen(Effect.timeoutOption(Deferred.await(haveAll), "55 seconds")),
-    Effect.andThen(Effect.fail(new Cause.TimeoutError("It took too long"))),
+    Effect.asVoid,
   );
 
-  const all = yield* Effect.forEach(
+  const given = yield* Effect.forEach(
     sources,
     (source) => Effect.tap(askedFor(source, tooLate), ({ tools }) => found(tools)),
     { concurrency: "unbounded" },
   );
 
-  const names = Array.flatMap(all, ({ tools }) => Array.map(tools, ({ name }) => name));
-
-  const unusable = Array.filter(names, (name) => !isUsable(name));
+  const names = Array.flatMap(given, ({ tools }) => Array.map(tools, ({ name }) => name));
 
   const isShared = (name: string) =>
     taken.has(name) || Array.countBy(names, (other) => other === name) > 1;
 
-  const shared = Array.filter(Array.dedupe(names), (name) => isUsable(name) && isShared(name));
+  const isNever = (tool: Tool) =>
+    ToolRules.ruleOf(define(tool), { rules: undefined, install: rules, outside: false }).rule ===
+    "never";
 
-  if (Array.isReadonlyArrayNonEmpty(unusable)) {
-    yield* Effect.logWarning(
-      `Left out, as a tool's name is up to 64 letters, digits, _ and -, and isn't a word goodbots needs: ${Array.join(Array.map(unusable, OutsideText.plain), ", ")}`,
+  const all = Array.map(given, ({ source, tools, problems }): Listed => {
+    const [usable, refused] = Array.partition(tools, (tool) =>
+      isUsable(tool.name) && !isShared(tool.name) ? Result.succeed(tool) : Result.fail(tool.name),
     );
-  }
 
-  if (Array.isReadonlyArrayNonEmpty(shared)) {
-    yield* Effect.logWarning(
-      `Left out, as another tool has the same name: ${Array.join(shared, ", ")}`,
+    const over = Array.drop(
+      Array.filter(usable, (tool) => !isNever(tool)),
+      mostTools,
     );
-  }
 
-  return Array.map(all, (given) => ({
-    ...given,
-    tools: Array.filter(given.tools, ({ name }) => isUsable(name) && !isShared(name)),
-  }));
+    return {
+      source,
+      tools: Array.filter(usable, (tool) => !over.includes(tool)),
+      problems: [
+        ...problems,
+        ...Array.map(Array.dedupe(refused), (name) => ({
+          source: source.name,
+          why: `Its tool ${OutsideText.plain(name)} is left out: another tool has that name, or goodbots can't use it.`,
+          fix: "Give it a name of its own: up to 64 letters, digits, _ and -, and not a word goodbots needs, such as default.",
+        })),
+        ...(Array.isReadonlyArrayNonEmpty(over)
+          ? [
+              {
+                source: source.name,
+                why: `goodbots offers ${mostTools} tools of one source at most. Left out: ${Array.join(
+                  Array.map(over, ({ name }) => name),
+                  ", ",
+                )}.`,
+                fix: "To choose, set the ones you don't need to never under rules: in goodbots.yaml.",
+              },
+            ]
+          : []),
+      ],
+    };
+  });
+
+  yield* Effect.forEach(
+    Array.flatMap(all, ({ problems }) => problems),
+    ({ source, file, why, fix }) =>
+      Effect.logWarning(`${file ?? source}: ${why}${fix === undefined ? "" : ` ${fix}`}`),
+  );
+
+  return all;
 });
 
 const define = ({ name, description, parameters, readOnly }: Tool) =>

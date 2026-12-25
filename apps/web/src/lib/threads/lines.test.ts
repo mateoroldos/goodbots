@@ -152,9 +152,9 @@ it.each([
     "This agent's rules don't allow this tool. It did not run.",
   ],
   [
-    "whose service was out of reach",
-    "The service this tool comes from didn't answer, so the call the user approved did not run. The tool isn't available for the rest of this turn: tell the user.",
-    "Its service couldn't be reached, so it didn't run.",
+    "whose tool was gone",
+    "The call the user approved did not run: its tool is gone, couldn't be loaded, or is left out. It stays unavailable for the rest of this turn: tell the user.",
+    "The tool was gone or didn't load once you approved it, so it didn't run.",
   ],
   ["goodbots answered for", "Tools are disabled on the last step.", "It gave no result."],
 ])("a call %s says why, in words for you", (_, result, why) => {

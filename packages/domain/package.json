@@ -18,6 +18,7 @@
     "./text": "./src/text.ts",
     "./version": "./src/version.ts",
     "./thread": "./src/thread.ts",
+    "./tool-problem": "./src/tool-problem.ts",
     "./turn": "./src/turn.ts",
     "./web": "./src/web.ts"
   },
