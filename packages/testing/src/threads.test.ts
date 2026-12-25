@@ -3704,6 +3704,8 @@ const editedWorkspace = (agent: Agent, from: number, lands: (read: number) => bo
             edit: () => Effect.void,
             setRule: () => Effect.void,
             list: Effect.succeed([agent]),
+            broken: Effect.succeed([]),
+            followBroken: Stream.succeed([]),
             get: () =>
               Effect.gen(function* () {
                 const instructions = `Version ${yield* Ref.get(latest)}.`;
@@ -3912,6 +3914,8 @@ const randalThen = (later: ReturnType<Agents.Interface["get"]>) =>
             edit: () => Effect.void,
             setRule: () => Effect.void,
             list: Effect.succeed([randal]),
+            broken: Effect.succeed([]),
+            followBroken: Stream.succeed([]),
             get: () =>
               Effect.flatMap(
                 Ref.updateAndGet(reads, (n) => n + 1),
