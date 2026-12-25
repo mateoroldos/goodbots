@@ -1,3 +1,4 @@
+import { starters } from "@goodbots/tool/starters";
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
@@ -408,6 +409,41 @@ it.layer(BunServices.layer)((it) => {
           "?? agents/notes.txt",
         ]);
       }),
+  );
+
+  it.effect("saves your tools, without their packages or what goodbots wrote beside them", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      const folder = yield* folderWith({
+        "goodbots.yaml": "",
+        "tools/a.ts": "A tool.\n",
+        "tools/lib/part.ts": "A part.\n",
+        "tools/lib/node_modules/x/index.js": "A package.\n",
+        "tools/node_modules/x/index.js": "A package.\n",
+        "tools/.env": "KEY=not-a-key\n",
+        "tools/tsconfig.json": starters["tsconfig.json"],
+        "tools/package.json": starters["package.json"],
+      });
+
+      yield* start(folder);
+      assert.deepStrictEqual(yield* git(folder, "ls-files", "tools"), [
+        "tools/a.ts",
+        "tools/lib/part.ts",
+      ]);
+
+      yield* fileSystem.writeFileString(`${folder}/tools/package.json`, "Yours.\n");
+      yield* fileSystem.writeFileString(`${folder}/tools/bun.lock`, "Yours.\n");
+      yield* current(folder);
+      yield* fileSystem.writeFileString(`${folder}/tools/package.json`, starters["package.json"]);
+      yield* current(folder);
+
+      assert.deepStrictEqual(yield* git(folder, "log", "--format=", "--name-status", "-2"), [
+        "M\ttools/package.json",
+        "A\ttools/bun.lock",
+        "A\ttools/package.json",
+      ]);
+    }),
   );
 
   it.effect("saves a deletion and a rename you staged, and a folder that became a file", () =>

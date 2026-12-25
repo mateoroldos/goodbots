@@ -21,6 +21,7 @@ import { Versions } from "@goodbots/core/versions";
 import { WorkspaceAgents } from "./agents.ts";
 import { WorkspaceLog } from "./log.ts";
 import { WorkspaceSettings } from "./settings.ts";
+import { starters } from "@goodbots/tool/starters";
 import type { AgentSave, Attribution } from "@goodbots/domain/activity";
 import { Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
@@ -132,7 +133,8 @@ const isYours = Schema.is(
 const oldestGit = { major: 2, minor: 28 };
 
 /** What a workspace is made of. goodbots commits nothing else, so an editor's files or a stray download never become a version. */
-const included = /^(goodbots\.yaml|\.gitignore|\.gitattributes|(agents|skills|memory)\/.+)$/;
+const included =
+  /^(goodbots\.yaml|\.gitignore|\.gitattributes|(agents|skills|memory|tools)\/(?!(.*\/)?node_modules\/).+)$/;
 
 /**
  * Never in the history, even inside the folders above: files whose name says they hold a secret. A version is for
@@ -363,12 +365,32 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
     lettersOf(entry) === "D " ? Result.succeed(fileOf(entry)) : Result.failVoid,
   );
 
-  const entries = Array.filter(
+  const changes = Array.filter(
     all,
     (entry) =>
       included.test(fileOf(entry)) &&
       !excluded.test(fileOf(entry)) &&
       !(lettersOf(entry) === "??" && untracked.includes(fileOf(entry))),
+  );
+
+  /** Whether `file` is as goodbots wrote it in `tools/`: nobody's edit. */
+  const isUntouched = (file: string) =>
+    Option.match(
+      Array.findFirst(Record.toEntries(starters), ([name]) => file === `tools/${name}`),
+      {
+        onNone: () => Effect.succeed(false),
+        onSome: ([, starter]) =>
+          fileSystem.readFileString(path.join(folder, file)).pipe(
+            Effect.map((content) => content === starter),
+            Effect.orElseSucceed(() => false),
+          ),
+      },
+    );
+
+  const entries = yield* Effect.filter(changes, (entry) =>
+    lettersOf(entry) === "??"
+      ? Effect.map(isUntouched(fileOf(entry)), (isUntouched) => !isUntouched)
+      : Effect.succeed(true),
   );
 
   const kept = yield* Effect.filter(entries, (entry) =>
