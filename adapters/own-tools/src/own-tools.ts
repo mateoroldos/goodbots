@@ -1,7 +1,10 @@
 import { OutsideText } from "@goodbots/core/outside-text";
 import { SavedSecret } from "@goodbots/core/saved-secret";
 import { ToolSource } from "@goodbots/core/tool-source";
+import type { ToolCallPart } from "@goodbots/domain/message";
 import type { SourceProblem } from "@goodbots/domain/tool-problem";
+import { ownTools } from "@goodbots/domain/tool-problem";
+import { sentenceOf } from "@goodbots/domain/tool-problem";
 import { secretProblem } from "@goodbots/domain/secret";
 import {
   Array,
@@ -13,12 +16,17 @@ import {
   Match,
   Option,
   Path,
+  Record,
+  Result,
 } from "effect";
 import { ToolProcess } from "./tool-process.ts";
 import { ToolsFolder } from "./tools-folder.ts";
 
 /** Files read at once: each takes a process and about 45 MB. */
 const readAtOnce = 4;
+
+/** Whether `problemOf` repeats what the file said or printed. */
+const repeatsFile = ToolProcess.Unreadable.isAnyOf(["Refused", "Stopped"]);
 
 /** `text` with an end, as a thrown message or printed text can lack one, and a sentence follows it. */
 const ended = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
@@ -138,16 +146,18 @@ export const make = Effect.fn("OwnTools.make")(function* ({
     });
   };
 
-  /** What `entry` says it is, or why it gives no tool. */
-  const read = (entry: FileSystem.DirectoryEntry, stamp: string) =>
+  /** What `entry` says it is, once its name can be a tool's. */
+  const load = (entry: FileSystem.DirectoryEntry, stamp: string) =>
     Option.match(unusable(entry), {
       onSome: Effect.fail,
-      onNone: () =>
-        Cache.get(described, { file: entry.name, stamp }).pipe(
-          Effect.flatMap(Effect.fromResult),
-          Effect.mapError((unreadable) => problemOf(entry.name, unreadable)),
-        ),
+      onNone: () => Cache.get(described, { file: entry.name, stamp }),
     });
+
+  /** What `entry` says it is, or why it gives no tool. */
+  const read = (entry: FileSystem.DirectoryEntry, stamp: string) =>
+    Effect.flatMap(load(entry, stamp), (loaded) =>
+      Effect.fromResult(Result.mapError(loaded, (unreadable) => problemOf(entry.name, unreadable))),
+    );
 
   /** The value of the secret `name`, which the tool file `file` needs, as it is now. */
   const secretOf = (file: string, name: string) =>
@@ -181,7 +191,7 @@ export const make = Effect.fn("OwnTools.make")(function* ({
   );
 
   /** The tools the folder gives, and what is wrong with the others. */
-  const list: ToolSource.Interface["list"] = look.pipe(
+  const list = look.pipe(
     Effect.flatMap(({ files, stamp }) =>
       Effect.forEach(files, (entry) => given(entry, stamp), { concurrency: readAtOnce }),
     ),
@@ -196,7 +206,67 @@ export const make = Effect.fn("OwnTools.make")(function* ({
     Effect.catch((error) => Effect.succeed({ tools: [], problems: [error] })),
   );
 
-  return { list };
+  /** Runs the tool `name` with `params`, as its file is now: its answer, or why there is none, and what it printed. */
+  const run = Effect.fn("OwnTools.run")(
+    function* (name: string, params: ToolCallPart["params"]) {
+      const file = `${name}.ts`;
+      const { files, stamp } = yield* look;
+
+      const entry = yield* Effect.fromOption(
+        Array.findFirst(files, (entry) => entry.name === file),
+      ).pipe(
+        Effect.mapError((): SourceProblem => ({
+          file: `tools/${file}`,
+          why: `There is no tools/${file}.`,
+        })),
+      );
+
+      const loaded = yield* load(entry, stamp);
+
+      if (Result.isFailure(loaded)) {
+        const why = sentenceOf(problemOf(file, loaded.failure));
+
+        return {
+          answer: repeatsFile(loaded.failure)
+            ? ToolProcess.didNotRun(name, ToolProcess.givesNone, why)
+            : ToolProcess.didNotRun(name, why),
+          printed: "",
+        };
+      }
+
+      const { secrets: names } = loaded.success;
+
+      const secrets = yield* Effect.all(
+        Record.fromIterableWith(names, (secret) => [secret, secretOf(file, secret)]),
+      ).pipe(
+        // How to save it is a long command. The tool's problem gives it whole, to the model and to you.
+        Effect.mapError(({ why }): SourceProblem => ({ why })),
+      );
+
+      return yield* processes.call(file, params, secrets);
+    },
+    (running, name) =>
+      Effect.catch(running, (error) =>
+        Effect.succeed({ answer: ToolProcess.didNotRun(name, sentenceOf(error)), printed: "" }),
+      ),
+  );
+
+  const source: ToolSource.Interface = {
+    name: ownTools,
+    list,
+    call: Effect.fnUntraced(function* ({ name }, params) {
+      const { answer, printed } = yield* run(name, params);
+
+      if (printed !== "") {
+        yield* Effect.logInfo(`tools/${name}.ts printed:\n${printed}`);
+      }
+
+      return yield* Effect.fromResult(answer);
+    }),
+  };
+
+  // The command needs what a call printed, which a source has no place for: that is why this isn't a layer.
+  return { source, run };
 });
 
 export * as OwnTools from "./own-tools.ts";
