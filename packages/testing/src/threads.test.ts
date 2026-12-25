@@ -29,6 +29,7 @@ import {
   Array,
   DateTime,
   Effect,
+  Exit,
   Fiber,
   Latch,
   Layer,
@@ -2859,6 +2860,14 @@ it.effect(
           ["call-1-2", true],
         ],
       );
+      assert.deepStrictEqual(
+        Array.filterMap(results, (part) =>
+          part.type === "tool-result" && part.id === "call-1-2"
+            ? Result.succeed(part.result)
+            : Result.failVoid,
+        ),
+        [neverRan],
+      );
     }).pipe(
       Effect.provide(
         carefulWith([
@@ -2873,6 +2882,85 @@ it.effect(
           Effect.succeed("Okay."),
         ]),
       ),
+    ),
+);
+
+const neverRan = "The user stopped you here. It did not run. Don't go on with it unless they ask.";
+
+/** What each call in the thread answered. */
+const answersOf = (threadId: ThreadId) =>
+  Effect.gen(function* () {
+    const store = yield* ThreadStore.Service;
+
+    return Array.flatMap(yield* store.history(threadId), ({ parts }) =>
+      Array.filterMap(parts, (part) =>
+        part.type === "tool-result" ? Result.succeed(part.result) : Result.failVoid,
+      ),
+    );
+  });
+
+it.effect(
+  "a call it asked you about didn't run when you stop the turn just before it waits",
+  () => {
+    const asked = Latch.makeUnsafe();
+
+    /** Holds the turn once it asked, so it is still running when you stop it. */
+    const holding = Layer.effect(
+      Approvals.Service,
+      Effect.map(Approvals.Service, (approvals) => ({
+        ...approvals,
+        request: (request: Approvals.Request) =>
+          Effect.andThen(approvals.request(request), Effect.andThen(asked.open, Effect.never)),
+      })),
+    );
+
+    return Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
+
+      yield* post(thread.id, "Book Sofi");
+      yield* asked.await;
+      yield* threads.stop(thread.id);
+
+      assert.deepStrictEqual(yield* answersOf(thread.id), [neverRan]);
+    }).pipe(
+      Effect.provide(
+        Threads.layer.pipe(
+          Layer.provide(holding),
+          Layer.provideMerge(
+            carefulWith([Effect.succeed({ tool: "Book", params: { name: "Sofi" } })]),
+          ),
+        ),
+      ),
+    );
+  },
+);
+
+it.effect(
+  "a turn you stopped while it waited stays stopped when goodbots stops before the rest",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ThreadStore.Service;
+      const { thread, turnId } = yield* parked("Book Sofi").pipe(Effect.provide(Threads.layer));
+
+      // goodbots stops as it stores what the calls answer.
+      const dying = Layer.succeed(ThreadStore.Service, {
+        ...store,
+        answer: () => Effect.die("goodbots stopped"),
+      });
+
+      const exit = yield* Threads.Service.use((threads) => threads.stop(thread.id)).pipe(
+        Effect.provide(Threads.layer.pipe(Layer.provide(dying))),
+        Effect.exit,
+      );
+
+      assert.isTrue(Exit.isFailure(exit));
+
+      const [turn] = yield* store.turns(thread.id);
+
+      assert.deepStrictEqual([turn?.id, turn?.status], [turnId, "interrupted"]);
+    }).pipe(
+      Effect.provide(carefulWith([Effect.succeed({ tool: "Book", params: { name: "Sofi" } })])),
     ),
 );
 
