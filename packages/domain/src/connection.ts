@@ -169,7 +169,7 @@ export const problemOf = (id: ConnectionId, why: Disconnected, folder: string): 
         ? { why: `It answered ${status}.` }
         : {
             why: `It answered${status === undefined ? "" : ` ${status}`}, but not in a way goodbots can read as an MCP server.`,
-            fix: "Check its line in goodbots.yaml.",
+            fix: "Check that it leads to an MCP server.",
           },
     Moved: ({ to }) => ({
       why: `It sent goodbots on to ${to}.`,

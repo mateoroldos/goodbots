@@ -2,11 +2,14 @@
   import type { Rule } from "@goodbots/domain/rule";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import PlugIcon from "phosphor-svelte/lib/PlugIcon";
+  import type { Snippet } from "svelte";
   import { ruleWords } from "#lib/agents/tool-groups.ts";
   import ProblemLine from "#lib/tools/ProblemLine.svelte";
   import type { ShownProblem } from "#lib/tools/shown-problem.ts";
 
   interface Props {
+    /** For the page to give the button that opens it the focus. */
+    id: string;
     /** "Your tools", or a connection's name. */
     name: string;
     /** The host it is at, or the command it runs. */
@@ -25,9 +28,12 @@
     /** What goodbots left out for a limit of its own: nothing is broken, so you read it once it is open. */
     limits: ReadonlyArray<ShownProblem>;
     problems: ReadonlyArray<ShownProblem>;
+    /** What you can do about it, once it is open. */
+    actions?: Snippet;
   }
 
   let {
+    id,
     name,
     address,
     isOn = true,
@@ -35,9 +41,8 @@
     tools,
     limits,
     problems,
+    actions,
   }: Props = $props();
-
-  const id = $props.id();
 
   /** How many tools it shows before you ask for all of them. */
   const few = 10;
@@ -71,6 +76,7 @@
     <PlugIcon aria-hidden="true" class="size-4 shrink-0" />
     <h2 class="min-w-0 flex-1">
       <button
+        {id}
         type="button"
         aria-expanded={isOpen}
         aria-controls="{id}-open"
@@ -134,6 +140,7 @@
           >{isWhole ? "Show less" : `Show all ${tools.length}`}</button
         >
       {/if}
+      {@render actions?.()}
     {/if}
   </div>
 </li>
