@@ -1,4 +1,4 @@
-const own = import.meta.glob<string>("./tool.ts", {
+const own = import.meta.glob<string>(["./tool.ts", "./runner.ts"], {
   query: "?raw",
   import: "default",
   eager: true,

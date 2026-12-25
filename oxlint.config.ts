@@ -38,10 +38,14 @@ export default defineConfig({
       globals: { Astro: "readonly" },
     },
     {
-      // It imports nothing, so no schema of ours parses here: any person's schema, input and answer pass through.
+      // Written beside a person's tools, without Effect: it takes any schema, input and answer, and tells them apart itself.
       files: ["packages/tool/src/**"],
       rules: {
         "anti-slop/no-unknown-parameters": "off",
+        "anti-slop/no-runtime-typeof": "off",
+        "anti-slop-effect/no-manual-tagged-construction": "off",
+        "@nkzw/no-instanceof": "off",
+        "quality/no-known-value-widening": "off",
         "quality/no-unknown-returns": "off",
         "quality/no-unsafe-dictionary-type": "off",
       },

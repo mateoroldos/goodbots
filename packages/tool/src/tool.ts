@@ -3,7 +3,7 @@
  */
 
 /** A schema of an object that checks a value and describes itself as JSON Schema, as zod's: Standard Schema's two interfaces. */
-interface DescribedSchema {
+export interface DescribedSchema {
   readonly "~standard": {
     readonly validate: (value: unknown) => unknown;
     readonly jsonSchema: {
@@ -14,7 +14,7 @@ interface DescribedSchema {
 }
 
 /** Plain JSON Schema: a tool's input is an object. */
-interface ObjectSchema {
+export interface ObjectSchema {
   readonly type: "object";
   readonly [keyword: string]: unknown;
 }

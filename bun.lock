@@ -84,6 +84,7 @@
       "name": "@goodbots/own-tools",
       "version": "0.0.0",
       "dependencies": {
+        "@goodbots/core": "workspace:*",
         "@goodbots/tool": "workspace:*",
         "effect": "catalog:",
       },
@@ -277,6 +278,7 @@
         "zod": "4.6.7",
       },
       "devDependencies": {
+        "@types/bun": "1.4.5",
         "vite": "8.4.2",
       },
     },
