@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { SecretFault } from "./secret.ts";
 
 /** The connection's name in `goodbots.yaml`, which starts its tools' names: `linear` for `linear__create_issue`. */
 export const ConnectionId = Schema.String.pipe(
@@ -72,3 +73,21 @@ export const Connection = Schema.Struct({
 });
 
 export type Connection = typeof Connection.Type;
+
+/** Why goodbots isn't connected to a service it tried. */
+export const Disconnected = Schema.TaggedUnion({
+  NeedsSecret: SecretFault.fields,
+  /** It wants to know who you are, and goodbots has no token for it. */
+  NeedsSignIn: {},
+  NoAnswer: {},
+  /** It answered, but not as an MCP server does. */
+  BadAnswer: { status: Schema.optionalKey(Schema.Int) },
+  /** It sent goodbots to another address, which goodbots never follows: a token would go along. */
+  Moved: { to: Schema.String },
+  /** Its address leads to one goodbots never reaches: `169.254.169.254, cloud metadata`. */
+  Blocked: { note: Schema.String },
+  /** Without https, a token could be read on its way over the web. */
+  NeedsHttps: {},
+});
+
+export type Disconnected = typeof Disconnected.Type;

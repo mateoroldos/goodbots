@@ -216,7 +216,7 @@ export const listed = Effect.fn("ToolSource.listed")(function* (
         ...problems,
         ...Array.map(Array.dedupe(refused), (name) => ({
           source: source.name,
-          why: `Its tool ${OutsideText.plain(name)} is left out: another tool has that name, or goodbots can't use it.`,
+          why: `Its tool ${OutsideText.repeated(name)} is left out: another tool has that name, or goodbots can't use it.`,
           fix: "Give it a name of its own: up to 64 letters, digits, _ and -, and not a word goodbots needs, such as default.",
         })),
         ...(Array.isReadonlyArrayNonEmpty(over)
