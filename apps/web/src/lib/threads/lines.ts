@@ -1,9 +1,11 @@
 import { Threads } from "@goodbots/core/threads";
-import type { Message } from "@goodbots/domain/message";
+import { ToolSource } from "@goodbots/core/tool-source";
+import type { Message, ToolResultPart } from "@goodbots/domain/message";
 import { Author, callIdIn, contextOf, textOf } from "@goodbots/domain/message";
 import type { Project } from "@goodbots/domain/project";
 import type { Turn } from "@goodbots/domain/turn";
 import { Array, DateTime, Match, Option, Result } from "effect";
+import { readable, startOf } from "#lib/text/agent-text.ts";
 import type { CallLine } from "#lib/tools/call-view.ts";
 import { callLine } from "#lib/tools/call-view.ts";
 import { callsDone } from "#lib/tools/calls-done.ts";
@@ -20,7 +22,32 @@ export interface ToolLine {
    * `stopped`: you stopped the agent before it ran. `unanswered`: its turn ended before it answered, or its service never did, so it may have run.
    */
   readonly state: "running" | "waiting" | "done" | "failed" | "denied" | "stopped" | "unanswered";
+  /** Why a call of a tool goodbots didn't write failed, in short, or what no answer from it means. */
+  readonly why: string | undefined;
 }
+
+/** The most characters of why a call failed that its line shows. */
+const whyChars = 200;
+
+/** Why a call failed, from its result: in the tool's words, or in goodbots' when it answered in the tool's place. */
+const failureOf = (result: ToolResultPart) => {
+  const { by, text } = ToolSource.said(result.result);
+
+  if (by === "goodbots") {
+    return Match.value(Threads.whyNotRun(result)).pipe(
+      Match.when("refused", () => text),
+      Match.when("gone", () => "The tool was gone once you approved it, so it didn't run."),
+      Match.when("unreached", () => "Its service couldn't be reached, so it didn't run."),
+      Match.when(undefined, () => "It gave no result."),
+      Match.exhaustive,
+    );
+  }
+
+  const said = text.trim().replaceAll(/\s+/g, " ");
+
+  // Whose words they are: a tool can say what goodbots would, such as that you denied it.
+  return said === "" ? "It didn't say why." : `It said: ${readable(startOf(said, whyChars))}`;
+};
 
 /** What you wrote, what the agent was told with it, or a summary the agent reads in place of the rows before it. */
 export interface Note {
@@ -47,6 +74,40 @@ export interface Reply {
 /** One row of the conversation as the page shows it. */
 export type Line = Note | Reply;
 
+/** How far a call is: its result says, or its turn while it has none. */
+const stateOf = ({ status }: Turn, result: ToolResultPart | undefined): ToolLine["state"] => {
+  if (result !== undefined) {
+    if (Threads.wasDenied(result)) {
+      return "denied";
+    }
+
+    if (Threads.wasStopped(result)) {
+      return "stopped";
+    }
+
+    if (Threads.mayHaveRun(result)) {
+      return "unanswered";
+    }
+
+    return result.isFailure ? "failed" : "done";
+  }
+
+  return Match.value(status).pipe(
+    Match.when("waiting", () => "waiting" as const),
+    Match.when("running", () => "running" as const),
+    Match.orElse(() => "unanswered" as const),
+  );
+};
+
+/** Why a call didn't work out, or what that means. */
+const whyOf = (state: ToolLine["state"], result: ToolResultPart | undefined) => {
+  if (state === "unanswered") {
+    return "It may have gone through, or not: check before you ask for it again.";
+  }
+
+  return state === "failed" && result !== undefined ? failureOf(result) : undefined;
+};
+
 /** The tools a turn's steps called, in order, each with how far it is. Takes the turn's messages. */
 const toolsOf = (
   turn: Turn,
@@ -58,45 +119,26 @@ const toolsOf = (
       return [];
     }
 
-    /** How far a call is: its result says, or its turn while it has none. */
-    const stateOf = (callId: string): ToolLine["state"] => {
-      const result = message.parts.find(
-        (part) => part.type === "tool-result" && part.id === callId,
-      );
-
-      if (result?.type === "tool-result") {
-        if (Threads.wasDenied(result)) {
-          return "denied";
-        }
-
-        if (Threads.wasStopped(result)) {
-          return "stopped";
-        }
-
-        if (Threads.mayHaveRun(result)) {
-          return "unanswered";
-        }
-
-        return result.isFailure ? "failed" : "done";
+    return Array.filterMap(message.parts, (part) => {
+      if (part.type !== "tool-call") {
+        return Result.failVoid;
       }
 
-      return Match.value(turn.status).pipe(
-        Match.when("waiting", () => "waiting" as const),
-        Match.when("running", () => "running" as const),
-        Match.orElse(() => "unanswered" as const),
+      const result = message.parts.find(
+        (other): other is ToolResultPart => other.type === "tool-result" && other.id === part.id,
       );
-    };
 
-    return Array.filterMap(message.parts, (part) =>
-      part.type === "tool-call"
-        ? Result.succeed({
-            id: callIdIn(message.id, part.id),
-            name: part.name,
-            call: callLine({ call: part, isOutside: false }, { project, memory: undefined }),
-            state: stateOf(part.id),
-          })
-        : Result.failVoid,
-    );
+      const call = callLine({ call: part, isOutside: false }, { project, memory: undefined });
+      const state = stateOf(turn, result);
+
+      return Result.succeed({
+        id: callIdIn(message.id, part.id),
+        name: part.name,
+        call,
+        state,
+        why: call.others && whyOf(state, result),
+      });
+    });
   });
 
 /**

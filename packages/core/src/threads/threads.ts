@@ -188,6 +188,19 @@ const isUnknown = Schema.is(Schema.toEncoded(ToolSource.OutcomeUnknown));
 export const mayHaveRun = ({ result }: typeof ToolResultPart.Type) =>
   result === StepPrompt.stopped || isUnknown(result);
 
+/** Why a call has this result without reaching its tool, where a person would ask. */
+export const whyNotRun = ({ result }: typeof ToolResultPart.Type) => {
+  if (ToolRules.isRefusal(result)) {
+    return "refused" as const;
+  }
+
+  if (result === gone) {
+    return "gone" as const;
+  }
+
+  return result === unreached ? ("unreached" as const) : undefined;
+};
+
 /** The field that records `version`, left out when there is none. */
 const startedOn = Option.match({
   onNone: () => ({}),

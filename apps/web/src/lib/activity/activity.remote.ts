@@ -12,7 +12,7 @@ import { Array, DateTime, Effect, Number, Option, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
 import { agentName } from "#lib/agents/agent-name.ts";
 import type { CallLine } from "#lib/tools/call-view.ts";
-import { callLine, unaskedLine } from "#lib/tools/call-view.ts";
+import { callLine } from "#lib/tools/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 import { whyAsked, whyUnasked } from "#lib/tools/why-asked.ts";
@@ -112,7 +112,10 @@ export const activity = query(
               ChangeStartedUnasked: ({ threadId, call, by }) =>
                 Effect.succeed({
                   did: "went ahead without asking",
-                  call: unaskedLine(call),
+                  call: callLine(
+                    { call, isOutside: false },
+                    { project: undefined, memory: undefined },
+                  ),
                   why: whyUnasked(by),
                   thread: { id: threadId, title: readable(titleOf(threads, threadId)) },
                 }),

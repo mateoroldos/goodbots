@@ -1,3 +1,4 @@
+import type { ToolResultPart } from "@goodbots/domain/message";
 import type { Policy, Ruling, Subject } from "@goodbots/domain/rule";
 import { decide, ruleFor, toolRuleOf } from "@goodbots/domain/rule";
 import type { Schema } from "effect";
@@ -46,11 +47,17 @@ export const offered = (tools: Readonly<Record<string, Annotated>>, policy: Poli
     ruleFor(policy, subjectOf(tool)).rule === "never" ? Result.failVoid : Result.succeed(tool.name),
   );
 
+const refusedByInstall = "goodbots.yaml's rules don't allow this tool. It did not run.";
+
+const refusedByAgent = "This agent's rules don't allow this tool. It did not run.";
+
 /** What a call answers when `ruling` never allows its tool: whose rules they are, and that it didn't run. */
 export const refusal = ({ by }: Pick<Ruling, "by">) =>
-  Predicate.isTagged(by, "InstallFile")
-    ? "goodbots.yaml's rules don't allow this tool. It did not run."
-    : "This agent's rules don't allow this tool. It did not run.";
+  Predicate.isTagged(by, "InstallFile") ? refusedByInstall : refusedByAgent;
+
+/** Whether a call's `result` is a `refusal`. */
+export const isRefusal = (result: ToolResultPart["result"]) =>
+  result === refusedByInstall || result === refusedByAgent;
 
 /**
  * `tool` as an agent may use it under `policy`. A call its rule doesn't allow outright comes back unrun, as an
