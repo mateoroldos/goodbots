@@ -38,6 +38,15 @@ export default defineConfig({
       globals: { Astro: "readonly" },
     },
     {
+      // It imports nothing, so no schema of ours parses here: any person's schema, input and answer pass through.
+      files: ["packages/tool/src/**"],
+      rules: {
+        "anti-slop/no-unknown-parameters": "off",
+        "quality/no-unknown-returns": "off",
+        "quality/no-unsafe-dictionary-type": "off",
+      },
+    },
+    {
       files: ["**/*.test.ts"],
       rules: {
         "no-restricted-properties": [

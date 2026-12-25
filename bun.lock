@@ -255,6 +255,13 @@
         "vitest": "catalog:",
       },
     },
+    "packages/tool": {
+      "name": "@goodbots/tool",
+      "version": "0.0.0",
+      "dependencies": {
+        "zod": "4.6.7",
+      },
+    },
     "packages/ui": {
       "name": "@goodbots/ui",
       "version": "0.0.0",
@@ -523,6 +530,8 @@
     "@goodbots/net": ["@goodbots/net@workspace:packages/net"],
 
     "@goodbots/testing": ["@goodbots/testing@workspace:packages/testing"],
+
+    "@goodbots/tool": ["@goodbots/tool@workspace:packages/tool"],
 
     "@goodbots/ui": ["@goodbots/ui@workspace:packages/ui"],
 
