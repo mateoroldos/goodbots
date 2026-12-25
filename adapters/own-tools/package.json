@@ -1,0 +1,21 @@
+{
+  "name": "@goodbots/own-tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check-types": "tsrs --noEmit",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@goodbots/tool": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "4.2.1",
+    "@effect/vitest": "catalog:",
+    "@types/bun": "1.4.5",
+    "vite": "8.4.2",
+    "vitest": "catalog:"
+  }
+}
