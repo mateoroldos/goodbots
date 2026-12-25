@@ -531,6 +531,63 @@ it.effect("fails the turn when the prompt is still too long once summarised", ()
   ),
 );
 
+it.effect("keeps a reply cut by the model's limit, marked as cut", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+
+    const turn = yield* settled(thread.id, "When does Sofi fly?");
+    const [, reply] = yield* threads.history(thread.id);
+
+    assert.strictEqual(outcome(turn), "done ");
+    assert.deepStrictEqual(reply?.parts, [{ type: "text", text: "Sofi flies on", isCut: true }]);
+  }).pipe(
+    Effect.provide(
+      threadsWith([Effect.succeed({ text: "Sofi flies on", calls: [], cut: "length" })]),
+    ),
+  ),
+);
+
+it.effect(
+  "doesn't run a call the model's limit may have cut, and goes on, with no text marked",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* startFlights;
+
+      const turn = yield* settled(thread.id, "Book Sofi");
+      const [, step] = yield* threads.history(thread.id);
+
+      assert.strictEqual(outcome(turn), "done ");
+      assert.deepStrictEqual(
+        Array.map(step?.parts ?? [], (part) => [
+          part.type,
+          "isCut" in part || (part.type === "tool-result" && !part.isFailure),
+        ]),
+        [
+          ["text", false],
+          ["tool-call", false],
+          ["tool-result", false],
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        threadsWith(
+          [
+            Effect.succeed({
+              text: "I'll book.",
+              tool: "Book",
+              params: { name: "Sofi" },
+              cut: "length",
+            }),
+            Effect.succeed("Not booked yet."),
+          ],
+          booking,
+        ),
+      ),
+    ),
+);
+
 it.effect("refuses a blank reply as EmptyReply", () =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;

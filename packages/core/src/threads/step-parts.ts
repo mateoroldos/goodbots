@@ -64,7 +64,8 @@ export const tellsCalls = (part: Steps.Part) => callParts.has(part.type);
 
 /**
  * What a finished step's parts store and ask: the text the model wrote, its calls, their results, the calls asked
- * of you, and the tokens counted. A call its step ruled `never` is refused, not asked.
+ * of you, and the tokens counted. A call its step ruled `never` is refused, not asked. A step cut by the model's limit
+ * after it wrote a call has its text whole, and Effect answered the call that may be cut without running it.
  */
 export const settle = (parts: ReadonlyArray<Steps.Part>, { last }: { readonly last: boolean }) => {
   const text = String.trim(
@@ -112,14 +113,17 @@ export const settle = (parts: ReadonlyArray<Steps.Part>, { last }: { readonly la
     ),
   ];
 
-  const usage = Array.findFirst(parts, (part) => part.type === "finish").pipe(
+  const finish = Array.findFirst(parts, (part) => part.type === "finish");
+  const isCut = calls.length === 0 && Option.exists(finish, ({ reason }) => reason === "length");
+
+  const usage = finish.pipe(
     Option.map(({ usage }) => ({
       inputTokens: usage.inputTokens.total ?? 0,
       outputTokens: usage.outputTokens.total ?? 0,
     })),
   );
 
-  return { text, calls, answered, asked, usage };
+  return { text, isCut, calls, answered, asked, usage };
 };
 
 /**

@@ -62,7 +62,7 @@ export interface Reply {
   readonly kind: "working" | "waiting" | "agent" | "problem" | "stopped";
   /** What the agent wrote. */
   readonly text: string;
-  /** Why it isn't finished, when its turn failed or was stopped. */
+  /** Why it isn't finished: its turn failed or was stopped, or the model reached its limit. */
   readonly ending?: string;
   readonly tools: ReadonlyArray<ToolLine>;
   /** What its finished tools did, in one line. */
@@ -210,6 +210,10 @@ const replyOf = (
     "\n\n",
   );
 
+  const isCut = Array.some(messages, ({ parts }) =>
+    Array.some(parts, (part) => part.type === "text" && part.isCut === true),
+  );
+
   // How the turn ended comes first: a turn stopped or failed after some steps is not a finished reply.
   return Match.value(turn.status).pipe(
     Match.when("running", () => Option.some({ kind: "working" as const, text, ...work })),
@@ -222,7 +226,13 @@ const replyOf = (
     ),
     Match.when(
       () => text !== "" || Array.isReadonlyArrayNonEmpty(tools),
-      () => Option.some({ kind: "agent" as const, text, ...work }),
+      () =>
+        Option.some({
+          kind: "agent" as const,
+          text,
+          ...(isCut && { ending: "Cut short: the model reached its limit for one reply." }),
+          ...work,
+        }),
     ),
     Match.orElse(() => Option.none()),
   );
