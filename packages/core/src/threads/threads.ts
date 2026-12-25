@@ -845,10 +845,8 @@ export const layer = Layer.effect(
         return "done";
       }
 
-      // The next step's text starts a new paragraph of the draft, after a step that wrote some.
-      if (text !== "") {
-        yield* write(snapshot, "\n\n");
-      }
+      // From the steps as stored, without the spaces the model wrote around them: a page cuts the draft by their text.
+      yield* startOver(snapshot, yield* store.history(thread.id));
 
       return yield* step(snapshot, n + 1);
     });

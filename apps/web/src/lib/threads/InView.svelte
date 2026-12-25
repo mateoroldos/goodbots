@@ -22,11 +22,13 @@
   const isAtEnd = !useMessageScrollerScrollable().end;
 
   function show() {
+    // First, as the scroller holds your last message in place: it would push away what grew above it.
+    scrollToEnd();
+
     const place = box?.getBoundingClientRect();
     const view = box?.closest("[data-slot=message-scroller-viewport]")?.getBoundingClientRect();
 
     if (place && view && (place.top < view.top || place.bottom > view.bottom)) {
-      scrollToEnd();
       box?.scrollIntoView({ block: "start" });
     }
   }

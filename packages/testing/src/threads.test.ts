@@ -2188,53 +2188,61 @@ it.effect(
     ),
 );
 
-it.effect("drafts a turn's steps as one reply, a paragraph each, and the call that runs", () =>
-  Effect.gen(function* () {
-    const threads = yield* Threads.Service;
-    const thread = yield* startFlights;
-    const watching = yield* Latch.make();
+it.effect(
+  "drafts a turn's steps as they are stored, a paragraph each, and the call that runs",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* startFlights;
+      const watching = yield* Latch.make();
 
-    // Every draft until the first one written is gone again.
-    const seen = yield* Effect.forkChild(
-      draftOf(threads, thread.id).pipe(
-        Stream.tap(() => watching.open),
-        Stream.mapAccum(
-          () => false,
-          (wrote, draft) => [
-            wrote || Option.isSome(draft),
-            [{ draft, done: wrote && Option.isNone(draft) }],
-          ],
+      // Every draft until the first one written is gone again.
+      const seen = yield* Effect.forkChild(
+        draftOf(threads, thread.id).pipe(
+          Stream.tap(() => watching.open),
+          Stream.mapAccum(
+            () => false,
+            (wrote, draft) => [
+              wrote || Option.isSome(draft),
+              [{ draft, done: wrote && Option.isNone(draft) }],
+            ],
+          ),
+          Stream.takeUntil(({ done }) => done),
+          Stream.map(({ draft }) => draft),
+          Stream.runCollect,
         ),
-        Stream.takeUntil(({ done }) => done),
-        Stream.map(({ draft }) => draft),
-        Stream.runCollect,
-      ),
-    );
+      );
 
-    yield* watching.await;
-    yield* settled(thread.id, "Book Sofi");
+      yield* watching.await;
+      yield* settled(thread.id, "Book Sofi");
 
-    const drafts = Array.getSomes(yield* Fiber.join(seen));
+      const drafts = Array.getSomes(yield* Fiber.join(seen));
 
-    assert.deepStrictEqual(
-      Option.map(Array.last(drafts), ({ text, calls }) => ({ text, calls })),
-      Option.some({ text: "Booking Sofi.\n\nDone, Sofi is booked.", calls: [] }),
-    );
+      assert.deepStrictEqual(
+        Option.map(Array.last(drafts), ({ text, calls }) => ({ text, calls })),
+        Option.some({ text: "Booking Sofi.\n\nDone, Sofi is booked.", calls: [] }),
+      );
 
-    assert.isTrue(
-      Array.some(drafts, ({ calls }) => Array.some(calls, ({ name }) => name === "Book")),
-    );
-  }).pipe(
-    Effect.provide(
-      threadsWith(
-        [
-          Effect.succeed({ text: "Booking Sofi.", tool: "Book", params: { name: "Sofi" } }),
-          Effect.succeed("Done, Sofi is booked."),
-        ],
-        booking,
+      assert.isTrue(
+        Array.some(drafts, ({ calls }) => Array.some(calls, ({ name }) => name === "Book")),
+      );
+    }).pipe(
+      Effect.provide(
+        threadsWith(
+          [
+            // The spaces a model writes around a step aren't stored, and a step of only spaces wrote nothing.
+            Effect.succeed({
+              text: "\n\nBooking Sofi.\n\n",
+              tool: "Book",
+              params: { name: "Sofi" },
+            }),
+            Effect.succeed({ text: "\n\n", tool: "Book", params: { name: "Sofi" } }),
+            Effect.succeed("Done, Sofi is booked."),
+          ],
+          booking,
+        ),
       ),
     ),
-  ),
 );
 
 const sofi = Agent.make({
