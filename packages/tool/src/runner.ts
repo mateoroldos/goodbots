@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, realpathSync, writeSync } from "node:fs";
 import { relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Asked, Described, NoTool, Reply } from "./messages.ts";
+import type { Asked, Described, Ended, NoTool, Reply } from "./messages.ts";
 import type { DescribedSchema, ObjectSchema } from "./tool.ts";
 import { mark, z } from "./tool.ts";
 
@@ -249,6 +249,25 @@ const closed = (schema: ObjectSchema): ObjectSchema =>
     ? schema
     : { ...schema, additionalProperties: false };
 
+const keysOf = (value: unknown) =>
+  typeof value === "object" && value !== null ? Object.keys(value) : [];
+
+/** Why `given` has a field that `parameters` doesn't: a schema can drop one without a word, such as a misspelt `dryRun`. */
+const unknownFields = (parameters: ObjectSchema, given: unknown) => {
+  if (parameters.additionalProperties !== false || "patternProperties" in parameters) {
+    return undefined;
+  }
+
+  const known = keysOf(parameters.properties);
+  const unknown = keysOf(given).filter((name) => !known.includes(name));
+
+  if (unknown.length === 0) {
+    return undefined;
+  }
+
+  return `It has no field ${unknown.join(", ")}. ${known.length === 0 ? "It takes nothing." : `Its fields: ${known.join(", ")}.`}`;
+};
+
 /** `input` as an agent is told it. */
 const parametersOf = (input: DescribedSchema | ObjectSchema): ObjectSchema => {
   try {
@@ -284,12 +303,138 @@ const describe = async (file: string): Promise<Described> => {
   return { _tag: "Described", description, parameters: parametersOf(input), readOnly, secrets };
 };
 
+/** The most characters of an answer that are passed on. */
+const longest = 1_000_000;
+
+/** What Standard Schema says of a value. */
+const Verdict = z.union([
+  z.object({
+    issues: z.array(
+      z.object({
+        message: z.string(),
+        path: z.array(z.union([z.string(), z.number(), z.object({ key: z.unknown() })])).optional(),
+      }),
+    ),
+  }),
+  z.object({ value: z.unknown() }),
+]);
+
+/** A value a tool returned that would lose what it holds as JSON, or never end. */
+class Unholdable extends Error {}
+
+/** Refuses what JSON would turn into `{}` without a word: a response, a file, a map, a generator, an error. */
+const holdable = (value: unknown) => {
+  if (
+    !Array.isArray(value) &&
+    typeof value === "object" &&
+    (value instanceof Blob ||
+      value instanceof Response ||
+      value instanceof Request ||
+      value instanceof Promise ||
+      value instanceof Error ||
+      value instanceof ArrayBuffer ||
+      has(value, Symbol.iterator) ||
+      has(value, Symbol.asyncIterator))
+  ) {
+    // `[object Response]`: a generator has no constructor to name.
+    const name = Object.prototype.toString.call(value).slice("[object ".length, -1);
+
+    throw new Unholdable(`a ${name}, which isn't text or JSON`);
+  }
+
+  return value;
+};
+
+/** `value` as the text an agent reads. */
+const textOf = (value: unknown) => {
+  if (value === undefined) {
+    return "Done.";
+  }
+
+  if (typeof value === "string") {
+    return value;
+  }
+
+  const text = JSON.stringify(value, function (this: Readonly<Record<string, unknown>>, key, now) {
+    // A Buffer has already told its bytes as numbers here.
+    return holdable(ArrayBuffer.isView(this[key]) ? this[key] : now);
+  });
+
+  if (text === undefined) {
+    throw new Unholdable(`a ${typeof value}, which isn't text or JSON`);
+  }
+
+  return text;
+};
+
+const answer = (value: unknown): Ended => {
+  try {
+    const text = textOf(value);
+
+    return { _tag: "Answered", text: text.slice(0, longest), length: text.length };
+  } catch (error) {
+    return {
+      _tag: "Unanswerable",
+      why: error instanceof Unholdable ? error.message : "what JSON can't hold",
+    };
+  }
+};
+
+const call = async ({ file, input: given }: Extract<Asked, { _tag: "Call" }>): Promise<Ended> => {
+  const { input, execute } = await load(file);
+  const unknown = unknownFields(parametersOf(input), given);
+
+  if (unknown !== undefined) {
+    return { _tag: "InputRefused", issues: unknown };
+  }
+
+  const stop = new AbortController();
+
+  // goodbots asks once, and kills the process a moment later.
+  process.on("SIGTERM", () => stop.abort());
+
+  try {
+    const schema = isDescribed(input) ? input : z.fromJSONSchema(input);
+    const verdict = Verdict.parse(await schema["~standard"].validate(given));
+
+    if ("issues" in verdict) {
+      const issues = verdict.issues.map(({ message, path = [] }) =>
+        [path.map((part) => String(has(part, "key") ? part.key : part)).join("."), message]
+          .filter((part) => part !== "")
+          .join(": "),
+      );
+
+      return { _tag: "InputRefused", issues: issues.join("; ") };
+    }
+
+    say({ _tag: "Started" });
+
+    return answer(await execute(verdict.value, { signal: stop.signal }));
+  } catch (error) {
+    // oxlint-disable-next-line no-console -- For whoever wrote the tool, with the line it happened at.
+    console.error(error);
+
+    const message = messageOf(error);
+
+    return { _tag: "Threw", message: message.slice(0, longest), length: message.length };
+  }
+};
+
+const goodbots = process.ppid;
+
+// goodbots was killed, or its terminal closed: nothing else would end this process and what it started.
+setInterval(() => {
+  if (process.ppid !== goodbots) {
+    process.kill(-process.pid, "SIGKILL");
+  }
+}, 1000);
+
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- SAFETY: goodbots wrote it, as an `Asked`.
 const request = (await Bun.stdin.json()) as Asked;
 
 const reply = async () => {
   try {
-    return await describe(request.file);
+    return request._tag === "Call" ? await call(request) : await describe(request.file);
   } catch (error) {
     if (error instanceof NotATool) {
       return error.reply;

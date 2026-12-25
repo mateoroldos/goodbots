@@ -43,6 +43,7 @@ export default defineConfig({
       rules: {
         "anti-slop/no-unknown-parameters": "off",
         "anti-slop/no-runtime-typeof": "off",
+        "anti-slop-effect/no-manual-tag-comparison": "off",
         "anti-slop-effect/no-manual-tagged-construction": "off",
         "@nkzw/no-instanceof": "off",
         "quality/no-known-value-widening": "off",

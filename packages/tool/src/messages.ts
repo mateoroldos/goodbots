@@ -1,8 +1,12 @@
-/** What goodbots asks the runner, on its stdin: what a file says it is. */
-export interface Asked {
-  /** The tool's file, as an absolute path. */
-  readonly file: string;
-}
+/** What goodbots asks the runner, on its stdin. `file` is the tool's file, as an absolute path. */
+export type Asked =
+  | { readonly _tag: "Describe"; readonly file: string }
+  | {
+      readonly _tag: "Call";
+      readonly file: string;
+      /** As the model wrote it: the runner checks it. */
+      readonly input: unknown;
+    };
 
 /** Why a file gives no tool. */
 export type NoTool =
@@ -26,5 +30,19 @@ export interface Described {
   readonly secrets: ReadonlyArray<string>;
 }
 
-/** What the runner answers: a line of JSON, on its descriptor 3, so a tool can print what it likes. */
-export type Reply = Described | NoTool;
+/** What came of a call. */
+export type Ended =
+  | NoTool
+  /** `execute` didn't start: what is wrong with each field. */
+  | { readonly _tag: "InputRefused"; readonly issues: string }
+  /** `length` is the whole text's, here and in `Threw`: a long one is cut. */
+  | { readonly _tag: "Answered"; readonly text: string; readonly length: number }
+  | { readonly _tag: "Threw"; readonly message: string; readonly length: number }
+  /** `execute` ended, with a value that no text holds. */
+  | { readonly _tag: "Unanswerable"; readonly why: string };
+
+/**
+ * What the runner answers: a line of JSON each, on its descriptor 3, so a tool can print what it likes. One reply ends
+ * a request; `Started` comes before it once `execute` starts, and from there on, no reply means that nobody knows.
+ */
+export type Reply = Described | Ended | { readonly _tag: "Started" };

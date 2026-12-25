@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@goodbots/core": "workspace:*",
+    "@goodbots/domain": "workspace:*",
     "@goodbots/tool": "workspace:*",
     "effect": "catalog:"
   },
