@@ -20,6 +20,8 @@ import {
 import type { ErrorCode } from "yaml";
 import { isCollection, isMap, isNode, isScalar, LineCounter, parseDocument } from "yaml";
 import { WorkspaceAgents } from "./agents.ts";
+import { SettingsFormat } from "./settings-format.ts";
+import { Yaml } from "./yaml.ts";
 
 export interface Options {
   /** The workspace folder; its settings are in `goodbots.yaml`. */
@@ -29,9 +31,6 @@ export interface Options {
 /** The settings file, as History names it. */
 export const file = "goodbots.yaml";
 
-/** The format this goodbots writes. A file with a later one is read as far as this goodbots knows it. */
-const version = 1;
-
 /** The settings that take a word, so one that is also a rule, as in `titleModel: never`, is no lost rule. */
 const takesWord = new Set(["version", "model", "titleModel"]);
 
@@ -39,13 +38,6 @@ const decodeModel = Schema.decodeUnknownOption(Model);
 
 /** `off`, or models as `model` names them. */
 const decodeTitleModel = Schema.decodeUnknownOption(Schema.Union([Schema.Literal("off"), Model]));
-
-const decodeVersion = Schema.decodeUnknownOption(
-  Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-);
-
-/** A value as YAML gives it, whatever it is. */
-const decodeValue = Schema.decodeUnknownSync(Schema.Unknown);
 
 const decodeRule = Schema.decodeUnknownOption(Rule);
 
@@ -128,10 +120,7 @@ const parse = (text: string) => {
     isScalar(key)
       ? Result.succeed({
           name: `${key.value}`,
-          // Reading a value throws for an alias to nothing, or for more aliases than a file of settings has.
-          value: Option.liftThrowable(() =>
-            decodeValue(isNode(value) ? value.toJS(document) : value),
-          )(),
+          value: Yaml.valueOf(document, value),
           line: key.range ? lines.linePos(key.range[0]).line : undefined,
         })
       : Result.failVoid,
@@ -140,8 +129,8 @@ const parse = (text: string) => {
   const firstOf = (name: string) => Array.findFirst(fields, (field) => field.name === name);
 
   const isLater = Option.exists(
-    Option.flatMap(firstOf("version"), ({ value }) => Option.flatMap(value, decodeVersion)),
-    (written) => written > version,
+    Option.flatMap(firstOf("version"), ({ value }) => value),
+    SettingsFormat.isLater,
   );
 
   const unnamed = Array.filterMap(document.contents.items, ({ key }) =>
@@ -320,35 +309,34 @@ const parse = (text: string) => {
       );
     }
 
-    if (name === "version") {
-      if (Option.isNone(decodeVersion(value.value))) {
-        return Option.some(`it must be a whole number, such as ${version}`);
-      }
+    // Every setting has its check here, or this doesn't compile.
+    const problems: Record<SettingsFormat.Name, () => string | undefined> = {
+      version: () => {
+        if (!SettingsFormat.isVersion(value.value)) {
+          return `it must be a whole number, such as ${SettingsFormat.version}`;
+        }
 
-      return isLater
-        ? Option.some(
-            `this goodbots reads format ${version}: it ignores the settings it doesn't know`,
-          )
-        : Option.none();
+        return isLater
+          ? `this goodbots reads format ${SettingsFormat.version}: it ignores the settings it doesn't know`
+          : undefined;
+      },
+      model: () =>
+        Option.isNone(decodeModel(value.value))
+          ? "it must be provider/model, or a list of them, so the default applies"
+          : undefined,
+      titleModel: () =>
+        Option.isNone(decodeTitleModel(value.value))
+          ? "it must be off, provider/model, or a list of them, so a thread's agent's own models name it"
+          : undefined,
+      // `hiddenIn` says what is wrong with a block of rules.
+      rules: () => undefined,
+    };
+
+    if (SettingsFormat.isName(name)) {
+      return Option.fromUndefinedOr(problems[name]());
     }
 
-    if (name === "model") {
-      return Option.isNone(decodeModel(value.value))
-        ? Option.some("it must be provider/model, or a list of them, so the default applies")
-        : Option.none();
-    }
-
-    if (name === "titleModel") {
-      return Option.isSome(decodeTitleModel(value.value))
-        ? Option.none()
-        : Option.some(
-            "it must be off, provider/model, or a list of them, so a thread's agent's own models name it",
-          );
-    }
-
-    return isLater || name === "rules"
-      ? Option.none()
-      : Option.some("goodbots doesn't know this setting");
+    return isLater ? Option.none() : Option.some("goodbots doesn't know this setting");
   };
 
   const wrong = Array.filterMap(fields, (field) => {
