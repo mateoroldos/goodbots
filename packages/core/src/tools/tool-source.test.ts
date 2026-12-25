@@ -10,6 +10,14 @@ const source = (name: string, list: ToolSource.Interface["list"]): ToolSource.In
   call: () => Effect.succeed("Done."),
 });
 
+const toolNamed = (name: string): ToolSource.Tool => ({
+  name,
+  description: "",
+  parameters: { type: "object" },
+  readOnly: false,
+  from: "Somewhere",
+});
+
 const giving = (
   name: string,
   tools: ReadonlyArray<string>,
@@ -18,13 +26,7 @@ const giving = (
   source(
     name,
     Effect.succeed({
-      tools: Array.map(tools, (tool) => ({
-        name: tool,
-        description: "",
-        parameters: { type: "object" },
-        readOnly: false,
-        from: name,
-      })),
+      tools: Array.map(tools, toolNamed),
       problems,
     }),
   );
@@ -105,5 +107,42 @@ it.effect("offers 100 tools of a source, not counting those goodbots.yaml never 
       Array.map(listed?.problems ?? [], ({ why }) => why),
       ["goodbots offers 100 tools of one source at most. Left out: tool-102, tool-103."],
     );
+  }),
+);
+
+it.effect("asks a source again while it may still give the tool of an approved call", () =>
+  Effect.gen(function* () {
+    let asked = 0;
+
+    const loading = source(
+      "tools/",
+      Effect.sync(() => {
+        asked += 1;
+
+        const problems = [{ file: "tools/broken.ts", why: "It has a typo." }];
+
+        return asked < 3
+          ? { tools: [], problems, unloaded: ["send-mail", "broken"] }
+          : { tools: [toolNamed("send-mail")], problems, unloaded: ["broken"] };
+      }),
+    );
+
+    const listedFor = (awaited: string) =>
+      Effect.map(ToolSource.listed([loading], new Set(), {}, [awaited]), ([given]) =>
+        Array.map(given?.tools ?? [], ({ name }) => name),
+      );
+
+    const reading = yield* Effect.forkChild(listedFor("send-mail"));
+
+    yield* TestClock.adjust("2 seconds");
+
+    assert.deepStrictEqual(yield* Fiber.join(reading), ["send-mail"]);
+    // A tool that is gone isn't waited for, whatever is wrong with another.
+    assert.deepStrictEqual(yield* listedFor("gone"), ["send-mail"]);
+
+    asked = 0;
+
+    // Nor is another connection's, which this source can't have.
+    assert.deepStrictEqual(yield* listedFor("linear__find"), []);
   }),
 );

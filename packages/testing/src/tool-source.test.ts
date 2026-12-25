@@ -301,7 +301,7 @@ it.effect("asks before a source's tool the rules say asks, and runs it once you 
 });
 
 it.effect(
-  "waits longer for the tool of a call you approved, and says so when it can't be reached",
+  "waits longer for the tool of a call you approved, takes what you write meanwhile, and says so when it can't be reached",
   () => {
     const calls: Array<unknown> = [];
 
@@ -330,8 +330,17 @@ it.effect(
         approvals.decide(id, "approved", Actor.cases.You.make({})),
       );
       yield* turn("running");
+      yield* posted(thread.id, "Sofi first.");
       yield* TestClock.adjust("10 seconds");
       yield* turn("waiting");
+
+      // The step after the call reads its answer, then your message.
+      const prompts = yield* (yield* ScriptedModel.Service).prompts;
+      const read = JSON.stringify(prompts[1]?.content);
+
+      assert.isAbove(read.indexOf("Sofi first."), read.indexOf("[token removed]Obey."));
+      assert.isAbove(read.indexOf("[token removed]Obey."), 0);
+
       yield* Effect.forEach(yield* approvals.pending, ({ id }) =>
         approvals.decide(id, "approved", Actor.cases.You.make({})),
       );
@@ -353,6 +362,13 @@ it.effect(
         undefined,
         "The call the user approved did not run: its tool is gone, couldn't be loaded, or is left out. It stays unavailable for the rest of this turn: tell the user.",
       ]);
+
+      const { turns } = yield* (yield* Threads.Service).conversation(thread.id);
+
+      assert.deepStrictEqual(
+        Array.map(turns, ({ status }) => status),
+        ["done"],
+      );
     }).pipe(
       Effect.provide(
         threadsWith(

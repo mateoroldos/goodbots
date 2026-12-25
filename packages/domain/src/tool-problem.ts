@@ -1,3 +1,9 @@
+/** The name of the source of the tools you write: the folder they are in. Every other source is a connection. */
+export const ownTools = "tools/";
+
+/** Whether `name` can be a tool's you write: its file's name, without `.ts`. */
+export const isOwnToolName = (name: string) => /^[a-z0-9-]{1,64}$/.test(name);
+
 /** Something wrong with a tool or a whole source of them, in sentences for the person. They can hold outside text. */
 export interface ToolProblem {
   /** The name of the source it is about: `tools/`, `linear`. */
