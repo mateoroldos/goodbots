@@ -1,8 +1,9 @@
 import { Web } from "@goodbots/core/web";
 import { FetchFailed } from "@goodbots/domain/web";
+import { Addresses } from "@goodbots/net/addresses";
+import { Dial } from "@goodbots/net/dial";
 import { Array, Config, Duration, Effect, Layer, Option, Schema } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
-import { Addresses } from "./addresses.ts";
 import { Converter } from "./converter.ts";
 import { Guarded } from "./guarded.ts";
 import { Read } from "./read.ts";
@@ -18,7 +19,7 @@ const workerFile = new URL(
 
 /** The web's pages over HTTP. */
 export const layerWith = ({
-  resolve = Guarded.systemResolve,
+  resolve = Dial.systemResolve,
   connect,
   privateOk = false,
   offline = false,
@@ -30,8 +31,8 @@ export const layerWith = ({
   convertMegabytes,
 }: {
   /** For reading pages, as `Guarded.make` takes them. */
-  readonly resolve?: Guarded.Resolve;
-  readonly connect?: Guarded.Connect | undefined;
+  readonly resolve?: Dial.Resolve;
+  readonly connect?: Dial.Connect | undefined;
   readonly privateOk?: boolean;
   readonly networks?: ReadonlyArray<string>;
   readonly refused?: ReadonlyArray<string>;

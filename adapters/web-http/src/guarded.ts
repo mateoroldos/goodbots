@@ -1,18 +1,10 @@
-import dns from "node:dns";
-import net from "node:net";
 import { FetchFailed } from "@goodbots/domain/web";
-import { Array, Deferred, Effect, Option, Result } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import { Addresses } from "./addresses.ts";
+import { Dial } from "@goodbots/net/dial";
+import { Array, Deferred, Effect, Option } from "effect";
+import { HttpClientRequest, HttpClientResponse } from "effect/http";
 
 /** The most redirects followed for one page. */
 const hops = 5;
-
-/** The most addresses of one name tried. */
-const attempts = 3;
-
-/** How long an address has to accept the connection. */
-const toConnect = "5 seconds";
 
 /** How long an address has to answer before the next is tried beside it. */
 const perAddress = "5 seconds";
@@ -24,36 +16,6 @@ export const bodyBytes = 5 * 1024 * 1024;
 const plainWords = /^[a-z][a-z0-9-]{0,15}$/;
 
 const userAgent = "goodbots (+https://github.com/mateoroldos/goodbots)";
-
-/** The addresses a name has, all of them. */
-export type Resolve = (host: string) => Effect.Effect<ReadonlyArray<string>, unknown>;
-
-/** What the machine's own resolver answers. */
-export const systemResolve: Resolve = (host) =>
-  Effect.map(
-    Effect.tryPromise(() => dns.promises.lookup(host, { all: true, verbatim: true })),
-    (found) => Array.map(found, ({ address }) => address),
-  );
-
-/** Opens a connection to a checked address, and lets it go. */
-export type Connect = (address: string, port: number) => Effect.Effect<void, unknown>;
-
-/** A TCP connection from this machine. */
-export const systemConnect: Connect = (address, port) =>
-  Effect.callback<void, unknown>((resume) => {
-    const socket = net.connect({ host: address, port });
-
-    socket.once("connect", () => {
-      socket.destroy();
-      resume(Effect.void);
-    });
-
-    socket.once("error", (error) => {
-      resume(Effect.fail(error));
-    });
-
-    return Effect.sync(() => socket.destroy());
-  });
 
 /** A page as it came, before anything reads it as text. */
 export interface Fetched {
@@ -102,23 +64,9 @@ const dropped = (answer: Response) =>
  * Reads a page from the public web, and never from this machine or its network: each address a name has is checked,
  * the request goes to the address that was checked and no other, and every redirect is checked the same way. At most
  * 5 redirects, 30 seconds and 5 MiB. Sends no cookies, no credentials and no body.
- *
- * - `resolve`: the addresses of a name.
- * - `privateOk`: `GOODBOTS_WEB_PRIVATE=allow`, which opens your own network and machine, never cloud metadata.
- * - `networks`: the networks this machine sits on, read from its interfaces at each fetch unless given.
- * - `refused`: more networks to refuse (`GOODBOTS_WEB_REFUSE`), whatever `privateOk` says.
- * - `ca`: a certificate authority to trust besides the system's.
  */
 export const make =
-  (options: {
-    readonly client: HttpClient.HttpClient;
-    readonly resolve: Resolve;
-    readonly connect?: Connect | undefined;
-    readonly privateOk: boolean;
-    readonly networks?: ReadonlyArray<string> | undefined;
-    readonly refused?: ReadonlyArray<string> | undefined;
-    readonly ca?: string | undefined;
-  }) =>
+  (options: Dial.Options) =>
   (
     start: string,
     follows: (to: string) => boolean = () => true,
@@ -144,119 +92,56 @@ export const make =
           return yield* failed("blocked", `${led} carrying a user name or a password.`);
         }
 
-        const host = url.hostname
-          .replaceAll(/^\[|\]$/g, "")
-          .replace(/\.$/, "")
-          .toLowerCase();
-
-        const literal = Addresses.isAddress(host);
-        const name = literal ? Option.none() : Addresses.nameRefusal(host, options.privateOk);
-
-        if (Option.isSome(name)) {
-          return yield* blocked(`${host}, ${name.value}`);
-        }
-
-        const addresses = literal
-          ? [host]
-          : yield* Effect.mapError(options.resolve(host), () =>
-              failed("unreachable", "The site couldn't be reached (no such host)."),
-            );
-
-        // One bad answer refuses the name: picking the good one would let a second lookup pick the other.
-        const networks = options.networks ?? Addresses.own();
-
-        const refusals = Array.filterMap(addresses, (address) =>
-          Result.fromOption(
-            Option.map(
-              Addresses.refusal(address, options.privateOk, networks, options.refused),
-              (why) => `${address}, ${why}`,
-            ),
-            () => undefined,
-          ),
-        );
-
-        if (Array.isArrayNonEmpty(refusals)) {
-          return yield* blocked(refusals[0]);
-        }
-
         const unreached = failed(
           "unreachable",
           "The site couldn't be reached (the connection failed).",
         );
 
-        /** The request to one checked address. It names the address, so no second lookup can answer differently. */
-        const dial = (address: string) => {
-          const pinned = new URL(url.href);
-          pinned.hostname = address.includes(":") ? `[${address}]` : address;
-
-          if (pinned.hostname === url.hostname && !literal) {
-            return Effect.die(`The request to ${host} couldn't be pinned to its checked address.`);
-          }
-
-          const port = url.port === "" ? (url.protocol === "https:" ? 443 : 80) : Number(url.port);
-
-          // Bun's fetch has no limit on connecting alone, so the address is tried first: one that never accepts
-          // costs a few seconds, not the page's whole time, and a site slow to answer is still waited for.
-          const reached = (options.connect ?? systemConnect)(address, port).pipe(
-            Effect.timeoutOrElse({ duration: toConnect, orElse: () => Effect.fail(unreached) }),
-            Effect.mapError(() => unreached),
-          );
-
-          const asked = options.client
-            .execute(
-              // As text, so the query reaches the site as it was written.
-              HttpClientRequest.get(pinned.href).pipe(
-                HttpClientRequest.setHeaders({
-                  host: url.host,
-                  "user-agent": userAgent,
-                  // A site that can serve markdown saves the conversion.
-                  accept:
-                    "text/markdown, text/html;q=0.9, text/plain;q=0.8, application/json;q=0.8, */*;q=0.1",
-                  // Both unpack as a stream; Bun's own unpacking hands a compressed bomb over whole.
-                  "accept-encoding": "gzip, deflate",
-                }),
-              ),
-            )
-            .pipe(
-              // SAFETY: Bun's fetch reads `decompress` and `tls`, which the standard RequestInit doesn't name; Effect
-              // hands the object to fetch as it is.
-              Effect.provideService(FetchHttpClient.RequestInit, {
-                redirect: "manual",
-                decompress: false,
-                // The certificate is checked against the name, though the request names the address.
-                tls: { serverName: literal ? undefined : host, ca: options.ca },
-              } as RequestInit),
-              // A site gets no trace of goodbots' own spans, and no span records the address.
-              Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-              Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-              Effect.mapError(() => unreached),
-            );
-
-          return Effect.andThen(reached, asked);
-        };
-
-        // Every address was checked, so each is tried in turn, and only the first few.
-        const order = Array.take(Array.dedupe(Addresses.ordered(addresses, networks)), attempts);
-        const last = order.at(-1);
-
-        if (last === undefined) {
-          return yield* failed("unreachable", "The site couldn't be reached (no such host).");
-        }
-
-        const response = yield* Array.reduceRight(order.slice(0, -1), dial(last), (rest, address) =>
-          Effect.gen(function* () {
-            const gone = yield* Deferred.make<void>();
-
-            // One that accepts the connection and says nothing doesn't spend the page's whole time: the next is
-            // tried beside it. It is still waited for, as a site slow to answer may be the only one that does.
-            return yield* Effect.race(
-              Effect.tapError(dial(address), () => Deferred.succeed(gone, undefined)),
-              Effect.andThen(
-                Effect.raceFirst(Effect.sleep(perAddress), Deferred.await(gone)),
-                rest,
-              ),
-            );
+        const addresses = yield* Dial.checked(options, url).pipe(
+          Effect.catchTags({
+            "Dial.Blocked": ({ note }) => Effect.fail(blocked(note)),
+            "Dial.NoSuchHost": () =>
+              Effect.fail(failed("unreachable", "The site couldn't be reached (no such host).")),
           }),
+        );
+
+        const request = HttpClientRequest.get(url.href).pipe(
+          HttpClientRequest.setHeaders({
+            "user-agent": userAgent,
+            // A site that can serve markdown saves the conversion.
+            accept:
+              "text/markdown, text/html;q=0.9, text/plain;q=0.8, application/json;q=0.8, */*;q=0.1",
+            // Both unpack as a stream; Bun's own unpacking hands a compressed bomb over whole.
+            "accept-encoding": "gzip, deflate",
+          }),
+        );
+
+        const dial = (address: string) =>
+          Effect.andThen(
+            Dial.reached(options, url, address),
+            Dial.send(options, url, address, request),
+          ).pipe(Effect.mapError(() => unreached));
+
+        // Every address was checked, so each is tried in turn.
+        const last = Array.lastNonEmpty(addresses);
+
+        const response = yield* Array.reduceRight(
+          addresses.slice(0, -1),
+          dial(last),
+          (rest, address) =>
+            Effect.gen(function* () {
+              const gone = yield* Deferred.make<void>();
+
+              // One that accepts the connection and says nothing doesn't spend the page's whole time: the next is
+              // tried beside it. It is still waited for, as a site slow to answer may be the only one that does.
+              return yield* Effect.race(
+                Effect.tapError(dial(address), () => Deferred.succeed(gone, undefined)),
+                Effect.andThen(
+                  Effect.raceFirst(Effect.sleep(perAddress), Deferred.await(gone)),
+                  rest,
+                ),
+              );
+            }),
         );
 
         const web = yield* Effect.orDie(Effect.fromOption(HttpClientResponse.toWeb(response)));
@@ -322,7 +207,12 @@ export const make =
               });
 
         yield* Effect.logInfo("Fetched a page").pipe(
-          Effect.annotateLogs({ host, status: response.status, bytes: body.byteLength, bodyCut }),
+          Effect.annotateLogs({
+            host: url.hostname,
+            status: response.status,
+            bytes: body.byteLength,
+            bodyCut,
+          }),
         );
 
         return {

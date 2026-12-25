@@ -10,7 +10,8 @@ goodbots is one process per install that owns one data folder. You reach it thro
 | `packages/core`   | Operations and the ports they need: run a turn, request an approval, record activity                                                  | Domain                |
 | `packages/ui`     | The interface's theme, fonts, logo and shadcn-svelte components, shared by the app and the website                                    | None                  |
 | `packages/face`   | An agent's face, drawn and picked, and the names to start one with, shared by the app and the website                                 | Domain, ui            |
-| `adapters/*`      | One technology each (SQLite, git, a model provider, a connection), translated into core's ports, or a protocol that drives core (MCP) | Core, domain          |
+| `packages/net`    | Which addresses goodbots may reach, and a request that goes to the address that was checked and no other                              | None                  |
+| `adapters/*`      | One technology each (SQLite, git, a model provider, a connection), translated into core's ports, or a protocol that drives core (MCP) | Core, domain, net     |
 | `apps/web`        | The process: picks adapters, runs agents and schedules, serves the interface, `/api` and `/mcp`                                       | Any                   |
 | `apps/website`    | The public landing page: static Astro, served from Cloudflare                                                                         | Domain, face, ui      |
 

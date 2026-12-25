@@ -71,9 +71,9 @@
         "@effect/platform-bun": "4.2.1",
         "@goodbots/core": "workspace:*",
         "@goodbots/domain": "workspace:*",
+        "@goodbots/net": "workspace:*",
         "defuddle": "0.19.13",
         "effect": "catalog:",
-        "ipaddr.js": "2.5.0",
         "linkedom": "0.18.15",
       },
       "devDependencies": {
@@ -208,6 +208,19 @@
       },
       "peerDependencies": {
         "svelte": ">=5",
+      },
+    },
+    "packages/net": {
+      "name": "@goodbots/net",
+      "version": "0.0.0",
+      "dependencies": {
+        "effect": "catalog:",
+        "ipaddr.js": "2.5.0",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@types/bun": "1.4.5",
+        "vitest": "catalog:",
       },
     },
     "packages/testing": {
@@ -487,6 +500,8 @@
     "@goodbots/mcp-server": ["@goodbots/mcp-server@workspace:adapters/mcp-server"],
 
     "@goodbots/models": ["@goodbots/models@workspace:adapters/models"],
+
+    "@goodbots/net": ["@goodbots/net@workspace:packages/net"],
 
     "@goodbots/testing": ["@goodbots/testing@workspace:packages/testing"],
 

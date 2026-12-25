@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./addresses": "./src/addresses.ts",
     "./conversion-worker": "./src/conversion-worker.ts",
     "./guarded": "./src/guarded.ts",
     "./http-search": "./src/http-search.ts",
@@ -18,9 +17,9 @@
     "@effect/platform-bun": "4.2.1",
     "@goodbots/core": "workspace:*",
     "@goodbots/domain": "workspace:*",
+    "@goodbots/net": "workspace:*",
     "defuddle": "0.19.13",
     "effect": "catalog:",
-    "ipaddr.js": "2.5.0",
     "linkedom": "0.18.15"
   },
   "devDependencies": {
