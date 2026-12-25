@@ -3,6 +3,7 @@ import { Option, Schema, Struct } from "effect";
 import { AgentId } from "./agent.ts";
 import type { Approval } from "./approval.ts";
 import { ApprovalId, Decision, Requester, ToolCall } from "./approval.ts";
+import { ConnectionChange, ConnectionId } from "./connection.ts";
 import { PrefixedId } from "./id.ts";
 import type { Memory } from "./memory.ts";
 import { MemoryId } from "./memory.ts";
@@ -50,6 +51,12 @@ export const Action = Schema.TaggedUnion({
   AgentCreated: { agentId: AgentId, version: Schema.optionalKey(CommitId) },
   /** A change to an agent's file made in goodbots, which made the version `version`: none with History off. */
   AgentEdited: { agentId: AgentId, version: Schema.optionalKey(CommitId) },
+  /** A line under `connections:` in `goodbots.yaml` written in goodbots, which made the version `version`: none with History off. */
+  ConnectionChanged: {
+    connectionId: ConnectionId,
+    change: ConnectionChange,
+    version: Schema.optionalKey(CommitId),
+  },
   /** Names the memory and never what it says, as the four below: deleting one leaves its words nowhere. */
   MemoryRemembered: { memoryId: MemoryId },
   /** A memory given a new text. */
@@ -186,6 +193,7 @@ export const agentRestored = (
 export const WorkspaceSave = Schema.TaggedUnion({
   AgentCreated: { agentId: AgentId },
   AgentEdited: { agentId: AgentId },
+  ConnectionChanged: { connectionId: ConnectionId, change: ConnectionChange },
 });
 
 export type WorkspaceSave = typeof WorkspaceSave.Type;

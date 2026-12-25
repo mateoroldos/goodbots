@@ -17,6 +17,7 @@ import {
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import { Client } from "./client.ts";
+import { ConnectionHttp } from "./connection-http.ts";
 import { StandInServer } from "./stand-in.ts";
 import { toolName } from "./tool-name.ts";
 
@@ -521,6 +522,35 @@ it.layer(Layer.merge(FetchHttpClient.layer, BunServices.layer))("an MCP server",
     ),
   );
 });
+
+it.effect("tells a public address from one of your own network, without https, or of no one", () =>
+  Effect.gen(function* () {
+    const urls = [
+      "https://93.184.215.14/mcp",
+      "http://93.184.215.14/mcp",
+      "https://192.168.1.1/mcp",
+      "https://localhost/mcp",
+      "https://169.254.169.254/mcp",
+      "https://no-one.invalid/mcp",
+    ];
+
+    const said = yield* Effect.forEach(urls, (url) =>
+      Effect.match(ConnectionHttp.checkPublic(url), {
+        onFailure: ({ _tag }) => _tag,
+        onSuccess: () => "public",
+      }),
+    );
+
+    assert.deepStrictEqual(said, [
+      "public",
+      "AddressNotPublic",
+      "AddressNotPublic",
+      "AddressNotPublic",
+      "AddressNotPublic",
+      "AddressUnknown",
+    ]);
+  }),
+);
 
 it("names a tool the same each time, in what every provider takes, with a mark of its own when it is changed", () => {
   const long = "a".repeat(80);

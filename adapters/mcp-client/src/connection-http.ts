@@ -1,5 +1,5 @@
 import type { WebReach } from "@goodbots/domain/connection";
-import { Disconnected } from "@goodbots/domain/connection";
+import { AddressNotPublic, AddressUnknown, Disconnected } from "@goodbots/domain/connection";
 import { OutsideText } from "@goodbots/core/outside-text";
 import { SecretText } from "@goodbots/core/secret-text";
 import { Addresses } from "@goodbots/net/addresses";
@@ -56,6 +56,22 @@ const isBroken = Schema.is(Schema.Struct({ reason: Schema.Struct({ cause: Discon
 /** The trouble in `cause`, a failure of the client `make` gives, if it has one. */
 export const reasonIn = (cause: McpClientError.TransportError["cause"]) =>
   isBroken(cause) ? Option.some(cause.reason.cause) : Option.none();
+
+/** Refuses `url` unless it has https and each address its name leads to now is on the web. */
+export const checkPublic = Effect.fnUntraced(function* (url: string) {
+  const to = new URL(url);
+
+  if (to.protocol !== "https:") {
+    return yield* new AddressNotPublic();
+  }
+
+  yield* Dial.checked({ resolve: Dial.systemResolve, privateOk: false }, to).pipe(
+    Effect.catchTags({
+      "Dial.Blocked": () => Effect.fail(new AddressNotPublic()),
+      "Dial.NoSuchHost": () => Effect.fail(new AddressUnknown()),
+    }),
+  );
+});
 
 /**
  * How goodbots speaks with a server on the web. Each request goes once, to an address that was checked: yours or the web's,

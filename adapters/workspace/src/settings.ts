@@ -1,8 +1,14 @@
 import { Settings } from "@goodbots/core/settings";
 import { ThreadTools } from "@goodbots/core/thread-tools";
 import { ToolSource } from "@goodbots/core/tool-source";
-import type { Connection } from "@goodbots/domain/connection";
-import { toolPrefix } from "@goodbots/domain/connection";
+import type {
+  Connection,
+  ConnectionEdit,
+  ConnectionId,
+  WebReach,
+} from "@goodbots/domain/connection";
+import { ConnectionIdTaken, ConnectionNotFound, toolPrefix } from "@goodbots/domain/connection";
+import { SaveRefused } from "@goodbots/domain/version";
 import type { Settings as Install, Warning } from "@goodbots/domain/settings";
 import { defaultKey, isUnclearKey, Rule } from "@goodbots/domain/rule";
 import type { InstallRules } from "@goodbots/domain/rule";
@@ -10,6 +16,7 @@ import { defaultModel, Model } from "@goodbots/domain/settings";
 import {
   Array,
   Effect,
+  Equal,
   FileSystem,
   Layer,
   Option,
@@ -24,6 +31,7 @@ import {
 import type { ErrorCode } from "yaml";
 import { isCollection, isMap, isNode, isScalar, LineCounter, parseDocument } from "yaml";
 import { WorkspaceAgents } from "./agents.ts";
+import { ConnectionLines } from "./connection-lines.ts";
 import { WorkspaceConnections } from "./connections.ts";
 import { SettingsFormat } from "./settings-format.ts";
 import { Yaml } from "./yaml.ts";
@@ -438,6 +446,17 @@ export const parse = (text: string, ownTools: ReadonlySet<string> = new Set()) =
   };
 };
 
+const refused = (reason: string) => new SaveRefused({ reason });
+
+/** Text goodbots can write back byte for byte, a mark at its start included. */
+const decodeText = Option.liftThrowable((bytes: Uint8Array) =>
+  new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+);
+
+/** A warning with its place: "goodbots.yaml line 4, connections.notes: it is written twice". */
+export const placed = ({ field, line, message }: Pick<Warning, "field" | "line" | "message">) =>
+  `${file}${line === undefined ? "" : ` line ${line}`}${field === undefined ? "" : `, ${field}`}: ${message}`;
+
 /**
  * Settings read from `goodbots.yaml` on every call. A file over 1 MiB isn't read: History holds none that large.
  * Warnings go to the log when they change.
@@ -482,7 +501,7 @@ export const layer = (options: Options) =>
           Array.map(
             warnings,
             ({ field, line, message, hidesRules, mayHoldSecret }) =>
-              `${file}${line === undefined ? "" : ` line ${line}`}${field === undefined ? "" : `, ${field}`}: ${message}${hidesRules ? ". Every tool asks until it is fixed." : ""}${mayHoldSecret ? ". If a secret is there, take it out and make a new one. Until this is fixed, goodbots saves no version of the file, as a version is for good." : ""}`,
+              `${placed({ field, line, message })}${hidesRules ? ". Every tool asks until it is fixed." : ""}${mayHoldSecret ? ". If a secret is there, take it out and make a new one. Until this is fixed, goodbots saves no version of the file, as a version is for good." : ""}`,
           ),
           "\n",
         );
@@ -498,10 +517,90 @@ export const layer = (options: Options) =>
         };
       });
 
+      /** What `goodbots.yaml` holds, a mark at its start included, and the file it is when it is a link. */
+      const opened = Effect.gen(function* () {
+        const real = yield* fileSystem.realPath(target);
+
+        return { real, text: decodeText(yield* fileSystem.readFile(real)) };
+      }).pipe(
+        Effect.catchReason("PlatformError", "NotFound", () =>
+          Effect.succeed({ real: target, text: Option.some("") }),
+        ),
+        Effect.mapError(() => refused(`goodbots can't read ${file}.`)),
+      );
+
+      /** Writes what `edit` makes of the file, whole, and moves it into place in one step. */
+      const write = Effect.fnUntraced(function* <E>(
+        edit: (text: string) => Effect.Effect<string, E | SaveRefused>,
+      ) {
+        const before = yield* opened;
+
+        const text = yield* Effect.mapError(Effect.fromOption(before.text), () =>
+          refused(`${file} holds something that isn't UTF-8 text.`),
+        );
+
+        // Every tool asks while it is empty. A line in it would end that, though the rules it had are still lost.
+        if (String.isEmpty(String.trim(text))) {
+          return yield* refused(
+            `${file} is empty or gone, so every tool asks. Bring your rules back, or start it with \`version: 1\`.`,
+          );
+        }
+
+        const next = yield* edit(text);
+
+        const cannotWrite = () =>
+          refused(
+            `goodbots may not write ${before.real}. Let the user goodbots runs as change it.`,
+          );
+
+        yield* Effect.mapError(fileSystem.access(before.real, { writable: true }), cannotWrite);
+
+        yield* Effect.gen(function* () {
+          const { mode } = yield* fileSystem.stat(before.real);
+
+          const temporary = yield* fileSystem.makeTempDirectoryScoped({
+            directory: path.dirname(before.real),
+            prefix: ".goodbots-",
+          });
+
+          const written = path.join(temporary, file);
+
+          yield* fileSystem.writeFileString(written, next);
+          yield* fileSystem.chmod(written, mode & 0o777);
+
+          if (!Equal.equals(yield* opened, before)) {
+            return yield* refused(`${file} changed meanwhile, so nothing was saved. Try again.`);
+          }
+
+          yield* fileSystem.rename(written, before.real);
+        }).pipe(Effect.catchTag("PlatformError", () => Effect.fail(cannotWrite())));
+      }, Effect.scoped);
+
+      const addConnection = Effect.fn("Settings.addConnection")(
+        (id: ConnectionId, reach: WebReach) =>
+          write((text) =>
+            ConnectionLines.has(text, id)
+              ? Effect.fail(new ConnectionIdTaken({ connectionId: id }))
+              : Effect.mapError(Effect.fromResult(ConnectionLines.added(text, id, reach)), refused),
+          ),
+      );
+
+      const changeConnection = Effect.fn("Settings.changeConnection")(
+        (id: ConnectionId, change: ConnectionEdit) =>
+          write((text) =>
+            Array.some(parse(text).connections, (one) => one.id === id)
+              ? Effect.mapError(
+                  Effect.fromResult(ConnectionLines.changed(text, id, change)),
+                  refused,
+                )
+              : Effect.fail(new ConnectionNotFound({ connectionId: id })),
+          ),
+      );
+
       // Read once at start, so the log says what is wrong before the first turn.
       yield* current;
 
-      return Settings.Service.of({ current });
+      return Settings.Service.of({ current, addConnection, changeConnection });
     }),
   );
 

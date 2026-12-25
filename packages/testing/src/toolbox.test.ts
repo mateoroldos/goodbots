@@ -86,6 +86,7 @@ it.effect(
           ),
           Layer.provide(
             Layer.succeed(Connections.Service, {
+              checkPublic: () => Effect.void,
               states: (connections) =>
                 Effect.succeed(
                   Array.map(

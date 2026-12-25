@@ -1,4 +1,12 @@
+import type {
+  ConnectionEdit,
+  ConnectionId,
+  ConnectionIdTaken,
+  ConnectionNotFound,
+  WebReach,
+} from "@goodbots/domain/connection";
 import type { Settings } from "@goodbots/domain/settings";
+import type { SaveRefused } from "@goodbots/domain/version";
 import type { Effect } from "effect";
 import { Context } from "effect";
 
@@ -6,6 +14,15 @@ import { Context } from "effect";
 export interface Interface {
   /** Never fails: a setting goodbots can't read takes its default, and `warnings` says so. */
   readonly current: Effect.Effect<Settings>;
+  /** Writes a line that connects `id` to `reach`. All else in the file stays as it is, or it is refused, as below. */
+  readonly addConnection: (
+    id: ConnectionId,
+    reach: WebReach,
+  ) => Effect.Effect<void, ConnectionIdTaken | SaveRefused>;
+  readonly changeConnection: (
+    id: ConnectionId,
+    change: ConnectionEdit,
+  ) => Effect.Effect<void, ConnectionNotFound | SaveRefused>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Settings") {}

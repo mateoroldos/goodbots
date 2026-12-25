@@ -2,9 +2,11 @@ import { starters } from "@goodbots/tool/starters";
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
+import { Settings } from "@goodbots/core/settings";
 import { Versions } from "@goodbots/core/versions";
 import { Action, ActivityId, Actor, WorkspaceSave } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
+import { ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
 import { CommitId } from "@goodbots/domain/thread";
 import type { Version } from "@goodbots/domain/version";
 import {
@@ -1854,6 +1856,160 @@ exec ${Bun.which("git")} "$@"
       );
       assert.isTrue(Result.isFailure(refused.made));
       assert.strictEqual(yield* fileSystem.readFileString(`${folder}/agents/mia.md`), saved);
+    }),
+  );
+
+  it.effect("saves a connection's change as a version by you, and tells it from the version", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "goodbots.yaml": "version: 1\n" });
+      const connectionId = ConnectionId.make("notes");
+
+      yield* start(folder);
+
+      const { twice, gone, recorded } = yield* Effect.gen(function* () {
+        const settings = yield* Settings.Service;
+        const versions = yield* Versions.Service;
+
+        const add = settings.addConnection(
+          ConnectionId.make("notes"),
+          Reach.cases.Web.make({
+            url: "https://n.example/mcp",
+            signsIn: SignsIn.cases.AsItAsks.make({}),
+          }),
+        );
+
+        yield* versions.save(
+          WorkspaceSave.cases.ConnectionChanged.make({ connectionId, change: "added" }),
+          byYou,
+          add,
+        );
+
+        return {
+          twice: yield* Effect.flip(add),
+          gone: yield* Effect.flip(settings.changeConnection(ConnectionId.make("mail"), "removed")),
+          recorded: yield* versions.recorded,
+        };
+      }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+      assert.deepStrictEqual([twice._tag, gone._tag], ["ConnectionIdTaken", "ConnectionNotFound"]);
+      assert.include(
+        yield* fileSystem.readFileString(`${folder}/goodbots.yaml`),
+        "notes: https://n.example/mcp",
+      );
+      assert.deepStrictEqual(yield* versions(folder), [
+        "You: Added the connection notes",
+        ...firstVersion,
+      ]);
+      const [head = ""] = yield* git(folder, "rev-parse", "HEAD");
+      const version = CommitId.make(head);
+
+      assert.deepStrictEqual(
+        Array.map(recorded, ({ action }) => action),
+        [Action.cases.ConnectionChanged.make({ connectionId, change: "added", version })],
+      );
+    }),
+  );
+
+  it.effect("adds nothing to an emptied goodbots.yaml, whose lost rules have every tool ask", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({ "goodbots.yaml": "\n" });
+
+      const refused = yield* Settings.Service.use((settings) =>
+        settings.addConnection(
+          ConnectionId.make("notes"),
+          Reach.cases.Web.make({
+            url: "https://n.example/mcp",
+            signsIn: SignsIn.cases.AsItAsks.make({}),
+          }),
+        ),
+      ).pipe(Effect.flip, Effect.provide(GitWorkspace.layer({ folder })));
+
+      assert.strictEqual(refused._tag, "SaveRefused");
+      assert.strictEqual(yield* fileSystem.readFileString(`${folder}/goodbots.yaml`), "\n");
+    }),
+  );
+
+  it.effect("says which line to fix when a change can't be saved for another line", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const token = "sk-placeholder-not-a-key";
+      const written = `version: 1\nconnections:\n  a: https://a.example\n  b: { url: https://b.example, token: ${token} }\n`;
+      const folder = yield* folderWith({ "goodbots.yaml": written });
+      const connectionId = ConnectionId.make("a");
+
+      const reason = yield* Effect.gen(function* () {
+        const settings = yield* Settings.Service;
+        const versions = yield* Versions.Service;
+
+        return yield* versions
+          .save(
+            WorkspaceSave.cases.ConnectionChanged.make({ connectionId, change: "turned off" }),
+            byYou,
+            settings.changeConnection(connectionId, "turned off"),
+          )
+          .pipe(
+            Effect.as("saved"),
+            Effect.catchTag("SaveRefused", ({ reason }) => Effect.succeed(reason)),
+          );
+      }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+      assert.match(reason, /^goodbots\.yaml line 4, connections\.b: .+ Fix that first:/);
+      assert.notInclude(reason, token);
+      assert.strictEqual(yield* fileSystem.readFileString(`${folder}/goodbots.yaml`), written);
+    }),
+  );
+
+  it.effect("writes goodbots.yaml where it is, as private as it was, and says when it can't", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith({});
+      const elsewhere = yield* fileSystem.makeTempDirectoryScoped();
+      const real = `${elsewhere}/mine.yaml`;
+
+      yield* fileSystem.writeFileString(real, "\uFEFFversion: 1\n");
+      yield* fileSystem.chmod(real, 0o640);
+      yield* fileSystem.symlink(real, `${folder}/goodbots.yaml`);
+
+      const add = (name: string) =>
+        Settings.Service.use((settings) =>
+          settings.addConnection(
+            ConnectionId.make(name),
+            Reach.cases.Web.make({
+              url: "https://n.example/mcp",
+              signsIn: SignsIn.cases.AsItAsks.make({}),
+            }),
+          ),
+        ).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+      const reasonOf = Effect.fnUntraced(function* (name: string) {
+        const refused = yield* Effect.flip(add(name));
+
+        return "reason" in refused ? refused.reason : refused._tag;
+      });
+
+      yield* add("notes");
+
+      const saved = "\uFEFFversion: 1\nconnections:\n  notes: https://n.example/mcp\n";
+
+      assert.strictEqual(
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(yield* fileSystem.readFile(real)),
+        saved,
+      );
+      assert.strictEqual((yield* fileSystem.stat(real)).mode & 0o777, 0o640);
+      assert.strictEqual(yield* fileSystem.readLink(`${folder}/goodbots.yaml`), real);
+
+      yield* fileSystem.chmod(real, 0o440);
+      assert.include(yield* reasonOf("mail"), `may not write ${real}`);
+
+      yield* fileSystem.chmod(real, 0o640);
+      yield* fileSystem.chmod(elsewhere, 0o500);
+      assert.include(yield* reasonOf("mail"), `may not write ${real}`);
+
+      yield* fileSystem.chmod(elsewhere, 0o700);
+      yield* fileSystem.writeFile(real, new Uint8Array([0x61, 0x3a, 0x20, 0xff]));
+      assert.include(yield* reasonOf("mail"), "holds something that isn't");
     }),
   );
 

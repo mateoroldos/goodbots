@@ -7,6 +7,15 @@ import {
 import type { Actor } from "@goodbots/domain/activity";
 import type { AgentDraft, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
 import { AgentChanged, AgentId, agentIdOf } from "@goodbots/domain/agent";
+import type {
+  AddressNotPublic,
+  AddressUnknown,
+  ConnectionEdit,
+  ConnectionId,
+  ConnectionIdTaken,
+  ConnectionNotFound,
+  WebReach,
+} from "@goodbots/domain/connection";
 import type { RuleChange } from "@goodbots/domain/rule";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { SaveRefused, VersionNotFound } from "@goodbots/domain/version";
@@ -14,6 +23,8 @@ import { Context, DateTime, Effect, Equal, Layer, Option, Record } from "effect"
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ActivityLog } from "../activity/activity-log.ts";
 import { Agents } from "../agents/agents.ts";
+import { Settings } from "../settings/settings.ts";
+import { Connections } from "../tools/connections.ts";
 import { Versions } from "./versions.ts";
 
 /** Changes to the workspace, each a version with its activity; with History off, the activity alone. */
@@ -46,6 +57,21 @@ export interface Interface {
     actor: Actor,
   ) => Effect.Effect<boolean, AgentNotFound | AgentChanged | SaveRefused>;
   /**
+   * Adds a connection to `goodbots.yaml`, recorded as `actor`'s activity. Only a public address with https: what reaches
+   * your own network is yours to write in the file.
+   */
+  readonly addConnection: (
+    connectionId: ConnectionId,
+    reach: WebReach,
+    actor: Actor,
+  ) => Effect.Effect<void, AddressNotPublic | AddressUnknown | ConnectionIdTaken | SaveRefused>;
+  /** Turns a connection of `goodbots.yaml` on or off, or removes it, recorded as `actor`'s activity. */
+  readonly changeConnection: (
+    connectionId: ConnectionId,
+    change: ConnectionEdit,
+    actor: Actor,
+  ) => Effect.Effect<void, ConnectionNotFound | SaveRefused>;
+  /**
    * Writes an agent's file as one of its versions left it, recorded as `actor`'s activity with the version it made.
    * Answers whether it made one: a file that already reads that way gets no version and no activity.
    */
@@ -64,6 +90,8 @@ export const layer = Layer.effect(
     const agents = yield* Agents.Service;
     const versions = yield* Versions.Service;
     const log = yield* ActivityLog.Service;
+    const settings = yield* Settings.Service;
+    const connections = yield* Connections.Service;
     const random = yield* SecureRandom;
 
     // The version can't share the activity's transaction, so it comes first and names the activity; the activity
@@ -195,7 +223,33 @@ export const layer = Layer.effect(
       return true;
     }, Effect.uninterruptible);
 
-    return Service.of({ create, edit, setRule, restore });
+    const addConnection = Effect.fn("History.addConnection")(function* (
+      connectionId: ConnectionId,
+      reach: WebReach,
+      actor: Actor,
+    ) {
+      yield* connections.checkPublic(reach.url);
+
+      yield* save(
+        WorkspaceSave.cases.ConnectionChanged.make({ connectionId, change: "added" }),
+        actor,
+        settings.addConnection(connectionId, reach),
+      );
+    }, Effect.uninterruptible);
+
+    const changeConnection = Effect.fn("History.changeConnection")(function* (
+      connectionId: ConnectionId,
+      change: ConnectionEdit,
+      actor: Actor,
+    ) {
+      yield* save(
+        WorkspaceSave.cases.ConnectionChanged.make({ connectionId, change }),
+        actor,
+        settings.changeConnection(connectionId, change),
+      );
+    }, Effect.uninterruptible);
+
+    return Service.of({ create, edit, setRule, addConnection, changeConnection, restore });
   }),
 );
 

@@ -78,6 +78,38 @@ export const Connection = Schema.Struct({
 
 export type Connection = typeof Connection.Type;
 
+/** What you did to a connection in goodbots, in the words that come before its name. */
+export const ConnectionChange = Schema.Literals(["added", "turned on", "turned off", "removed"]);
+
+export type ConnectionChange = typeof ConnectionChange.Type;
+
+/** What you can do to a connection that is there. */
+export type ConnectionEdit = Exclude<ConnectionChange, "added">;
+
+/** `goodbots.yaml` has a connection of this name already, or a line for one that goodbots can't read. */
+export class ConnectionIdTaken extends Schema.TaggedError<
+  ConnectionIdTaken,
+  { readonly brand: unique symbol }
+>()("ConnectionIdTaken", { connectionId: ConnectionId }, { httpApiStatus: 409 }) {}
+
+/** `goodbots.yaml` has no line for this connection, or one goodbots can't read. */
+export class ConnectionNotFound extends Schema.TaggedError<
+  ConnectionNotFound,
+  { readonly brand: unique symbol }
+>()("ConnectionNotFound", { connectionId: ConnectionId }, { httpApiStatus: 404 }) {}
+
+/** Its address isn't a public one with https, and you add any other in `goodbots.yaml` yourself. */
+export class AddressNotPublic extends Schema.TaggedError<
+  AddressNotPublic,
+  { readonly brand: unique symbol }
+>()("AddressNotPublic", {}, { httpApiStatus: 400 }) {}
+
+/** No address has this name now, as far as goodbots can tell. */
+export class AddressUnknown extends Schema.TaggedError<
+  AddressUnknown,
+  { readonly brand: unique symbol }
+>()("AddressUnknown", {}, { httpApiStatus: 400 }) {}
+
 const reasons = {
   NeedsSecret: SecretFault.fields,
   /** It wants to know who you are, and goodbots has no token for it. */

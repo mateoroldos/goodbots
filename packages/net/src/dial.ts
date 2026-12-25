@@ -77,7 +77,7 @@ const hostOf = (url: URL) => {
 };
 
 /** The first few addresses `url` leads to, in the order to try them. All it has were checked: one that isn't allowed refuses the name. */
-export const checked = Effect.fnUntraced(function* (options: Options, url: URL) {
+export const checked = Effect.fnUntraced(function* (options: Omit<Options, "client">, url: URL) {
   const { host, isAddress } = hostOf(url);
   const name = isAddress ? Option.none() : Addresses.nameRefusal(host, options.privateOk);
 

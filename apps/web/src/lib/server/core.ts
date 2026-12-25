@@ -48,11 +48,11 @@ const Activity = Layer.effect(ActivityLog.Service, Effect.service(ActivityLog.Se
 export const layer = Threads.layer.pipe(
   Layer.provide(Steps.layer),
   Layer.provideMerge(Toolbox.layer),
-  Layer.provideMerge(Sources),
   Layer.provideMerge(Approvals.layer),
   Layer.provideMerge(Projects.layer),
   Layer.provideMerge(Memories.layer),
   Layer.provideMerge(History.layer),
+  Layer.provideMerge(Sources),
   Layer.provideMerge(ModelCheck.layer),
   Layer.provideMerge(Workspace),
   Layer.provideMerge(Activity),
