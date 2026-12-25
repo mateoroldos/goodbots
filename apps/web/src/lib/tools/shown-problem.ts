@@ -9,3 +9,5 @@ export const shownProblem = ({ source, file, why, fix }: ToolProblem) => ({
   why: readable(why),
   fix: fix === undefined ? undefined : readable(fix),
 });
+
+export type ShownProblem = ReturnType<typeof shownProblem>;

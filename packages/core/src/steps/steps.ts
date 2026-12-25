@@ -62,6 +62,16 @@ export interface ShownTool extends ToolRule {
   readonly name: string;
   /** The service that runs it, when it is one you set up: "Exa". */
   readonly service: string | undefined;
+  /** What gives it and what it says of itself, when goodbots didn't write it. */
+  readonly source:
+    | {
+        /** `tools/`, or `linear`. */
+        readonly name: string;
+        readonly description: string;
+        /** `tools/create-invoice.ts`, `linear`. */
+        readonly from: string;
+      }
+    | undefined;
 }
 
 /** A tool call as a step's message stores it. */

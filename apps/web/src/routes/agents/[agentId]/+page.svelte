@@ -1,13 +1,18 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
+  import { afterActivity, afterTries } from "#lib/activity/after-activity.svelte.ts";
   import AgentFace from "#lib/agents/AgentFace.svelte";
   import AgentInstructions from "#lib/agents/AgentInstructions.svelte";
   import AgentThreads from "#lib/agents/AgentThreads.svelte";
   import AgentTools from "#lib/agents/AgentTools.svelte";
   import AgentVersions from "#lib/agents/AgentVersions.svelte";
   import BrokenFiles from "#lib/agents/BrokenFiles.svelte";
-  import { agentInstructions, agentTools, listAgents } from "#lib/agents/agents.remote.ts";
+  import {
+    agentInstructions,
+    agentTools,
+    listAgents,
+    toolProblems,
+  } from "#lib/agents/agents.remote.ts";
   import Dock from "#lib/page/Dock.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
@@ -19,6 +24,8 @@
   // The layout refreshes the agents; a version restored in another tab changes these too. Before the reads below, so a
   // change while they load counts.
   afterActivity(() => [agentInstructions(agentId), agentTools(agentId)]);
+
+  afterTries(() => [toolProblems(agentId)]);
 
   const agent = $derived((await listAgents()).agents.find(({ id }) => id === agentId));
 </script>

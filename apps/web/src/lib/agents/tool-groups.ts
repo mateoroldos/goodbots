@@ -1,3 +1,5 @@
+import type { ToolProblem } from "@goodbots/domain/tool-problem";
+import { ownTools } from "@goodbots/domain/tool-problem";
 import type { Rule } from "@goodbots/domain/rule";
 import type { Warning } from "@goodbots/domain/settings";
 import { readable } from "#lib/text/agent-text.ts";
@@ -8,6 +10,10 @@ export interface Tool {
   readonly rule: Rule;
   /** The service that runs it, when it is one you set up. */
   readonly service: string | undefined;
+  /** What a source outside goodbots says of it. */
+  readonly source:
+    | { readonly name: string; readonly description: string; readonly from: string }
+    | undefined;
   /** Whether goodbots.yaml sets the rule, or can't be read. */
   readonly install: "sets" | "unreadable" | undefined;
 }
@@ -63,17 +69,50 @@ const noteOf = ({ name, rule, install }: Tool) => {
     : undefined;
 };
 
-/** An agent's tools by what they touch. One goodbots has no words for goes last, by its name. */
+const worded = <T extends Tool>(tool: T, words: string) => ({
+  ...tool,
+  does: tool.service === undefined ? words : `${words} with ${tool.service}`,
+  note: noteOf(tool),
+  isFixed: tool.install === "unreadable" || (tool.install === "sets" && tool.rule === "never"),
+});
+
+/** The tools of each source outside goodbots, and what is wrong there, yours first. */
+export const toolSources = <T extends Tool, P extends Pick<ToolProblem, "source">>(
+  tools: ReadonlyArray<T>,
+  problems: ReadonlyArray<P>,
+) => {
+  const given = tools.flatMap((tool) =>
+    tool.source
+      ? [
+          {
+            ...worded(tool, tool.name),
+            source: tool.source,
+            description: tool.source.description,
+            file: tool.source.name === ownTools ? tool.source.from : undefined,
+          },
+        ]
+      : [],
+  );
+
+  const sources = new Set([
+    ...given.map((tool) => tool.source.name),
+    ...problems.map(({ source }) => source),
+  ]);
+
+  return [...sources]
+    .toSorted((a, b) => Number(b === ownTools) - Number(a === ownTools))
+    .map((source) => ({
+      source,
+      title: source === ownTools ? "Your tools" : source,
+      tools: given.filter((tool) => tool.source.name === source),
+      problems: problems.filter((problem) => problem.source === source),
+    }));
+};
+
+/** An agent's tools of goodbots' own by what they touch. One goodbots has no words for goes last, by its name. */
 export const toolGroups = <T extends Tool>(
   tools: ReadonlyArray<T>,
 ): ReadonlyArray<ToolGroup<T>> => {
-  const worded = (tool: T, words: string) => ({
-    ...tool,
-    does: tool.service === undefined ? words : `${words} with ${tool.service}`,
-    note: noteOf(tool),
-    isFixed: tool.install === "unreadable" || (tool.install === "sets" && tool.rule === "never"),
-  });
-
   const known = groups.map(({ kind, title, words }) => ({
     kind,
     title,
@@ -87,7 +126,9 @@ export const toolGroups = <T extends Tool>(
   const other = {
     kind: "other" as const,
     title: "Other",
-    tools: tools.flatMap((tool) => (names.has(tool.name) ? [] : [worded(tool, tool.name)])),
+    tools: tools.flatMap((tool) =>
+      names.has(tool.name) || tool.source ? [] : [worded(tool, tool.name)],
+    ),
   };
 
   return [...known, other].filter(({ tools }) => tools.length > 0);

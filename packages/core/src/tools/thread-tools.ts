@@ -208,13 +208,26 @@ export const make = (
      * comes with the others, and does nothing you would name.
      */
     shown: (policy: Policy, listed: ReadonlyArray<ToolSource.Listed>) =>
-      Effect.map(thisYear, (year) =>
-        Array.flatMap(
+      Effect.map(thisYear, (year) => {
+        const sources = new Map(
+          Array.flatMap(listed, ({ source, tools }) =>
+            Array.map(tools, ({ name, description, from }) => [
+              name,
+              { name: source.name, description, from },
+            ]),
+          ),
+        );
+
+        return Array.flatMap(
           others(true, policy, searcher, year, Held.nothing, listed),
           ({ toolkit, service }) =>
-            Array.map(ToolRules.ruled(toolkit.tools, policy), (tool) => ({ ...tool, service })),
-        ),
-      ),
+            Array.map(ToolRules.ruled(toolkit.tools, policy), (tool) => ({
+              ...tool,
+              service,
+              source: sources.get(tool.name),
+            })),
+        );
+      }),
   };
 };
 
