@@ -237,6 +237,21 @@ it.effect("goes on with the others when one is down, and has it back by itself",
   }).pipe(Effect.scoped, Effect.provide(withSecrets())),
 );
 
+it.effect("tries one that failed at once when you ask, without its pause", () =>
+  Effect.gen(function* () {
+    const connections = yield* Connections.Service;
+    const down = yield* Effect.scoped(serving());
+    const notes = line("notes", down.url);
+
+    assert.deepStrictEqual(yield* givenBy(yield* sourcesOf(notes)), ["It didn't answer."]);
+
+    yield* serving({ port: Number(new URL(down.url).port) });
+    yield* connections.tryNow(notes.id);
+
+    assert.deepStrictEqual(yield* givenBy(yield* sourcesOf(notes)), [3]);
+  }).pipe(Effect.scoped, Effect.provide(withSecrets())),
+);
+
 it.effect("waits for a server that says nothing once, not at each turn", () =>
   Effect.gen(function* () {
     const silent = yield* Effect.acquireRelease(

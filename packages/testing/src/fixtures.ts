@@ -96,5 +96,6 @@ export const noConnections: Connections.Interface = {
   signIn: () => Effect.die("No one signs in here."),
   finishSignIn: () => Effect.die("No one signs in here."),
   signOut: () => Effect.void,
+  tryNow: () => Effect.void,
   follow: Stream.never,
 };

@@ -396,6 +396,7 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
         finishSignIn: (answer, browser) => Effect.tap(signIns.finish(answer, browser), tryNow),
         signOut: (id) => Effect.andThen(signIns.forget(id), tryNow(id)),
         checkPublic: Reaching.checkPublic,
+        tryNow,
         follow: SubscriptionRef.changes(tries),
       }),
     ),
