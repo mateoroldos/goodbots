@@ -64,6 +64,10 @@ interface State {
   readonly notes: Array<string>;
   /** How many requests came without its token. */
   refused: number;
+  /** Whether it forgets the session of each call, and so refuses it. */
+  isForgetful: boolean;
+  /** How many calls it refused for that. */
+  forgotten: number;
   /** Tools it lists beside its own. */
   readonly others: Array<Schema.Json>;
   /** Answers everything but a call with this status. */
@@ -79,7 +83,7 @@ interface State {
 export const serve = (options: { readonly port?: number; readonly version?: string } = {}) => {
   const sessions = new Set<string>();
 
-  const state: State = { notes: [], refused: 0, others: [] };
+  const state: State = { notes: [], refused: 0, isForgetful: false, forgotten: 0, others: [] };
 
   const call = (sent: Sent, signal: AbortSignal) => {
     const { name, arguments: params = {} } = sent.params ?? {};
@@ -151,6 +155,11 @@ export const serve = (options: { readonly port?: number; readonly version?: stri
           },
           { headers: { "mcp-session-id": id } },
         );
+      }
+
+      if (state.isForgetful && sent.method === "tools/call") {
+        sessions.delete(session);
+        state.forgotten += 1;
       }
 
       if (!sessions.has(session)) {

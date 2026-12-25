@@ -29,6 +29,7 @@
     "./thread-tools": "./src/tools/thread-tools.ts",
     "./web-tools": "./src/tools/web-tools.ts",
     "./tool-rules": "./src/tools/tool-rules.ts",
+    "./connections": "./src/tools/connections.ts",
     "./outside-text": "./src/tools/outside-text.ts",
     "./program-variables": "./src/tools/program-variables.ts",
     "./saved-secret": "./src/tools/saved-secret.ts",
