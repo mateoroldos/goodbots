@@ -24,7 +24,9 @@ const files: Record<string, string> = {
   "workspace/agents/broken.md": "---\nname: [unclosed\n---\n",
   "workspace/agents/notes.txt": "not an agent",
   "workspace/agents/careful.md":
-    "---\nname: Careful\nrules:\n  SetProjectStatus: ask\n  SendEmail: never\n---\nHi.\n",
+    "---\nname: Careful\nrules:\n  SetProjectStatus: ask\n  SendEmail: never\n  create-invoice: ask\n  forget: never\n---\nHi.\n",
+  "workspace/tools/create-invoice.ts": "",
+  "workspace/tools/forget.ts": "",
   "workspace/agents/mila.md":
     "---\nname: Mila\nface:\n  kind: alien\n  head: crown\n  eyes: visor\n  skin: tan\n  clothes:\n  wings: big\n---\nHi.\n",
   "workspace/agents/plain.md":
@@ -54,6 +56,7 @@ const workspace = Layer.unwrap(
     const root = yield* fileSystem.makeTempDirectoryScoped();
 
     yield* fileSystem.makeDirectory(path.join(root, "workspace", "agents"), { recursive: true });
+    yield* fileSystem.makeDirectory(path.join(root, "workspace", "tools"));
     yield* Effect.forEach(Record.toEntries(files), ([file, content]) =>
       fileSystem.writeFileString(path.join(root, file), content),
     );
@@ -95,7 +98,12 @@ it.effect(
 
       const vague = yield* Effect.flip(agents.get(AgentId.make("vague")));
 
-      assert.deepStrictEqual(careful.agent.rules, { SetProjectStatus: "ask", SendEmail: "never" });
+      assert.deepStrictEqual(careful.agent.rules, {
+        SetProjectStatus: "ask",
+        SendEmail: "never",
+        "create-invoice": "ask",
+        forget: "never",
+      });
       assert.strictEqual(vague._tag, "AgentNotFound");
     }).pipe(Effect.provide(workspace)),
 );
