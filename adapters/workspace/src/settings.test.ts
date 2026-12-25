@@ -218,6 +218,15 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       ],
     },
     {
+      case: "rules with a tagged merge as unreadable",
+      text: "rules:\n  !!merge <<: { WebFetch: never }\n",
+      rules: "unreadable",
+      warnings: [
+        ["rules", 1],
+        ["rules.<<", 2],
+      ],
+    },
+    {
       case: "rules that merge another block as unreadable",
       text: "base: &usual\n  WebFetch: never\nrules:\n  <<: *usual\n",
       rules: "unreadable",
