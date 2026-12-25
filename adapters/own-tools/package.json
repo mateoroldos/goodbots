@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./own-tools": "./src/own-tools.ts"
+  },
   "scripts": {
     "check-types": "tsrs --noEmit",
     "test": "bun --bun vitest run"
