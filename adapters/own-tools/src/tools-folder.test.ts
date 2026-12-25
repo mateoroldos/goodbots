@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
-import { Effect, FileSystem, Path, Stream } from "effect";
+import { Array, Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ToolsFolder } from "./tools-folder.ts";
 
@@ -94,6 +94,53 @@ it.layer(BunServices.layer)((it) => {
       );
 
       assert.isTrue(yield* fileSystem.exists(path.join(home, "package.json")));
+    }),
+  );
+
+  it.effect("finds the tool files, whatever else is there, and stamps every change", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const folder = yield* fileSystem.makeTempDirectoryScoped();
+      const at = (file: string) => path.join(folder, file);
+
+      const look = Effect.map(ToolsFolder.current(folder), ({ files, stamp }) => ({
+        files: Array.map(files, ({ name }) => name),
+        stamp,
+      }));
+
+      yield* fileSystem.makeDirectory(at("lib"));
+      yield* fileSystem.makeDirectory(at("closed"));
+      yield* Effect.acquireRelease(fileSystem.chmod(at("closed"), 0o000), () =>
+        Effect.orDie(fileSystem.chmod(at("closed"), 0o700)),
+      );
+      yield* fileSystem.makeDirectory(at(".cache"));
+      yield* fileSystem.writeFileString(at("lib/part.ts"), "1");
+      yield* fileSystem.writeFileString(at("a.ts"), "1");
+      yield* fileSystem.symlink(at("loop"), at("loop"));
+      yield* fileSystem.symlink(at("a.ts/x"), at("inside-a-file.ts"));
+
+      yield* ToolsFolder.prepare(folder);
+
+      const before = yield* look;
+
+      yield* fileSystem.writeFileString(at(".cache/x"), "1");
+      yield* fileSystem.writeFileString(at("node_modules/goodbots/x"), "1");
+
+      const same = yield* look;
+
+      yield* fileSystem.writeFileString(at("lib/part.ts"), "22");
+
+      const edited = yield* look;
+
+      yield* fileSystem.makeDirectory(at("node_modules/stripe"));
+
+      const installed = yield* look;
+
+      assert.deepStrictEqual(before.files, ["a.ts", "inside-a-file.ts"]);
+      assert.deepStrictEqual(same, before);
+      assert.notStrictEqual(edited.stamp, same.stamp);
+      assert.notStrictEqual(installed.stamp, edited.stamp);
     }),
   );
 });

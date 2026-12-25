@@ -7,7 +7,8 @@
     "./tool": "./src/tool.ts",
     "./carried": "./src/carried.ts",
     "./messages": "./src/messages.ts",
-    "./starters": "./src/starters.ts"
+    "./starters": "./src/starters.ts",
+    "./tool-file": "./src/tool-file.ts"
   },
   "scripts": {
     "check-types": "tsrs --noEmit"
