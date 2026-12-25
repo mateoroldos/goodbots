@@ -126,20 +126,47 @@ export const isUsable = (name: string) =>
 const canName = ({ name: source }: Interface, tool: string) =>
   source === ownTools ? isOwnToolName(tool) : tool.startsWith(toolPrefix(source));
 
-/** The first names of `tools`, as a server can list thousands. */
-const named = (tools: Array.NonEmptyReadonlyArray<Tool>) => {
+/** The first of `names`, each cut, as a server can list thousands and call them anything. */
+export const firstOf = (names: ReadonlyArray<string>) => {
   const most = 10;
 
-  const names = Array.join(
-    Array.map(Array.take(tools, most), ({ name }) => name),
+  const first = Array.join(
+    Array.map(Array.take(names, most), (name) => OutsideText.repeated(name.slice(0, 100))),
     ", ",
   );
 
-  return tools.length > most ? `${names} and ${tools.length - most} more` : names;
+  return names.length > most ? `${first} and ${names.length - most} more` : first;
 };
 
 /** The most tools of one source an agent is offered: each one's description is sent with every step. */
 const mostTools = 100;
+
+/**
+ * The most characters of one source's tools: about 60,000 tokens, half of a small model's window. A longer request
+ * would be refused, and every turn with it.
+ */
+const mostText = 200_000;
+
+const lengthOf = ({ name, description, parameters }: Tool) =>
+  name.length + description.length + JSON.stringify(parameters).length;
+
+/** Those of `tools` past the most of one source. One that is too long leaves its place to those after it. */
+const tooMany = (tools: ReadonlyArray<Tool>) => {
+  const left = new Set<Tool>();
+  let count = mostTools;
+  let room = mostText;
+
+  for (const tool of tools) {
+    if (count === 0 || lengthOf(tool) > room) {
+      left.add(tool);
+    } else {
+      count -= 1;
+      room -= lengthOf(tool);
+    }
+  }
+
+  return left;
+};
 
 /**
  * What each of `sources` gives now, each waited for five seconds, or for up to a minute while a tool in `awaited` is
@@ -208,10 +235,12 @@ export const listed = Effect.fn("ToolSource.listed")(function* (
 
   const given = yield* Effect.forEach(sources, asked, { concurrency: "unbounded" });
 
-  const names = Array.flatMap(given, ({ tools }) => Array.map(tools, ({ name }) => name));
+  const seen = new Set(taken);
+  const shared = new Set(taken);
 
-  const isShared = (name: string) =>
-    taken.has(name) || Array.countBy(names, (other) => other === name) > 1;
+  for (const { name } of Array.flatMap(given, ({ tools }) => tools)) {
+    (seen.has(name) ? shared : seen).add(name);
+  }
 
   const isNever = (tool: Tool) =>
     ToolRules.ruleOf(define(tool), { rules: undefined, install: rules, outside: false }).rule ===
@@ -219,29 +248,30 @@ export const listed = Effect.fn("ToolSource.listed")(function* (
 
   const all = Array.map(given, ({ source, tools, problems }): Listed => {
     const [usable, refused] = Array.partition(tools, (tool) =>
-      isUsable(tool.name) && !isShared(tool.name) ? Result.succeed(tool) : Result.fail(tool.name),
+      isUsable(tool.name) && !shared.has(tool.name) ? Result.succeed(tool) : Result.fail(tool.name),
     );
 
-    const over = Array.drop(
-      Array.filter(usable, (tool) => !isNever(tool)),
-      mostTools,
-    );
+    const over = tooMany(Array.filter(usable, (tool) => !isNever(tool)));
 
     return {
       source,
-      tools: Array.filter(usable, (tool) => !over.includes(tool)),
+      tools: Array.filter(usable, (tool) => !over.has(tool)),
       problems: [
         ...problems,
-        ...Array.map(Array.dedupe(refused), (name) => ({
-          source: source.name,
-          why: `Its tool ${OutsideText.repeated(name)} is left out: another tool has that name, or goodbots can't use it.`,
-          fix: "Give it a name of its own: up to 64 letters, digits, _ and -, and not a word goodbots needs, such as default.",
-        })),
-        ...(Array.isReadonlyArrayNonEmpty(over)
+        ...(refused.length > 0
           ? [
               {
                 source: source.name,
-                why: `goodbots offers ${mostTools} tools of one source at most. Left out: ${named(over)}.`,
+                why: `Left out: ${firstOf([...new Set(refused)])}. Each has the name of another tool, or one goodbots can't use.`,
+                fix: "Give each a name of its own: up to 64 letters, digits, _ and -, and not a word goodbots needs, such as default.",
+              },
+            ]
+          : []),
+        ...(over.size > 0
+          ? [
+              {
+                source: source.name,
+                why: `goodbots offers ${mostTools} tools of one source at most, and 200,000 characters of what they say. Left out: ${firstOf(Array.map([...over], ({ name }) => name))}.`,
                 fix: "To choose, set the ones you don't need to never under rules: in goodbots.yaml.",
               },
             ]
