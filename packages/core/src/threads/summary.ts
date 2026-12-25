@@ -223,25 +223,30 @@ export const plan = ({
   });
 };
 
-/** The summary a model wrote, trimmed, and what writing it cost, from the parts it streamed. */
+/**
+ * The summary a model wrote, trimmed, and what writing it cost, from the parts it streamed. No text when the model
+ * reached its limit first: what comes last would be missing, and nothing would say so.
+ */
 export const writtenOf = <Tools extends Record<string, Tool.Any>>(
   parts: ReadonlyArray<Response.StreamPart<Tools>>,
-) => ({
-  text: String.trim(
-    Array.join(
-      Array.filterMap(parts, (part) =>
-        part.type === "text-delta" ? Result.succeed(part.delta) : Result.failVoid,
-      ),
-      "",
+) => {
+  const finish = Array.findFirst(parts, (part) => part.type === "finish");
+  const isCut = Option.exists(finish, ({ reason }) => reason === "length");
+
+  const text = Array.join(
+    Array.filterMap(parts, (part) =>
+      part.type === "text-delta" ? Result.succeed(part.delta) : Result.failVoid,
     ),
-  ),
-  usage: Option.map(
-    Array.findFirst(parts, (part) => part.type === "finish"),
-    ({ usage }) => ({
+    "",
+  );
+
+  return {
+    text: isCut ? "" : String.trim(text),
+    usage: Option.map(finish, ({ usage }) => ({
       inputTokens: usage.inputTokens.total ?? 0,
       outputTokens: usage.outputTokens.total ?? 0,
-    }),
-  ),
-});
+    })),
+  };
+};
 
 export * as Summary from "./summary.ts";
