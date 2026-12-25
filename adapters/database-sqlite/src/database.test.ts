@@ -312,29 +312,6 @@ it.effect("decides an approval once when you approve and deny it at the same mom
   }).pipe(Effect.provide(database)),
 );
 
-it.effect.prop(
-  "returns a thread's messages oldest first, whatever order they arrive in",
-  [Schema.UniqueArray(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999 })))],
-  ([arrival]) =>
-    Effect.gen(function* () {
-      const projects = yield* ProjectStore.Service;
-      const threads = yield* ThreadStore.Service;
-
-      yield* projects.add(project, byYou(1));
-      yield* threads.add(older, byYou(2));
-      yield* threads.add(newer, byYou(3));
-      yield* threads.queue(queued, message(0, "Book Sofi."));
-
-      yield* Effect.forEach(arrival, (n) => threads.append(message(n, `Message ${n}`)));
-
-      assert.deepStrictEqual(yield* threads.history(older.id), [
-        message(0, "Book Sofi."),
-        ...Array.map(Array.sort(arrival, Number.Order), (n) => message(n, `Message ${n}`)),
-      ]);
-      assert.deepStrictEqual(yield* threads.history(newer.id), []);
-    }).pipe(Effect.provide(database)),
-);
-
 it.effect(
   "refuses a row that points to a row that doesn't exist, and won't open a database that has one",
   () =>
@@ -701,48 +678,84 @@ it.effect(
     }).pipe(Effect.provide(database)),
 );
 
-it.effect.prop(
-  "moves a turn only as its rules allow, and refuses the rest without changing it",
-  [Schema.Array(Event)],
-  ([events]) =>
-    Effect.gen(function* () {
-      const projects = yield* ProjectStore.Service;
-      const threads = yield* ThreadStore.Service;
+let runs = 0;
 
-      const yours = message(1, "Book Sofi.");
+/** A queued turn in a thread of its own, for one run of a property: the runs share a database, as opening one is slow. */
+const ownTurn = Effect.gen(function* () {
+  const threads = yield* ThreadStore.Service;
 
-      yield* projects.add(project, byYou(1));
-      yield* threads.add(older, byYou(2));
-      yield* threads.queue(queued, yours);
+  runs += 1;
+  // Room for a thousand ids in each run.
+  const first = runs * 1000;
 
-      let expected = queued.status;
+  const thread = Thread.make({ ...newer, id: ThreadId.fromUuid(uuid(first)) });
+  const turn = Turn.make({ ...queued, id: TurnId.fromUuid(uuid(first)), threadId: thread.id });
 
-      for (const event of events) {
-        const moved = yield* Effect.result(threads.advance(queued.id, event));
+  /** The nth message of the turn. */
+  const messageOf = (n: number) =>
+    Message.make({ ...message(first + n, `Message ${n}`), threadId: thread.id, turnId: turn.id });
 
-        const allowed = next(expected, event);
+  yield* threads.add(thread, byYou(first));
+  yield* threads.queue(turn, messageOf(0));
+
+  return { turn, messageOf };
+});
+
+it.layer(database)((it) => {
+  it.effect.prop(
+    "returns a thread's messages oldest first, whatever order they arrive in",
+    [Schema.UniqueArray(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999 })))],
+    ([arrival]) =>
+      Effect.gen(function* () {
+        const threads = yield* ThreadStore.Service;
+        const { turn, messageOf } = yield* ownTurn;
+
+        yield* Effect.forEach(arrival, (n) => threads.append(messageOf(n)));
 
         assert.deepStrictEqual(
-          Result.map(moved, ({ status }) => status),
-          Option.match(allowed, {
-            onNone: () =>
-              Result.fail(
-                new TurnConflict({ turnId: queued.id, status: expected, event: event._tag }),
-              ),
-            onSome: Result.succeed,
-          }),
+          yield* threads.history(turn.threadId),
+          Array.map([0, ...Array.sort(arrival, Number.Order)], messageOf),
         );
+      }),
+  );
 
-        expected = Option.getOrElse(allowed, () => expected);
-      }
+  it.effect.prop(
+    "moves a turn only as its rules allow, and refuses the rest without changing it",
+    [Schema.Array(Event)],
+    ([events]) =>
+      Effect.gen(function* () {
+        const threads = yield* ThreadStore.Service;
+        const { turn, messageOf } = yield* ownTurn;
 
-      const [stored] = yield* threads.turns(older.id);
+        let expected = turn.status;
 
-      assert.strictEqual(stored?.status, expected);
-      assert.deepStrictEqual(stored?.trigger, queued.trigger);
-      assert.deepStrictEqual(yield* threads.history(older.id), [yours]);
-    }).pipe(Effect.provide(database)),
-);
+        for (const event of events) {
+          const moved = yield* Effect.result(threads.advance(turn.id, event));
+
+          const allowed = next(expected, event);
+
+          assert.deepStrictEqual(
+            Result.map(moved, ({ status }) => status),
+            Option.match(allowed, {
+              onNone: () =>
+                Result.fail(
+                  new TurnConflict({ turnId: turn.id, status: expected, event: event._tag }),
+                ),
+              onSome: Result.succeed,
+            }),
+          );
+
+          expected = Option.getOrElse(allowed, () => expected);
+        }
+
+        const [stored] = yield* threads.turns(turn.threadId);
+
+        assert.strictEqual(stored?.status, expected);
+        assert.deepStrictEqual(stored?.trigger, turn.trigger);
+        assert.deepStrictEqual(yield* threads.history(turn.threadId), [messageOf(0)]);
+      }),
+  );
+});
 
 /** The nth memory of a test, in `projectId` or global. */
 const memoryOf = (n: number, text: string, projectId?: ProjectId) => {
