@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { Connection } from "./connection.ts";
 import { InstallRules } from "./rule.ts";
 import { Text } from "./text.ts";
 
@@ -17,6 +18,8 @@ export const Warning = Schema.Struct({
   message: Schema.String,
   /** Whether it may hold a rule goodbots can't tell, which makes the install's rules `unreadable`. */
   hidesRules: Schema.Boolean,
+  /** Whether a secret may be written there, as goodbots can't tell what it is. */
+  mayHoldSecret: Schema.Boolean,
 });
 
 export type Warning = typeof Warning.Type;
@@ -34,6 +37,8 @@ export const Settings = Schema.Struct({
   titleModel: Schema.optionalKey(Schema.Union([Schema.Literal("off"), Schema.NonEmptyArray(Text)])),
   /** The install's rule per tool, for every agent whose file has no line for that tool. */
   rules: InstallRules,
+  /** The services agents get tools from, in the order written. */
+  connections: Schema.Array(Connection),
   warnings: Schema.Array(Warning),
 });
 
