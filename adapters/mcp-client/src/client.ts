@@ -23,6 +23,7 @@ import type { McpClientError } from "effect/ai";
 import { McpClient, McpProtocol, McpSchema } from "effect/ai";
 import { ConnectionHttp } from "./connection-http.ts";
 import { ConnectionProgram } from "./connection-program.ts";
+import type { SavedSignIns } from "./saved-sign-ins.ts";
 import { toolName } from "./tool-name.ts";
 
 /** The protocol's versions in the order to try them: what most servers speak, then older, then the one without sessions. */
@@ -55,37 +56,22 @@ const reasonIn = ({ reason }: McpClientError.McpClientError) =>
     ? ConnectionHttp.reasonIn(reason.cause)
     : Option.none();
 
-/** What a server that answered `status` is telling, when it says who may use it. */
-const refusedBy = (reach: Reach, status: number) =>
-  status === 401 || status === 403
-    ? Option.some(
-        Predicate.isTagged(reach, "Web") && Predicate.isTagged(reach.signsIn, "Token")
-          ? Disconnected.cases.NeedsSecret.make({ name: reach.signsIn.name, why: "refused" })
-          : Disconnected.cases.NeedsSignIn.make({ why: "never" }),
-      )
-    : Option.none();
-
 /** Fails with why an error kept goodbots from starting with the server, or reading its tools. */
-const reasonOf =
-  (reach: Reach, whyGone: Effect.Effect<Disconnected>) => (error: McpClientError.McpClientError) =>
-    Effect.flip(
-      Option.match(reasonIn(error), {
-        onSome: Effect.succeed,
-        onNone: () =>
-          Match.value(error.reason).pipe(
-            Match.tag("HttpError", ({ status }) =>
-              Effect.succeed(
-                Option.getOrElse(refusedBy(reach, status), () =>
-                  Disconnected.cases.BadAnswer.make({ status }),
-                ),
-              ),
-            ),
-            Match.tag("TimeoutError", () => Effect.succeed(Disconnected.cases.NoAnswer.make({}))),
-            Match.tag("TransportError", "ClosedError", () => whyGone),
-            Match.orElse(() => Effect.succeed(Disconnected.cases.BadAnswer.make({}))),
+const reasonOf = (whyGone: Effect.Effect<Disconnected>) => (error: McpClientError.McpClientError) =>
+  Effect.flip(
+    Option.match(reasonIn(error), {
+      onSome: Effect.succeed,
+      onNone: () =>
+        Match.value(error.reason).pipe(
+          Match.tag("HttpError", ({ status }) =>
+            Effect.succeed(Disconnected.cases.BadAnswer.make({ status })),
           ),
-      }),
-    );
+          Match.tag("TimeoutError", () => Effect.succeed(Disconnected.cases.NoAnswer.make({}))),
+          Match.tag("TransportError", "ClosedError", () => whyGone),
+          Match.orElse(() => Effect.succeed(Disconnected.cases.BadAnswer.make({}))),
+        ),
+    }),
+  );
 
 /** Whether another version of the protocol may do better. */
 const isAboutVersion = ({ reason }: McpClientError.McpClientError) =>
@@ -180,6 +166,11 @@ const textOf = ({ content, structuredContent }: McpSchema.CallToolResult) => {
 /** The server forgot goodbots before it ran the call: a new client may send it again. */
 export class SessionEnded extends Schema.TaggedError<SessionEnded>()("Client.SessionEnded", {}) {}
 
+/** The service wants you to sign in before it runs a call, though it may list its tools to anyone. */
+export class SignInNeeded extends Schema.TaggedError<SignInNeeded>()("Client.SignInNeeded", {
+  why: Disconnected,
+}) {}
+
 const failed = (note: string, message = "") => new ToolSource.ToolFailed({ message, note });
 
 const unknown = (note: string, message = "") => new ToolSource.OutcomeUnknown({ message, note });
@@ -228,31 +219,35 @@ export interface Server {
   readonly call: (
     tool: Offered,
     params: ToolCallPart["params"],
-  ) => Effect.Effect<string, ToolSource.ToolFailed | ToolSource.OutcomeUnknown | SessionEnded>;
+  ) => Effect.Effect<
+    string,
+    ToolSource.ToolFailed | ToolSource.OutcomeUnknown | SessionEnded | SignInNeeded
+  >;
   /** Fails once there is no server to ask any more, as when a program ends. */
   readonly gone: Effect.Effect<never, Disconnected>;
 }
 
 /**
  * The server of the connection `id` at `reach`, until the caller's scope closes. It speaks the first version the server
- * takes, given `secrets`, those its line names.
+ * takes, given `secrets`, those its line names, and `signInAt`, the tokens of your sign-in at an address.
  */
 export const connect = Effect.fn("Client.connect")(function* (
   id: ConnectionId,
   reach: Reach,
   secrets: SecretText.Secrets,
   folders: Folders,
+  signInAt: (url: string) => SavedSignIns.Tokens,
 ) {
-  const { transport, whyGone, gone } = Predicate.isTagged(reach, "Web")
-    ? yield* ConnectionHttp.make(reach, secrets)
+  const { transport, known, whyGone, gone } = Predicate.isTagged(reach, "Web")
+    ? yield* ConnectionHttp.make(reach, secrets, signInAt(reach.url))
     : yield* ConnectionProgram.make(reach, secrets, folders.workspace);
 
-  const failing = reasonOf(reach, whyGone);
+  const failing = reasonOf(whyGone);
 
   /** What the server says, cut, and without the secrets it was given. */
   const clean = (text: string, most = mostText) => {
     const isCut = text.length > most;
-    const kept = SecretText.hidden(text.slice(0, most), secrets, { isCut });
+    const kept = SecretText.hidden(text.slice(0, most), known(), { isCut });
 
     return isCut ? `${kept}\n[Cut here: the whole is ${text.length} characters.]` : kept;
   };
@@ -329,9 +324,13 @@ export const connect = Effect.fn("Client.connect")(function* (
     const result = yield* client.callTool({ tool, arguments: params }, { timeout: toRun }).pipe(
       Effect.mapError((error) =>
         Option.match(reasonIn(error), {
-          onSome: (trouble) =>
+          onSome: (trouble) => {
+            if (Disconnected.guards.NeedsSignIn(trouble)) {
+              return new SignInNeeded({ why: trouble });
+            }
+
             // Some servers run a call and then answer it with a redirect.
-            Match.value(trouble).pipe(
+            return Match.value(trouble).pipe(
               Match.tag("Moved", () =>
                 unknown(
                   `${id} sent goodbots to another address.`,
@@ -340,7 +339,8 @@ export const connect = Effect.fn("Client.connect")(function* (
               ),
               Match.tag("BadAnswer", () => unknown(problemOf(id, trouble, folders.secrets).why)),
               Match.orElse(() => didNotRun(id, trouble, folders.secrets)),
-            ),
+            );
+          },
           onNone: () =>
             Match.value(error.reason).pipe(
               Match.tag("InputRequiredError", () =>
@@ -357,10 +357,7 @@ export const connect = Effect.fn("Client.connect")(function* (
                 // As after a redirect, only a refusal says that it didn't run.
                 status < 400 || status === 408 || status >= 500
                   ? unknown(`${id} answered ${status}.`)
-                  : Option.match(refusedBy(reach, status), {
-                      onNone: () => failed(`${id} answered ${status}.`, clean(description ?? "")),
-                      onSome: (trouble) => didNotRun(id, trouble, folders.secrets),
-                    }),
+                  : failed(`${id} answered ${status}.`, clean(description ?? "")),
               ),
               Match.tag("ClosedError", ({ sessionExpired }) =>
                 sessionExpired === true

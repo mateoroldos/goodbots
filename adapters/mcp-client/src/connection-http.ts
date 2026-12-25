@@ -8,6 +8,7 @@ import type { McpClientError } from "effect/ai";
 import { McpClient } from "effect/ai";
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { Reaching } from "./reaching.ts";
+import type { SavedSignIns } from "./saved-sign-ins.ts";
 
 /** Whether `token` can't be sent: a header holds no space or line break. */
 export const isMalformed = (token: Redacted.Redacted) => !/^[!-~]+$/.test(Redacted.value(token));
@@ -41,11 +42,12 @@ export const reasonIn = (cause: McpClientError.TransportError["cause"]) =>
 
 /**
  * How goodbots speaks with a server on the web, yours or anyone's, with the token of its line. A failure with a
- * `Disconnected` in it, other than `Moved` and `BadAnswer`, came before the request went out; any other may have come after.
+ * `Disconnected` in it, other than `Moved` and `BadAnswer`, means that the server ran nothing; after any other it may have.
  */
 export const make = Effect.fnUntraced(function* (
   { url, signsIn }: WebReach,
   secrets: SecretText.Secrets,
+  signIn: SavedSignIns.Tokens,
 ) {
   const reaching = yield* Reaching.make({ privateOk: true });
 
@@ -59,18 +61,65 @@ export const make = Effect.fnUntraced(function* (
     );
   }
 
-  /** `request` with the token of the connection's line. */
-  const signed = (request: HttpClientRequest.HttpClientRequest) =>
-    Option.match(token, {
-      onNone: () => request,
-      onSome: (token) => HttpClientRequest.bearerToken(request, Redacted.value(token)),
+  /** What is wrong when the server refuses the token of its line. */
+  const refusal = Predicate.isTagged(signsIn, "Token")
+    ? Option.some(Disconnected.cases.NeedsSecret.make({ name: signsIn.name, why: "refused" }))
+    : Option.none();
+
+  let used = Option.none<Redacted.Redacted>();
+
+  /** The secrets the server may repeat: those of its line, and the token of your sign-in it got last. */
+  const known = (): SecretText.Secrets =>
+    Option.match(used, {
+      onNone: () => secrets,
+      onSome: (token) => ({ "your sign-in": token, ...secrets }),
     });
 
+  const sent = Effect.fnUntraced(function* (request: HttpClientRequest.HttpClientRequest) {
+    const sendWith = (token: Redacted.Redacted) => {
+      used = Option.some(token);
+
+      return reaching(HttpClientRequest.bearerToken(request, Redacted.value(token)));
+    };
+
+    if (Option.isSome(refusal)) {
+      const response = yield* Option.match(token, {
+        onNone: () => reaching(request),
+        onSome: sendWith,
+      });
+
+      return [401, 403].includes(response.status) ? yield* Effect.fail(refusal.value) : response;
+    }
+
+    const access = yield* signIn.now;
+
+    const response = yield* Option.match(access, {
+      onNone: () => reaching(request),
+      onSome: sendWith,
+    });
+
+    // To a sign-in a 403 says that you may not, and signing in again changes nothing.
+    if (response.status !== 401) {
+      return response;
+    }
+
+    if (Option.isNone(access)) {
+      return yield* Effect.fail(Disconnected.cases.NeedsSignIn.make({ why: "never" }));
+    }
+
+    // Refused before it ran anything, so it may go once more.
+    const again = yield* sendWith(yield* signIn.after(access.value));
+
+    return again.status === 401
+      ? yield* Effect.fail(Disconnected.cases.NeedsSignIn.make({ why: "ended" }))
+      : again;
+  });
+
   const send = (request: HttpClientRequest.HttpClientRequest) =>
-    Effect.mapError(reaching(signed(request)), (why) =>
+    Effect.mapError(sent(request), (why) =>
       Predicate.isTagged(why, "Moved")
         ? Disconnected.cases.Moved.make({
-            to: OutsideText.repeated(SecretText.hidden(why.to, secrets, { isCut: false })).slice(
+            to: OutsideText.repeated(SecretText.hidden(why.to, known(), { isCut: false })).slice(
               0,
               300,
             ),
@@ -95,6 +144,7 @@ export const make = Effect.fnUntraced(function* (
   return {
     transport: (protocol: McpClient.Transport["protocol"]) =>
       McpClient.http({ url, protocol }).pipe(Effect.provideService(HttpClient.HttpClient, client)),
+    known,
     whyGone: Effect.succeed(Disconnected.cases.NoAnswer.make({})),
     /** Each request is a connection of its own, so there is none to lose. */
     gone: Effect.never,

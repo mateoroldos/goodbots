@@ -167,10 +167,12 @@ export const problemOf = (id: ConnectionId, why: Disconnected, folder: string): 
     BadAnswer: ({ status }) =>
       status !== undefined && status >= 500
         ? { why: `It answered ${status}.` }
-        : {
-            why: `It answered${status === undefined ? "" : ` ${status}`}, but not in a way goodbots can read as an MCP server.`,
-            fix: "Check that it leads to an MCP server.",
-          },
+        : status === 403
+          ? { why: "It doesn't let you use it: it answered 403." }
+          : {
+              why: `It answered${status === undefined ? "" : ` ${status}`}, but not in a way goodbots can read as an MCP server.`,
+              fix: "Check that it leads to an MCP server.",
+            },
     Moved: ({ to }) => ({
       why: `It sent goodbots on to ${to}.`,
       fix: "Change its address if you trust that one.",

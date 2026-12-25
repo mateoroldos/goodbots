@@ -6,6 +6,7 @@ import { Memories } from "@goodbots/core/memories";
 import { ModelCheck } from "@goodbots/core/model-check";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
+import { SignIns } from "@goodbots/core/sign-ins";
 import { Steps } from "@goodbots/core/steps";
 import { Toolbox } from "@goodbots/core/toolbox";
 import { ToolSource } from "@goodbots/core/tool-source";
@@ -48,6 +49,7 @@ const Activity = Layer.effect(ActivityLog.Service, Effect.service(ActivityLog.Se
 export const layer = Threads.layer.pipe(
   Layer.provide(Steps.layer),
   Layer.provideMerge(Toolbox.layer),
+  Layer.provideMerge(SignIns.layer),
   Layer.provideMerge(Approvals.layer),
   Layer.provideMerge(Projects.layer),
   Layer.provideMerge(Memories.layer),

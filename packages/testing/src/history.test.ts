@@ -9,32 +9,37 @@ import { Action, ActivityId, Actor, agentRestored } from "@goodbots/domain/activ
 import { AddressNotPublic, ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
 import type { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
-import { Array, Effect, Layer, Option, Ref, Stream } from "effect";
+import { Array, Effect, Layer, Option, Ref } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { AgentId } from "@goodbots/domain/agent";
-import { agentsOnly, noon, randal, randalOnly, uuid } from "./fixtures.ts";
+import { noConnections, agentsOnly, noon, randal, randalOnly, uuid } from "./fixtures.ts";
 
 const older = CommitId.make("1".repeat(40));
 const same = CommitId.make("2".repeat(40));
 const made = CommitId.make("3".repeat(40));
 
-/** Connections of which only `https://public.example` is public. */
-const publicOnly = Layer.succeed(Connections.Service, {
-  states: () => Effect.succeed([]),
-  checkPublic: (url) =>
-    url === "https://public.example/mcp" ? Effect.void : Effect.fail(new AddressNotPublic()),
-  follow: Stream.empty,
-});
+/** Connections of which only `https://public.example` is public, noting in `signedOut` whose sign-in is deleted. */
+const publicOnly = (signedOut = Ref.makeUnsafe<ReadonlyArray<ConnectionId>>([])) =>
+  Layer.succeed(Connections.Service, {
+    ...noConnections,
+    checkPublic: (url) =>
+      url === "https://public.example/mcp" ? Effect.void : Effect.fail(new AddressNotPublic()),
+    signOut: (id) => Ref.update(signedOut, Array.append(id)),
+  });
 
 /** History on a workspace that makes the version `made` for any restore but one to `same`, and notes who asked. */
-const historyNoting = (asked: Ref.Ref<ReadonlyArray<Attribution>>, agents = randalOnly) =>
+const historyNoting = (
+  asked: Ref.Ref<ReadonlyArray<Attribution>>,
+  agents = randalOnly,
+  signedOut?: Ref.Ref<ReadonlyArray<ConnectionId>>,
+) =>
   History.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
         layerWebCrypto,
         agents,
-        publicOnly,
+        publicOnly(signedOut),
         Layer.succeed(
           Versions.Service,
           Versions.Service.of({
@@ -189,29 +194,46 @@ it.effect(
   },
 );
 
-it.effect("records a connection you add, and refuses one that isn't public", () =>
-  Effect.gen(function* () {
-    const history = yield* History.Service;
-    const log = yield* ActivityLog.Service;
-    const connectionId = ConnectionId.make("notes");
+it.effect(
+  "records a connection you add or remove, without an older sign-in, if it is public",
+  () => {
+    const signedOut = Ref.makeUnsafe<ReadonlyArray<ConnectionId>>([]);
 
-    const add = (url: string) =>
-      history.addConnection(
-        connectionId,
-        Reach.cases.Web.make({ url, signsIn: SignsIn.cases.AsItAsks.make({}) }),
-        Actor.cases.You.make({}),
+    return Effect.gen(function* () {
+      const history = yield* History.Service;
+      const log = yield* ActivityLog.Service;
+      const connectionId = ConnectionId.make("notes");
+
+      const add = (url: string) =>
+        history.addConnection(
+          connectionId,
+          Reach.cases.Web.make({ url, signsIn: SignsIn.cases.AsItAsks.make({}) }),
+          Actor.cases.You.make({}),
+        );
+
+      const refused = yield* Effect.flip(add("https://router.example/mcp"));
+
+      yield* add("https://public.example/mcp");
+
+      assert.strictEqual(refused._tag, "AddressNotPublic");
+      assert.deepStrictEqual(yield* Ref.get(signedOut), [connectionId]);
+
+      yield* history.changeConnection(connectionId, "removed", Actor.cases.You.make({}));
+
+      assert.deepStrictEqual(yield* Ref.get(signedOut), [connectionId, connectionId]);
+      assert.deepStrictEqual(
+        Array.map(yield* log.latest(10), ({ action }) => action),
+        [
+          Action.cases.ConnectionChanged.make({ connectionId, change: "removed", version: made }),
+          Action.cases.ConnectionChanged.make({ connectionId, change: "added", version: made }),
+        ],
       );
-
-    const refused = yield* Effect.flip(add("https://router.example/mcp"));
-
-    yield* add("https://public.example/mcp");
-
-    assert.strictEqual(refused._tag, "AddressNotPublic");
-    assert.deepStrictEqual(
-      Array.map(yield* log.latest(10), ({ action }) => action),
-      [Action.cases.ConnectionChanged.make({ connectionId, change: "added", version: made })],
+    }).pipe(
+      Effect.provide(
+        historyNoting(Ref.makeUnsafe<ReadonlyArray<Attribution>>([]), randalOnly, signedOut),
+      ),
     );
-  }).pipe(Effect.provide(historyNoting(Ref.makeUnsafe<ReadonlyArray<Attribution>>([])))),
+  },
 );
 
 /** A restore the workspace holds as a version, whose activity the database may lack. */
@@ -238,7 +260,7 @@ it.effect(
               SqliteDatabase.layer({ filename: ":memory:" }),
               layerWebCrypto,
               randalOnly,
-              publicOnly,
+              publicOnly(),
               Layer.succeed(
                 Versions.Service,
                 Versions.Service.of({ ...Versions.none, recorded: Effect.succeed([unrecorded]) }),

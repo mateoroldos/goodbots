@@ -69,6 +69,8 @@ interface State {
   isForgetful: boolean;
   /** How many calls it refused for that. */
   forgotten: number;
+  /** Whether only a call needs you to be signed in, as at Gmail. */
+  isListOpen: boolean;
   /** What it answers to a request without its token, such as `Bearer scope="read"`. */
   challenge: string;
   /** What it answers to a GET, by path. A text is where it sends you instead. */
@@ -100,6 +102,7 @@ export const serve = (
     refused: 0,
     isForgetful: false,
     forgotten: 0,
+    isListOpen: false,
     challenge: "Bearer",
     documents: new Map(),
     others: [],
@@ -149,17 +152,22 @@ export const serve = (
           : Response.json(document);
       }
 
-      if (
-        (state.token !== undefined &&
-          request.headers.get("authorization") !== `Bearer ${state.token}`) ||
-        signIn?.knows(request.headers.get("authorization")) === false
-      ) {
+      const isKnown =
+        (state.token === undefined ||
+          request.headers.get("authorization") === `Bearer ${state.token}`) &&
+        signIn?.knows(request.headers.get("authorization")) !== false;
+
+      const refuse = () => {
         state.refused += 1;
 
         return new Response(null, {
           status: 401,
           headers: { "www-authenticate": state.challenge },
         });
+      };
+
+      if (!isKnown && !state.isListOpen) {
+        return refuse();
       }
 
       if (request.method === "DELETE") {
@@ -173,6 +181,10 @@ export const serve = (
       }
 
       const sent = decodeSent(await request.json());
+
+      if (!isKnown && sent.method === "tools/call") {
+        return refuse();
+      }
 
       if (state.status !== undefined && sent.method !== "tools/call") {
         return new Response(null, { status: state.status });

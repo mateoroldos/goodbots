@@ -1,3 +1,4 @@
+import type { Connections } from "@goodbots/core/connections";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
@@ -9,6 +10,7 @@ import { Web } from "@goodbots/core/web";
 import { noon, randal, uuid } from "@goodbots/database-sqlite/test-fixtures";
 import type { Agent } from "@goodbots/domain/agent";
 import { AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
+import { AddressNotPublic } from "@goodbots/domain/connection";
 import { Array, Effect, Layer, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
@@ -85,3 +87,14 @@ export const waitingLists = Stream.unwrap(
     return Stream.mapEffect(log.follow, () => pending);
   }),
 );
+
+/** Connections of an install that has none. */
+export const noConnections: Connections.Interface = {
+  states: () => Effect.succeed([]),
+  checkPublic: () => Effect.fail(new AddressNotPublic()),
+  isSignedIn: () => Effect.succeed(false),
+  signIn: () => Effect.die("No one signs in here."),
+  finishSignIn: () => Effect.die("No one signs in here."),
+  signOut: () => Effect.void,
+  follow: Stream.never,
+};
