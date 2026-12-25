@@ -17,7 +17,7 @@ import {
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import { Client } from "./client.ts";
-import { ConnectionHttp } from "./connection-http.ts";
+import { Reaching } from "./reaching.ts";
 import { StandInServer } from "./stand-in.ts";
 import { toolName } from "./tool-name.ts";
 
@@ -535,7 +535,7 @@ it.effect("tells a public address from one of your own network, without https, o
     ];
 
     const said = yield* Effect.forEach(urls, (url) =>
-      Effect.match(ConnectionHttp.checkPublic(url), {
+      Effect.match(Reaching.checkPublic(url), {
         onFailure: ({ _tag }) => _tag,
         onSuccess: () => "public",
       }),

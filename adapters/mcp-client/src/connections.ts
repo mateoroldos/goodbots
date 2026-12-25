@@ -28,7 +28,7 @@ import {
 } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Client } from "./client.ts";
-import { ConnectionHttp } from "./connection-http.ts";
+import { Reaching } from "./reaching.ts";
 
 /** How long a list is offered before it is read again. */
 const fresh = "10 minutes";
@@ -321,7 +321,7 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
       Connections.Service,
       Connections.Service.of({
         states,
-        checkPublic: ConnectionHttp.checkPublic,
+        checkPublic: Reaching.checkPublic,
         follow: SubscriptionRef.changes(tries),
       }),
     ),
