@@ -18,13 +18,24 @@ import {
   Record,
   Ref,
   Result,
+  Schedule,
   Schema,
+  SchemaIssue,
+  Stream,
   String,
   Struct,
 } from "effect";
 import { hash } from "node:crypto";
 import { constants, open } from "node:fs/promises";
-import { isAlias, isMap, isScalar, parse as parseYaml, parseDocument, stringify } from "yaml";
+import {
+  isAlias,
+  isMap,
+  isScalar,
+  parse as parseYaml,
+  parseDocument,
+  stringify,
+  YAMLError,
+} from "yaml";
 import type { ParsedNode } from "yaml";
 import { WorkspaceFace } from "./face.ts";
 
@@ -36,7 +47,7 @@ export interface Options {
 /** The history holds text: a larger file is left out of it, so the agent reader leaves it out too. */
 export const maxBytes = 1024 * 1024;
 
-/** Why the reader leaves a file in `agents/` out. */
+/** Why the reader leaves a file in `agents/` out: `why` is for you, on the page and in the log, and `cause` for the log. */
 class Skipped extends Schema.TaggedError<Skipped, { readonly brand: unique symbol }>()(
   "WorkspaceAgents.Skipped",
   { why: Schema.String, cause: Schema.optionalKey(Schema.Defect()) },
@@ -59,11 +70,9 @@ const readPlain = (target: string) =>
     Effect.tryPromise({
       try: () => open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK),
       catch: (cause) =>
-        new Skipped(
-          cause instanceof Error && "code" in cause && cause.code === "ELOOP"
-            ? { why: notPlain }
-            : { why: "it can't be read", cause },
-        ),
+        cause instanceof Error && "code" in cause && cause.code === "ELOOP"
+          ? new Skipped({ why: notPlain })
+          : new Skipped({ why: "opening it failed; goodbots may lack the permission", cause }),
     }),
     (handle) =>
       Effect.tryPromise({
@@ -86,7 +95,7 @@ const readPlain = (target: string) =>
             ? Option.some(buffer.toString("utf8", 0, length))
             : Option.none();
         },
-        catch: (cause) => new Skipped({ why: "it can't be read", cause }),
+        catch: (cause) => new Skipped({ why: "reading it failed", cause }),
       }),
     (handle) => Effect.promise(() => handle.close()),
   ).pipe(
@@ -133,6 +142,44 @@ const decodeFace = Schema.decodeUnknownEffect(
   Schema.Struct({ face: Schema.optionalKey(Schema.Unknown) }),
 );
 
+/** Why YAML can't read a front matter, by line. Its own words quote the lines around it, so they stay out of the log. */
+const notYaml = (cause: unknown) => {
+  if (!(cause instanceof YAMLError) || cause.linePos === undefined) {
+    return new Skipped({
+      why: "one of its pointers, such as *name, leads to nothing goodbots can read there",
+      cause,
+    });
+  }
+
+  // The front matter starts on the file's second line.
+  const line = cause.linePos[0].line + 1;
+
+  return new Skipped({
+    why:
+      cause.code === "DUPLICATE_KEY"
+        ? `its line ${line} has the same name as a line above it, or a pointer that could be the same`
+        : `YAML stops making sense at its line ${line}: look there, above it and just below for a tab, a wrong indent, or a missing quote, bracket or space after a colon`,
+  });
+};
+
+const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1();
+
+/** What a line goodbots can't use must hold. Without a name, no other line counts. */
+const wanted = new Map<unknown, string>([
+  ["model", "its model must be provider/model, or a list of them, with no space at either end"],
+  ["steps", "its steps must be a whole number, 1 or more"],
+  ["rules", "its rules must be one `Tool: rule` line per tool"],
+]);
+
+const misread = ({ issue }: Schema.SchemaError) => {
+  const [field, tool] = issuesOf(issue).issues[0]?.path ?? [];
+
+  return tool !== undefined && field === "rules"
+    ? `its rule for ${globalThis.String(tool)} must be allow, ask-after-outside, ask or never`
+    : (wanted.get(field) ??
+        "it needs a line name: with the agent's name, as text with no space at either end");
+};
+
 /**
  * `agents/<id>.md`: YAML front matter between `---` lines, with `name` and optionally `face`, `model`, `steps` and
  * `rules`, then the instructions. `faults` is what it says that goodbots doesn't know: a line, or part of its face. But
@@ -140,18 +187,31 @@ const decodeFace = Schema.decodeUnknownEffect(
  */
 const parse = (id: AgentId, content: string) =>
   Effect.gen(function* () {
-    const [, header = "", body = ""] = yield* Effect.fromOption(
-      Option.fromNullishOr(frontMatter.exec(content)),
-    );
+    const matched = frontMatter.exec(content);
+
+    if (matched === null) {
+      return yield* new Skipped({
+        why: "it must start with a line ---, then a line name: with the agent's name, then another line ---",
+      });
+    }
+
+    const [, header = "", body = ""] = matched;
 
     // Fails on a line written twice: reading only the last could drop a `never` without a word. A merge, `<<`, could
-    // too, and so could a block tagged `!!omap` or `!!set`: untagged, neither reads as rules.
-    const fields = yield* Effect.try(() =>
-      decodeValue(parseYaml(header, { resolveKnownTags: false, uniqueKeys: isSameKey })),
-    );
+    // too, and so could a block tagged `!!omap` or `!!set`: untagged, neither reads as rules. Fails too on a pointer to
+    // a block that holds it, which has no end to read to.
+    const fields = yield* Effect.try({
+      try: () => {
+        const read = decodeValue(
+          parseYaml(header, { resolveKnownTags: false, uniqueKeys: isSameKey, logLevel: "error" }),
+        );
 
-    // Fails on a pointer to a block that holds it, which has no end to read to.
-    yield* Effect.try(() => JSON.stringify(fields));
+        JSON.stringify(read);
+
+        return read;
+      },
+      catch: notYaml,
+    });
 
     const lines = Record.toEntries(yield* decodeLines(fields));
     const unknown = Array.filter(lines, ([name]) => !known.includes(name));
@@ -168,7 +228,7 @@ const parse = (id: AgentId, content: string) =>
       const [name] = misplaced.value;
 
       return yield* new Skipped({
-        why: `its line ${name} looks like it holds rules, and goodbots reads them only in the block rules:`,
+        why: `its line ${name} looks like it holds rules, and goodbots reads those only in the block named rules`,
       });
     }
 
@@ -190,7 +250,7 @@ const parse = (id: AgentId, content: string) =>
     Effect.mapError((cause) =>
       Predicate.isTagged(cause, "WorkspaceAgents.Skipped")
         ? cause
-        : new Skipped({ why: "it doesn't parse", cause }),
+        : new Skipped({ why: misread(cause), cause }),
     ),
   );
 
@@ -366,11 +426,18 @@ export const layer = (options: Options) =>
       const folder = path.join(options.folder, "agents");
       const logged = yield* Ref.make("");
 
+      const readFolder = read(options.folder).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
+
+      // Without a word in the log, which has these from `readAll`.
+      const broken = Effect.map(readFolder, ({ skipped }) =>
+        Array.map(skipped, ({ file, why }) => ({ file, why })),
+      );
+
       const readAll = Effect.gen(function* () {
-        const { agents, skipped } = yield* read(options.folder).pipe(
-          Effect.provideService(FileSystem.FileSystem, fileSystem),
-          Effect.provideService(Path.Path, path),
-        );
+        const { agents, skipped } = yield* readFolder;
 
         yield* Effect.forEach(skipped, ({ file, why, cause }) =>
           cause === undefined
@@ -474,6 +541,20 @@ export const layer = (options: Options) =>
           readAll,
           Array.map(({ agent }) => agent),
         ).pipe(Effect.withSpan("Agents.list")),
+        broken,
+        // Read again and again, as an edit by hand tells goodbots nothing. A read that fails changes nothing: pages
+        // follow this for more than files, and the next read of the agents says why.
+        followBroken: Stream.fromEffectSchedule(
+          Effect.catchDefect(Effect.asSome(broken), () => Effect.succeedNone),
+          Schedule.spaced("2 seconds"),
+        ).pipe(
+          Stream.mapAccum(Array.empty<Agents.Broken>, (last, read) => {
+            const now = Option.getOrElse(read, () => last);
+
+            return [now, [now]];
+          }),
+          Stream.changes,
+        ),
         get: (agentId) =>
           Effect.flatMap(readAll, (all) =>
             Effect.mapError(

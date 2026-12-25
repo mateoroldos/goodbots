@@ -2,7 +2,19 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
 import { AgentDraft, AgentId } from "@goodbots/domain/agent";
-import { Array, Effect, FileSystem, Layer, Logger, Path, Record, Schema, String } from "effect";
+import {
+  Array,
+  Effect,
+  FileSystem,
+  Layer,
+  Logger,
+  Option,
+  Path,
+  Record,
+  Schema,
+  Stream,
+  String,
+} from "effect";
 import { WorkspaceAgents } from "./agents.ts";
 
 const files: Record<string, string> = {
@@ -208,6 +220,77 @@ const withMia = <A, E>(
 
     return yield* run(file).pipe(Effect.provide(WorkspaceAgents.layer({ folder })));
   }).pipe(Effect.provide(BunServices.layer));
+
+it.effect.each([
+  {
+    text: "Hi.",
+    why: "it must start with a line ---, then a line name: with the agent's name, then another line ---",
+  },
+  {
+    text: "---\nname: [unclosed\n---\n",
+    why: "YAML stops making sense at its line 2: look there, above it and just below for a tab, a wrong indent, or a missing quote, bracket or space after a colon",
+  },
+  {
+    text: "---\nname: Mia\nname: Al\n---\n",
+    why: "its line 3 has the same name as a line above it, or a pointer that could be the same",
+  },
+  {
+    text: "---\nname: Mia\nface: &f\n  a: *f\n---\n",
+    why: "one of its pointers, such as *name, leads to nothing goodbots can read there",
+  },
+  {
+    text: "---\nname: 123\n---\n",
+    why: "it needs a line name: with the agent's name, as text with no space at either end",
+  },
+  {
+    text: "---\nname: Mia\nmodel: 4\n---\n",
+    why: "its model must be provider/model, or a list of them, with no space at either end",
+  },
+  { text: "---\nname: Mia\nsteps: 0\n---\n", why: "its steps must be a whole number, 1 or more" },
+  {
+    text: "---\nname: Mia\nrules: ask\n---\n",
+    why: "its rules must be one `Tool: rule` line per tool",
+  },
+  {
+    text: "---\nname: Mia\nrules:\n  Forget: secret\n---\n",
+    why: "its rule for Forget must be allow, ask-after-outside, ask or never",
+  },
+])("says what is wrong with a broken file, until it is fixed: $why", ({ text, why }) =>
+  withMia((file) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const { broken } = yield* Agents.Service;
+
+      yield* fileSystem.writeFileString(file, text);
+      const before = yield* broken;
+
+      yield* fileSystem.writeFileString(file, written);
+      const after = yield* broken;
+
+      assert.deepStrictEqual(before, [{ file: "agents/mia.md", why }]);
+      assert.deepStrictEqual(after, []);
+    }),
+  ),
+);
+
+it.effect("goes on following the broken files while their folder can't be read", () =>
+  withMia((file) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const { followBroken } = yield* Agents.Service;
+      const folder = file.replace("/mia.md", "");
+
+      yield* fileSystem.chmod(folder, 0o000);
+
+      const first = yield* Effect.ensuring(
+        Stream.runHead(followBroken),
+        Effect.orDie(fileSystem.chmod(folder, 0o700)),
+      );
+
+      assert.deepStrictEqual(first, Option.some([]));
+    }),
+  ),
+);
 
 it.effect.each([
   {

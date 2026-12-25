@@ -8,7 +8,7 @@ import type {
 } from "@goodbots/domain/agent";
 import type { RuleChange } from "@goodbots/domain/rule";
 import type { SaveRefused } from "@goodbots/domain/version";
-import type { Effect } from "effect";
+import type { Effect, Stream } from "effect";
 import { Context } from "effect";
 
 /** An agent with the instructions it follows, read from the workspace. */
@@ -23,9 +23,20 @@ export interface Opened extends Definition {
   readonly digest: string;
 }
 
+/** A file among the agents' that goodbots can't read as one, so no agent runs from it. */
+export interface Broken {
+  /** Where it is in the workspace, `agents/randal.md`. */
+  readonly file: string;
+  /** What is wrong with it, to follow "goodbots can't read it:". */
+  readonly why: string;
+}
+
 /** The agents you defined. Each read sees the workspace as it is now. */
 export interface Interface {
   readonly list: Effect.Effect<ReadonlyArray<Agent>>;
+  readonly broken: Effect.Effect<ReadonlyArray<Broken>>;
+  /** The same, now and each time that changes. */
+  readonly followBroken: Stream.Stream<ReadonlyArray<Broken>>;
   readonly get: (agentId: AgentId) => Effect.Effect<Definition, AgentNotFound>;
   /** Writes a new agent's file, and never over another. Run it through `Versions.save`, so it becomes a version. */
   readonly create: (agentId: AgentId, draft: AgentDraft) => Effect.Effect<void, AgentIdTaken>;

@@ -36,6 +36,8 @@ export const agentsOnly = (...agents: ReadonlyArray<Agent>) =>
     Layer.succeed(Agents.Service)(
       Agents.Service.of({
         list: Effect.succeed(agents),
+        broken: Effect.succeed([]),
+        followBroken: Stream.succeed([]),
         get: (agentId) =>
           Effect.fromOption(Array.findFirst(agents, ({ id }) => id === agentId)).pipe(
             Effect.map((agent) => ({ agent, instructions: "You plan trips." })),
