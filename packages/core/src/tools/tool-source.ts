@@ -44,7 +44,7 @@ export interface Tool {
   readonly parameters: JsonSchema.JsonSchema;
   /** Whether it only reads. */
   readonly readOnly: boolean;
-  /** Who its results come from, as the model is told: "Gmail". */
+  /** Who its results come from, as the model is told: `linear`, or `tools/send-invoice.ts`. */
   readonly from: string;
 }
 

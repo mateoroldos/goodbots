@@ -44,16 +44,22 @@ export type ListedAgent = Awaited<ReturnType<typeof listAgents>>["agents"][numbe
 
 /**
  * The tools a thread has for an agent, with what the install has set up: each with its rule, its own line in the
- * agent's file and the rule it has without it, the service that runs it, and what goodbots.yaml has to do with the
- * rule. `faults` says what goodbots can't tell in goodbots.yaml. Nothing when no agent has this id.
+ * agent's file and the rule it has without it, the service that runs it, what a source outside goodbots says of it, and
+ * what goodbots.yaml has to do with the rule. `faults` says what goodbots can't tell in goodbots.yaml. Nothing when no
+ * agent has this id.
  */
 export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
   CoreRuntime.run(
     Threads.Service.use((threads) => threads.tools(agentId)).pipe(
       Effect.map(({ tools, warnings }) => ({
-        tools: Array.map(tools, ({ name, service, rule, own, inherited, by }) => ({
+        tools: Array.map(tools, ({ name, service, source, rule, own, inherited, by }) => ({
           name,
           service,
+          source: source && {
+            name: source.name,
+            description: readable(source.description),
+            from: readable(source.from),
+          },
           rule,
           own,
           inherited,

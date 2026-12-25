@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { lineWords, settingsFaults, toolGroups } from "#lib/agents/tool-groups.ts";
+import { lineWords, settingsFaults, toolGroups, toolSources } from "#lib/agents/tool-groups.ts";
 
 type Tool = Parameters<typeof toolGroups>[0][number];
 
@@ -7,8 +7,13 @@ const tool = (name: string, tool: Partial<Tool> = {}): Tool => ({
   name,
   rule: "allow",
   service: undefined,
+  source: undefined,
   install: undefined,
   ...tool,
+});
+
+const from = (source: string, file = source) => ({
+  source: { name: source, description: "Does it.", from: file },
 });
 
 const said = (...tools: ReadonlyArray<Tool>) =>
@@ -32,6 +37,33 @@ it("says what an agent can use by what it touches, and names a tool it has no wo
     "Projects: Set the status",
     "Other: SendEmail with Gmail",
   ]);
+});
+
+it("puts the tools of each source outside goodbots together, with what is wrong there, yours first", () => {
+  const tools = [
+    tool("Remember"),
+    tool("linear__search", from("linear")),
+    tool("create-invoice", from("tools/", "tools/create-invoice.ts")),
+  ];
+
+  const problems = [
+    { source: "gmail" },
+    { source: "tools/", file: "tools/pays.ts" },
+    { source: "tools/" },
+  ];
+
+  expect(
+    toolSources(tools, problems).map(({ title, tools, problems }) => [
+      title,
+      tools.map(({ name }) => name),
+      problems.map(({ source, file }) => file ?? source),
+    ]),
+  ).toEqual([
+    ["Your tools", ["create-invoice"], ["tools/pays.ts", "tools/"]],
+    ["linear", ["linear__search"], []],
+    ["gmail", [], ["gmail"]],
+  ]);
+  expect(said(...tools)).toEqual(["Memory: Remember"]);
 });
 
 it("says that a page on a new site asks, unless every page does or none is read", () => {
