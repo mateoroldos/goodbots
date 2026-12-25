@@ -1,4 +1,5 @@
 import { Option, Record, Schema } from "effect";
+import { ConnectionId } from "./connection.ts";
 
 /**
  * What an agent may do with a tool: run it without asking, ask you once the thread has read text from outside goodbots,
@@ -11,7 +12,20 @@ export type Rule = typeof Rule.Type;
 /** The key of the line that covers every tool without one of its own. No tool takes this name. */
 export const defaultKey = "default";
 
-/** An agent's rules, by tool name, as its file writes them, and its `default`. */
+/** The key of the line that covers a connection's tools, `linear__*`, for one of them, such as `linear__create_issue`. */
+export const connectionKeyOf = (tool: string) => {
+  const end = tool.indexOf("__");
+
+  return end > 0 ? Option.some(`${tool.slice(0, end)}__*`) : Option.none();
+};
+
+const isConnectionId = Schema.is(ConnectionId);
+
+/** Whether `key` holds a `*` where goodbots can't tell which tools it covers: one stands only for a connection's, as in `linear__*`. */
+export const isUnclearKey = (key: string) =>
+  key.includes("*") && !(key.endsWith("__*") && isConnectionId(key.slice(0, -"__*".length)));
+
+/** An agent's rules, as its file writes them: by tool name, by connection as `linear__*`, and its `default`. */
 export const Rules = Schema.Record(Schema.String, Rule);
 
 export type Rules = typeof Rules.Type;
@@ -93,17 +107,21 @@ export interface Ruling {
 }
 
 /**
- * The line of `rules` that covers a tool, with its key: the tool's own, else the default. A default that asks covers
- * only a tool that changes something outside, so one careful line doesn't make every search ask.
+ * The line of `rules` that covers a tool, with its key: the tool's own, else its connection's, else the default. One
+ * for more than one tool that asks covers only a tool that changes something outside, so one careful line doesn't make
+ * every search ask.
  */
-const lineIn = (rules: Rules, { name, changes, serves }: Subject) =>
-  Option.map(Record.get(rules, name), (rule) => ({ key: name, rule })).pipe(
-    Option.orElse(() =>
-      Option.map(Record.get(rules, defaultKey), (rule) => ({ key: defaultKey, rule })).pipe(
-        Option.filter(({ rule }) => !serves && (changes || rule === "allow" || rule === "never")),
-      ),
-    ),
+const lineIn = (rules: Rules, { name, changes, serves }: Subject) => {
+  const lineOf = (key: string) => Option.map(Record.get(rules, key), (rule) => ({ key, rule }));
+
+  const covers = ({ rule }: { readonly rule: Rule }) =>
+    !serves && (changes || rule === "allow" || rule === "never");
+
+  return lineOf(name).pipe(
+    Option.orElse(() => Option.filter(Option.flatMap(connectionKeyOf(name), lineOf), covers)),
+    Option.orElse(() => Option.filter(lineOf(defaultKey), covers)),
   );
+};
 
 /**
  * The rule for `tool`, that of the line that covers it: the agent's own, else the install's, else `allow`. But an

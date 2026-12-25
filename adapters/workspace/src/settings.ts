@@ -1,8 +1,10 @@
 import { Settings } from "@goodbots/core/settings";
 import { ThreadTools } from "@goodbots/core/thread-tools";
+import { ToolSource } from "@goodbots/core/tool-source";
 import type { Connection } from "@goodbots/domain/connection";
+import { toolPrefix } from "@goodbots/domain/connection";
 import type { Settings as Install, Warning } from "@goodbots/domain/settings";
-import { defaultKey, Rule } from "@goodbots/domain/rule";
+import { defaultKey, isUnclearKey, Rule } from "@goodbots/domain/rule";
 import type { InstallRules } from "@goodbots/domain/rule";
 import { defaultModel, Model } from "@goodbots/domain/settings";
 import {
@@ -194,6 +196,8 @@ export const parse = (text: string) => {
     });
   };
 
+  const { connections, warnings: unread } = WorkspaceConnections.read(document, lines);
+
   // The first `rules` block as written: a pointer to another block isn't read, so it gets a warning rather than no
   // rules.
   const section = Option.getOrUndefined(
@@ -203,7 +207,7 @@ export const parse = (text: string) => {
   const pairs = isMap(section) ? section.items : [];
 
   // A line may hold any rule for any tool when it has a block or list in it, or a tool goodbots can't name, as a
-  // pointer, a merge of another block, or a rule where the tool should be.
+  // pointer, a merge of another block, a rule where the tool should be, or a `*` that stands for no connection's.
   const [ruleLines, unplaced] = Array.partition(pairs, ({ key, value }) => {
     const tool = isScalar(key) ? `${key.value}` : undefined;
     const line = isNode(key) && key.range ? lines.linePos(key.range[0]).line : undefined;
@@ -211,11 +215,13 @@ export const parse = (text: string) => {
     return tool === undefined ||
       tool === "<<" ||
       WorkspaceAgents.isRulesName(tool) ||
+      isUnclearKey(tool) ||
       isCollection(value)
       ? Result.fail<Warning>({
           field: tool === undefined ? "rules" : `rules.${tool}`,
           line,
-          message: "it must be one plain line for one tool, such as WebFetch: ask",
+          message:
+            "it must be one plain line for one tool, such as WebFetch: ask, or for one connection, such as linear__*: ask",
           hidesRules: true,
           mayHoldSecret: false,
         })
@@ -239,15 +245,30 @@ export const parse = (text: string) => {
       },
     );
 
-  // A default goodbots can't read may have been a `never` for every tool, and one that asks covers only some.
-  const isDefaultRead =
-    strictest(defaultKey) === "never" ||
-    !Array.some(ruleLines, ({ tool, rule }) => tool === defaultKey && Option.isNone(rule));
+  /** Whether a line for more than one tool can't be read: it may have been a `never` for them all. */
+  const isWideLost = ({ tool, rule }: (typeof ruleLines)[number]) =>
+    (tool === defaultKey || tool.endsWith("*")) &&
+    Option.isNone(rule) &&
+    strictest(tool) !== "never";
+
+  const isKnown = (tool: string) =>
+    tool === defaultKey ||
+    ThreadTools.allNames.has(tool) ||
+    Array.some(connections, ({ id }) => {
+      const prefix = toolPrefix(id);
+
+      // The service's own name for a tool may have characters goodbots changed: a line with one covers nothing.
+      return (
+        tool === `${prefix}*` ||
+        (tool.startsWith(prefix) && tool !== prefix && ToolSource.isUsable(tool))
+      );
+    });
 
   // A later format may name tools of its own so.
   const miscased = (tool: string) => (isLater ? Option.none() : WorkspaceAgents.knownAs(tool));
 
-  const faulty = Array.filterMap(ruleLines, ({ tool, rule, line }) => {
+  const faulty = Array.filterMap(ruleLines, (written) => {
+    const { tool, rule, line } = written;
     const known = miscased(tool);
 
     if (Option.isSome(known)) {
@@ -263,12 +284,7 @@ export const parse = (text: string) => {
     const isOnly = Array.filter(ruleLines, (other) => other.tool === tool).length === 1;
 
     // A later format may know more tools, and in a block with a line goodbots can't place, that line comes first.
-    if (
-      unplaced.length === 0 &&
-      !isLater &&
-      tool !== defaultKey &&
-      !ThreadTools.allNames.has(tool)
-    ) {
+    if (unplaced.length === 0 && !isLater && !isKnown(tool)) {
       return Result.succeed<Warning>({
         field: `rules.${tool}`,
         line,
@@ -282,7 +298,7 @@ export const parse = (text: string) => {
       return Result.failVoid;
     }
 
-    if (tool === defaultKey && !isDefaultRead && Option.isNone(rule)) {
+    if (isWideLost(written)) {
       return Result.succeed<Warning>({
         field: `rules.${tool}`,
         line,
@@ -388,8 +404,6 @@ export const parse = (text: string) => {
       },
     );
   });
-
-  const { connections, warnings: unread } = WorkspaceConnections.read(document, lines);
 
   // As you meet them reading down the file.
   const warnings = Array.sortWith(

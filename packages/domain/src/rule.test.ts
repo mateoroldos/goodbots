@@ -20,14 +20,16 @@ const table = {
   never: { marked: "never", clean: "never", coversAll: true },
 } as const satisfies Record<Rule, Outcome>;
 
-/** The lines of one file that matter to `Book`: its own and the default, each there or not. */
+/** The lines of one file that matter to the two tools: their own, the connection's and the default, each there or not. */
 const Lines = Schema.Struct({
   Book: Schema.optionalKey(Rule),
+  mail__send: Schema.optionalKey(Rule),
+  "mail__*": Schema.optionalKey(Rule),
   default: Schema.optionalKey(Rule),
 });
 
 const Tool = Schema.Struct({
-  name: Schema.Literal("Book"),
+  name: Schema.Literals(["Book", "mail__send"]),
   changes: Schema.Boolean,
   serves: Schema.Boolean,
 });
@@ -37,15 +39,22 @@ const Nth = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 30 }));
 
 /** The line of a file that covers `tool`, by the table. */
 const covering = (lines: typeof Lines.Type, tool: typeof Tool.Type) => {
-  if (lines.Book !== undefined) {
-    return { key: "Book", rule: lines.Book };
+  const own = lines[tool.name];
+
+  if (own !== undefined) {
+    return { key: tool.name, rule: own };
   }
 
-  const { default: rule } = lines;
+  const covers = (rule: Rule | undefined) =>
+    rule !== undefined && !tool.serves && (tool.changes || table[rule].coversAll);
 
-  return rule !== undefined && !tool.serves && (tool.changes || table[rule].coversAll)
-    ? { key: "default", rule }
-    : undefined;
+  const { "mail__*": connection, default: rest } = lines;
+
+  if (tool.name === "mail__send" && connection !== undefined && covers(connection)) {
+    return { key: "mail__*", rule: connection };
+  }
+
+  return rest !== undefined && covers(rest) ? { key: "default", rule: rest } : undefined;
 };
 
 it.prop(

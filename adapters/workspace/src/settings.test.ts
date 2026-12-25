@@ -168,6 +168,12 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       ],
     },
     {
+      case: "a rule for all of a connection's tools it can't read, which may have been never, as unreadable",
+      text: "rules:\n  linear__*: nevr\nconnections:\n  linear: https://mcp.linear.app/mcp\n",
+      rules: "unreadable",
+      warnings: [["rules.linear__*", 2]],
+    },
+    {
       case: "rules that aren't lines as unreadable",
       text: "rules: never\n",
       rules: "unreadable",
@@ -330,12 +336,9 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
     },
     {
       case: "a rule for a name no tool has, with a warning as it does nothing",
-      text: 'rules:\n  "*": ask\n  WebSearch: never\n  SendEmail: never\n',
-      rules: { "*": "ask", WebSearch: "never", SendEmail: "never" },
-      warnings: [
-        ["rules.*", 2],
-        ["rules.SendEmail", 4],
-      ],
+      text: "rules:\n  WebSearch: never\n  SendEmail: never\n",
+      rules: { WebSearch: "never", SendEmail: "never" },
+      warnings: [["rules.SendEmail", 3]],
     },
     {
       case: "a tool in another case as unreadable, as its rule covers nothing",
@@ -366,6 +369,26 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       text: "rules:\n  SendEmail: never\n  <<: ask\n",
       rules: "unreadable",
       warnings: [["rules.<<", 3]],
+    },
+    {
+      case: "a rule for a connection's tools, with a warning when there is no such connection or tool",
+      text: "connections:\n  linear: https://mcp.linear.app/mcp\nrules:\n  linear__*: ask\n  linear__create_issue: never\n  lniear__*: ask\n  linear__issues/create: never\n",
+      rules: {
+        "linear__*": "ask",
+        linear__create_issue: "never",
+        "lniear__*": "ask",
+        "linear__issues/create": "never",
+      },
+      warnings: [
+        ["rules.lniear__*", 6],
+        ["rules.linear__issues/create", 7],
+      ],
+    },
+    {
+      case: "a rule for a * that stands for no connection as unreadable",
+      text: "rules:\n  linear_*: never\n",
+      rules: "unreadable",
+      warnings: [["rules.linear_*", 2]],
     },
     { case: "no rules yet", text: "rules:\n", rules: {}, warnings: [] },
     {

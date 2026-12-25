@@ -99,12 +99,18 @@ const askedFor = (source: Interface, tooLate: Effect.Effect<void>) =>
     ),
   );
 
+/** The longest name every provider takes. */
+export const longestName = 64;
+
 /**
  * Whether every provider takes a tool of this name, going by the strictest, OpenAI: Anthropic takes 128 characters. The
  * line every rule file can have, and what any object answers to, such as `constructor`, name no tool.
  */
-const isUsable = (name: string) =>
-  /^[\w-]{1,64}$/.test(name) && name !== defaultKey && !(name in Object.prototype);
+export const isUsable = (name: string) =>
+  /^[\w-]+$/.test(name) &&
+  name.length <= longestName &&
+  name !== defaultKey &&
+  !(name in Object.prototype);
 
 /** The most tools of one source an agent is offered: each one's description is sent with every step. */
 const mostTools = 100;
