@@ -1,5 +1,6 @@
 import {
   Address,
+  ClientId,
   ConnectionId,
   namesSecret,
   SecretName,
@@ -19,6 +20,9 @@ import { Yaml } from "./yaml.ts";
 const Lines = Schema.Struct({
   url: Schema.optionalKey(Address),
   token: Schema.optionalKey(SecretName),
+  client: Schema.optionalKey(
+    Schema.Struct({ id: ClientId, secret: Schema.optionalKey(SecretName) }),
+  ),
   command: Schema.optionalKey(Schema.NonEmptyArray(Schema.NonEmptyString)),
   env: Schema.optionalKey(Schema.Array(SecretName)),
   enabled: Schema.optionalKey(Schema.Boolean),
@@ -65,6 +69,8 @@ const mustBe: Record<keyof typeof Lines.fields, string> = {
   url: "`url` must be a web address such as https://mcp.linear.app/mcp, with no password or key in it",
   token:
     "`token` must be the name a secret is saved under, such as LINEAR_TOKEN, never the token itself",
+  client:
+    "`client` must hold the `id` a service gave the app you registered there, and the name its `secret` is saved under, such as GOOGLE_CLIENT_SECRET, never the secret itself",
   command: "`command` must be a list, a program and what follows it, such as [bunx, some-server]",
   env: "`env` must list the names secrets are saved under, such as [FILES_KEY], never the secrets themselves",
   enabled: "`enabled` must be true or false",
@@ -98,9 +104,11 @@ const connectionOf = (
     );
   }
 
-  const { url, token, command, env, enabled = true } = lines.value;
+  const { url, token, client, command, env, enabled = true } = lines.value;
 
-  if (Array.some([...Array.fromNullishOr(token), ...(env ?? [])], isOwnKey)) {
+  const names = [...Array.fromNullishOr(token ?? client?.secret), ...(env ?? [])];
+
+  if (Array.some(names, isOwnKey)) {
     return Result.fail(
       "it names a key goodbots itself uses, which no connection gets: save the service's own under a name such as LINEAR_TOKEN",
     );
@@ -113,7 +121,7 @@ const connectionOf = (
   }
 
   if (command !== undefined) {
-    return url === undefined && token === undefined
+    return url === undefined && token === undefined && client === undefined
       ? Result.succeed({ enabled, reach: Reach.cases.Program.make({ command, env: env ?? [] }) })
       : Result.fail("a `command` takes only `env` and `enabled`");
   }
@@ -126,15 +134,24 @@ const connectionOf = (
     return Result.fail("`env` is only for a `command`");
   }
 
-  const signsIn =
+  if (token !== undefined && client !== undefined) {
+    return Result.fail("it takes a `token` or a `client`, not both");
+  }
+
+  const web = (signsIn: SignsIn) =>
+    Result.succeed({ enabled, reach: Reach.cases.Web.make({ url, signsIn }) });
+
+  if (client !== undefined) {
+    return web(SignsIn.cases.Client.make(client));
+  }
+
+  return web(
     token === undefined
       ? SignsIn.cases.AsItAsks.make({})
-      : SignsIn.cases.Token.make({ name: token });
-
-  return Result.succeed({ enabled, reach: Reach.cases.Web.make({ url, signsIn }) });
+      : SignsIn.cases.Token.make({ name: token }),
+  );
 };
 
-/** A warning about connections. None goodbots can't read is repeated, as a secret may be there. */
 /**
  * Whether a line goodbots refuses may be a rule in the wrong place, as a block of them indented by mistake. Looking
  * through a value that can't be read, or that holds itself, throws: it may hold one too.
@@ -193,6 +210,7 @@ export const read = (document: Document.Parsed, lines: LineCounter): Connections
     const start = isNode(key) && key.range ? key.range[0] : 0;
     const end = isNode(value) && value.range ? value.range[1] : start;
 
+    /** What goodbots can't read is never repeated, as a secret may be there. */
     const refused = (message: string, field: string) =>
       Result.succeed<Warning>({
         field,

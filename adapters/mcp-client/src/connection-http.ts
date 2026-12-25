@@ -93,6 +93,11 @@ export const make = Effect.fnUntraced(function* (
 
     const access = yield* signIn.now;
 
+    // Gmail lists its tools to anyone, so its answer wouldn't say that you have to sign in.
+    if (Option.isNone(access) && Predicate.isTagged(signsIn, "Client")) {
+      return yield* Effect.fail(Disconnected.cases.NeedsSignIn.make({ why: "never" }));
+    }
+
     const response = yield* Option.match(access, {
       onNone: () => reaching(request),
       onSome: sendWith,

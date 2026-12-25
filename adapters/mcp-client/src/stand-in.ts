@@ -139,6 +139,7 @@ export const serve = (
 
       const signedIn = await signIn?.answer({
         url: request.url,
+        headers: request.headers,
         text: () => request.text(),
       });
 

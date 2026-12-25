@@ -26,6 +26,8 @@ const refusing = (error: string) => Response.json({ error }, { status: 400 });
  */
 export const make = (origin: string, resource: string) => {
   const clients = new Map<string, ReadonlyArray<string>>();
+  /** The clients that have to give a secret, and how: in a header or among the fields. */
+  const secrets = new Map<string, { readonly secret: string; readonly isInHeader: boolean }>();
   const codes = new Map<string, Allowed>();
   const access = new Set<string>();
   const renewals = new Map<string, string>();
@@ -88,8 +90,28 @@ export const make = (origin: string, resource: string) => {
     return back.href;
   };
 
-  const token = (form: URLSearchParams) => {
-    const client = form.get("client_id") ?? "";
+  /** Who asks, when it shows that it is. */
+  const clientOf = (form: URLSearchParams, authorization: string | null) => {
+    const [id = "", secret] = Buffer.from(authorization?.replace(/^Basic /, "") ?? "", "base64")
+      .toString()
+      .split(":")
+      .map(decodeURIComponent);
+
+    const client = form.get("client_id") ?? id;
+    const wanted = secrets.get(client);
+
+    return wanted === undefined ||
+      wanted.secret === (wanted.isInHeader ? secret : form.get("client_secret"))
+      ? client
+      : undefined;
+  };
+
+  const token = (form: URLSearchParams, authorization: string | null) => {
+    const client = clientOf(form, authorization);
+
+    if (client === undefined) {
+      return refusing("invalid_client");
+    }
 
     if (form.get("grant_type") === "refresh_token") {
       const renewal = form.get("refresh_token") ?? "";
@@ -120,22 +142,24 @@ export const make = (origin: string, resource: string) => {
       : refusing("invalid_grant");
   };
 
+  const methods: ReadonlyArray<string> = ["none"];
+
+  const server = {
+    issuer: origin,
+    authorization_endpoint: `${origin}/authorize`,
+    token_endpoint: `${origin}/token`,
+    registration_endpoint: `${origin}/register`,
+    code_challenge_methods_supported: ["S256"],
+    authorization_response_iss_parameter_supported: true,
+    token_endpoint_auth_methods_supported: methods,
+  };
+
   const documents: ReadonlyArray<readonly [string, Schema.Json]> = [
     [
       "/.well-known/oauth-protected-resource/mcp",
       { resource, authorization_servers: [origin], scopes_supported: ["read", "write"] },
     ],
-    [
-      "/.well-known/oauth-authorization-server",
-      {
-        issuer: origin,
-        authorization_endpoint: `${origin}/authorize`,
-        token_endpoint: `${origin}/token`,
-        registration_endpoint: `${origin}/register`,
-        code_challenge_methods_supported: ["S256"],
-        authorization_response_iss_parameter_supported: true,
-      },
-    ],
+    ["/.well-known/oauth-authorization-server", server],
   ];
 
   return Object.assign(state, {
@@ -143,11 +167,21 @@ export const make = (origin: string, resource: string) => {
     access,
     renewals,
     answerTo,
+    /** Knows `id` as an app you registered yourself, and says that it takes secrets as `methods`. */
+    allow: (id: string, secret: string, returnTo: string, methods: ReadonlyArray<string>) => {
+      clients.set(id, [returnTo]);
+      secrets.set(id, { secret, isInHeader: methods.includes("client_secret_basic") });
+      server.token_endpoint_auth_methods_supported = methods;
+    },
     /** Whether `authorization` holds an access it gave and still takes. */
     knows: (authorization: string | null) =>
       access.has(authorization?.replace(/^Bearer /, "") ?? ""),
     /** What it answers to `request`, or nothing when the request isn't about signing in. */
-    answer: async (request: { readonly url: string; readonly text: () => Promise<string> }) => {
+    answer: async (request: {
+      readonly url: string;
+      readonly headers: { readonly get: (name: string) => string | null };
+      readonly text: () => Promise<string>;
+    }) => {
       const { pathname } = new URL(request.url);
 
       if (pathname === "/register") {
@@ -163,7 +197,7 @@ export const make = (origin: string, resource: string) => {
 
         return state.down
           ? new Response(null, { status: 503 })
-          : token(new URLSearchParams(await request.text()));
+          : token(new URLSearchParams(await request.text()), request.headers.get("authorization"));
       }
 
       if (pathname === "/authorize") {
