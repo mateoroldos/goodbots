@@ -1,5 +1,6 @@
 import { Settings } from "@goodbots/core/settings";
 import { ThreadTools } from "@goodbots/core/thread-tools";
+import type { Connection } from "@goodbots/domain/connection";
 import type { Settings as Install, Warning } from "@goodbots/domain/settings";
 import { defaultKey, Rule } from "@goodbots/domain/rule";
 import type { InstallRules } from "@goodbots/domain/rule";
@@ -10,6 +11,7 @@ import {
   FileSystem,
   Layer,
   Option,
+  Order,
   Path,
   Record,
   Ref,
@@ -20,6 +22,7 @@ import {
 import type { ErrorCode } from "yaml";
 import { isCollection, isMap, isNode, isScalar, LineCounter, parseDocument } from "yaml";
 import { WorkspaceAgents } from "./agents.ts";
+import { WorkspaceConnections } from "./connections.ts";
 import { SettingsFormat } from "./settings-format.ts";
 import { Yaml } from "./yaml.ts";
 
@@ -49,6 +52,7 @@ const nothing = {
   model: Option.none<Array.NonEmptyReadonlyArray<string>>(),
   isModelOpen: true,
   rules: noRules,
+  connections: Array.empty<Connection>(),
 };
 
 /** The parser's errors whose words can quote the file, which may hold a secret. */
@@ -60,6 +64,9 @@ const quoting: ReadonlySet<ErrorCode> = new Set([
   "UNEXPECTED_TOKEN",
 ]);
 
+/** Whether a setting's name can be repeated: words, as goodbots' own are. A secret written there has more in it. */
+const isPlain = (name: string) => /^(?=.{1,24}$)[A-Za-z][a-z]*(?:[A-Z][a-z]+)*$/.test(name);
+
 const loosest: Rule = "allow";
 
 /** From the loosest rule to the strictest. */
@@ -69,12 +76,18 @@ const strictness = Rule.literals;
  * The file as a whole is at fault, so every setting takes its default; but its rules are unreadable, not none, since
  * a `never` may be in the text goodbots can't read.
  */
-const unusable = (message: string, line?: number) => ({
+const unusable = (
+  message: string,
+  {
+    line,
+    mayHoldSecret = false,
+  }: { readonly line?: number; readonly mayHoldSecret?: boolean } = {},
+) => ({
   ...nothing,
   isModelOpen: false,
   rules: unreadable,
   warnings: [
-    { field: undefined, line, message, hidesRules: true },
+    { field: undefined, line, message, hidesRules: true, mayHoldSecret },
   ] satisfies ReadonlyArray<Warning>,
 });
 
@@ -82,24 +95,26 @@ const unusable = (message: string, line?: number) => ({
  * What `text` sets, field by field, and what is wrong with it. A field goodbots can't use is left out, so it takes
  * its default; text that isn't YAML sets nothing. Of a setting written twice, the first applies.
  */
-const parse = (text: string) => {
+export const parse = (text: string) => {
   const lines = new LineCounter();
 
   const document = parseDocument(text, {
     lineCounter: lines,
-    uniqueKeys: false,
     // A merge tagged `!!merge` has a symbol for a name. Untagged, it is a name like any other.
     resolveKnownTags: false,
     // A pretty one quotes the file over several lines.
     prettyErrors: false,
+    // Its warnings, which it prints itself, quote the file.
+    logLevel: "error",
   });
 
-  const [broken] = document.errors;
+  // What is written twice has a warning of its own.
+  const broken = document.errors.find(({ code }) => code !== "DUPLICATE_KEY");
 
   if (broken !== undefined) {
     return unusable(
       `it isn't YAML, so every setting takes its default${quoting.has(broken.code) ? "" : `: ${broken.message}`}`,
-      lines.linePos(broken.pos[0]).line,
+      { line: lines.linePos(broken.pos[0]).line, mayHoldSecret: true },
     );
   }
 
@@ -113,7 +128,7 @@ const parse = (text: string) => {
   }
 
   if (!isMap(document.contents)) {
-    return unusable("it must hold settings as `name: value` lines");
+    return unusable("it must hold settings as `name: value` lines", { mayHoldSecret: true });
   }
 
   const fields = Array.filterMap(document.contents.items, ({ key, value }) =>
@@ -143,6 +158,7 @@ const parse = (text: string) => {
             ? "a setting whose name isn't plain text is ignored"
             : "a setting whose name isn't plain text may be a rule",
           hidesRules: !isLater,
+          mayHoldSecret: !isLater,
         }),
   );
 
@@ -155,7 +171,8 @@ const parse = (text: string) => {
     const looksLike =
       "it looks like it holds rules, and goodbots reads them only in the rules: block";
 
-    if (isLater) {
+    // A connection can have the name of a rule, and a word of its command can be one.
+    if (isLater || name === "connections") {
       return Option.none();
     }
 
@@ -200,6 +217,7 @@ const parse = (text: string) => {
           line,
           message: "it must be one plain line for one tool, such as WebFetch: ask",
           hidesRules: true,
+          mayHoldSecret: false,
         })
       : Result.succeed({
           tool,
@@ -238,6 +256,7 @@ const parse = (text: string) => {
         line,
         message: `it must be written ${known.value}`,
         hidesRules: true,
+        mayHoldSecret: false,
       });
     }
 
@@ -255,6 +274,7 @@ const parse = (text: string) => {
         line,
         message: WorkspaceAgents.noTool,
         hidesRules: false,
+        mayHoldSecret: false,
       });
     }
 
@@ -268,6 +288,7 @@ const parse = (text: string) => {
         line,
         message: "it must be allow, ask-after-outside, ask or never",
         hidesRules: true,
+        mayHoldSecret: false,
       });
     }
 
@@ -278,6 +299,7 @@ const parse = (text: string) => {
         ? "it is written twice, so the strictest line applies"
         : "it must be allow, ask-after-outside, ask or never, so it counts as ask",
       hidesRules: false,
+      mayHoldSecret: false,
     });
   });
 
@@ -298,6 +320,11 @@ const parse = (text: string) => {
 
   const problemWith = (field: (typeof fields)[number]) => {
     const { name, value } = field;
+
+    // `WorkspaceConnections` says what is wrong there.
+    if (name === "connections") {
+      return Option.none();
+    }
 
     if (Option.exists(firstOf(name), (first) => first !== field)) {
       return Option.some("it is set twice: the first one applies");
@@ -330,6 +357,7 @@ const parse = (text: string) => {
           : undefined,
       // `hiddenIn` says what is wrong with a block of rules.
       rules: () => undefined,
+      connections: () => undefined,
     };
 
     if (SettingsFormat.isName(name)) {
@@ -342,22 +370,33 @@ const parse = (text: string) => {
   const wrong = Array.filterMap(fields, (field) => {
     const hidden = hiddenIn(field);
 
+    // A secret can be there, such as a connection written too far left, and its name can be one.
+    const isUnknown = !isLater && !SettingsFormat.isName(field.name);
+
     return Option.match(
       Option.orElse(hidden, () => problemWith(field)),
       {
         onNone: () => Result.failVoid,
         onSome: (message): Result.Result<Warning, void> =>
           Result.succeed({
-            field: field.name,
+            field: isUnknown && !isPlain(field.name) ? undefined : field.name,
             line: field.line,
             message,
             hidesRules: Option.isSome(hidden),
+            mayHoldSecret: isUnknown,
           }),
       },
     );
   });
 
-  const warnings = [...wrong, ...unnamed, ...unplaced, ...faulty];
+  const { connections, warnings: unread } = WorkspaceConnections.read(document, lines);
+
+  // As you meet them reading down the file.
+  const warnings = Array.sortWith(
+    [...wrong, ...unnamed, ...unplaced, ...faulty, ...unread],
+    ({ line = 0 }) => line,
+    Order.Number,
+  );
 
   const model = Option.flatMap(firstOf("model"), ({ value }) => Option.flatMap(value, decodeModel));
 
@@ -372,6 +411,7 @@ const parse = (text: string) => {
         titleModel: written === "off" || !String.isString(written) ? written : Array.of(written),
       }),
     }),
+    connections,
     isModelOpen: Option.isNone(firstOf("model")),
     model: Option.map(model, (names) => (String.isString(names) ? Array.of(names) : names)),
     rules: Array.some(warnings, ({ hidesRules }) => hidesRules)
@@ -417,8 +457,8 @@ export const layer = (options: Options) =>
         const lines = Array.join(
           Array.map(
             warnings,
-            ({ field, line, message, hidesRules }) =>
-              `${file}${line === undefined ? "" : ` line ${line}`}${field === undefined ? "" : `, ${field}`}: ${message}${hidesRules ? ". Every tool asks until it is fixed." : ""}`,
+            ({ field, line, message, hidesRules, mayHoldSecret }) =>
+              `${file}${line === undefined ? "" : ` line ${line}`}${field === undefined ? "" : `, ${field}`}: ${message}${hidesRules ? ". Every tool asks until it is fixed." : ""}${mayHoldSecret ? ". If a secret is there, take it out and make a new one." : ""}`,
           ),
           "\n",
         );

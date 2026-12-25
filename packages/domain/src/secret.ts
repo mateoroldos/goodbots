@@ -12,10 +12,21 @@ const quoted = (text: string) =>
 export const saveCommand = (folder: string, name: string) =>
   `sh -c 'umask 077; mkdir -p "$1"; cat > "$1/$2"' sh ${quoted(folder)} ${name}`;
 
+const ownKeys = new Set([
+  "ANTHROPIC_API_KEY",
+  "OPENROUTER_API_KEY",
+  "OPENAI_API_KEY",
+  "EXA_API_KEY",
+  "BRAVE_API_KEY",
+]);
+
+/** Whether `name` is a secret goodbots itself uses. No connection and no tool gets one: it would leave with the call. */
+export const isOwnKey = (name: string) => name.startsWith("GOODBOTS_") || ownKeys.has(name);
+
 /** Why goodbots can't use the secret `name`. */
 export const SecretFault = Schema.Struct({
   name: Schema.String,
-  why: Schema.Literals(["missing", "unreadable", "malformed", "refused"]),
+  why: Schema.Literals(["missing", "reserved", "unreadable", "malformed", "refused"]),
 });
 
 export type SecretFault = typeof SecretFault.Type;
@@ -26,6 +37,10 @@ export const secretProblem = ({ name, why }: SecretFault, folder: string): Sourc
 
   return {
     missing: { why: `It needs ${name}, and goodbots can't find it.`, fix: `To save it, ${save}` },
+    reserved: {
+      why: `${name} is a key goodbots itself uses, so nothing else gets it.`,
+      fix: "Save the one it needs under a name of its own, such as LINEAR_TOKEN, and write that name in its place.",
+    },
     unreadable: {
       why: `It needs ${name}, and goodbots can't read ${folder}/${name}.`,
       fix: "Let the user goodbots runs as read that file.",

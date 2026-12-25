@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Settings } from "@goodbots/core/settings";
-import { Effect, FileSystem, Logger, String } from "effect";
+import { Array, Effect, FileSystem, Logger, String } from "effect";
 import { WorkspaceSettings } from "./settings.ts";
 
 /** A workspace folder whose `goodbots.yaml` holds `text`. */
@@ -562,8 +562,70 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
 
         assert.deepStrictEqual(logged.flat(), [
           "goodbots.yaml line 1, model: it must be provider/model, or a list of them, so the default applies",
-          "goodbots.yaml line 1, model: it must be provider/model, or a list of them, so the default applies\ngoodbots.yaml line 2, modle: goodbots doesn't know this setting",
+          "goodbots.yaml line 1, model: it must be provider/model, or a list of them, so the default applies\ngoodbots.yaml line 2, modle: goodbots doesn't know this setting. If a secret is there, take it out and make a new one.",
         ]);
+      }),
+  );
+
+  it.effect.each([
+    {
+      given: "cut short",
+      text: "connections:\n  a: { url: https://a.example, token: TOKEN\nmodel: a/b\n",
+    },
+    { given: "out of place", text: 'connections:\n  a: { token: "x" "TOKEN" }\n' },
+  ])("never repeats a token in text that isn't YAML: one $given", ({ text }) =>
+    Effect.gen(function* () {
+      const token = "sk-placeholder-not-a-key";
+      const { warnings } = yield* settingsOf(yield* folderWith(text.replace("TOKEN", token)));
+
+      assert.strictEqual(warnings.length, 1);
+      assert.notInclude(warnings.map(({ message }) => message).join("\n"), token);
+    }),
+  );
+
+  it.effect(
+    "keeps its rules whatever words a connection holds, and loses them to a refused line with a rule in it or a name it can't read",
+    () =>
+      Effect.gen(function* () {
+        const rules = "rules: { WebFetch: never }\n";
+
+        const named = yield* settingsOf(
+          yield* folderWith(
+            `${rules}connections:\n  ask: { command: [run, allow, never] }\n  b: { url: https://b.example, tokn: B_TOKEN }\n`,
+          ),
+        );
+
+        const indented = yield* settingsOf(
+          yield* folderWith(
+            "connections:\n  a: https://a.example\n  rules:\n    WebFetch: never\n",
+          ),
+        );
+
+        const among = yield* settingsOf(
+          yield* folderWith(`${rules}connections:\n  SendEmail: never\n`),
+        );
+
+        const listed = yield* settingsOf(yield* folderWith("connections:\n  - WebFetch: never\n"));
+
+        const unnamed = yield* settingsOf(yield* folderWith(`${rules}? [a]\n: ask\n`));
+
+        assert.deepStrictEqual(
+          Array.map([named, indented, among, listed, unnamed], ({ rules, warnings }) => [
+            rules,
+            Array.map(warnings, ({ line, hidesRules, mayHoldSecret }) => [
+              line,
+              hidesRules,
+              mayHoldSecret,
+            ]),
+          ]),
+          [
+            [{ WebFetch: "never" }, [[4, false, true]]],
+            ["unreadable", [[3, true, true]]],
+            ["unreadable", [[3, true, true]]],
+            ["unreadable", [[1, true, true]]],
+            ["unreadable", [[2, true, true]]],
+          ],
+        );
       }),
   );
 });

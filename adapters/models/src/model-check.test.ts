@@ -57,6 +57,7 @@ const checking = <A, E>(
                 model: Predicate.isFunction(model) ? model() : model,
                 isModelOpen: false,
                 rules: {},
+                connections: [],
                 warnings: [],
               })),
             }),

@@ -1379,7 +1379,13 @@ it.effect(
       ]);
 
       const warnings = [
-        { field: "Rules", line: 1, message: "It looks like it holds rules.", hidesRules: true },
+        {
+          field: "Rules",
+          line: 1,
+          message: "It looks like it holds rules.",
+          hidesRules: true,
+          mayHoldSecret: true,
+        },
       ];
 
       const unread = yield* Threads.Service.use((threads) => threads.tools(randal.id)).pipe(
@@ -4050,7 +4056,7 @@ it.effect("reads the install's settings once for a turn, however many steps it t
       current: Effect.sync(() => {
         reads += 1;
 
-        return { model: ["default"], isModelOpen: true, rules: {}, warnings: [] };
+        return { model: ["default"], isModelOpen: true, rules: {}, connections: [], warnings: [] };
       }),
     }),
   );
@@ -4268,6 +4274,7 @@ const settingsEditedOnRead = Layer.unwrap(
               model: [`at/version-${yield* Ref.get(latest)}`],
               isModelOpen: false,
               rules: {},
+              connections: [],
               warnings: [],
             };
           }),

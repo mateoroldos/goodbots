@@ -22,6 +22,7 @@ export const install = (changed: Partial<SettingsValue>) =>
         model: ["default"],
         isModelOpen: true,
         rules: {},
+        connections: [],
         warnings: [],
         ...changed,
       }),

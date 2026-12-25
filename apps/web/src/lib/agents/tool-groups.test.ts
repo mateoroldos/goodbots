@@ -56,6 +56,7 @@ const fault = (field: string | undefined, line: number | undefined, hidesRules =
   line,
   message: "it is wrong",
   hidesRules,
+  mayHoldSecret: false,
 });
 
 it("says which lines keep goodbots.yaml's rules from being read, and leaves out what doesn't", () => {
