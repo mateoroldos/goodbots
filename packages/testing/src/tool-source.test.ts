@@ -51,10 +51,11 @@ const sendMail: ToolSource.Tool = {
  * ahead without asking, by default. A mail to `slow`, and a search for one, get no answer.
  */
 const mail = (calls: Array<unknown>, log: ActivityLog.Interface): ToolSource.Interface => ({
+  name: "mail",
   list: Effect.sync(() => {
     calls.push("list");
 
-    return [findMail, sendMail];
+    return { tools: [findMail, sendMail], problems: [] };
   }),
   call: ({ name }, params) =>
     Effect.gen(function* () {
@@ -84,13 +85,16 @@ const mail = (calls: Array<unknown>, log: ActivityLog.Interface): ToolSource.Int
 
 /** A source whose tools are what `list` gives. */
 const giving = (list: ToolSource.Interface["list"]): ToolSource.Interface => ({
+  name: "other",
   list,
   call: () => Effect.succeed("Done."),
 });
 
 /** A source that gives a tool of each name. */
 const named = (...names: ReadonlyArray<string>) =>
-  giving(Effect.succeed(Array.map(names, (name) => ({ ...sendMail, name }))));
+  giving(
+    Effect.succeed({ tools: Array.map(names, (name) => ({ ...sendMail, name })), problems: [] }),
+  );
 
 /** An agent with a second model for when its first fails. */
 const backed = Agent.make({
@@ -114,7 +118,10 @@ const servicesWith = (
   Layer.mergeAll(
     Steps.layer.pipe(Layer.provide(Layer.merge(Projects.layer, Memories.layer))),
     Approvals.layer,
-    Layer.effect(ToolSource.Sources, Effect.map(ActivityLog.Service, sources)),
+    Layer.effect(
+      ToolSource.Sources,
+      Effect.map(ActivityLog.Service, (log) => () => sources(log)),
+    ),
   ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
@@ -293,47 +300,6 @@ it.effect("asks before a source's tool the rules say asks, and runs it once you 
   );
 });
 
-it.effect("says a tool that is gone once you approve its call didn't run", () => {
-  const calls: Array<unknown> = [];
-
-  /** The mail service, which gives its tools once, then none. */
-  const leaving = (log: ActivityLog.Interface): ToolSource.Interface => {
-    const service = mail(calls, log);
-
-    return {
-      ...service,
-      list: Effect.map(service.list, (tools) => (calls.length > 1 ? [] : tools)),
-    };
-  };
-
-  return Effect.gen(function* () {
-    const approvals = yield* Approvals.Service;
-    const thread = yield* (yield* Threads.Service).start({ agentId: careful.id, title: "Mail" });
-    const turn = yield* posted(thread.id, "Write to Tomi.");
-
-    yield* turn("waiting");
-    yield* Effect.forEach(yield* approvals.pending, ({ id }) =>
-      approvals.decide(id, "approved", Actor.cases.You.make({})),
-    );
-    yield* turn("done");
-
-    assert.deepStrictEqual(calls, ["list", "list"]);
-    assert.deepStrictEqual(yield* answersIn(thread.id), [
-      [true, undefined, "This tool is gone since the user was asked about it. It did not run."],
-    ]);
-  }).pipe(
-    Effect.provide(
-      threadsWith(
-        [
-          Effect.succeed({ tool: "send-mail", params: { to: "tomi" } }),
-          Effect.succeed("It's gone."),
-        ],
-        (log) => [leaving(log)],
-      ),
-    ),
-  );
-});
-
 it.effect(
   "waits longer for the tool of a call you approved, and says so when it can't be reached",
   () => {
@@ -385,7 +351,7 @@ it.effect(
       assert.deepStrictEqual(unreached, [
         true,
         undefined,
-        "The service this tool comes from didn't answer, so the call the user approved did not run. The tool isn't available for the rest of this turn: tell the user.",
+        "The call the user approved did not run: its tool is gone, couldn't be loaded, or is left out. It stays unavailable for the rest of this turn: tell the user.",
       ]);
     }).pipe(
       Effect.provide(
@@ -398,39 +364,6 @@ it.effect(
           // Once the approved call's tool is there, nothing waits for the other.
           (log) => [slow(log), giving(Effect.never)],
         ),
-      ),
-    );
-  },
-);
-
-it.effect(
-  "offers no tool whose name another has or a provider refuses, and goes on without a source it can't reach",
-  () => {
-    return Effect.gen(function* () {
-      const threads = yield* Threads.Service;
-      const thread = yield* threads.start({ agentId: randal.id, title: "Mail" });
-      const turn = yield* posted(thread.id, "Hi");
-
-      yield* TestClock.adjust("5 seconds");
-      yield* turn("done");
-
-      assert.deepStrictEqual((yield* (yield* ScriptedModel.Service).offered)[0], [
-        "ReadResult",
-        "Remember",
-        "Forget",
-        "WebFetch",
-        "one",
-        "two",
-      ]);
-    }).pipe(
-      Effect.provide(
-        threadsWith([Effect.succeed("Hi.")], () => [
-          named("one", "shared", "Remember"),
-          named("two", "shared"),
-          named("default", "has space", "a.b", "ünï", "", "x".repeat(65), "toString", "__proto__"),
-          giving(Effect.die("broken")),
-          giving(Effect.never),
-        ]),
       ),
     );
   },

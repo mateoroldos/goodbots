@@ -36,8 +36,10 @@ const failureOf = (result: ToolResultPart) => {
   if (by === "goodbots") {
     return Match.value(Threads.whyNotRun(result)).pipe(
       Match.when("refused", () => text),
-      Match.when("gone", () => "The tool was gone once you approved it, so it didn't run."),
-      Match.when("unreached", () => "Its service couldn't be reached, so it didn't run."),
+      Match.when(
+        "gone",
+        () => "The tool was gone or didn't load once you approved it, so it didn't run.",
+      ),
       Match.when(undefined, () => "It gave no result."),
       Match.exhaustive,
     );

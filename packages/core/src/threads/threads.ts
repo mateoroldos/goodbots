@@ -175,11 +175,9 @@ export class Service extends Context.Service<Service, Interface>()("@goodbots/co
 const denied =
   "Denied by the user. It did not run. Don't retry it or reach the same result another way; ask the user.";
 
-/** What a call you approved answers when no tool has its name any more, and when a source that may have it is out of reach. */
-const gone = "This tool is gone since the user was asked about it. It did not run.";
-
-const unreached =
-  "The service this tool comes from didn't answer, so the call the user approved did not run. The tool isn't available for the rest of this turn: tell the user.";
+/** What a call you approved answers when no tool has its name now. */
+const gone =
+  "The call the user approved did not run: its tool is gone, couldn't be loaded, or is left out. It stays unavailable for the rest of this turn: tell the user.";
 
 /** What each call that still waited on you answers when you stopped the agent. */
 const stoppedHere =
@@ -203,11 +201,7 @@ export const whyNotRun = ({ result }: typeof ToolResultPart.Type) => {
     return "refused" as const;
   }
 
-  if (result === gone) {
-    return "gone" as const;
-  }
-
-  return result === unreached ? ("unreached" as const) : undefined;
+  return result === gone ? ("gone" as const) : undefined;
 };
 
 /** The field that records `version`, left out when there is none. */
@@ -387,7 +381,13 @@ export const layer = Layer.effect(
     ): Effect.Effect<Snapshot, AgentNotFound> =>
       Effect.gen(function* () {
         const { agent, instructions } = yield* Effect.fromResult(found);
-        const listed = yield* ToolSource.listed(sources, ThreadTools.allNames, awaited);
+
+        const listed = yield* ToolSource.listed(
+          sources(install),
+          ThreadTools.allNames,
+          install.rules,
+          awaited,
+        );
 
         return {
           thread,
@@ -1042,12 +1042,7 @@ export const layer = Layer.effect(
                         ),
                       ),
                       Effect.catchReason("AiError", "ToolNotFoundError", () =>
-                        Effect.succeed({
-                          isFailure: true,
-                          result: Array.every(listed, ({ isReached }) => isReached)
-                            ? gone
-                            : unreached,
-                        }),
+                        Effect.succeed({ isFailure: true, result: gone }),
                       ),
                       Effect.catch((error) =>
                         Effect.succeed({ isFailure: true, result: error.message }),
@@ -1469,7 +1464,7 @@ export const layer = Layer.effect(
 
         const tools = yield* steps.tools(
           { rules: agent.rules, install: install.rules, outside: false },
-          yield* ToolSource.listed(sources, ThreadTools.allNames),
+          yield* ToolSource.listed(sources(install), ThreadTools.allNames, install.rules),
         );
 
         return { tools, warnings: install.warnings };
