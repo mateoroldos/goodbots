@@ -1,6 +1,5 @@
 import { error } from "@sveltejs/kit";
 import { getRequestEvent } from "$app/server";
-import type { Context } from "effect";
 import type { Layer } from "effect";
 import { Cause, Effect, Exit, ManagedRuntime, Result, Schedule, Semaphore, Stream } from "effect";
 import { Core } from "./core.ts";
@@ -43,10 +42,10 @@ const halt = Effect.gen(function* () {
 });
 
 /** Makes `runtime` the running one, with `/mcp` on its services and a fresh signal for its stop. */
-const install = (runtime: Runtime, context: Context.Context<Services>) => {
+const install = (runtime: Runtime, mcp: ReturnType<typeof Mcp.handler>) => {
   globalThis.goodbotsStopping = new AbortController();
   globalThis.goodbotsRuntime = runtime;
-  globalThis.goodbotsMcp = Mcp.handler(context);
+  globalThis.goodbotsMcp = mcp;
 };
 
 /**
@@ -70,7 +69,12 @@ export const start = () => {
 
       const context = yield* Effect.promise(() => runtime.context());
 
-      install(runtime, context);
+      const mcp = Mcp.handler(context);
+
+      // It is built on its own, and would otherwise keep what broke it for the first request.
+      yield* Effect.promise(() => mcp.ready());
+
+      install(runtime, mcp);
     }).pipe(Semaphore.withPermit(starts)),
   );
 };

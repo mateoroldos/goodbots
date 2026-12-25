@@ -41,13 +41,20 @@ Open <http://localhost:5173>, start a thread with Randal and write to it. Randal
 | ---------------------- | ------------------------------------------------------------------------- |
 | `data/workspace/`      | Your agents and `goodbots.yaml`, as a git repository: each edit a version |
 | `data/goodbots.sqlite` | Threads, projects, approvals and activity                                 |
+| `data/secrets/`        | The keys you saved as files                                               |
 | `data/chatgpt.json`    | Your ChatGPT sign-in, if you ran `bun run login:chatgpt`                  |
 
-Delete `data/workspace` to start the workspace over, or `data/` to start everything over. The layout of a full install is in [ARCHITECTURE.md](ARCHITECTURE.md#install).
+Delete `data/workspace` to start the workspace over, or `data/` to start everything over, keys included. The layout of a full install is in [ARCHITECTURE.md](ARCHITECTURE.md#install).
 
 ## Environment
 
 Secrets and what is true of one machine come from the environment. Everything else is in `goodbots.yaml`.
+
+A key can also be a file named after its variable in `data/secrets/`; the environment wins. To save one that only you can read, run this in the folder that holds `data/`, paste the key, then press Enter and Ctrl D:
+
+```sh
+sh -c 'umask 077; mkdir -p data/secrets; cat > data/secrets/ANTHROPIC_API_KEY'
+```
 
 | Variable                                                           | For                                                                                                                                                                                                                                                       |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -58,6 +65,7 @@ Secrets and what is true of one machine come from the environment. Everything el
 | `GOODBOTS_API_TOKEN`                                               | The bearer token `/mcp` asks for                                                                                                                                                                                                                          |
 | `GOODBOTS_HTTP_HOST`, `GOODBOTS_HTTP_PORT`, `GOODBOTS_HTTP_ORIGIN` | Where the built server listens, and the address you open it at                                                                                                                                                                                            |
 | `GOODBOTS_WORKSPACE`, `GOODBOTS_DATABASE`, `GOODBOTS_CHATGPT_AUTH` | Where the workspace, the database and the ChatGPT sign-in live; `bun run dev` sets them to `data/`                                                                                                                                                        |
+| `GOODBOTS_SECRETS`                                                 | The folder of the keys saved as files: `data/secrets` unless set                                                                                                                                                                                          |
 | `GOODBOTS_CONTEXT_WINDOW`                                          | The window, in tokens, assumed for a model goodbots doesn't know: 128000 unless set                                                                                                                                                                       |
 | `GOODBOTS_WEB_PRIVATE=allow`                                       | Lets agents read addresses on your own network and machine                                                                                                                                                                                                |
 | `GOODBOTS_WEB_CONVERT_SECONDS`, `GOODBOTS_WEB_CONVERT_MEMORY_MB`   | The time and the memory turning one web page into text may take: 5 seconds and 512 MB unless set                                                                                                                                                          |
