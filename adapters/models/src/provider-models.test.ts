@@ -466,6 +466,32 @@ it.effect.each(
   }),
 );
 
+it.effect.each(["openai/gpt-x", "openrouter/moonshotai/kimi-k2"])(
+  "keeps a reply of %s whose connection breaks once it finished",
+  (model) =>
+    Effect.gen(function* () {
+      const parts = yield* answered(
+        model,
+        [
+          ...begun.chat,
+          {
+            ...begun.chat[0],
+            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          },
+        ],
+        true,
+      );
+
+      assert.deepStrictEqual(
+        Array.filterMap(parts, (part) =>
+          part.type === "finish" ? Result.succeed(part.reason) : Result.failVoid,
+        ),
+        ["stop"],
+      );
+    }),
+);
+
 it.effect("fails a reply cut short whose every chunk has a blank finish_reason", () =>
   Effect.gen(function* () {
     const failure = yield* Effect.flip(
