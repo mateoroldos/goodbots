@@ -1,10 +1,12 @@
+import { isOfConnection, toolPrefix } from "@goodbots/domain/connection";
 import type { ToolCallPart, ToolResultPart } from "@goodbots/domain/message";
 import type { Policy } from "@goodbots/domain/rule";
 import type { SourceProblem, ToolProblem } from "@goodbots/domain/tool-problem";
+import { isOwnToolName, ownTools } from "@goodbots/domain/tool-problem";
 import { defaultKey } from "@goodbots/domain/rule";
 import type { InstallRules } from "@goodbots/domain/rule";
 import type { Settings } from "@goodbots/domain/settings";
-import { Array, Context, Deferred, Effect, Predicate, Record, Result, Schema } from "effect";
+import { Array, Context, Deferred, Effect, Fiber, Predicate, Record, Result, Schema } from "effect";
 import type { JsonSchema } from "effect";
 import { Tool as AiTool, Toolkit } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
@@ -45,6 +47,8 @@ export interface Given {
   readonly tools: ReadonlyArray<Tool>;
   /** What is wrong with a tool it gives, or with one it couldn't load. */
   readonly problems: ReadonlyArray<SourceProblem>;
+  /** The tools it knows by name but can't give now, still loading or broken. A connection's go by their prefix. */
+  readonly unloaded?: ReadonlyArray<string>;
 }
 
 /** Where tools goodbots didn't write come from: the workspace's own, or one connection. */
@@ -112,14 +116,19 @@ export const isUsable = (name: string) =>
   name !== defaultKey &&
   !(name in Object.prototype);
 
+/** Whether a tool of `source` can have this name, whatever it gives now: a source that is broken gives none to go by. */
+const canName = ({ name: source }: Interface, tool: string) =>
+  source === ownTools ? isOwnToolName(tool) : tool.startsWith(toolPrefix(source));
+
 /** The most tools of one source an agent is offered: each one's description is sent with every step. */
 const mostTools = 100;
 
 /**
  * What each of `sources` gives now, each waited for five seconds, or for up to a minute while a tool in `awaited` is
- * missing: you approved a call of it, and an approval is used once. A tool is left out, as a problem, when no provider would
- * take its name, or when its name is in `taken` or another tool's too: nothing would tell which one a call means. So
- * are those of one source past the 100th, not counting the ones `rules` never allow.
+ * missing: you approved a call of it, and an approval is used once. Until then, a source that may still give it is asked
+ * again every second. A tool is left out, as a problem, when no provider would take its name, or when
+ * its name is in `taken` or another tool's too: nothing would tell which one a call means. So are those of one source
+ * past the 100th, not counting the ones `rules` never allow.
  */
 export const listed = Effect.fn("ToolSource.listed")(function* (
   sources: ReadonlyArray<Interface>,
@@ -140,16 +149,46 @@ export const listed = Effect.fn("ToolSource.listed")(function* (
 
   yield* found([]);
 
-  const tooLate = Effect.sleep("5 seconds").pipe(
+  const clock = yield* Effect.sleep("5 seconds").pipe(
     Effect.andThen(Effect.timeoutOption(Deferred.await(haveAll), "55 seconds")),
     Effect.asVoid,
+    Effect.forkChild,
   );
 
-  const given = yield* Effect.forEach(
-    sources,
-    (source) => Effect.tap(askedFor(source, tooLate), ({ tools }) => found(tools)),
-    { concurrency: "unbounded" },
-  );
+  const tooLate = Fiber.join(clock);
+
+  // A connection with a problem may be connecting, and its tools aren't known until it has.
+  const mayHaveMore = ({ source, problems, unloaded = [] }: Listed) =>
+    Array.some(
+      [...missing],
+      (name) =>
+        canName(source, name) &&
+        (isOfConnection(name) ? Array.isReadonlyArrayNonEmpty(problems) : unloaded.includes(name)),
+    );
+
+  const asked = Effect.fnUntraced(function* (source: Interface) {
+    let last = yield* askedFor(source, tooLate);
+
+    yield* found(last.tools);
+
+    const again = askedFor(source, Effect.never).pipe(
+      Effect.delay("1 second"),
+      Effect.tap((given) => {
+        last = given;
+
+        return found(given.tools);
+      }),
+      Effect.repeat({ while: mayHaveMore }),
+    );
+
+    if (mayHaveMore(last)) {
+      yield* Effect.raceFirst(Effect.asVoid(again), tooLate);
+    }
+
+    return last;
+  });
+
+  const given = yield* Effect.forEach(sources, asked, { concurrency: "unbounded" });
 
   const names = Array.flatMap(given, ({ tools }) => Array.map(tools, ({ name }) => name));
 
