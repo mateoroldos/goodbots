@@ -5,6 +5,8 @@ import {
   DateTime,
   Duration,
   Effect,
+  Fiber,
+  FiberHandle,
   FileSystem,
   Option,
   Predicate,
@@ -87,6 +89,7 @@ export const make = Effect.gen(function* () {
   const client = yield* HttpClient.HttpClient;
   const path = yield* file;
   const refreshing = yield* Semaphore.make(1);
+  const reading = yield* FiberHandle.make<Option.Option<Tokens>, never>();
 
   // Written whole to a file beside it, then renamed over it, so a crash never leaves half a file; readable by you only.
   const save = (tokens: Tokens) =>
@@ -118,7 +121,7 @@ export const make = Effect.gen(function* () {
             grant_type: "refresh_token",
             refresh_token: tokens.refreshToken,
             client_id: clientId,
-          });
+          }).pipe(Effect.timeout("30 seconds"));
 
           const next = {
             accessToken: granted.access_token,
@@ -133,40 +136,50 @@ export const make = Effect.gen(function* () {
     });
 
   // No file means you never signed in; anything else is a sign-in that broke, and the log says how.
-  const tokens = refreshing.withPermit(
-    Effect.gen(function* () {
-      const json = yield* fileSystem.readFileString(path).pipe(
-        Effect.asSome,
-        Effect.catchTag("PlatformError", (error) =>
-          Predicate.isTagged(error.reason, "NotFound")
-            ? Effect.succeedNone
-            : unusable(`can't read ${path} (${error.reason._tag})`),
-        ),
-      );
+  const read = Effect.gen(function* () {
+    const json = yield* fileSystem.readFileString(path).pipe(
+      Effect.asSome,
+      Effect.catchTag("PlatformError", (error) =>
+        Predicate.isTagged(error.reason, "NotFound")
+          ? Effect.succeedNone
+          : unusable(`can't read ${path} (${error.reason._tag})`),
+      ),
+    );
 
-      if (Option.isNone(json)) {
-        return Option.none<Tokens>();
-      }
+    if (Option.isNone(json)) {
+      return Option.none<Tokens>();
+    }
 
-      const stored = yield* Schema.decodeEffect(Schema.fromJsonString(Tokens))(json.value).pipe(
-        Effect.asSome,
-        Effect.catchTag("SchemaError", () => unusable(`${path} isn't a sign-in`)),
-      );
+    const stored = yield* Schema.decodeEffect(Schema.fromJsonString(Tokens))(json.value).pipe(
+      Effect.asSome,
+      Effect.catchTag("SchemaError", () => unusable(`${path} isn't a sign-in`)),
+    );
 
-      if (Option.isNone(stored)) {
-        return Option.none<Tokens>();
-      }
+    if (Option.isNone(stored)) {
+      return Option.none<Tokens>();
+    }
 
-      return yield* fresh(stored.value).pipe(
-        Effect.asSome,
-        Effect.catchTags({
-          HttpClientError: (error) =>
-            unusable(`refreshing it failed (${error.response?.status ?? error.reason._tag})`),
-          SchemaError: () => unusable("OpenAI's refresh answer didn't decode"),
-          PlatformError: (error) => unusable(`saving ${path} failed (${error.reason._tag})`),
-        }),
-      );
-    }).pipe(Effect.provideService(HttpClient.HttpClient, client)),
+    return yield* fresh(stored.value).pipe(
+      Effect.asSome,
+      Effect.catchTags({
+        HttpClientError: (error) =>
+          unusable(`refreshing it failed (${error.response?.status ?? error.reason._tag})`),
+        SchemaError: () => unusable("OpenAI's refresh answer didn't decode"),
+        PlatformError: (error) => unusable(`saving ${path} failed (${error.reason._tag})`),
+        TimeoutError: () => unusable("OpenAI didn't refresh it in 30 seconds"),
+      }),
+    );
+  }).pipe(Effect.provideService(HttpClient.HttpClient, client));
+
+  // Requests share one read, in a fiber of its own: a turn stops at once while a refresh goes on.
+  const tokens = Effect.flatMap(
+    refreshing.withPermit(
+      Effect.flatMap(
+        FiberHandle.get(reading),
+        Option.match({ onNone: () => FiberHandle.run(reading, read), onSome: Effect.succeed }),
+      ),
+    ),
+    Fiber.join,
   );
 
   /**
@@ -260,6 +273,6 @@ export const login = Effect.gen(function* () {
   yield* account.save({ accessToken: granted.access_token, refreshToken: granted.refresh_token });
 
   yield* Console.log("Signed in. Agents can use chatgpt/<model>, such as chatgpt/gpt-6-luna.");
-});
+}).pipe(Effect.scoped);
 
 export * as ChatGpt from "./chatgpt.ts";
