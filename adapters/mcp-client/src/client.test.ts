@@ -1,7 +1,19 @@
+import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { ConnectionId, Reach, SignsIn, Disconnected } from "@goodbots/domain/connection";
 import type { Schema } from "effect";
-import { Array, Effect, Exit, Fiber, Redacted, Result, Scope } from "effect";
+import {
+  Array,
+  ConfigProvider,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Layer,
+  Redacted,
+  Result,
+  Scope,
+} from "effect";
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import { Client } from "./client.ts";
@@ -31,7 +43,7 @@ const secrets = {
   TORN_TOKEN: Redacted.make("sk-placeholder\nnot-a-key"),
 };
 
-const folders = { secrets: "/s" };
+const folders = { workspace: ".", secrets: "/s" };
 
 const reasonAt = (url: string, token?: string) =>
   Effect.flip(Client.connect(notes, web(url, token), secrets, folders));
@@ -63,7 +75,7 @@ const using = Effect.fnUntraced(function* (url: string, token?: string) {
   };
 });
 
-it.layer(FetchHttpClient.layer)("an MCP server", (it) => {
+it.layer(Layer.merge(FetchHttpClient.layer, BunServices.layer))("an MCP server", (it) => {
   it.effect("offers its tools under the connection's name, and runs them with their token", () =>
     Effect.gen(function* () {
       const server = yield* serving({ version: "2025-06-18" });
@@ -450,6 +462,63 @@ it.layer(FetchHttpClient.layer)("an MCP server", (it) => {
       yield* Fiber.interrupt(running);
       yield* Effect.promise(() => stopped.promise);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect("runs a program with the secrets its line names, and tells why it stopped", () =>
+    Effect.gen(function* () {
+      const folder = yield* FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped());
+
+      const running = (...command: Array.NonEmptyArray<string>) =>
+        Client.connect(
+          notes,
+          Reach.cases.Program.make({ command, env: ["NOTES_TOKEN"] }),
+          { NOTES_TOKEN: secrets.NOTES_TOKEN },
+          { ...folders, workspace: folder },
+        );
+
+      const { list, call } = yield* running(
+        "bun",
+        new URL("stand-in-program.ts", import.meta.url).pathname,
+      );
+
+      const add = yield* Effect.orDie(
+        Effect.fromOption(
+          Array.findFirst((yield* list).tools, ({ name }) => name === "notes__add_note"),
+        ),
+      );
+
+      const says =
+        "console.error('`', process.cwd(), Object.keys(process.env).sort().join(), process.env.NOTES_TOKEN); process.exit(1)";
+
+      // The secret is where the text is cut.
+      const saysMuch =
+        "console.error(process.env.NOTES_TOKEN + ' '.repeat(63_990)); process.exit(1)";
+
+      assert.deepStrictEqual(
+        [
+          yield* call(add, { text: "milk" }),
+          yield* Effect.flip(running("bun", "-e", says)),
+          yield* Effect.flip(running("bun", "-e", saysMuch)),
+          yield* Effect.flip(running("no-such-program")),
+        ],
+        [
+          "Added.",
+          // Between backticks you would read it as a command goodbots gives you.
+          Disconnected.cases.Stopped.make({ said: `' ${folder} NOTES_TOKEN,PATH [NOTES_TOKEN]` }),
+          Disconnected.cases.Stopped.make({ said: "" }),
+          Disconnected.cases.CannotStart.make({ program: "no-such-program" }),
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromUnknown({
+            PATH: process.env["PATH"],
+            STRIPE_KEY: "sk-placeholder-of-another",
+          }),
+        ),
+      ),
+    ),
   );
 });
 
