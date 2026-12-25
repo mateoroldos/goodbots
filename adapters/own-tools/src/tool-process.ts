@@ -1,6 +1,20 @@
-import type { Asked, Described, NoTool } from "@goodbots/tool/messages";
+import type { Asked, Described, Ended, NoTool } from "@goodbots/tool/messages";
 import { ProgramVariables } from "@goodbots/core/program-variables";
-import { ByteSize, Effect, Fiber, Option, Path, Ref, Schema, Stream } from "effect";
+import { ToolSource } from "@goodbots/core/tool-source";
+import type { ToolCallPart } from "@goodbots/domain/message";
+import {
+  ByteSize,
+  Data,
+  Effect,
+  Fiber,
+  Match,
+  Option,
+  Path,
+  Ref,
+  Result,
+  Schema,
+  Stream,
+} from "effect";
 import type { Duration } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -24,8 +38,24 @@ const Description = Schema.TaggedUnion({
   ...noTool,
 } satisfies Fields<Described | NoTool>) satisfies Schema.Schema<Described | NoTool>;
 
+const Ending = Schema.TaggedUnion({
+  ...noTool,
+  InputRefused: { issues: Schema.String },
+  Answered: { text: Schema.String, length: Schema.Int },
+  Threw: { message: Schema.String, length: Schema.Int },
+  Unanswerable: { why: Schema.String },
+} satisfies Fields<Ended>) satisfies Schema.Schema<Ended>;
+
 /** A tool can write where the runner does, so each line is decoded, and any other is passed over. */
 const decodeDescription = Schema.decodeResult(Schema.fromJsonString(Description));
+
+const decodeEnding = Schema.decodeResult(Schema.fromJsonString(Ending));
+
+const decodeStarted = Schema.decodeResult(
+  Schema.fromJsonString(Schema.TaggedStruct("Started", {})),
+);
+
+const Ask = Data.taggedEnum<Asked>();
 
 const encodeRequest = (request: Asked) => new TextEncoder().encode(JSON.stringify(request));
 
@@ -42,6 +72,9 @@ export type Unreadable = typeof Unreadable.Type;
 /** How long a file may take to say what it is. */
 export const toDescribe = "10 seconds";
 
+/** How long a call may take. */
+const toRun = "2 minutes";
+
 /** How long the process has to end, once asked, before it is killed. */
 const toEnd = "1 second";
 
@@ -57,6 +90,25 @@ const mostPrinted = 64_000;
 /** The most the runner's reply can take. Past it, there is no reply. */
 const mostReplied = ByteSize.mebibytes(8);
 
+/** How a call of the tool `name` ends when its `execute` never started. What the tool or its file `said` is apart. */
+export const didNotRun = (name: string, why: string, said = "") =>
+  Result.fail(new ToolSource.ToolFailed({ note: `${name} didn't run. ${why}`, message: said }));
+
+/** Why a call didn't run when its file, as it says itself, gives no tool. */
+export const givesNone = "Its file gives no tool.";
+
+/** `text`, and a note when it is only the start of one of `length`. */
+const shown = (text: string, length: number) =>
+  length > text.length ? `${text}\n\n[Cut here: it was ${length} characters long.]` : text;
+
+/** How a process ended that gave no reply. */
+interface Silence {
+  /** Whether it ended by itself, before its limit. */
+  readonly inTime: boolean;
+  /** Whether `execute` had started, so that the call may have done what it was asked. */
+  readonly hasStarted: boolean;
+}
+
 /** Runs the files of `folder`, a workspace's `tools/` that `ToolsFolder.prepare` made ready. */
 export const make = Effect.fnUntraced(function* (folder: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -69,7 +121,12 @@ export const make = Effect.fnUntraced(function* (folder: string) {
    * in the same process group ends with it.
    */
   const run = Effect.fnUntraced(
-    function* (request: Asked, limit: Duration.Input) {
+    function* <Reply>(
+      request: Asked,
+      decode: (line: string) => Result.Result<Reply, Schema.SchemaError>,
+      limit: Duration.Input,
+    ) {
+      const hasStarted = yield* Ref.make(false);
       const printed = yield* Ref.make("");
 
       const child = yield* spawner.spawn(
@@ -99,9 +156,12 @@ export const make = Effect.fnUntraced(function* (folder: string) {
       ).pipe(
         Stream.decodeText(),
         Stream.splitLines,
-        Stream.filterMap((line) => decodeDescription(line)),
+        Stream.tap((line) =>
+          Result.isSuccess(decodeStarted(line)) ? Ref.set(hasStarted, true) : Effect.void,
+        ),
+        Stream.filterMap((line) => decode(line)),
         Stream.runHead,
-        Effect.orElseSucceed(() => Option.none<typeof Description.Type>()),
+        Effect.orElseSucceed(() => Option.none<Reply>()),
         Effect.forkScoped,
       );
 
@@ -122,13 +182,18 @@ export const make = Effect.fnUntraced(function* (folder: string) {
 
       const reply = inTime
         ? Option.flatten(yield* Effect.timeoutOption(Fiber.join(replying), toReply))
-        : Option.none<typeof Description.Type>();
+        : Option.none<Reply>();
 
       if (inTime) {
         yield* Effect.timeoutOption(Fiber.await(printing), toPrint);
       }
 
-      return { reply, inTime, printed: yield* Ref.get(printed) };
+      const silence: Silence = { inTime, hasStarted: yield* Ref.get(hasStarted) };
+
+      return {
+        reply: Result.fromOption(reply, () => silence),
+        printed: yield* Ref.get(printed),
+      };
     },
     Effect.scoped,
     Effect.orDie,
@@ -138,20 +203,72 @@ export const make = Effect.fnUntraced(function* (folder: string) {
   const describe = Effect.fn("ToolProcess.describe")(function* (
     file: string,
   ): Effect.fn.Return<Described, Unreadable> {
-    const { reply, inTime, printed } = yield* run({ file: path.join(folder, file) }, toDescribe);
+    const { reply, printed } = yield* run(
+      Ask.Describe({ file: path.join(folder, file) }),
+      decodeDescription,
+      toDescribe,
+    );
 
-    if (Option.isNone(reply)) {
+    if (Result.isFailure(reply)) {
       return yield* Effect.fail(
-        inTime ? Unreadable.cases.Stopped.make({ printed }) : Unreadable.cases.TookTooLong.make({}),
+        reply.failure.inTime
+          ? Unreadable.cases.Stopped.make({ printed })
+          : Unreadable.cases.TookTooLong.make({}),
       );
     }
 
-    return yield* Description.guards.Described(reply.value)
-      ? Effect.succeed(reply.value)
-      : Effect.fail(reply.value);
+    return yield* Description.guards.Described(reply.success)
+      ? Effect.succeed(reply.success)
+      : Effect.fail(reply.success);
   });
 
-  return { describe };
+  /**
+   * Runs the tool in `file` with `input`, as the model wrote it: its answer, or how it ended without one, and what it
+   * printed. A call that started and gave no answer may have done what it was asked.
+   */
+  const call = Effect.fn("ToolProcess.call")(function* (
+    file: string,
+    input: ToolCallPart["params"],
+  ) {
+    const { reply, printed } = yield* run(
+      Ask.Call({
+        file: path.join(folder, file),
+        input,
+      }),
+      decodeEnding,
+      toRun,
+    );
+
+    const name = path.basename(file, ".ts");
+
+    const unknown = (what: string, said = "") =>
+      Result.fail(new ToolSource.OutcomeUnknown({ note: `${name} ${what}`, message: said }));
+
+    const answer = Result.match(reply, {
+      onFailure: ({ inTime, hasStarted }) => {
+        const what = inTime
+          ? "stopped before it answered."
+          : `took over ${toRun}, the limit, so goodbots stopped it.`;
+
+        return hasStarted ? unknown(what) : didNotRun(name, `Its file ${what}`);
+      },
+      onSuccess: Match.valueTags({
+        Answered: ({ text, length }) => Result.succeed(shown(text, length)),
+        Threw: ({ message, length }) =>
+          Result.fail(new ToolSource.ToolFailed({ message: shown(message, length) })),
+        Unanswerable: ({ why }) =>
+          unknown("ended, but goodbots can't pass on what it returned.", `It returned ${why}.`),
+        InputRefused: ({ issues }) => didNotRun(name, "Its input isn't what it takes.", issues),
+        MissingPackage: ({ name: missing }) =>
+          didNotRun(name, `Its package \`${missing}\` isn't installed.`),
+        Refused: ({ why }) => didNotRun(name, givesNone, why),
+      }),
+    });
+
+    return { answer, printed };
+  });
+
+  return { describe, call };
 });
 
 export * as ToolProcess from "./tool-process.ts";
