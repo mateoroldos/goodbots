@@ -6,6 +6,7 @@
   "exports": {
     "./tool": "./src/tool.ts",
     "./carried": "./src/carried.ts",
+    "./messages": "./src/messages.ts",
     "./starters": "./src/starters.ts"
   },
   "scripts": {
@@ -15,6 +16,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@types/bun": "1.4.5",
     "vite": "8.4.2"
   }
 }

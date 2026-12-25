@@ -8,6 +8,7 @@
     "test": "bun --bun vitest run"
   },
   "dependencies": {
+    "@goodbots/core": "workspace:*",
     "@goodbots/tool": "workspace:*",
     "effect": "catalog:"
   },
