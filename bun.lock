@@ -44,6 +44,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@effect/platform-bun": "4.2.1",
         "@effect/vitest": "catalog:",
         "@types/bun": "1.4.5",
         "vitest": "catalog:",

@@ -1,7 +1,7 @@
 import { OutsideText } from "@goodbots/core/outside-text";
 import { SecretText } from "@goodbots/core/secret-text";
 import { ToolSource } from "@goodbots/core/tool-source";
-import type { ConnectionId, WebReach } from "@goodbots/domain/connection";
+import type { ConnectionId, Reach } from "@goodbots/domain/connection";
 import { problemOf, Disconnected } from "@goodbots/domain/connection";
 import type { ToolCallPart } from "@goodbots/domain/message";
 import { sentenceOf } from "@goodbots/domain/tool-problem";
@@ -22,6 +22,7 @@ import type { JsonSchema } from "effect";
 import type { McpClientError } from "effect/ai";
 import { McpClient, McpProtocol, McpSchema } from "effect/ai";
 import { ConnectionHttp } from "./connection-http.ts";
+import { ConnectionProgram } from "./connection-program.ts";
 import { toolName } from "./tool-name.ts";
 
 /** The protocol's versions in the order to try them: what most servers speak, then older, then the one without sessions. */
@@ -34,6 +35,9 @@ const versions = [
 
 /** How long a server has to answer anything but a call. Some take 15 seconds to list their tools. */
 const toAnswer = "30 seconds";
+
+/** How long a program has to start: `bunx` and `npx` download it the first time. */
+const toStart = "5 minutes";
 
 /** How long one call may take. */
 const toRun = "2 minutes";
@@ -52,35 +56,43 @@ const reasonIn = ({ reason }: McpClientError.McpClientError) =>
     : Option.none();
 
 /** What a server that answered `status` is telling, when it says who may use it. */
-const refusedBy = ({ signsIn }: WebReach, status: number) =>
+const refusedBy = (reach: Reach, status: number) =>
   status === 401 || status === 403
     ? Option.some(
-        Predicate.isTagged(signsIn, "Token")
-          ? Disconnected.cases.NeedsSecret.make({ name: signsIn.name, why: "refused" })
+        Predicate.isTagged(reach, "Web") && Predicate.isTagged(reach.signsIn, "Token")
+          ? Disconnected.cases.NeedsSecret.make({ name: reach.signsIn.name, why: "refused" })
           : Disconnected.cases.NeedsSignIn.make({}),
       )
     : Option.none();
 
-/** Why `error` kept goodbots from starting with the server, or reading its tools. */
-const reasonOf = (reach: WebReach, error: McpClientError.McpClientError): Disconnected =>
-  Option.getOrElse(reasonIn(error), () =>
-    Match.value(error.reason).pipe(
-      Match.tag("HttpError", ({ status }) =>
-        Option.getOrElse(refusedBy(reach, status), () =>
-          Disconnected.cases.BadAnswer.make({ status }),
-        ),
-      ),
-      Match.tag("TransportError", "TimeoutError", "ClosedError", () =>
-        Disconnected.cases.NoAnswer.make({}),
-      ),
-      Match.orElse(() => Disconnected.cases.BadAnswer.make({})),
-    ),
-  );
+/** Fails with why an error kept goodbots from starting with the server, or reading its tools. */
+const reasonOf =
+  (reach: Reach, whyGone: Effect.Effect<Disconnected>) => (error: McpClientError.McpClientError) =>
+    Effect.flip(
+      Option.match(reasonIn(error), {
+        onSome: Effect.succeed,
+        onNone: () =>
+          Match.value(error.reason).pipe(
+            Match.tag("HttpError", ({ status }) =>
+              Effect.succeed(
+                Option.getOrElse(refusedBy(reach, status), () =>
+                  Disconnected.cases.BadAnswer.make({ status }),
+                ),
+              ),
+            ),
+            Match.tag("TimeoutError", () => Effect.succeed(Disconnected.cases.NoAnswer.make({}))),
+            Match.tag("TransportError", "ClosedError", () => whyGone),
+            Match.orElse(() => Effect.succeed(Disconnected.cases.BadAnswer.make({}))),
+          ),
+      }),
+    );
 
 /** Whether another version of the protocol may do better. */
 const isAboutVersion = ({ reason }: McpClientError.McpClientError) =>
   Match.value(reason).pipe(
-    Match.tag("UnsupportedError", "ProtocolError", () => true),
+    Match.tag("UnsupportedError", () => true),
+    // Without a code it isn't the server's answer but something goodbots couldn't read.
+    Match.tag("ProtocolError", ({ code }) => code !== undefined),
     Match.tag("HttpError", ({ status }) => [400, 404, 405].includes(status)),
     Match.orElse(() => false),
   );
@@ -173,7 +185,7 @@ const failed = (note: string, message = "") => new ToolSource.ToolFailed({ messa
 const unknown = (note: string, message = "") => new ToolSource.OutcomeUnknown({ message, note });
 
 /** Whether `problemOf` repeats what a service or program said. */
-const quotes = Disconnected.isAnyOf(["Blocked", "Moved"]);
+const quotes = Disconnected.isAnyOf(["Blocked", "Moved", "Stopped"]);
 
 /** What a call answers when `trouble`, of the connection `id`, kept it from running. */
 export const didNotRun = (id: ConnectionId, trouble: Disconnected, secretsFolder: string) => {
@@ -191,6 +203,8 @@ export interface Offered extends ToolSource.Tool {
 
 /** Where things are, as absolute paths. */
 export interface Folders {
+  /** Where a program runs. */
+  readonly workspace: string;
   /** Where a problem says to save a secret. Its value comes from the config. */
   readonly secrets: string;
 }
@@ -215,6 +229,8 @@ export interface Server {
     tool: Offered,
     params: ToolCallPart["params"],
   ) => Effect.Effect<string, ToolSource.ToolFailed | ToolSource.OutcomeUnknown | SessionEnded>;
+  /** Fails once there is no server to ask any more, as when a program ends. */
+  readonly gone: Effect.Effect<never, Disconnected>;
 }
 
 /**
@@ -223,12 +239,15 @@ export interface Server {
  */
 export const connect = Effect.fn("Client.connect")(function* (
   id: ConnectionId,
-  reach: WebReach,
+  reach: Reach,
   secrets: SecretText.Secrets,
   folders: Folders,
 ) {
-  const { transport } = yield* ConnectionHttp.make(reach, secrets);
-  const failing = (error: McpClientError.McpClientError) => reasonOf(reach, error);
+  const { transport, whyGone, gone } = Predicate.isTagged(reach, "Web")
+    ? yield* ConnectionHttp.make(reach, secrets)
+    : yield* ConnectionProgram.make(reach, secrets, folders.workspace);
+
+  const failing = reasonOf(reach, whyGone);
 
   /** What the server says, cut, and without the secrets it was given. */
   const clean = (text: string, most = mostText) => {
@@ -252,7 +271,7 @@ export const connect = Effect.fn("Client.connect")(function* (
       return yield* McpClient.make({
         name: "goodbots",
         version: "0.0.0",
-        timeout: toAnswer,
+        timeout: Predicate.isTagged(reach, "Web") ? toAnswer : toStart,
       }).pipe(
         Effect.provideServiceEffect(
           McpClient.Transport,
@@ -272,11 +291,11 @@ export const connect = Effect.fn("Client.connect")(function* (
       // The first refusal says most: a server that is no MCP server refuses them all.
       Effect.mapError(speaking(protocol), (next) => (isAboutVersion(next) ? error : next)),
     ),
-  ).pipe(Effect.mapError(failing));
+  ).pipe(Effect.catch(failing));
 
   const list = Effect.sync(() => unreadable.clear()).pipe(
-    Effect.andThen(client.listTools()),
-    Effect.mapError(failing),
+    Effect.andThen(client.listTools({ timeout: toAnswer })),
+    Effect.catch(failing),
     Effect.map((tools) => {
       const offered = Array.map(tools, (original): Offered => ({
         name: toolName(id, original.name),
@@ -363,7 +382,7 @@ export const connect = Effect.fn("Client.connect")(function* (
     return result.isError === true ? yield* new ToolSource.ToolFailed({ message: text }) : text;
   });
 
-  const server: Server = { list, call };
+  const server: Server = { list, call, gone };
 
   return server;
 });

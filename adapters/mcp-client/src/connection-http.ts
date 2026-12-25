@@ -169,6 +169,9 @@ export const make = Effect.fnUntraced(function* (
   return {
     transport: (protocol: McpClient.Transport["protocol"]) =>
       McpClient.http({ url, protocol }).pipe(Effect.provideService(HttpClient.HttpClient, client)),
+    whyGone: Effect.succeed(Disconnected.cases.NoAnswer.make({})),
+    /** Each request is a connection of its own, so there is none to lose. */
+    gone: Effect.never,
   };
 });
 

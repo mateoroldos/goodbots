@@ -65,6 +65,9 @@ export type Reach = typeof Reach.Type;
 /** An address, and how the service there knows it's you. */
 export type WebReach = typeof Reach.cases.Web.Type;
 
+/** A program goodbots runs, and the secrets it is given. */
+export type ProgramReach = typeof Reach.cases.Program.Type;
+
 /** A service agents get tools from, as `goodbots.yaml` names it. */
 export const Connection = Schema.Struct({
   id: ConnectionId,
@@ -89,6 +92,9 @@ export const Disconnected = Schema.TaggedUnion({
   Blocked: { note: Schema.String },
   /** Without https, a token could be read on its way over the web. */
   NeedsHttps: {},
+  CannotStart: { program: Schema.String },
+  /** Its program ended by itself. `said` is the end of what it printed, without its secrets. */
+  Stopped: { said: Schema.String },
 });
 
 export type Disconnected = typeof Disconnected.Type;
@@ -129,4 +135,15 @@ export const problemOf = (id: ConnectionId, why: Disconnected, folder: string): 
       why: "Its address is on the web and starts with http:, so anyone on the way could read what goodbots sends.",
       fix: "Start it with https:.",
     }),
+    CannotStart: ({ program }) => ({
+      why: `goodbots can't start ${program}.`,
+      fix: "Install it where goodbots runs, or write its full path.",
+    }),
+    Stopped: ({ said }) =>
+      said === ""
+        ? {
+            why: "Its program stopped, and didn't say why.",
+            fix: "Run its command yourself, in the workspace folder, to see what happens.",
+          }
+        : { why: `Its program stopped, and said: ${said}` },
   });
