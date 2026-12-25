@@ -18,6 +18,12 @@ const toolNamed = (name: string): ToolSource.Tool => ({
   from: "Somewhere",
 });
 
+/** A tool that says what it takes in `length` characters, and a few more. */
+const saying = (name: string, length: number): ToolSource.Tool => ({
+  ...toolNamed(name),
+  parameters: { type: "object", description: "a".repeat(length) },
+});
+
 const giving = (
   name: string,
   tools: ReadonlyArray<string>,
@@ -42,8 +48,9 @@ const unusable = [
   "__proto__",
 ];
 
+/** What is said of tools left out for their names. */
 const leftOut = (name: string) =>
-  `Its tool ${name} is left out: another tool has that name, or goodbots can't use it.`;
+  `Left out: ${name}. Each has the name of another tool, or one goodbots can't use.`;
 
 it.effect("gives what each source can load, and says which part of which source it can't", () =>
   Effect.gen(function* () {
@@ -79,10 +86,9 @@ it.effect("gives what each source can load, and says which part of which source 
         [
           "linear",
           ["three"],
-          Array.map(
-            ["shared", "Remember", "four", ...unusable],
-            (name) => `linear: ${leftOut(name)}`,
-          ),
+          [
+            `linear: ${leftOut(`shared, Remember, four, ${Array.join(Array.take(unusable, 7), ", ")} and 1 more`)}`,
+          ],
         ],
         ["broken", [], ["broken: It broke, and the log says how."]],
         ["slow", [], ["slow: It took too long to answer."]],
@@ -105,8 +111,34 @@ it.effect("offers 100 tools of a source, not counting those goodbots.yaml never 
     );
     assert.deepStrictEqual(
       Array.map(listed?.problems ?? [], ({ why }) => why),
-      ["goodbots offers 100 tools of one source at most. Left out: tool-102, tool-103."],
+      [
+        "goodbots offers 100 tools of one source at most, and 200,000 characters of what they say. Left out: tool-102, tool-103.",
+      ],
     );
+  }),
+);
+
+it.effect("leaves out a tool too long for a turn, and those past what a turn can hold", () =>
+  Effect.gen(function* () {
+    const tools = [
+      saying("huge", 200_000),
+      saying("one", 90_000),
+      saying("two", 90_000),
+      saying("three", 90_000),
+      saying("small", 100),
+    ];
+
+    const [listed] = yield* ToolSource.listed(
+      [source("linear", Effect.succeed({ tools, problems: [] }))],
+      new Set(),
+      {},
+    );
+
+    assert.deepStrictEqual(
+      Array.map(listed?.tools ?? [], ({ name }) => name),
+      ["one", "two", "small"],
+    );
+    assert.include(listed?.problems[0]?.why, "Left out: huge, three.");
   }),
 );
 
