@@ -9,16 +9,18 @@ import { ownTools } from "@goodbots/domain/tool-problem";
 import type { Connection } from "@goodbots/domain/connection";
 import {
   Address,
+  ClientId,
   ConnectionId,
   ConnectionState,
   Reach,
-  SignsIn,
   tokenAdvice,
 } from "@goodbots/domain/connection";
 import { NoSignIn } from "@goodbots/domain/sign-in";
 import { Array, Effect, Match, Option, Result, Schema } from "effect";
 import { Actor } from "@goodbots/domain/activity";
 import { nameFrom } from "#lib/connections/connection-name.ts";
+import { nameOf, reachOf } from "#lib/connections/known-services.ts";
+import { returnAddress } from "#lib/connections/return-address.ts";
 import { stateIn } from "#lib/connections/sign-in-tabs.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
@@ -101,12 +103,25 @@ export const listUnreadLines = query(() =>
   ),
 );
 
-/** What you write to add a connection: an address alone, as a token's name or a command is written in the file. */
+/**
+ * What you write to add a connection. A `service` of the list has its own address, and names its secret itself; for any
+ * other you give an address alone: a token's name or a command is written in the file.
+ */
 const Written = Schema.Struct({
-  url: Schema.Trim.pipe(Schema.decodeTo(Address)).annotate({
-    message: "Give a web address, with no password or key in it.",
-  }),
-  /** Asked only when the address gives none that is free. */
+  service: Schema.String,
+  url: Schema.optionalKey(
+    Schema.Trim.pipe(Schema.decodeTo(Address)).annotate({
+      message: "Give a web address, with no password or key in it.",
+    }),
+  ),
+  clientId: Schema.optionalKey(
+    Schema.Trim.check(
+      Schema.makeFilter(Schema.is(ClientId), {
+        message: "Give the client's ID, never its secret.",
+      }),
+    ),
+  ),
+  /** Asked only when the service or the address gives none that is free. */
   name: Schema.optionalKey(
     Schema.Trim.check(
       Schema.makeFilter(Schema.is(ConnectionId), {
@@ -117,47 +132,51 @@ const Written = Schema.Struct({
 });
 
 /** Adds a connection, as you. */
-export const addConnection = form(
-  Schema.toStandardSchemaV1(Written),
-  async ({ name, url }, issue) => {
-    const connectionId = name ?? Option.getOrUndefined(nameFrom(url));
-    const reach = Reach.cases.Web.make({ url, signsIn: SignsIn.cases.AsItAsks.make({}) });
+export const addConnection = form(Schema.toStandardSchemaV1(Written), async (written, issue) => {
+  const reach = Option.getOrUndefined(reachOf(written));
 
-    // Without a name, what is wrong with the address still comes first: a name wouldn't mend it.
-    await CoreRuntime.run(
-      connectionId === undefined
-        ? Connections.Service.use((connections) => connections.checkPublic(url))
-        : History.Service.use((history) =>
-            history.addConnection(connectionId, reach, Actor.cases.You.make({})),
+  if (reach === undefined) {
+    return invalid("Fill in what this service needs.");
+  }
+
+  const { url } = reach;
+
+  const connectionId =
+    written.name ??
+    Option.getOrUndefined(Option.orElse(nameOf(written.service), () => nameFrom(url)));
+
+  // Without a name, what is wrong with the address still comes first: a name wouldn't mend it.
+  await CoreRuntime.run(
+    connectionId === undefined
+      ? Connections.Service.use((connections) => connections.checkPublic(url))
+      : History.Service.use((history) =>
+          history.addConnection(connectionId, reach, Actor.cases.You.make({})),
+        ),
+    (failure) =>
+      Match.valueTags(failure, {
+        AddressNotPublic: () =>
+          invalid(
+            issue.url(
+              `goodbots adds only public addresses with https here. For one on your own network, write \`${connectionId ?? "notes"}: ${new URL(url).href}\` under \`connections:\` in \`goodbots.yaml\`.`,
+            ),
           ),
-      (failure) =>
-        Match.valueTags(failure, {
-          AddressNotPublic: () =>
-            invalid(
-              issue.url(
-                `goodbots adds only public addresses with https here. For one on your own network, write \`${connectionId ?? "name"}: ${new URL(url).href}\` under \`connections:\` in \`goodbots.yaml\`.`,
-              ),
-            ),
-          AddressUnknown: () => invalid(issue.url("goodbots can't find that address.")),
-          ConnectionIdTaken: () =>
-            invalid(
-              issue.name(
-                `You have a connection named ${connectionId}. Give this one another name.`,
-              ),
-            ),
-          SaveRefused: ({ reason }) => invalid(reason),
-        }),
-    );
+        AddressUnknown: () => invalid(issue.url("goodbots can't find that address.")),
+        ConnectionIdTaken: () =>
+          invalid(
+            issue.name(`You have a connection named ${connectionId}. Give this one another name.`),
+          ),
+        SaveRefused: ({ reason }) => invalid(reason),
+      }),
+  );
 
-    if (connectionId === undefined) {
-      return invalid(issue.name("Give it a name: goodbots can't make one from this address."));
-    }
+  if (connectionId === undefined) {
+    return invalid(issue.name("Give it a name: goodbots can't make one from this address."));
+  }
 
-    await listToolSources().refresh();
+  await listToolSources().refresh();
 
-    return { connectionId };
-  },
-);
+  return { connectionId };
+});
 
 /** Turns a connection on or off, or removes it, as you. */
 export const changeConnection = command(
@@ -187,17 +206,6 @@ export const changeConnection = command(
  */
 const cookieOf = (address: string) => `goodbots-sign-in-${stateIn(address)}`;
 
-/**
- * Where a service sends your browser back to. It takes only https or this machine, so for a goodbots you open over
- * plain http elsewhere it is an address on this machine that won't open, and you paste it.
- */
-const returnTo = ({ protocol, hostname, port, origin }: URL) => {
-  const isTaken =
-    protocol === "https:" || Array.contains(["127.0.0.1", "localhost", "[::1]"], hostname);
-
-  return `${isTaken ? origin : `http://127.0.0.1:${port || "80"}`}/connections/callback`;
-};
-
 /** Why a sign-in didn't happen, as you read it. */
 const refusal = (why: NoSignIn) =>
   readable(
@@ -218,7 +226,7 @@ export const startSignIn = command(
     const { url, cookies } = getRequestEvent();
 
     const { goTo, browser } = await CoreRuntime.run(
-      SignIns.Service.use((signIns) => signIns.signIn(connectionId, returnTo(url))),
+      SignIns.Service.use((signIns) => signIns.signIn(connectionId, returnAddress(url))),
       (failure) =>
         Match.valueTags(failure, {
           ConnectionNotFound: () =>
@@ -246,7 +254,7 @@ export const startSignIn = command(
       goTo,
       host: new URL(goTo).host,
       /** Whether the tab it opens can end on this goodbots: else you paste its address. */
-      comesBack: returnTo(url).startsWith(`${url.origin}/`),
+      comesBack: returnAddress(url).startsWith(`${url.origin}/`),
     };
   },
 );
