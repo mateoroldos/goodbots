@@ -22,3 +22,7 @@ export type SourceProblem = Omit<ToolProblem, "source">;
 /** What is wrong and what to do about it: "It has a typo at line 2. Fix it." */
 export const sentenceOf = ({ why, fix }: Pick<ToolProblem, "why" | "fix">) =>
   fix === undefined ? why : `${why} ${fix}`;
+
+/** `problem` on a line of its own, with what it is about. */
+export const lineOf = (problem: ToolProblem) =>
+  `${problem.file ?? problem.source}: ${sentenceOf(problem)}`;

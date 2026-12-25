@@ -1,4 +1,5 @@
 import { Action, ActivityId, Actor, changeStartedUnasked } from "@goodbots/domain/activity";
+import type { ToolProblem } from "@goodbots/domain/tool-problem";
 import type { Agent, AgentId, AgentNotFound } from "@goodbots/domain/agent";
 import {
   Author,
@@ -154,6 +155,10 @@ export interface Interface {
     { readonly tools: ReadonlyArray<Steps.ShownTool> } & Pick<Install, "warnings">,
     AgentNotFound
   >;
+  /** What is wrong now with the tools this agent would have from outside goodbots. */
+  readonly toolProblems: (
+    agentId: AgentId,
+  ) => Effect.Effect<ReadonlyArray<ToolProblem>, AgentNotFound>;
   /** Oldest first. */
   readonly history: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Message>, ThreadNotFound>;
   /** The thread as stored now. */
@@ -234,6 +239,7 @@ interface Snapshot {
   readonly thread: Thread;
   readonly turnId: TurnId;
   readonly agent: Agent;
+  /** The agent's own, and what is wrong with the tools it would have. */
   readonly instructions: string;
   readonly install: Install;
   readonly listed: ReadonlyArray<ToolSource.Listed>;
@@ -372,6 +378,12 @@ export const layer = Layer.effect(
       return { found, install, version: isSettled ? version : Option.none() };
     });
 
+    /** What the install's tool sources give now, waiting longer for the tools in `awaited`. */
+    const listedUnder = (install: Install, awaited?: ReadonlyArray<string>) =>
+      Effect.flatMap(sources(install), (all) =>
+        ToolSource.listed(all, ThreadTools.allNames, install.rules, awaited),
+      );
+
     /** What the turn runs on, which fails when the agent's file is gone. */
     const snapshotOf = (
       thread: Thread,
@@ -382,18 +394,17 @@ export const layer = Layer.effect(
       Effect.gen(function* () {
         const { agent, instructions } = yield* Effect.fromResult(found);
 
-        const listed = yield* ToolSource.listed(
-          sources(install),
-          ThreadTools.allNames,
-          install.rules,
-          awaited,
-        );
+        const listed = yield* listedUnder(install, awaited);
 
         return {
           thread,
           turnId,
           agent,
-          instructions,
+          instructions:
+            instructions +
+            ToolSource.noted(
+              ToolSource.problemsFor(listed, { rules: agent.rules, install: install.rules }),
+            ),
           install,
           listed,
           unkept: yield* Ref.make(""),
@@ -1464,10 +1475,17 @@ export const layer = Layer.effect(
 
         const tools = yield* steps.tools(
           { rules: agent.rules, install: install.rules, outside: false },
-          yield* ToolSource.listed(sources(install), ThreadTools.allNames, install.rules),
+          yield* listedUnder(install),
         );
 
         return { tools, warnings: install.warnings };
+      }),
+      toolProblems: Effect.fn("Threads.toolProblems")(function* (agentId: AgentId) {
+        const { agent } = yield* agents.get(agentId);
+        const install = yield* settings.current;
+        const listed = yield* listedUnder(install);
+
+        return ToolSource.problemsFor(listed, { rules: agent.rules, install: install.rules });
       }),
       history: store.history,
       conversation: read,

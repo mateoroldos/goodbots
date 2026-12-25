@@ -146,3 +146,22 @@ it.effect("asks a source again while it may still give the tool of an approved c
     assert.deepStrictEqual(yield* listedFor("linear__find"), []);
   }),
 );
+
+it.each([
+  ["tools/", { default: "never", "send-invoice": "allow" }, {}, true],
+  ["linear", undefined, { default: "never", linear__search: "allow" }, true],
+  ["linear", { default: "never", "send-invoice": "allow" }, {}, false],
+  ["tools/", { default: "never", WebSearch: "allow", linear__search: "allow" }, {}, false],
+  ["linear", { "linear__*": "allow" }, { default: "never" }, false],
+] as const)(
+  "says what is wrong with %s under %o and the install's %o: %s",
+  (name, rules, install, isSaid) => {
+    const problems = [{ source: name, why: "It broke." }];
+    const listed = [{ source: source(name, Effect.never), tools: [], problems }];
+
+    assert.deepStrictEqual(
+      ToolSource.problemsFor(listed, { rules, install }),
+      isSaid ? problems : [],
+    );
+  },
+);
