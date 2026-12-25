@@ -273,6 +273,7 @@ export const listed = Effect.fn("ToolSource.listed")(function* (
                 source: source.name,
                 why: `goodbots offers ${mostTools} tools of one source at most, and 200,000 characters of what they say. Left out: ${firstOf(Array.map([...over], ({ name }) => name))}.`,
                 fix: "To choose, set the ones you don't need to never under rules: in goodbots.yaml.",
+                isLimit: true as const,
               },
             ]
           : []),

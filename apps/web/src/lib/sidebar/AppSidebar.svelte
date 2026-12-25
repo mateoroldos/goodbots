@@ -6,6 +6,7 @@
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import HouseIcon from "phosphor-svelte/lib/HouseIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
+  import PlugIcon from "phosphor-svelte/lib/PlugIcon";
   import PulseIcon from "phosphor-svelte/lib/PulseIcon";
   import RobotIcon from "phosphor-svelte/lib/RobotIcon";
   import TrayIcon from "phosphor-svelte/lib/TrayIcon";
@@ -161,6 +162,9 @@
         </SidebarLink>
         <SidebarLink href={resolve("/memory")} isActive={page.url.pathname.startsWith("/memory")}>
           <BookmarkSimpleIcon aria-hidden="true" />Memory
+        </SidebarLink>
+        <SidebarLink href={resolve("/tools")} isActive={page.url.pathname.startsWith("/tools")}>
+          <PlugIcon aria-hidden="true" />Tools
         </SidebarLink>
         <SidebarLink
           href={resolve("/activity")}

@@ -35,6 +35,8 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 14. **Leave it out** unless you decide or act on it here. Detail is one click away. No setting, filter or chart before a real use asks for it.
 15. **Space before lines, lines before boxes.** Never a card in a card. If removing a border changes nothing, remove it.
 16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`; only a row that approves wraps, to show it all. Prose stays under 75 characters a line.
+    A connection's row says one thing at its right: how many tools it gives, "Off", or the button it waits for. What is wrong is one sentence under it, always in sight, and what a button says isn't said again.
+    It opens on its tools, ten at first, and then what you can do about it. It keeps its place whatever happens to it, and the headline counts: "2 connections need you".
 17. **Weight and colour before size.** Two weights, two text colours, and at most three sizes besides the title.
 18. **Three voices.** Geist is the interface. Newsreader is the headline and what an agent or a person wrote. Geist Mono is files, commands and exact calls, never a label.
 19. **Colour is a signal.** Blue waits on you, green is working or done, red failed or destroys. Everything else is neutral, and a word or icon always says it too.

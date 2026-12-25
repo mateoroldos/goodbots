@@ -14,6 +14,10 @@ export interface ToolProblem {
   readonly why: string;
   /** What they can do about it, when there is something. */
   readonly fix?: string;
+  /** For a key to save, `fix` in parts, so a page can give the command to copy: "Run this, then paste the key:". */
+  readonly save?: { readonly first: string; readonly command: string };
+  /** Set when nothing is broken: goodbots only says what it left out for a limit of its own. */
+  readonly isLimit?: true;
 }
 
 /** A problem as a source says it: `ToolSource.listed` adds which source that is. */

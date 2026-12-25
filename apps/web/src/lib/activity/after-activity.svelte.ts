@@ -1,4 +1,4 @@
-import { untrack } from "svelte";
+import { settled, untrack } from "svelte";
 import { followInstall } from "#lib/threads/threads.remote.ts";
 
 /** A query, as far as reading it again goes. */
@@ -30,7 +30,8 @@ const after = (reads: () => ReadonlyArray<Read>, now: () => string | undefined) 
     for (const read of reads()) {
       untrack(() => {
         if (read.ready) {
-          void read.refresh();
+          // Once the page stands: rows that change while the browser takes over the server's page are lost.
+          void settled().then(() => read.refresh());
         }
       });
     }

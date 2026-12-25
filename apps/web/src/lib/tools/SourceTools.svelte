@@ -4,6 +4,7 @@
 >
   import PlugIcon from "phosphor-svelte/lib/PlugIcon";
   import type { Snippet } from "svelte";
+  import ProblemLine from "#lib/tools/ProblemLine.svelte";
   import type { ShownProblem } from "#lib/tools/shown-problem.ts";
 
   interface Props {
@@ -18,13 +19,6 @@
 
   let { name, tools, problems, aside }: Props = $props();
 </script>
-
-{#snippet said(text: string)}
-  <!-- What is between backticks is a file, a name or a command, to copy without them. -->
-  {#each text.split("`") as piece, at (at)}
-    {#if at % 2 === 1}<code class="font-mono text-foreground">{piece}</code>{:else}{piece}{/if}
-  {/each}
-{/snippet}
 
 <!-- One item of a list of what an agent, or goodbots, can use. -->
 <li class="flex items-baseline gap-3 py-2.5">
@@ -52,12 +46,8 @@
         <div class="grid gap-1 text-xs">
           <h4 class="font-medium">To fix</h4>
           <ul class="grid gap-1.5 text-muted-foreground">
-            {#each problems as { about, why, fix } (`${about} ${why}`)}
-              <li>
-                <span class="font-mono text-foreground">{about}</span>
-                {@render said(why)}
-                {#if fix}{@render said(fix)}{/if}
-              </li>
+            {#each problems as problem (`${problem.about} ${problem.why}`)}
+              <li><ProblemLine {problem} isNamed={true} /></li>
             {/each}
           </ul>
         </div>

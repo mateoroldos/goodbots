@@ -7,6 +7,7 @@ import { ModelCheck } from "@goodbots/core/model-check";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import { Steps } from "@goodbots/core/steps";
+import { Toolbox } from "@goodbots/core/toolbox";
 import { ToolSource } from "@goodbots/core/tool-source";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { GitWorkspace } from "@goodbots/workspace/workspace";
@@ -46,6 +47,7 @@ const Activity = Layer.effect(ActivityLog.Service, Effect.service(ActivityLog.Se
 /** Every core service the web app calls, on SQLite, the workspace folder and the model. Each layer reads its own config. */
 export const layer = Threads.layer.pipe(
   Layer.provide(Steps.layer),
+  Layer.provideMerge(Toolbox.layer),
   Layer.provideMerge(Sources),
   Layer.provideMerge(Approvals.layer),
   Layer.provideMerge(Projects.layer),
