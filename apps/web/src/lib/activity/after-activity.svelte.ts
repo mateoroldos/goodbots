@@ -7,29 +7,21 @@ interface Read {
   readonly refresh: () => Promise<void>;
 }
 
-/** What of the install it follows. */
+/** What the tab follows of the install: `run` is another after each restart, when the counts start over. */
 interface Followed {
   readonly run: string;
   readonly activity: number;
+  /** The agents' files that are broken. */
   readonly broken: ReadonlyArray<unknown>;
+  /** How many times goodbots tried a connection. */
+  readonly tries: number;
 }
 
-/**
- * Keeps `reads` current: reads each again when `followed` shows a change with activity, made anywhere, by you in
- * another tab, by an agent, or over MCP, or an agent's file that broke or was fixed by hand. Call it before the page
- * reads them, so a change during them counts too. After a restart the count starts over in a new run, so a different
- * run counts as a change too. `followed` is the tab's one connection, which the layout opens and keeps.
- */
-export const afterActivity = (
-  reads: () => ReadonlyArray<Read>,
-  followed: () => Followed | undefined = () => followInstall().current,
-) => {
-  const now = () => {
-    const at = followed();
+const changes = ({ run, activity, broken }: Followed) =>
+  `${run}/${activity}/${JSON.stringify(broken)}`;
 
-    return at && `${at.run}/${at.activity}/${JSON.stringify(at.broken)}`;
-  };
-
+/** Reads `reads` again when `now` gives something else, and when the page turns to one it still has. */
+const after = (reads: () => ReadonlyArray<Read>, now: () => string | undefined) => {
   let seen = untrack(now);
 
   // Kit keeps a page's reads for a while after you leave it, without what changed since: one it still has is read
@@ -56,3 +48,29 @@ export const afterActivity = (
     }
   });
 };
+
+/**
+ * Keeps `reads` current: reads each again when `followed` shows a change with activity, made anywhere, by you in
+ * another tab, by an agent, or over MCP, or an agent's file that broke or was fixed by hand. Call it before the page
+ * reads them, so a change during them counts too. `followed` is the tab's one connection, which the layout opens and keeps.
+ */
+export const afterActivity = (
+  reads: () => ReadonlyArray<Read>,
+  followed: () => Followed | undefined = () => followInstall().current,
+) =>
+  after(reads, () => {
+    const at = followed();
+
+    return at && changes(at);
+  });
+
+/** `afterActivity` for what says how a connection stands: it changes each time goodbots tries one, too. */
+export const afterTries = (
+  reads: () => ReadonlyArray<Read>,
+  followed: () => Followed | undefined = () => followInstall().current,
+) =>
+  after(reads, () => {
+    const at = followed();
+
+    return at && `${changes(at)}/${at.tries}`;
+  });
