@@ -59,13 +59,6 @@ const nothing = {
   rules: noRules,
 };
 
-/** How goodbots writes `default` or a tool that `name` has in another case, as `webfetch`: its rule covers nothing. */
-const knownAs = (name: string) =>
-  Array.findFirst(
-    [defaultKey, ...ThreadTools.allNames],
-    (known) => known !== name && known.toLowerCase() === name.toLowerCase(),
-  );
-
 /** The parser's errors whose words can quote the file, which may hold a secret. */
 const quoting: ReadonlySet<ErrorCode> = new Set([
   "BAD_COLLECTION_TYPE",
@@ -245,7 +238,7 @@ const parse = (text: string) => {
     !Array.some(ruleLines, ({ tool, rule }) => tool === defaultKey && Option.isNone(rule));
 
   // A later format may name tools of its own so.
-  const miscased = (tool: string) => (isLater ? Option.none() : knownAs(tool));
+  const miscased = (tool: string) => (isLater ? Option.none() : WorkspaceAgents.knownAs(tool));
 
   const faulty = Array.filterMap(ruleLines, ({ tool, rule, line }) => {
     const known = miscased(tool);

@@ -151,6 +151,13 @@ export const holdsRule: Predicate.Predicate<unknown> = Schema.is(
   ]),
 );
 
+/** How goodbots writes `default` or a tool that `name` has in another case, as `webfetch`: its rule covers nothing. */
+export const knownAs = (name: string) =>
+  Array.findFirst(
+    [defaultKey, ...ThreadTools.allNames],
+    (known) => known !== name && known.toLowerCase() === name.toLowerCase(),
+  );
+
 const decodeFace = Schema.decodeUnknownEffect(
   Schema.Struct({ face: Schema.optionalKey(Schema.Unknown) }),
 );
@@ -196,7 +203,8 @@ const misread = ({ issue }: Schema.SchemaError) => {
 /**
  * `agents/<id>.md`: YAML front matter between `---` lines, with `name` and optionally `face`, `model`, `steps` and
  * `rules`, then the instructions. `faults` is what it says that goodbots doesn't know: a line, or part of its face. But
- * an unknown line that holds a rule fails, as `Rules:` does: run without it, the agent could lose a `never`.
+ * an unknown line that holds a rule fails, as `Rules:` does, and so does a rule for a tool in another case: run without
+ * it, the agent could lose a `never`.
  */
 const parse = (id: AgentId, content: string) =>
   Effect.gen(function* () {
@@ -247,6 +255,16 @@ const parse = (id: AgentId, content: string) =>
 
     const { face, faults } = WorkspaceFace.parse((yield* decodeFace(fields)).face);
     const agent: Agent = { id, ...(yield* decodeFields(fields)), ...(face && { face }) };
+
+    const miscased = Array.findFirst(Record.keys(agent.rules ?? {}), (tool) =>
+      Option.map(knownAs(tool), (written) => ({ tool, written })),
+    );
+
+    if (Option.isSome(miscased)) {
+      const { tool, written } = miscased.value;
+
+      return yield* new Skipped({ why: `its line ${tool} must be named ${written}` });
+    }
 
     return {
       agent,
