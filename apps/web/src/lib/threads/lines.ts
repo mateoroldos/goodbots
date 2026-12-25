@@ -40,7 +40,11 @@ const failureOf = (result: ToolResultPart) => {
         "gone",
         () => "The tool was gone or didn't load once you approved it, so it didn't run.",
       ),
-      Match.when(undefined, () => "It gave no result."),
+      Match.when(undefined, () =>
+        ToolSource.isFailure(result.result)
+          ? readable(startOf(oneLine(text), whyChars))
+          : "It gave no result.",
+      ),
       Match.exhaustive,
     );
   }

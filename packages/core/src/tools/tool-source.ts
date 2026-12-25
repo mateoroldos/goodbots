@@ -13,17 +13,24 @@ import { SecureRandom } from "effect/crypto/SecureRandom";
 import { OutsideText } from "./outside-text.ts";
 import { ToolRules } from "./tool-rules.ts";
 
-/** A call that didn't do what it was asked, and why, in the tool's own words. */
+const words = {
+  /** The tool's own words, or none. The model reads them framed. */
+  message: Schema.String,
+  /** goodbots' own words, which nothing from outside may be in: the model reads them as they are. */
+  note: Schema.optionalKey(Schema.String),
+};
+
+/** A call that didn't do what it was asked, and why. */
 export class ToolFailed extends Schema.TaggedError<ToolFailed, { readonly brand: unique symbol }>()(
   "ToolFailed",
-  { message: Schema.String },
+  words,
 ) {}
 
 /** A call that went out and got no answer, so what it changes may have changed. goodbots never runs it again. */
 export class OutcomeUnknown extends Schema.TaggedError<
   OutcomeUnknown,
   { readonly brand: unique symbol }
->()("OutcomeUnknown", { message: Schema.String }) {}
+>()("OutcomeUnknown", words) {}
 
 /** A tool goodbots didn't write. */
 export interface Tool {
@@ -273,8 +280,7 @@ const framed = (from: string, text: string, id: string) =>
   );
 
 /** What a call that got no answer says first, before the tool's own words. */
-const noAnswer =
-  "The call went out and no answer came back: it may have done what you asked. Check before you repeat it.\n";
+const noAnswer = "It may have done what you asked. Check before you repeat it.\n";
 
 /**
  * What `framed` gives. The id stands in both markers, and no tool knows it. From the text's start: a frame further in is
@@ -284,6 +290,9 @@ const frame =
   /^Text from [^\n]* is between the two markers below\.[^\n]*\n<<<tool ([\da-f]{8})>>>\n([\s\S]*)\n<<<end tool \1>>>$/;
 
 const isError = Schema.is(Schema.Struct({ message: Schema.String }));
+
+/** Whether `result` is why a source's call failed, and no answer goodbots gave before it reached one. */
+export const isFailure = Schema.is(Schema.toEncoded(Schema.Union([ToolFailed, OutcomeUnknown])));
 
 /**
  * What a call's stored `result` says and who says it: the tool, its text without the frame the model reads it in, or
@@ -316,14 +325,18 @@ export const handlers = ({ source, tools }: Listed) =>
 
           return yield* source.call(tool, params).pipe(
             Effect.map((text) => framed(tool.from, text, id)),
-            Effect.mapError(({ _tag, message }) => {
-              const said = framed(tool.from, message, id);
+            Effect.mapError(({ _tag, message, note }) => {
+              const said =
+                message === "" && note !== undefined ? note : framed(tool.from, message, id);
+
+              const beside = said === note || note === undefined ? {} : { note };
 
               // A tool that only reads changed nothing, whether or not its answer came.
               return _tag === "ToolFailed" || tool.readOnly
-                ? new ToolFailed({ message: said })
+                ? new ToolFailed({ message: said, ...beside })
                 : new OutcomeUnknown({
                     message: `${noAnswer}${said}`,
+                    ...beside,
                   });
             }),
           );
