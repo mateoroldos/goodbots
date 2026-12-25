@@ -195,6 +195,30 @@ it.effect.prop(
     }).pipe(Effect.provide(empty)),
 );
 
+// Random text rarely holds these.
+it.effect.each([
+  { what: "Windows line ends", wrote: "Plan trips.\r\nBe kind.", reads: "Plan trips.\nBe kind." },
+  {
+    what: "a --- line",
+    wrote: "Plan trips.\n\n---\n\nBe kind.",
+    reads: "Plan trips.\n\n---\n\nBe kind.",
+  },
+  {
+    what: "a long line",
+    wrote: "Plan trips for the whole family, and ask before you book anything.",
+    reads: "Plan trips for the whole family, and ask before you book anything.",
+  },
+])("reads back an agent whose instructions hold $what", ({ wrote, reads }) =>
+  Effect.gen(function* () {
+    const agents = yield* Agents.Service;
+    const id = AgentId.make("new");
+
+    yield* agents.create(id, { name: "Mia", instructions: wrote });
+
+    assert.strictEqual((yield* agents.get(id)).instructions, reads);
+  }).pipe(Effect.provide(empty)),
+);
+
 const written = `---
 # Who it is.
 name: "Mia" # short
