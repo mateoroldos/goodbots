@@ -343,12 +343,24 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
     },
     {
       case: "a rule for a name no tool has, with a warning as it does nothing",
-      text: 'rules:\n  "*": ask\n  WebSearch: never\n  webfetch: never\n',
-      rules: { "*": "ask", WebSearch: "never", webfetch: "never" },
+      text: 'rules:\n  "*": ask\n  WebSearch: never\n  SendEmail: never\n',
+      rules: { "*": "ask", WebSearch: "never", SendEmail: "never" },
       warnings: [
         ["rules.*", 2],
-        ["rules.webfetch", 4],
+        ["rules.SendEmail", 4],
       ],
+    },
+    {
+      case: "a tool in another case as unreadable, as its rule covers nothing",
+      text: "rules:\n  Remember: allow\n  webfetch: never\n",
+      rules: "unreadable",
+      warnings: [["rules.webfetch", 3]],
+    },
+    {
+      case: "a default in another case as unreadable",
+      text: "rules:\n  Default: never\n",
+      rules: "unreadable",
+      warnings: [["rules.Default", 2]],
     },
     {
       case: "a rule for the tool that reads long results, without a warning",
