@@ -1,0 +1,23 @@
+{
+  "name": "@goodbots/net",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./addresses": "./src/addresses.ts",
+    "./dial": "./src/dial.ts"
+  },
+  "scripts": {
+    "check-types": "tsrs --noEmit",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "effect": "catalog:",
+    "ipaddr.js": "2.5.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/bun": "1.4.5",
+    "vitest": "catalog:"
+  }
+}

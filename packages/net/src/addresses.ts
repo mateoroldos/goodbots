@@ -21,7 +21,7 @@ const metadata = Array.map(
 /** IPv4-compatible IPv6, such as `::7f00:1`: an IPv4 address in disguise, which ipaddr.js calls unicast. */
 const compatible = ipaddr.parseCIDR("::/96");
 
-/** The ranges `GOODBOTS_WEB_PRIVATE=allow` opens: your own network and machine. */
+/** The ranges `privateOk` opens: your own network and machine. */
 const yours = new Set(["private", "uniqueLocal", "loopback", "carrierGradeNat"]);
 
 const within = (
@@ -116,10 +116,9 @@ export const ordered = (
 };
 
 /**
- * Why goodbots won't connect to `address`, or nothing when it may: the kind of address it is, for the sentence the
- * model reads. Only public addresses pass, and none on one of `networks`, the machine's own; with `privateOk`
- * (`GOODBOTS_WEB_PRIVATE=allow`) your own network passes too. Nothing on one of `refused`, the networks this install
- * lists (`GOODBOTS_WEB_REFUSE`), passes either way. Anything that isn't an address is refused.
+ * Why goodbots won't connect to `address`, or nothing when it may: the kind of address it is, to end a sentence with.
+ * Only public addresses pass, and none on one of `networks`, the machine's own; with `privateOk` your own network
+ * passes too. Nothing on one of `refused` passes either way. Anything that isn't an address is refused.
  */
 export const refusal = (
   address: string,
