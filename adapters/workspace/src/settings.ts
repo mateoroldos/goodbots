@@ -95,9 +95,10 @@ const unusable = (
 
 /**
  * What `text` sets, field by field, and what is wrong with it. A field goodbots can't use is left out, so it takes
- * its default; text that isn't YAML sets nothing. Of a setting written twice, the first applies.
+ * its default; text that isn't YAML sets nothing. Of a setting written twice, the first applies. `ownTools` are the
+ * names of your tools, which a rule can be for.
  */
-export const parse = (text: string) => {
+export const parse = (text: string, ownTools: ReadonlySet<string> = new Set()) => {
   const lines = new LineCounter();
 
   const document = parseDocument(text, {
@@ -254,6 +255,7 @@ export const parse = (text: string) => {
   const isKnown = (tool: string) =>
     tool === defaultKey ||
     ThreadTools.allNames.has(tool) ||
+    ownTools.has(tool) ||
     Array.some(connections, ({ id }) => {
       const prefix = toolPrefix(id);
 
@@ -265,7 +267,8 @@ export const parse = (text: string) => {
     });
 
   // A later format may name tools of its own so.
-  const miscased = (tool: string) => (isLater ? Option.none() : WorkspaceAgents.knownAs(tool));
+  const miscased = (tool: string) =>
+    isLater ? Option.none() : WorkspaceAgents.knownAs(tool, ownTools);
 
   const faulty = Array.filterMap(ruleLines, (written) => {
     const { tool, rule, line } = written;
@@ -451,9 +454,16 @@ export const layer = (options: Options) =>
       const read = Effect.gen(function* () {
         const { size } = yield* fileSystem.stat(target);
 
-        return size > WorkspaceAgents.maxBytes
-          ? unusable("it is larger than 1 MiB, so every setting takes its default")
-          : parse(yield* fileSystem.readFileString(target));
+        if (size > WorkspaceAgents.maxBytes) {
+          return unusable("it is larger than 1 MiB, so every setting takes its default");
+        }
+
+        const ownTools = yield* WorkspaceAgents.ownToolNames(options.folder).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+        );
+
+        return parse(yield* fileSystem.readFileString(target), ownTools);
       }).pipe(
         Effect.catchReason("PlatformError", "NotFound", () =>
           Effect.succeed(unusable("it is missing, so every setting takes its default")),

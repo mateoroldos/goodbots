@@ -1,3 +1,4 @@
+import { isToolFile } from "@goodbots/tool/tool-file";
 import { Agents } from "@goodbots/core/agents";
 import { ThreadTools } from "@goodbots/core/thread-tools";
 import type { AgentDraft } from "@goodbots/domain/agent";
@@ -151,12 +152,33 @@ export const holdsRule: Predicate.Predicate<unknown> = Schema.is(
   ]),
 );
 
-/** How goodbots writes `default` or a tool that `name` has in another case, as `webfetch`: its rule covers nothing. */
-export const knownAs = (name: string) =>
-  Array.findFirst(
-    [defaultKey, ...ThreadTools.allNames],
-    (known) => known !== name && known.toLowerCase() === name.toLowerCase(),
+/** The names your tools have by their files, whether or not each loads. `folder` is the workspace's. */
+export const ownToolNames = Effect.fnUntraced(function* (folder: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  // A folder that isn't there, or can't be read, names none.
+  const entries = yield* Effect.orElseSucceed(
+    fileSystem.readDirectoryEntries(path.join(folder, "tools")),
+    () => [],
   );
+
+  return new Set(
+    Array.map(Array.filter(entries, isToolFile), ({ name }) => path.basename(name, ".ts")),
+  );
+});
+
+/**
+ * How goodbots writes `default` or a tool that `name` has in another case, as `webfetch`: its rule covers nothing.
+ * A tool of yours can be `forget`, and always has a lowercase name: a rule for that covers it.
+ */
+export const knownAs = (name: string, ownTools: ReadonlySet<string>) =>
+  ownTools.has(name) && name === name.toLowerCase()
+    ? Option.none()
+    : Array.findFirst(
+        [defaultKey, ...ThreadTools.allNames],
+        (known) => known !== name && known.toLowerCase() === name.toLowerCase(),
+      );
 
 const decodeFace = Schema.decodeUnknownEffect(
   Schema.Struct({ face: Schema.optionalKey(Schema.Unknown) }),
@@ -204,9 +226,9 @@ const misread = ({ issue }: Schema.SchemaError) => {
  * `agents/<id>.md`: YAML front matter between `---` lines, with `name` and optionally `face`, `model`, `steps` and
  * `rules`, then the instructions. `faults` is what it says that goodbots doesn't know: a line, or part of its face. But
  * an unknown line that holds a rule fails, as `Rules:` does, and so does a rule for a tool in another case: run without
- * it, the agent could lose a `never`.
+ * it, the agent could lose a `never`. `ownTools` are the names of your tools.
  */
-const parse = (id: AgentId, content: string) =>
+const parse = (id: AgentId, content: string, ownTools: ReadonlySet<string>) =>
   Effect.gen(function* () {
     const matched = frontMatter.exec(content);
 
@@ -264,7 +286,7 @@ const parse = (id: AgentId, content: string) =>
     }
 
     const miscased = Array.findFirst(Record.keys(agent.rules ?? {}), (tool) =>
-      Option.map(knownAs(tool), (written) => ({ tool, written })),
+      Option.map(knownAs(tool, ownTools), (written) => ({ tool, written })),
     );
 
     if (Option.isSome(miscased)) {
@@ -420,6 +442,8 @@ export const read = Effect.fnUntraced(function* (workspace: string) {
     String.Order,
   );
 
+  const ownTools = yield* ownToolNames(workspace);
+
   const [agents, skipped] = yield* Effect.partition(files, (name) =>
     Effect.gen(function* () {
       if (name.startsWith(".")) {
@@ -433,7 +457,7 @@ export const read = Effect.fnUntraced(function* (workspace: string) {
 
       const content = yield* readPlain(path.join(folder, name));
 
-      return yield* parse(id, content);
+      return yield* parse(id, content, ownTools);
     }).pipe(
       Effect.map((parsed) => ({ ...parsed, file: `agents/${name}` })),
       Effect.mapError(({ why, cause }) => ({ file: `agents/${name}`, why, cause })),
@@ -452,8 +476,9 @@ export const noTool =
  * `agents/` folder there are none. They are also read once at start, so an unreadable folder stops goodbots there
  * instead of failing every page.
  * A file a version can't hold, that can't be read or that doesn't parse is skipped with a warning, and so is a whole
- * `agents/` that is a link, and a file whose name isn't an agent id. A rule for a name no tool of goodbots' own has, a line
- * goodbots doesn't know, and a part of a face it can't draw, are warnings too, logged when those change.
+ * `agents/` that is a link, and a file whose name isn't an agent id. A rule for a name
+ * that neither goodbots' tools nor yours have, a line goodbots doesn't know, and a part of a face it can't draw, are
+ * warnings too, logged when those change.
  */
 export const layer = (options: Options) =>
   Layer.effect(
@@ -465,6 +490,11 @@ export const layer = (options: Options) =>
       const logged = yield* Ref.make("");
 
       const readFolder = read(options.folder).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
+
+      const ownTools = ownToolNames(options.folder).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
       );
@@ -483,12 +513,15 @@ export const layer = (options: Options) =>
             : Effect.logWarning(`Skipping ${file}: ${why}`, cause),
         );
 
+        const own = yield* ownTools;
+
         const lines = Array.join(
           Array.flatMap(agents, ({ agent, file, faults }) => [
             ...Array.filterMap(Record.keys(agent.rules ?? {}), (tool) =>
               // An agent's file can't tell which connections there are, so a line for one says nothing here.
               tool === defaultKey ||
               ThreadTools.allNames.has(tool) ||
+              own.has(tool) ||
               Option.isSome(connectionKeyOf(tool))
                 ? Result.failVoid
                 : Result.succeed(`${file}, rules.${tool}: ${noTool}`),
@@ -516,9 +549,11 @@ export const layer = (options: Options) =>
       const openFile = Effect.fnUntraced(function* (agentId: AgentId) {
         const file = `${agentId}.md`;
 
+        const own = yield* ownTools;
+
         return yield* readPlain(path.join(folder, file)).pipe(
           Effect.flatMap((content) =>
-            Effect.map(parse(agentId, content), ({ agent, instructions }) => ({
+            Effect.map(parse(agentId, content, own), ({ agent, instructions }) => ({
               agent,
               instructions,
               content,
@@ -539,12 +574,13 @@ export const layer = (options: Options) =>
         wanted: Agent,
       ) {
         const file = path.join(folder, `${agentId}.md`);
+        const own = yield* ownTools;
 
         const next = yield* Effect.try(change).pipe(
           Effect.flatMap(Effect.fromOption),
           Effect.tap((next) =>
             Effect.filterOrFail(
-              parse(agentId, next),
+              parse(agentId, next, own),
               (read) => Equal.equals(read.agent, wanted) && Buffer.byteLength(next) <= maxBytes,
             ),
           ),

@@ -4,12 +4,17 @@ import { Settings } from "@goodbots/core/settings";
 import { Array, Effect, FileSystem, Logger, String } from "effect";
 import { WorkspaceSettings } from "./settings.ts";
 
-/** A workspace folder whose `goodbots.yaml` holds `text`. */
+/** A workspace folder whose `goodbots.yaml` holds `text`, with tools of your own. */
 const folderWith = Effect.fnUntraced(function* (text: string) {
   const fileSystem = yield* FileSystem.FileSystem;
   const folder = yield* fileSystem.makeTempDirectoryScoped();
 
   yield* fileSystem.writeFileString(`${folder}/goodbots.yaml`, text);
+  yield* fileSystem.makeDirectory(`${folder}/tools`);
+  yield* fileSystem.writeFileString(`${folder}/tools/create-invoice.ts`, "");
+  yield* fileSystem.writeFileString(`${folder}/tools/forget.ts`, "");
+  yield* fileSystem.writeFileString(`${folder}/tools/Default.ts`, "");
+  yield* fileSystem.writeFileString(`${folder}/tools/package.json`, "{}");
 
   return folder;
 });
@@ -156,6 +161,21 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
       case: "a rule per tool",
       text: "rules:\n  WebFetch: never\n  Remember: allow\n",
       rules: { WebFetch: "never", Remember: "allow" },
+      warnings: [],
+    },
+    {
+      case: "a rule for a tool of your own, and one whose name no tool has",
+      text: "rules:\n  create-invoice: ask\n  create-invoce: never\n  package.json: ask\n",
+      rules: { "create-invoice": "ask", "create-invoce": "never", "package.json": "ask" },
+      warnings: [
+        ["rules.create-invoce", 3],
+        ["rules.package.json", 4],
+      ],
+    },
+    {
+      case: "a rule for a tool of yours that has the name of goodbots' own in another case",
+      text: "rules:\n  forget: never\n  Forget: allow\n",
+      rules: { forget: "never", Forget: "allow" },
       warnings: [],
     },
     {
