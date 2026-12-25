@@ -230,7 +230,7 @@ face:
   head: crown
   wings: big
 rules:
-  webFetch: ask # always
+  WebFetch: ask # always
 ---
 You plan trips.
 
@@ -287,6 +287,14 @@ it.effect.each([
   {
     text: "---\nname: Mia\nrules:\n  Forget: secret\n---\n",
     why: "its rule for Forget must be allow, ask-after-outside, ask or never",
+  },
+  {
+    text: "---\nname: Mia\nrules:\n  webfetch: never\n---\n",
+    why: "its line webfetch must be named WebFetch",
+  },
+  {
+    text: "---\nname: Mia\nrules:\n  Default: never\n---\n",
+    why: "its line Default must be named default",
   },
 ])("says what is wrong with a broken file, until it is fixed: $why", ({ text, why }) =>
   withMia((file) =>
