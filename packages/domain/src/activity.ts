@@ -182,15 +182,17 @@ export const agentRestored = (
     createdAt: at,
   });
 
-/** What saving an agent's file does. */
-export const AgentSave = Schema.Literals(["AgentCreated", "AgentEdited"]);
+/** A change goodbots writes to the workspace, as its version and its activity both tell it. */
+export const WorkspaceSave = Schema.TaggedUnion({
+  AgentCreated: { agentId: AgentId },
+  AgentEdited: { agentId: AgentId },
+});
 
-export type AgentSave = typeof AgentSave.Type;
+export type WorkspaceSave = typeof WorkspaceSave.Type;
 
-/** The entry for an agent's file you saved, which made `version` if History is on, written at `at`. */
-export const agentSaved = (
-  did: AgentSave,
-  agentId: AgentId,
+/** The entry for `save`, which made `version` if History is on, written at `at`. */
+export const workspaceSaved = (
+  save: WorkspaceSave,
   version: Option.Option<CommitId>,
   at: DateTime.Utc,
   by: Attribution,
@@ -198,10 +200,10 @@ export const agentSaved = (
   Activity.make({
     id: by.activityId,
     actor: by.actor,
-    action: Action.cases[did].make({
-      agentId,
+    action: {
+      ...save,
       ...Option.match(version, { onNone: () => ({}), onSome: (version) => ({ version }) }),
-    }),
+    },
     createdAt: at,
   });
 

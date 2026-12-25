@@ -1,5 +1,11 @@
 import type { Activity } from "@goodbots/domain/activity";
-import { ActivityId, Actor, AgentSave, agentRestored, agentSaved } from "@goodbots/domain/activity";
+import {
+  ActivityId,
+  Actor,
+  agentRestored,
+  WorkspaceSave,
+  workspaceSaved,
+} from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import type { Change, VersionDiff, VersionPage } from "@goodbots/domain/version";
@@ -8,8 +14,6 @@ import { Array, Effect, Option, Record, Schema, String } from "effect";
 
 /** Runs git in the workspace and answers what it printed. */
 type Git = (args: ReadonlyArray<string>) => Effect.Effect<string, { readonly message: string }>;
-
-const isSave = Schema.is(AgentSave);
 
 /** How many versions a page holds. */
 const pageSize = 20;
@@ -137,9 +141,8 @@ const Told = Schema.Struct({
   email: Schema.String,
   at: Schema.DateTimeUtcFromString,
   activityId: ActivityId,
-  /** What it did: the version it restored, or the kind of change. */
-  did: Schema.Union([CommitId, AgentSave]),
-  agentId: AgentId,
+  /** What it did, or the version it restored in an agent's file. */
+  did: Schema.Union([WorkspaceSave, Schema.Struct({ restored: CommitId, agentId: AgentId })]),
 });
 
 /** Who made a version, by the address goodbots wrote it under. Any other address is someone else's commit. */
@@ -172,16 +175,16 @@ export const recorded = (git: Git) =>
     `--max-count=${lookBack}`,
     "--grep=^Activity: act_",
     "--name-only",
-    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,key=Change,valueonly,separator=)%x00",
+    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,valueonly,separator=)%x00%(trailers:key=Change,valueonly,separator=)%x00",
     "HEAD",
   ]).pipe(
     Effect.map((printed) =>
       Array.getSomes(
         Array.map(Array.filter(String.split(printed, "\u0001"), String.isNonEmpty), (entry) => {
-          const [version, name = "", email = "", at, activityId, did, files = ""] = String.split(
-            entry,
-            "\0",
-          );
+          const [version, name = "", email = "", at, activityId, restored, did, files = ""] =
+            String.split(entry, "\0");
+
+          const agentId = /^agents\/(.+)\.md$/.exec(String.trim(files))?.[1];
 
           const told = Schema.decodeUnknownOption(Told)({
             version,
@@ -189,18 +192,17 @@ export const recorded = (git: Git) =>
             email,
             at,
             activityId,
-            did,
-            agentId: /^agents\/(.+)\.md$/.exec(String.trim(files))?.[1],
+            did: did === "" ? { restored, agentId } : { _tag: did, agentId },
           });
 
           return Option.flatMap(told, (change) =>
             Option.map(actorOf(change.name, change.email), (actor) => {
-              const { activityId, agentId, at, did, version } = change;
+              const { activityId, at, did, version } = change;
               const by = { activityId, actor };
 
-              return isSave(did)
-                ? agentSaved(did, agentId, Option.some(version), at, by)
-                : agentRestored({ agentId, restored: did, version }, at, by);
+              return "restored" in did
+                ? agentRestored({ ...did, version }, at, by)
+                : workspaceSaved(did, Option.some(version), at, by);
             }),
           );
         }),

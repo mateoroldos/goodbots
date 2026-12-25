@@ -3,7 +3,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { Agents } from "@goodbots/core/agents";
 import { Versions } from "@goodbots/core/versions";
-import { Action, ActivityId, Actor } from "@goodbots/domain/activity";
+import { Action, ActivityId, Actor, WorkspaceSave } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import type { Version } from "@goodbots/domain/version";
@@ -1682,8 +1682,7 @@ exec ${Bun.which("git")} "$@"
             const agentId = AgentId.make(id);
 
             return versions.save(
-              "AgentCreated",
-              agentId,
+              WorkspaceSave.cases.AgentCreated.make({ agentId }),
               byYou,
               agents.create(agentId, { name: "Leo", instructions: "Be bold." }),
             );
@@ -1757,8 +1756,7 @@ exec ${Bun.which("git")} "$@"
 
         return yield* Effect.flip(
           versions.save(
-            "AgentCreated",
-            leo,
+            WorkspaceSave.cases.AgentCreated.make({ agentId: leo }),
             byYou,
             agents.create(leo, { name: "Leo", instructions: "Hi." }),
           ),
@@ -1797,8 +1795,7 @@ exec ${Bun.which("git")} "$@"
 
         return yield* Effect.exit(
           versions.save(
-            "AgentCreated",
-            leo,
+            WorkspaceSave.cases.AgentCreated.make({ agentId: leo }),
             byYou,
             agents.create(leo, { name: "Leo", instructions: "Hi." }),
           ),
@@ -1833,8 +1830,7 @@ exec ${Bun.which("git")} "$@"
 
           const made = yield* Effect.result(
             versions.save(
-              "AgentEdited",
-              miaId,
+              WorkspaceSave.cases.AgentEdited.make({ agentId: miaId }),
               byYou,
               agents.edit(miaId, { name: agent.name, instructions }, digest),
             ),
@@ -1871,8 +1867,7 @@ exec ${Bun.which("git")} "$@"
         const versions = yield* Versions.Service;
 
         const made = yield* versions.save(
-          "AgentCreated",
-          leo,
+          WorkspaceSave.cases.AgentCreated.make({ agentId: leo }),
           byYou,
           agents.create(leo, { name: "Leo", instructions: "Hi." }),
         );
