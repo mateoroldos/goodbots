@@ -180,7 +180,7 @@ const quotes = Disconnected.isAnyOf(["Blocked", "Moved", "Stopped"]);
 
 /** What a call answers when `trouble`, of the connection `id`, kept it from running. */
 export const didNotRun = (id: ConnectionId, trouble: Disconnected, secretsFolder: string) => {
-  const why = sentenceOf(problemOf(id, trouble, secretsFolder));
+  const why = sentenceOf(problemOf(trouble, secretsFolder));
 
   return quotes(trouble)
     ? failed(`${id} didn't run it.`, why)
@@ -334,10 +334,10 @@ export const connect = Effect.fn("Client.connect")(function* (
               Match.tag("Moved", () =>
                 unknown(
                   `${id} sent goodbots to another address.`,
-                  problemOf(id, trouble, folders.secrets).why,
+                  problemOf(trouble, folders.secrets).why,
                 ),
               ),
-              Match.tag("BadAnswer", () => unknown(problemOf(id, trouble, folders.secrets).why)),
+              Match.tag("BadAnswer", () => unknown(problemOf(trouble, folders.secrets).why)),
               Match.orElse(() => didNotRun(id, trouble, folders.secrets)),
             );
           },

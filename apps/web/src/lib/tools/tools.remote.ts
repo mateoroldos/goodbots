@@ -1,21 +1,25 @@
 import { error, invalid } from "@sveltejs/kit";
-import { command, form, query } from "$app/server";
+import { command, form, getRequestEvent, query } from "$app/server";
 import { Connections } from "@goodbots/core/connections";
 import { History } from "@goodbots/core/history";
 import { Settings } from "@goodbots/core/settings";
+import { SignIns } from "@goodbots/core/sign-ins";
 import { Toolbox } from "@goodbots/core/toolbox";
 import { ownTools } from "@goodbots/domain/tool-problem";
 import type { Connection } from "@goodbots/domain/connection";
 import {
   Address,
   ConnectionId,
-  SignsIn,
   ConnectionState,
   Reach,
+  SignsIn,
+  tokenAdvice,
 } from "@goodbots/domain/connection";
+import { NoSignIn } from "@goodbots/domain/sign-in";
 import { Array, Effect, Match, Option, Result, Schema } from "effect";
 import { Actor } from "@goodbots/domain/activity";
 import { nameFrom } from "#lib/connections/connection-name.ts";
+import { stateIn } from "#lib/connections/sign-in-tabs.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 import { shownProblem } from "#lib/tools/shown-problem.ts";
@@ -27,6 +31,15 @@ const placeOf = ({ reach }: Connection) =>
     Web: ({ url }) => new URL(url).host,
     Program: ({ command }) => Array.join(command, " "),
   });
+
+/** What a connection waits for you to do, if anything. */
+const waitsFor = (state: ConnectionState) => {
+  if (!ConnectionState.guards.NeedsSignIn(state)) {
+    return undefined;
+  }
+
+  return state.why === "ended" ? "SignInAgain" : "SignIn";
+};
 
 const shownTool = ({ name, description, rule, readOnly }: Toolbox.Source["tools"][number]) => ({
   name,
@@ -58,7 +71,7 @@ export const listToolSources = query(() =>
               title: "Your tools",
               connection: undefined,
             }),
-            Connection: ({ connection, state, ...source }) => ({
+            Connection: ({ connection, state, isSignedIn, ...source }) => ({
               tools: Array.map(source.tools, shownTool),
               ...shownProblems(source),
               id: connection.id,
@@ -67,6 +80,9 @@ export const listToolSources = query(() =>
                 isOn: connection.enabled,
                 address: readable(placeOf(connection)),
                 isConnecting: ConnectionState.guards.Connecting(state),
+                waitsFor: waitsFor(state),
+                /** Whether you signed in to it with your browser, and it still takes that. */
+                isSignedIn: isSignedIn && !ConnectionState.guards.NeedsSignIn(state),
               },
             }),
           }),
@@ -163,4 +179,110 @@ export const changeConnection = command(
           SaveRefused: ({ reason }) => error(409, reason),
         }),
     ).then(() => listToolSources().refresh()),
+);
+
+/**
+ * The cookie that shows a sign-in ends in the browser it began in. Each has its own, by the `state` that `address`, the
+ * service's or the one it sent you back to, carries: you can have two under way.
+ */
+const cookieOf = (address: string) => `goodbots-sign-in-${stateIn(address)}`;
+
+/**
+ * Where a service sends your browser back to. It takes only https or this machine, so for a goodbots you open over
+ * plain http elsewhere it is an address on this machine that won't open, and you paste it.
+ */
+const returnTo = ({ protocol, hostname, port, origin }: URL) => {
+  const isTaken =
+    protocol === "https:" || Array.contains(["127.0.0.1", "localhost", "[::1]"], hostname);
+
+  return `${isTaken ? origin : `http://127.0.0.1:${port || "80"}`}/connections/callback`;
+};
+
+/** Why a sign-in didn't happen, as you read it. */
+const refusal = (why: NoSignIn) =>
+  readable(
+    NoSignIn.match(why, {
+      NoAnswer: ({ host }) => `${host} didn't answer. Try again in a while.`,
+      Unsuitable: ({ what }) => `goodbots can't sign you in there: ${what}.`,
+      NeedsClient: () => "It doesn't let goodbots register itself.",
+      Declined: () => "You said no, so nothing changed.",
+      NotWaiting: () =>
+        "goodbots isn't waiting for this sign-in: it came too late, was used before, or began in another browser. Start it again.",
+    }),
+  );
+
+/** Starts a sign-in, and answers the page of the service where you allow it. */
+export const startSignIn = command(
+  Schema.toStandardSchemaV1(ConnectionId),
+  async (connectionId) => {
+    const { url, cookies } = getRequestEvent();
+
+    const { goTo, browser } = await CoreRuntime.run(
+      SignIns.Service.use((signIns) => signIns.signIn(connectionId, returnTo(url))),
+      (failure) =>
+        Match.valueTags(failure, {
+          ConnectionNotFound: () =>
+            error(404, `goodbots.yaml has no ${connectionId} to sign in to any more.`),
+          SignInRefused: ({ why }) =>
+            error(
+              409,
+              NoSignIn.guards.NeedsClient(why)
+                ? `${refusal(why)} ${tokenAdvice(connectionId)}`
+                : refusal(why),
+            ),
+        }),
+    );
+
+    cookies.set(cookieOf(goTo), browser, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "strict",
+      secure: url.protocol === "https:",
+      // Only to be rid of it: goodbots itself stops waiting sooner.
+      maxAge: 3600,
+    });
+
+    return {
+      goTo,
+      host: new URL(goTo).host,
+      /** Whether the tab it opens can end on this goodbots: else you paste its address. */
+      comesBack: returnTo(url).startsWith(`${url.origin}/`),
+    };
+  },
+);
+
+/** What came of a sign-in you ended there. */
+const Finished = Schema.TaggedUnion({
+  SignedIn: { connectionId: ConnectionId },
+  Declined: { why: Schema.String },
+});
+
+/** Ends the sign-in that `answer`, the address the service sent your browser to, is for. */
+export const finishSignIn = command(
+  Schema.toStandardSchemaV1(Schema.Trim.check(Schema.isMaxLength(8192))),
+  async (answer) => {
+    const { cookies } = getRequestEvent();
+
+    const finished = await CoreRuntime.run(
+      SignIns.Service.use((signIns) =>
+        signIns.finishSignIn(answer, cookies.get(cookieOf(answer)) ?? "", Actor.cases.You.make({})),
+      ).pipe(Effect.map((connectionId) => Finished.cases.SignedIn.make({ connectionId }))),
+      ({ why }) =>
+        NoSignIn.guards.Declined(why)
+          ? Finished.cases.Declined.make({ why: refusal(why) })
+          : error(409, refusal(why)),
+    );
+
+    cookies.delete(cookieOf(answer), { path: "/" });
+    await listToolSources().refresh();
+
+    return finished;
+  },
+);
+
+/** Deletes your sign-in to a service, as you. */
+export const signOut = command(Schema.toStandardSchemaV1(ConnectionId), (connectionId) =>
+  CoreRuntime.run(
+    SignIns.Service.use((signIns) => signIns.signOut(connectionId, Actor.cases.You.make({}))),
+  ).then(() => listToolSources().refresh()),
 );

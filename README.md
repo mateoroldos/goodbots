@@ -32,7 +32,7 @@ Open <http://localhost:5173>, start a thread with Randal and write to it. Randal
 - **Your own agent:** create and edit one in the app, or write its file. An agent is a markdown file, `data/workspace/agents/<id>.md`: a `name` in its frontmatter, a `face` if you like, then its instructions. [`workspace.example/agents/randal.md`](workspace.example/agents/randal.md) is one. goodbots reads the file again on each turn.
 - **Another model:** set `model:` in `data/workspace/goodbots.yaml`, or in an agent's frontmatter, to `anthropic/<model>`, `openrouter/<model>`, `openai/<model>` or `chatgpt/<model>`. A list is tried in order when a provider fails. For a ChatGPT plan, run `bun run login:chatgpt` first.
 - **Thread titles:** a new thread is named by its agent's model, from your first message: one more small request per thread, to the same provider. Set `titleModel:` in `goodbots.yaml` to a cheaper model, or to `off` to keep the first message as the title.
-- **Tools from a service:** name it under `connections:` in `data/workspace/goodbots.yaml`, such as `notes: { url: https://notes.example/mcp, token: NOTES_TOKEN }`, and [save the token](#environment) as `NOTES_TOKEN`. It has to speak MCP. Your agents have its tools from their next turn.
+- **Tools from a service:** name it under `connections:` in `data/workspace/goodbots.yaml`, such as `notes: { url: https://notes.example/mcp, token: NOTES_TOKEN }`, and [save the token](#environment) as `NOTES_TOKEN`. It has to speak MCP. Your agents have its tools from their next turn. One that signs you in itself needs no token: add its address on the Tools page, and sign in there.
 
 ## Your own tools
 
@@ -77,7 +77,7 @@ A tool runs as you: it can read what goodbots can. Write it, or read it, before 
 | ---------------------- | ------------------------------------------------------------------------------------- |
 | `data/workspace/`      | Your agents, your tools and `goodbots.yaml`, as a git repository: each edit a version |
 | `data/goodbots.sqlite` | Threads, projects, approvals and activity                                             |
-| `data/secrets/`        | The keys you saved as files                                                           |
+| `data/secrets/`        | The keys you saved as files, and your sign-ins to the services agents use             |
 | `data/chatgpt.json`    | Your ChatGPT sign-in, if you ran `bun run login:chatgpt`                              |
 
 Delete `data/workspace` to start the workspace over, or `data/` to start everything over, keys included. The layout of a full install is in [ARCHITECTURE.md](ARCHITECTURE.md#install).

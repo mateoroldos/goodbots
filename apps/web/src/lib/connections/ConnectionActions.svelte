@@ -12,17 +12,21 @@
   } from "@goodbots/ui/ui/dialog";
   import { attempt } from "#lib/attempt.ts";
   import ProblemText from "#lib/tools/ProblemText.svelte";
-  import { changeConnection } from "#lib/tools/tools.remote.ts";
+  import { changeConnection, signOut } from "#lib/tools/tools.remote.ts";
 
   interface Props {
     /** The connection's name. */
     connectionId: string;
     isOn: boolean;
+    /** Whether you signed in to it with your browser, and that lasts. */
+    isSignedIn: boolean;
     /** Runs `act`, which removes it and says whether it is gone, for the page to place the focus. */
     onRemove: (act: () => Promise<boolean>) => Promise<void>;
+    /** Runs once you signed out, when its button is gone and the focus with it. */
+    onSignedOut: () => void;
   }
 
-  let { connectionId, isOn, onRemove }: Props = $props();
+  let { connectionId, isOn, isSignedIn, onRemove, onSignedOut }: Props = $props();
 
   let isRemoving = $state(false);
   let isChanging = $state(false);
@@ -47,6 +51,13 @@
       isOn ? "Turn it off again" : "Turn it on again",
     );
 
+  /** `signOut` takes the button away, and the focus with it. */
+  async function leave() {
+    if (await run(() => signOut(connectionId), "Sign out again")) {
+      onSignedOut();
+    }
+  }
+
   const remove = () =>
     run(() => changeConnection({ connectionId, change: "removed" }), "Remove it again");
 </script>
@@ -60,6 +71,16 @@
     aria-disabled={isChanging}
     onclick={turn}>{isOn ? "Turn off" : "Turn on"}</Button
   >
+  {#if isSignedIn}
+    <Button
+      variant="ghost"
+      size="sm"
+      class="text-muted-foreground aria-disabled:opacity-50 max-sm:h-11"
+      aria-label="Sign out of {connectionId}"
+      aria-disabled={isChanging}
+      onclick={leave}>Sign out</Button
+    >
+  {/if}
   <Dialog bind:open={isRemoving} onOpenChange={() => (failure = undefined)}>
     <DialogTrigger>
       {#snippet child({ props })}

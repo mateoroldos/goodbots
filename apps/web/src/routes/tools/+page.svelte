@@ -9,6 +9,7 @@
   import AddConnection from "#lib/connections/AddConnection.svelte";
   import ConnectionActions from "#lib/connections/ConnectionActions.svelte";
   import { listToolSources, listUnreadLines } from "#lib/tools/tools.remote.ts";
+  import SignIn from "#lib/connections/SignIn.svelte";
   import SourceRow from "#lib/tools/SourceRow.svelte";
   import UnreadLines from "#lib/tools/UnreadLines.svelte";
 
@@ -32,6 +33,10 @@
   const isEmpty = $derived(sources.length + unread.length === 0);
 
   let isAdding = $state(false);
+
+  /** The connection you just added: if it wants you to sign in, that starts by itself, the first time it says so. */
+  let added = $state<string>();
+
   let headline = $state<HTMLElement>();
 
   const rowOf = (id: string) => `source-${id}`;
@@ -46,6 +51,15 @@
     if (entering !== undefined && sources.some(({ id }) => id === entering)) {
       enter(entering);
       entering = undefined;
+    }
+  });
+
+  // One that works without a sign-in opens none by itself should it want one later.
+  $effect(() => {
+    const connection = sources.find(({ id }) => id === added)?.connection;
+
+    if (connection && !connection.isConnecting && connection.waitsFor !== "SignIn") {
+      added = undefined;
     }
   });
 
@@ -113,6 +127,18 @@
   {#if sources.length > 0}
     <ul class="divide-y text-sm">
       {#each sources as { id, title, connection, tools, limits, problems } (id)}
+        {@const waitsFor = connection?.waitsFor}
+        {@const wantsSignIn = waitsFor === "SignIn" || waitsFor === "SignInAgain"}
+        {#snippet signInButton()}
+          <SignIn
+            connectionId={id}
+            address={connection?.address ?? ""}
+            isAgain={waitsFor === "SignInAgain"}
+            opensAtOnce={id === added}
+            onOpened={() => (added = undefined)}
+            onSignedIn={() => enter(id)}
+          />
+        {/snippet}
         <SourceRow
           id={rowOf(id)}
           name={title}
@@ -121,14 +147,17 @@
           isConnecting={connection?.isConnecting}
           {tools}
           {limits}
-          {problems}
+          problems={wantsSignIn ? [] : problems}
+          button={wantsSignIn ? signInButton : undefined}
         >
           {#snippet actions()}
             {#if connection}
               <ConnectionActions
                 connectionId={id}
                 isOn={connection.isOn}
+                isSignedIn={connection.isSignedIn}
                 onRemove={(act) => leaving(id, act)}
+                onSignedOut={() => enter(id)}
               />
             {/if}
           {/snippet}
@@ -144,5 +173,11 @@
     </EmptyScreen>
   {/if}
 
-  <AddConnection bind:open={isAdding} onAdded={(id) => (entering = id)} />
+  <AddConnection
+    bind:open={isAdding}
+    onAdded={(id) => {
+      added = id;
+      entering = id;
+    }}
+  />
 </PageColumn>

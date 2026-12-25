@@ -155,13 +155,17 @@ const tokenName = (id: ConnectionId) => {
   return /^[A-Z]/.test(name) ? `${name}_TOKEN` : `TOKEN_${name}`;
 };
 
-/** What keeps goodbots from the connection `id`, in sentences for the person, who saves secrets in `folder`, an absolute path. */
-export const problemOf = (id: ConnectionId, why: Disconnected, folder: string): SourceProblem =>
+/** What to do about a service that lets no app register itself. */
+export const tokenAdvice = (id: ConnectionId) =>
+  `Make a token there, and write \`token: ${tokenName(id)}\` on its line in goodbots.yaml.`;
+
+/** What keeps goodbots from a connection, in sentences for the person, who saves secrets in `folder`, an absolute path. */
+export const problemOf = (why: Disconnected, folder: string): SourceProblem =>
   Disconnected.match(why, {
     NeedsSecret: (fault): SourceProblem => secretProblem(fault, folder),
-    NeedsSignIn: () => ({
-      why: "It wants to know who you are, and goodbots can't sign in with a browser yet.",
-      fix: `Make a token there, and write \`token: ${tokenName(id)}\` on its line in goodbots.yaml.`,
+    NeedsSignIn: ({ why }) => ({
+      why: why === "ended" ? "Your sign-in ended." : "You haven't signed in to it yet.",
+      fix: `Sign in${why === "ended" ? " again" : ""} on the Tools page.`,
     }),
     NoAnswer: () => ({ why: "It didn't answer." }),
     BadAnswer: ({ status }) =>

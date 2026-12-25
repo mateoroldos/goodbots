@@ -30,6 +30,9 @@ const notes = StandInServer.serve({ port: Number(port) + 1000 });
 
 notes.token = "sk-placeholder-not-a-key";
 
+/** The stand-in for a service you sign in to with your browser. */
+const tasks = StandInServer.serve({ port: Number(port) + 2000, signsIn: true });
+
 if (!existsSync(workspace)) {
   mkdirSync(workspace, { recursive: true });
   cpSync(join(app, "../../workspace.example/agents"), join(workspace, "agents"), {
@@ -38,7 +41,7 @@ if (!existsSync(workspace)) {
   // Offline, every model is the stand-in whatever this says; the name is what a thread shows.
   writeFileSync(
     join(workspace, "goodbots.yaml"),
-    `version: 1\nmodel: openai/stand-in\nconnections:\n  notes: { url: "${notes.url}", token: NOTES_TOKEN }\n`,
+    `version: 1\nmodel: openai/stand-in\nconnections:\n  notes: { url: "${notes.url}", token: NOTES_TOKEN }\n  tasks: ${tasks.url}\n`,
   );
   mkdirSync(join(folder, "secrets"));
   writeFileSync(join(folder, "secrets", "NOTES_TOKEN"), notes.token);
@@ -79,6 +82,8 @@ process.on("SIGTERM", () => server.kill("SIGTERM"));
 await server.exited;
 
 notes.stop();
+
+tasks.stop();
 
 await model.stop(true);
 

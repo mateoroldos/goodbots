@@ -246,7 +246,7 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
           Connected: ({ tools, unreadable, lacks }) => ({
             tools,
             problems: [
-              ...Array.map(Option.toArray(lacks), (why) => problemOf(key.id, why, folders.secrets)),
+              ...Array.map(Option.toArray(lacks), (why) => problemOf(why, folders.secrets)),
               ...(unreadable.length > 0
                 ? [
                     {
@@ -258,7 +258,7 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
           }),
           Failing: ({ why }) => ({
             tools: [],
-            problems: [problemOf(key.id, why, folders.secrets)],
+            problems: [problemOf(why, folders.secrets)],
           }),
         }),
       ),
