@@ -380,7 +380,11 @@ const answer = (value: unknown): Ended => {
   }
 };
 
-const call = async ({ file, input: given }: Extract<Asked, { _tag: "Call" }>): Promise<Ended> => {
+const call = async ({
+  file,
+  input: given,
+  secrets,
+}: Extract<Asked, { _tag: "Call" }>): Promise<Ended> => {
   const { input, execute } = await load(file);
   const unknown = unknownFields(parametersOf(input), given);
 
@@ -409,7 +413,7 @@ const call = async ({ file, input: given }: Extract<Asked, { _tag: "Call" }>): P
 
     say({ _tag: "Started" });
 
-    return answer(await execute(verdict.value, { signal: stop.signal }));
+    return answer(await execute(verdict.value, { secrets, signal: stop.signal }));
   } catch (error) {
     // oxlint-disable-next-line no-console -- For whoever wrote the tool, with the line it happened at.
     console.error(error);

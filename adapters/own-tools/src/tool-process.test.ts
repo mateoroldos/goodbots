@@ -2,7 +2,17 @@ import { existsSync } from "node:fs";
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { ToolSource } from "@goodbots/core/tool-source";
-import { ConfigProvider, Deferred, Effect, Fiber, FileSystem, Path, Record, Result } from "effect";
+import {
+  ConfigProvider,
+  Deferred,
+  Effect,
+  Fiber,
+  FileSystem,
+  Path,
+  Record,
+  Redacted,
+  Result,
+} from "effect";
 import { TestClock } from "effect/testing";
 import { ToolProcess } from "./tool-process.ts";
 import { ToolsFolder } from "./tools-folder.ts";
@@ -82,6 +92,12 @@ const described = Effect.fnUntraced(function* (files: Record<string, string>) {
 const running = (body: string) =>
   `${start}export default tool({ description: "x", execute: async () => { ${body} } });`;
 
+/** A tool given the secret `KEY`. */
+const using = (body: string) =>
+  `${start}export default tool({
+    description: "x", secrets: ["KEY"], execute: (_, { secrets }) => { ${body} },
+  });`;
+
 const returning = (value: string) => running(`return ${value};`);
 
 /** Starts a program that ignores SIGTERM and holds the tool's output, sends its pid to `address`, and waits for it. */
@@ -114,7 +130,7 @@ const called = Effect.fnUntraced(function* (
 
   return yield* Effect.all(
     Record.map(files, (_, file) =>
-      Effect.map(tools.call(file, input), ({ answer }) => Result.merge(answer)),
+      Effect.map(tools.call(file, input, {}), ({ answer }) => Result.merge(answer)),
     ),
     { concurrency: 5 },
   );
@@ -427,7 +443,7 @@ it.layer(BunServices.layer)((it) => {
           return "Printed.";`),
       });
 
-      const { answer, printed } = yield* tools.call("prints.ts", {});
+      const { answer, printed } = yield* tools.call("prints.ts", {}, {});
 
       assert.deepStrictEqual(answer, Result.succeed("Printed."));
       assert.strictEqual(printed.slice(0, 7), "{}\n\ufffd\0\nx");
@@ -435,11 +451,52 @@ it.layer(BunServices.layer)((it) => {
     }),
   );
 
+  it.effect(
+    "gives a call its secrets, only through its context, and hides them in all it says",
+    () =>
+      Effect.gen(function* () {
+        const tools = yield* toolsWith({
+          "answers.ts": using(`
+          console.log("Using", secrets.KEY);
+          return { keys: Object.keys(secrets), key: secrets.KEY, env: process.env.KEY };`),
+          "throws.ts": using("throw new Error(`No access with ${secrets.KEY}`);"),
+          "unanswerable.ts": using(
+            "return { [Symbol.toStringTag]: secrets.KEY, *[Symbol.iterator]() {} };",
+          ),
+          "cut.ts": using(`return "x".repeat(999_990) + secrets.KEY;`),
+          "throws-cut.ts": using(`throw new Error("x".repeat(999_990) + secrets.KEY);`),
+        });
+
+        const secrets = { KEY: Redacted.make("sk-placeholder-not-a-key") };
+        const answers = yield* tools.call("answers.ts", {}, secrets);
+        const throws = yield* tools.call("throws.ts", {}, secrets);
+        const unanswerable = yield* tools.call("unanswerable.ts", {}, secrets);
+        const cut = yield* tools.call("cut.ts", {}, secrets);
+        const throwsCut = yield* tools.call("throws-cut.ts", {}, secrets);
+
+        assert.deepStrictEqual(answers, {
+          answer: Result.succeed('{"keys":["KEY"],"key":"[KEY]"}'),
+          printed: "Using [KEY]\n",
+        });
+        assert.deepStrictEqual(Result.merge(throws.answer), failed("No access with [KEY]"));
+        assert.notInclude(throws.printed, "sk-");
+        assert.deepStrictEqual(
+          Result.merge(unanswerable.answer),
+          unknown(
+            "unanswerable ended, but goodbots can't pass on what it returned.",
+            "It returned a [KEY], which isn't text or JSON.",
+          ),
+        );
+        assert.notInclude(String(Result.merge(cut.answer)), "sk-");
+        assert.notInclude(String(Result.merge(throwsCut.answer)), "sk-");
+      }),
+  );
+
   it.effect("stops a call at two minutes, with all it started, even what ignores being asked", () =>
     Effect.gen(function* () {
       const [reached, address] = yield* reachable;
       const tools = yield* toolsWith({ "stuck.ts": stuck(address) });
-      const calling = yield* Effect.forkScoped(tools.call("stuck.ts", {}));
+      const calling = yield* Effect.forkScoped(tools.call("stuck.ts", {}, {}));
       const pid = yield* Deferred.await(reached);
 
       yield* TestClock.adjust("2 minutes");
@@ -459,7 +516,7 @@ it.layer(BunServices.layer)((it) => {
     Effect.gen(function* () {
       const [reached, address] = yield* reachable;
       const tools = yield* toolsWith({ "stuck.ts": stuck(address) });
-      const calling = yield* Effect.forkScoped(tools.call("stuck.ts", {}));
+      const calling = yield* Effect.forkScoped(tools.call("stuck.ts", {}, {}));
       const pid = yield* Deferred.await(reached);
 
       yield* Fiber.interrupt(calling);
@@ -478,7 +535,7 @@ it.layer(BunServices.layer)((it) => {
       yield* ToolsFolder.prepare(folder);
       yield* fileSystem.writeFileString(path.join(folder, "stuck.ts"), stuck(address));
 
-      const request = `{"_tag":"Call","file":"${path.join(folder, "stuck.ts")}","input":{}}`;
+      const request = `{"_tag":"Call","file":"${path.join(folder, "stuck.ts")}","input":{},"secrets":{}}`;
 
       // Stands in for goodbots: it starts the runner as goodbots does, in a group of its own, until it is killed.
       const parent = Bun.spawn(
@@ -519,7 +576,7 @@ it.layer(BunServices.layer)((it) => {
         } });`,
       });
 
-      const calling = yield* Effect.forkScoped(tools.call("polite.ts", {}));
+      const calling = yield* Effect.forkScoped(tools.call("polite.ts", {}, {}));
 
       yield* Deferred.await(reached);
       yield* Fiber.interrupt(calling);
