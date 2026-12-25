@@ -141,6 +141,15 @@ it.effect(
   },
 );
 
+/** A workspace with no agents yet: a test that runs a hundred times shouldn't read the files above each time. */
+const empty = Layer.unwrap(
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+
+    return WorkspaceAgents.layer({ folder: yield* fileSystem.makeTempDirectoryScoped() });
+  }),
+).pipe(Layer.provide(BunServices.layer));
+
 it.effect.prop(
   "reads back an agent it created as you wrote it, whatever its name and instructions hold",
   // A file holds no half of a character.
@@ -161,7 +170,7 @@ it.effect.prop(
 
       assert.deepStrictEqual(read.agent, { id, ...rest });
       assert.strictEqual(read.instructions, String.trim(instructions.replaceAll("\r\n", "\n")));
-    }).pipe(Effect.provide(workspace)),
+    }).pipe(Effect.provide(empty)),
 );
 
 const written = `---
