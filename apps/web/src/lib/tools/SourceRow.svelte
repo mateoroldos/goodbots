@@ -28,6 +28,8 @@
     /** What goodbots left out for a limit of its own: nothing is broken, so you read it once it is open. */
     limits: ReadonlyArray<ShownProblem>;
     problems: ReadonlyArray<ShownProblem>;
+    /** The one thing it needs of you, in place of how it stands. */
+    button?: Snippet | undefined;
     /** What you can do about it, once it is open. */
     actions?: Snippet;
   }
@@ -41,6 +43,7 @@
     tools,
     limits,
     problems,
+    button,
     actions,
   }: Props = $props();
 
@@ -96,9 +99,12 @@
           aria-hidden="true"
           class={["size-3 shrink-0 text-muted-foreground", isOpen && "rotate-180"]}
         />
-        <span class="ml-auto shrink-0 text-muted-foreground tabular-nums">{says}</span>
+        {#if !button}
+          <span class="ml-auto shrink-0 text-muted-foreground tabular-nums">{says}</span>
+        {/if}
       </button>
     </h2>
+    {@render button?.()}
   </div>
 
   {#if problems.length > 0}

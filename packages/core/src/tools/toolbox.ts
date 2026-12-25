@@ -28,7 +28,12 @@ interface Gives {
 export type Source = Data.TaggedEnum<{
   /** The workspace's `tools/`. */
   YourTools: Gives;
-  Connection: Gives & { readonly connection: Connection; readonly state: ConnectionState };
+  Connection: Gives & {
+    readonly connection: Connection;
+    readonly state: ConnectionState;
+    /** Whether you signed in to it with your browser, and that lasts. */
+    readonly isSignedIn: boolean;
+  };
 }>;
 
 export const Source = Data.taggedEnum<Source>();
@@ -81,12 +86,16 @@ export const layer = Layer.effect(
           })),
         }));
 
-        const connected = Array.zipWith(install.connections, states, (connection, state) => {
-          const { tools = [], problems = [] } =
-            given.find(({ name }) => name === connection.id) ?? {};
+        const connected = yield* Effect.all(
+          Array.zipWith(install.connections, states, (connection, state) => {
+            const { tools = [], problems = [] } =
+              given.find(({ name }) => name === connection.id) ?? {};
 
-          return Source.Connection({ connection, state, tools, problems });
-        });
+            return Effect.map(connections.isSignedIn(connection), (isSignedIn) =>
+              Source.Connection({ connection, state, isSignedIn, tools, problems }),
+            );
+          }),
+        );
 
         const ids = new Set<string>(Array.map(install.connections, ({ id }) => id));
 
