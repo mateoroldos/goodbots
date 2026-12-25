@@ -1,11 +1,13 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
-import { Deferred, Effect, Fiber, FileSystem, Path, Record } from "effect";
+import { ConfigProvider, Deferred, Effect, Fiber, FileSystem, Path, Record } from "effect";
 import { TestClock } from "effect/testing";
 import { ToolProcess } from "./tool-process.ts";
 import { ToolsFolder } from "./tools-folder.ts";
 
-const { TookTooLong } = ToolProcess.Unreadable.cases;
+const { MissingPackage, Refused, Stopped, TookTooLong } = ToolProcess.Unreadable.cases;
+
+const correct = "Correct the import. One of a file of yours starts with `./` or `../`.";
 
 /** What `minimal` says it is. */
 const nothingElse = {
@@ -55,13 +57,21 @@ const start = `import { tool, z } from "goodbots/tool";\n`;
 
 const minimal = `${start}export default tool({ description: "Does it.", execute: () => {} });\n`;
 
-/** What each file gives: what it says it is. */
+const useAnObject = "Use `z.object({ … })`, with `z` from goodbots/tool.";
+
+const outsideExecute =
+  "Fix it and save the file. If it needs a secret or does work, move that into `execute`, which alone gets secrets.";
+
+/** What each file gives: what it says it is, or why it gives no tool. */
 const described = Effect.fnUntraced(function* (files: Record<string, string>) {
   const tools = yield* toolsWith(files);
 
   return yield* Effect.all(
     Record.map(files, (_, file) =>
-      Effect.map(tools.describe(file), ({ _tag, ...description }) => description),
+      Effect.match(tools.describe(file), {
+        onSuccess: ({ _tag, ...description }) => description,
+        onFailure: (why) => why,
+      }),
     ),
     { concurrency: 4 },
   );
@@ -122,6 +132,119 @@ it.layer(BunServices.layer)((it) => {
     }),
   );
 
+  it.effect("says why a file gives no tool, and how to fix it", () =>
+    Effect.gen(function* () {
+      const withInput = (input: string) =>
+        `${start}export default tool({ description: "x", input: ${input}, execute: () => {} });`;
+
+      const found = yield* described({
+        "syntax.ts": "const a = 1;\nexport default {;\n",
+        "throws.ts": `const run = () => {\n  throw new Error("Run \`boom\`");\n};\nrun();`,
+        "exits.ts": `console.log("Bye."); process.exit(0);`,
+        "package.ts": `import "@acme/api/v2";`,
+        "command.ts": `import "stripe; boom";`,
+        "almost.ts": `import "goodbot/tool";`,
+        "almost-inside.ts": `import "goodbots/tools";`,
+        "unmarked.ts": `import "lib/gone.ts";`,
+        "export.ts": `import { gone } from "node:path"; gone;`,
+        "module.ts": `import "./lib/gone.ts";`,
+        "unreadable.ts": `import { writeFileSync } from "node:fs";
+          writeFileSync("lib/locked.ts", "", { mode: 0 });
+          await import("./lib/locked.ts");`,
+        "empty.ts": "",
+        "second.ts": `${minimal}export const refund = tool({ description: "x", execute: () => {} });`,
+        "no-description.ts": `${start}export default tool({ execute: () => {} });`,
+        "no-execute.ts": `${start}export default tool({ description: "x" });`,
+        "field.ts": `${start}export default tool({ desciption: "x", execute: () => {} });`,
+        "secret-value.ts": `${start}export default tool({ description: "x", secrets: ["sk-placeholder-not-a-key"], execute: () => {} });`,
+        "text.ts": withInput("z.string()"),
+        "date.ts": withInput("z.object({ on: z.date() })"),
+        "not.ts": withInput(`{ type: "object", not: { required: ["a"] } }`),
+        "undescribed.ts": withInput(`{ "~standard": { validate: () => {} } }`),
+      });
+
+      const noSchema = Refused.make({
+        why: "Its `input` isn't a schema of an object that can say itself as JSON Schema.",
+        fix: useAnObject,
+      });
+
+      assert.deepStrictEqual(found, {
+        "syntax.ts": Refused.make({
+          why: 'Expected identifier but found ";", in syntax.ts at line 2.',
+          fix: "Fix it and save the file.",
+        }),
+        "throws.ts": Refused.make({
+          why: "It stopped while loading, in throws.ts at line 2: Run 'boom'",
+          fix: outsideExecute,
+        }),
+        "exits.ts": Stopped.make({ printed: "Bye.\n" }),
+        "package.ts": MissingPackage.make({ name: "@acme/api", isListed: false }),
+        "command.ts": Refused.make({
+          why: "Nothing is at `stripe; boom`, which command.ts imports.",
+          fix: "Correct the import. One of a file of yours starts with `./` or `../`.",
+        }),
+        "almost.ts": Refused.make({
+          why: "Nothing is at `goodbot/tool`, which almost.ts imports.",
+          fix: "Import `tool` and `z` from `goodbots/tool`.",
+        }),
+        "almost-inside.ts": Refused.make({
+          why: "Nothing is at `goodbots/tools`, which almost-inside.ts imports.",
+          fix: "Import `tool` and `z` from `goodbots/tool`.",
+        }),
+        "unmarked.ts": Refused.make({
+          why: "Nothing is at `lib/gone.ts`, which unmarked.ts imports.",
+          fix: correct,
+        }),
+        "export.ts": Refused.make({
+          why: "Export named 'gone' not found in module 'node:path'.",
+          fix: "Correct the import, or export that name.",
+        }),
+        "module.ts": Refused.make({
+          why: "Nothing is at `./lib/gone.ts`, which module.ts imports.",
+          fix: correct,
+        }),
+        "unreadable.ts": Refused.make({
+          why: 'EACCES reading "lib/locked.ts".',
+          fix: "Let the user goodbots runs as read that file.",
+        }),
+        "empty.ts": Refused.make({
+          why: "It has no `export default tool({ … })`.",
+          fix: "Add one, or move the file to tools/lib/ if it is a part other tools share.",
+        }),
+        "second.ts": Refused.make({
+          why: "It exports a second tool, `refund`.",
+          fix: "Give each tool a file of its own.",
+        }),
+        "no-description.ts": Refused.make({
+          why: "It has no `description`.",
+          fix: "Say what the tool does and when to use it: an agent chooses it by that.",
+        }),
+        "no-execute.ts": Refused.make({
+          why: "It has no `execute`.",
+          fix: "Add the function that runs a call.",
+        }),
+        "field.ts": Refused.make({
+          why: "A tool has no `desciption`.",
+          fix: "Remove it or correct its name: a tool has description, input, readOnly, secrets, execute.",
+        }),
+        "secret-value.ts": Refused.make({
+          why: "Its `secrets` aren't a list of names.",
+          fix: 'List names, never values, as in `secrets: ["STRIPE_KEY"]`.',
+        }),
+        "text.ts": Refused.make({ why: "Its `input` isn't an object.", fix: useAnObject }),
+        "date.ts": Refused.make({
+          why: "Its `input` can't be told to an agent: Date cannot be represented in JSON Schema.",
+          fix: "Use only what JSON holds. A date is text: `z.iso.date()`, or `z.iso.datetime()` with its time.",
+        }),
+        "not.ts": Refused.make({
+          why: "Its `input` can't be told to an agent: not is not supported in Zod (except { not: {} } for never).",
+          fix: useAnObject,
+        }),
+        "undescribed.ts": noSchema,
+      });
+    }),
+  );
+
   it.effect("ends a file that never finishes loading", () =>
     Effect.gen(function* () {
       const [reached, address] = yield* reachable;
@@ -133,6 +256,34 @@ it.layer(BunServices.layer)((it) => {
 
       assert.deepStrictEqual(yield* Fiber.join(describing), TookTooLong.make({}));
     }),
+  );
+
+  it.effect("gives a file none of goodbots' variables, nor what a .env or bunfig.toml sets", () =>
+    Effect.gen(function* () {
+      const tools = yield* toolsWith({
+        ".env": "FROM_FILE=1",
+        "bunfig.toml": `preload = ["./gone.ts"]`,
+        "env.ts": "throw new Error(Object.keys(process.env).sort().join());",
+      });
+
+      assert.deepStrictEqual(
+        yield* Effect.flip(tools.describe("env.ts")),
+        Refused.make({
+          why: "It stopped while loading, in env.ts at line 1: HOME,PATH",
+          fix: outsideExecute,
+        }),
+      );
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromUnknown({
+            PATH: "/usr/bin",
+            HOME: "/nowhere",
+            GOODBOTS_API_TOKEN: "local-test-token",
+          }),
+        ),
+      ),
+    ),
   );
 });
 
