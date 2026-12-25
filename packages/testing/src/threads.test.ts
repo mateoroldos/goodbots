@@ -922,6 +922,53 @@ it.effect("stops the running turn and the ones queued behind it", () => {
   }).pipe(Effect.provide(threadsWith([Effect.andThen(called.open, Effect.never)])));
 });
 
+it.effect("stops the running turn when it takes your next message as you stop it", () => {
+  const first = paused(Effect.succeed({ tool: "Book", params: { name: "Sofi" } }));
+  const second = Latch.makeUnsafe();
+  let isStopping = false;
+
+  // Stop reads the turns while your message is queued, and goes on once the running turn has it.
+  const slowStore = Layer.effect(
+    ThreadStore.Service,
+    Effect.map(ThreadStore.Service, (store) =>
+      ThreadStore.Service.of({
+        ...store,
+        turns: (threadId) =>
+          Effect.tap(store.turns(threadId), () => {
+            if (!isStopping) {
+              return Effect.void;
+            }
+
+            isStopping = false;
+
+            return Effect.andThen(first.goOn, second.await);
+          }),
+      }),
+    ),
+  );
+
+  return Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const store = yield* ThreadStore.Service;
+    const thread = yield* startFlights;
+
+    yield* post(thread.id, "Book Sofi");
+    yield* first.asked;
+    yield* post(thread.id, "By the window.");
+    isStopping = true;
+    yield* threads.stop(thread.id);
+
+    assert.deepStrictEqual(
+      Array.map(yield* store.turns(thread.id), ({ status }) => status),
+      ["interrupted"],
+    );
+    assert.lengthOf(yield* (yield* ScriptedModel.Service).prompts, 2);
+  }).pipe(
+    Effect.provide(Threads.layer.pipe(Layer.provide(slowStore))),
+    Effect.provide(servicesWith([first.reply, Effect.andThen(second.open, Effect.never)], booking)),
+  );
+});
+
 it.effect(
   "counts each change to a thread, so a conversation read at a lower revision reads as out of date",
   () =>
@@ -4349,6 +4396,66 @@ it.effect(
     }).pipe(
       Effect.provide(Threads.layer.pipe(Layer.provide(slowMemories))),
       Effect.provide(carefulWith([first.reply, Effect.succeed("Window it is.")])),
+    );
+  },
+);
+
+it.effect.each([
+  { case: "started by your message", first: [], until: "running", decide: Effect.void },
+  {
+    case: "resumed once you decided",
+    first: [Effect.succeed({ tool: "Book", params: { name: "Sofi" } })],
+    until: "waiting",
+    decide: approveAll,
+  },
+])(
+  "answers a message you send as a turn $case ends in a turn of its own",
+  ({ first, until, decide }) => {
+    const ending = Latch.makeUnsafe();
+    const end = Latch.makeUnsafe();
+
+    // The turn's last step is stored, and that it is done isn't yet.
+    const slowStore = Layer.effect(
+      ThreadStore.Service,
+      Effect.map(ThreadStore.Service, (store) =>
+        ThreadStore.Service.of({
+          ...store,
+          advance: (turnId, event) =>
+            Event.guards.Finish(event)
+              ? ending.open.pipe(
+                  Effect.andThen(end.await),
+                  Effect.andThen(store.advance(turnId, event)),
+                )
+              : store.advance(turnId, event),
+        }),
+      ),
+    );
+
+    return Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const thread = yield* threads.start({ agentId: careful.id, title: "Flights" });
+      const { turnId } = yield* post(thread.id, "Book Sofi");
+
+      yield* reached(thread.id, turnId, (status) => status === until);
+      yield* decide;
+      yield* ending.await;
+      yield* post(thread.id, "By the window.");
+      // Lets the message's turn go as far as it can.
+      yield* TestClock.adjust("1 second");
+      yield* end.open;
+
+      assert.deepStrictEqual(yield* allEnded(thread.id), ["done ", "done "]);
+      assert.deepStrictEqual(
+        Option.flatMap(Array.last(yield* (yield* ScriptedModel.Service).prompts), (prompt) =>
+          Array.last(said(prompt)),
+        ),
+        Option.some(["user", "By the window."]),
+      );
+    }).pipe(
+      Effect.provide(Threads.layer.pipe(Layer.provide(slowStore))),
+      Effect.provide(
+        carefulWith([...first, Effect.succeed("Booked."), Effect.succeed("Window it is.")]),
+      ),
     );
   },
 );
