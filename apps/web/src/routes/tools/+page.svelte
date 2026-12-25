@@ -1,9 +1,13 @@
 <script lang="ts">
+  import PlusIcon from "phosphor-svelte/lib/PlusIcon";
+  import { Button } from "@goodbots/ui/ui/button";
   import { afterTries } from "#lib/activity/after-activity.svelte.ts";
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
+  import AddConnection from "#lib/connections/AddConnection.svelte";
+  import ConnectionActions from "#lib/connections/ConnectionActions.svelte";
   import { listToolSources, listUnreadLines } from "#lib/tools/tools.remote.ts";
   import SourceRow from "#lib/tools/SourceRow.svelte";
   import UnreadLines from "#lib/tools/UnreadLines.svelte";
@@ -24,29 +28,85 @@
   const areYoursWrong = $derived(
     sources.some(({ connection, problems }) => !connection && problems.length > 0),
   );
+
+  const isEmpty = $derived(sources.length + unread.length === 0);
+
+  let isAdding = $state(false);
+  let headline = $state<HTMLElement>();
+
+  const rowOf = (id: string) => `source-${id}`;
+
+  /** Gives the row of `id` the focus. */
+  const enter = (id: string) => document.getElementById(rowOf(id))?.focus();
+
+  /** The connection you just added, until its row is there to take the focus. */
+  let entering = $state<string>();
+
+  $effect(() => {
+    if (entering !== undefined && sources.some(({ id }) => id === entering)) {
+      enter(entering);
+      entering = undefined;
+    }
+  });
+
+  /** The connection you removed, and the row below it, until its own row leaves. */
+  let removed = $state<{ readonly id: string; readonly below: string | undefined }>();
+
+  async function leaving(id: string, act: () => Promise<boolean>) {
+    const below = sources[sources.findIndex((source) => source.id === id) + 1]?.id;
+
+    if (await act()) {
+      removed = { id, below };
+    }
+  }
+
+  // Its dialog keeps the focus for as long as its row is there.
+  $effect(() => {
+    if (removed && !sources.some(({ id }) => id === removed?.id)) {
+      const { below } = removed;
+      const row = below === undefined ? null : document.getElementById(rowOf(below));
+
+      removed = undefined;
+      (row ?? headline)?.focus();
+    }
+  });
 </script>
 
 <PageTitle title="Tools" />
 
 <PageColumn>
-  <Headline>
-    {#if wrong > 0}
-      {wrong === 1 ? "One connection" : `${wrong} connections`}
-      {areYoursWrong ? "and your tools need you" : wrong === 1 ? "needs you" : "need you"}
-    {:else if areYoursWrong}
-      Your tools need you
-    {:else if unread.length > 0}
-      goodbots.yaml needs you
-    {:else if sources.length === 0}
-      No connections yet
-    {:else if used > 0}
-      Your agents use {used === 1 ? "one connection" : `${used} connections`}
-    {:else if connections.length > 0}
-      Your connections are off
-    {:else}
-      Your agents use your own tools
+  <header class="flex items-center justify-between gap-4">
+    <Headline bind:ref={headline}>
+      {#if wrong > 0}
+        {wrong === 1 ? "One connection" : `${wrong} connections`}
+        {areYoursWrong ? "and your tools need you" : wrong === 1 ? "needs you" : "need you"}
+      {:else if areYoursWrong}
+        Your tools need you
+      {:else if unread.length > 0}
+        goodbots.yaml needs you
+      {:else if sources.length === 0}
+        No connections yet
+      {:else if used > 0}
+        Your agents use {used === 1 ? "one connection" : `${used} connections`}
+      {:else if connections.length > 0}
+        Your connections are off
+      {:else}
+        Your agents use your own tools
+      {/if}
+    </Headline>
+    {#if !isEmpty}
+      <Button
+        variant="outline"
+        class="max-sm:h-11"
+        aria-label="Add a connection"
+        onclick={() => (isAdding = true)}
+      >
+        <PlusIcon aria-hidden="true" /><span
+          >Add <span class="max-sm:hidden">a connection</span></span
+        >
+      </Button>
     {/if}
-  </Headline>
+  </header>
 
   <UnreadLines lines={unread} />
 
@@ -54,6 +114,7 @@
     <ul class="divide-y text-sm">
       {#each sources as { id, title, connection, tools, limits, problems } (id)}
         <SourceRow
+          id={rowOf(id)}
           name={title}
           address={connection?.address}
           isOn={connection?.isOn}
@@ -61,14 +122,27 @@
           {tools}
           {limits}
           {problems}
-        />
+        >
+          {#snippet actions()}
+            {#if connection}
+              <ConnectionActions
+                connectionId={id}
+                isOn={connection.isOn}
+                onRemove={(act) => leaving(id, act)}
+              />
+            {/if}
+          {/snippet}
+        </SourceRow>
       {/each}
     </ul>
-  {:else if unread.length === 0}
+  {:else if isEmpty}
     <EmptyScreen>
-      Name one under <code class="font-mono text-foreground">connections:</code> in
-      <code class="font-mono text-foreground">goodbots.yaml</code>, and what it gives your agents
-      shows here.
+      A connection is a service your agents get tools from, such as Linear or GitHub.
+      {#snippet action()}
+        <Button class="max-sm:h-11" onclick={() => (isAdding = true)}>Add a connection</Button>
+      {/snippet}
     </EmptyScreen>
   {/if}
+
+  <AddConnection bind:open={isAdding} onAdded={(id) => (entering = id)} />
 </PageColumn>
