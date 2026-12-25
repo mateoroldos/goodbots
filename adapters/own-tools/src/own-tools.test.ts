@@ -2,7 +2,8 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import type { ToolSource } from "@goodbots/core/tool-source";
 import { saveCommand } from "@goodbots/domain/secret";
-import { Array, ConfigProvider, Effect, FileSystem, Path, Record } from "effect";
+import { Array, ConfigProvider, Deferred, Effect, Fiber, FileSystem, Path, Record } from "effect";
+import { TestClock } from "effect/testing";
 import { OwnTools } from "./own-tools.ts";
 
 const start = `import { tool, z } from "goodbots/tool";\n`;
@@ -46,6 +47,8 @@ const minimal = {
   readOnly: false,
   from: "tools/",
 };
+
+const names = ({ tools }: ToolSource.Given) => Array.map(tools, ({ name }) => name);
 
 const called = (source: ToolSource.Interface, name: string) =>
   source.call({ ...minimal, name }, {});
@@ -170,6 +173,56 @@ it.layer(BunServices.layer)((it) => {
       yield* write("lib/words.ts", `export const words = "Two!!";`);
 
       assert.deepStrictEqual(yield* seen, ["Two!!", 2]);
+    }),
+  );
+
+  it.effect("goes on without a file that is slow to load, and has it once it loaded", () =>
+    Effect.gen(function* () {
+      const reached = yield* Deferred.make<void>();
+      const go = Promise.withResolvers<Response>();
+      let loads = 0;
+
+      const server = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.serve({
+            port: 0,
+            fetch: () => {
+              loads += 1;
+              Deferred.doneUnsafe(reached, Effect.void);
+
+              return go.promise;
+            },
+          }),
+        ),
+        (server) => Effect.promise(() => server.stop(true)),
+      );
+
+      const { source } = yield* toolsWith({
+        "fast.ts": returning(`"x"`),
+        "slow.ts": `await fetch("${server.url.href}");${returning(`"x"`)}`,
+      });
+
+      // A call waits until the file is read.
+      yield* called(source, "fast");
+
+      const listing = yield* Effect.forkScoped(source.list);
+
+      yield* Deferred.await(reached);
+      yield* TestClock.adjust("4 seconds");
+
+      const first = yield* Fiber.join(listing);
+
+      go.resolve(new Response());
+
+      assert.deepStrictEqual(names(first), ["fast"]);
+      assert.deepStrictEqual(
+        Array.map(first.problems, ({ file, why }) => [file, why]),
+        [["tools/slow.ts", "It is still loading."]],
+      );
+      // So a call of it that you approved is waited for.
+      assert.deepStrictEqual(first.unloaded, ["slow"]);
+      assert.deepStrictEqual(names(yield* source.list), ["fast", "slow"]);
+      assert.strictEqual(loads, 1);
     }),
   );
 
