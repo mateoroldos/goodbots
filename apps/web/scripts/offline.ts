@@ -5,6 +5,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { StandInServer } from "@goodbots/mcp-client/stand-in";
 import { StandIn } from "@goodbots/models/stand-in";
 
 const folder =
@@ -24,13 +25,23 @@ const secrets = new Set([
   "OPENAI_BASE_URL",
 ]);
 
+/** The stand-in for a service agents connect to. Its port is the same each time, as the kept settings name it. */
+const notes = StandInServer.serve({ port: Number(port) + 1000 });
+
+notes.token = "sk-placeholder-not-a-key";
+
 if (!existsSync(workspace)) {
   mkdirSync(workspace, { recursive: true });
   cpSync(join(app, "../../workspace.example/agents"), join(workspace, "agents"), {
     recursive: true,
   });
   // Offline, every model is the stand-in whatever this says; the name is what a thread shows.
-  writeFileSync(join(workspace, "goodbots.yaml"), "version: 1\nmodel: openai/stand-in\n");
+  writeFileSync(
+    join(workspace, "goodbots.yaml"),
+    `version: 1\nmodel: openai/stand-in\nconnections:\n  notes: { url: "${notes.url}", token: NOTES_TOKEN }\n`,
+  );
+  mkdirSync(join(folder, "secrets"));
+  writeFileSync(join(folder, "secrets", "NOTES_TOKEN"), notes.token);
 }
 
 const model = StandIn.serve((line) => process.stdout.write(`stand-in ${line}\n`));
@@ -66,6 +77,8 @@ process.on("SIGINT", () => server.kill("SIGINT"));
 process.on("SIGTERM", () => server.kill("SIGTERM"));
 
 await server.exited;
+
+notes.stop();
 
 await model.stop(true);
 

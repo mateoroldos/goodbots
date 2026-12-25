@@ -11,6 +11,7 @@ import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { GitWorkspace } from "@goodbots/workspace/workspace";
 import { Config, Effect, Layer } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
+import { McpConnections } from "@goodbots/mcp-client/connections";
 import { ProviderModels } from "@goodbots/models/provider-models";
 import { HttpSearch } from "@goodbots/web-http/http-search";
 import { HttpWeb } from "@goodbots/web-http/http-web";
@@ -20,9 +21,9 @@ const Database = SqliteDatabase.layerConfig({
   filename: Config.String("GOODBOTS_DATABASE").pipe(Config.withDefault("data/goodbots.sqlite")),
 });
 
-const Workspace = GitWorkspace.layerConfig({
-  folder: Config.String("GOODBOTS_WORKSPACE").pipe(Config.withDefault("data/workspace")),
-});
+const workspace = Config.String("GOODBOTS_WORKSPACE").pipe(Config.withDefault("data/workspace"));
+
+const Workspace = GitWorkspace.layerConfig({ folder: workspace });
 
 /** The activity log from the database, alone: pages read it, and the stores stay behind core's services. */
 const Activity = Layer.effect(ActivityLog.Service, Effect.service(ActivityLog.Service));
@@ -30,6 +31,7 @@ const Activity = Layer.effect(ActivityLog.Service, Effect.service(ActivityLog.Se
 /** Every core service the web app calls, on SQLite, the workspace folder and the model. Each layer reads its own config. */
 export const layer = Threads.layer.pipe(
   Layer.provide(Steps.layer),
+  Layer.provideMerge(McpConnections.layerConfig({ workspace, secrets: Secrets.folder })),
   Layer.provideMerge(Approvals.layer),
   Layer.provideMerge(Projects.layer),
   Layer.provideMerge(Memories.layer),
