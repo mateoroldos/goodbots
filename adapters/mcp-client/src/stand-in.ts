@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 
 /** What a client sends, as far as the stand-in reads it. */
 const Sent = Schema.Struct({
@@ -68,6 +68,10 @@ interface State {
   isForgetful: boolean;
   /** How many calls it refused for that. */
   forgotten: number;
+  /** What it answers to a request without its token, such as `Bearer scope="read"`. */
+  challenge: string;
+  /** What it answers to a GET, by path. A text is where it sends you instead. */
+  readonly documents: Map<string, Schema.Json>;
   /** Tools it lists beside its own. */
   readonly others: Array<Schema.Json>;
   /** Answers everything but a call with this status. */
@@ -83,7 +87,15 @@ interface State {
 export const serve = (options: { readonly port?: number; readonly version?: string } = {}) => {
   const sessions = new Set<string>();
 
-  const state: State = { notes: [], refused: 0, isForgetful: false, forgotten: 0, others: [] };
+  const state: State = {
+    notes: [],
+    refused: 0,
+    isForgetful: false,
+    forgotten: 0,
+    challenge: "Bearer",
+    documents: new Map(),
+    others: [],
+  };
 
   const call = (sent: Sent, signal: AbortSignal) => {
     const { name, arguments: params = {} } = sent.params ?? {};
@@ -112,6 +124,13 @@ export const serve = (options: { readonly port?: number; readonly version?: stri
     hostname: "127.0.0.1",
     async fetch(request) {
       const session = request.headers.get("mcp-session-id") ?? "";
+      const document = state.documents.get(new URL(request.url).pathname);
+
+      if (request.method === "GET" && document !== undefined) {
+        return Predicate.isString(document)
+          ? new Response(null, { status: 302, headers: { location: document } })
+          : Response.json(document);
+      }
 
       if (
         state.token !== undefined &&
@@ -119,7 +138,10 @@ export const serve = (options: { readonly port?: number; readonly version?: stri
       ) {
         state.refused += 1;
 
-        return new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+        return new Response(null, {
+          status: 401,
+          headers: { "www-authenticate": state.challenge },
+        });
       }
 
       if (request.method === "DELETE") {
