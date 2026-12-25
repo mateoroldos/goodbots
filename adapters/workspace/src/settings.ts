@@ -58,6 +58,13 @@ const nothing = {
   rules: noRules,
 };
 
+/** How goodbots writes `default` or a tool that `name` has in another case, as `webfetch`: its rule covers nothing. */
+const knownAs = (name: string) =>
+  Array.findFirst(
+    [defaultKey, ...ThreadTools.allNames],
+    (known) => known !== name && known.toLowerCase() === name.toLowerCase(),
+  );
+
 const loosest: Rule = "allow";
 
 /** From the loosest rule to the strictest. */
@@ -201,7 +208,20 @@ const parse = (text: string) => {
     strictest(defaultKey) === "never" ||
     !Array.some(ruleLines, ({ tool, rule }) => tool === defaultKey && Option.isNone(rule));
 
+  // A later format may name tools of its own so.
+  const miscased = (tool: string) => (isLater ? Option.none() : knownAs(tool));
+
   const faulty = Array.filterMap(ruleLines, ({ tool, rule, line }) => {
+    const known = miscased(tool);
+
+    if (Option.isSome(known)) {
+      return Result.succeed<Warning>({
+        field: `rules.${tool}`,
+        line,
+        message: `it must be written ${known.value}, so every tool asks`,
+      });
+    }
+
     const isOnly = Array.filter(ruleLines, (other) => other.tool === tool).length === 1;
 
     // A later format may know more tools, and a block that isn't whole has a warning of its own.
@@ -315,7 +335,11 @@ const parse = (text: string) => {
     isModelOpen: Option.isNone(firstOf("model")),
     model: Option.map(model, (names) => (String.isString(names) ? Array.of(names) : names)),
     rules:
-      isWhole && isDefaultRead && !Array.some(fields, isStray) && (isLater || unnamed.length === 0)
+      isWhole &&
+      isDefaultRead &&
+      !Array.some(ruleLines, ({ tool }) => Option.isSome(miscased(tool))) &&
+      !Array.some(fields, isStray) &&
+      (isLater || unnamed.length === 0)
         ? Record.fromEntries(Array.map(ruleLines, ({ tool }) => [tool, strictest(tool)]))
         : unreadable,
     warnings: [...warnings, ...unnamed, ...faulty],
