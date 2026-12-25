@@ -4,12 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./tool": "./src/tool.ts"
+    "./tool": "./src/tool.ts",
+    "./carried": "./src/carried.ts",
+    "./starters": "./src/starters.ts"
   },
   "scripts": {
     "check-types": "tsrs --noEmit"
   },
   "dependencies": {
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "vite": "8.4.2"
   }
 }

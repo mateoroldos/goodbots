@@ -80,6 +80,21 @@
         "vitest": "catalog:",
       },
     },
+    "adapters/own-tools": {
+      "name": "@goodbots/own-tools",
+      "version": "0.0.0",
+      "dependencies": {
+        "@goodbots/tool": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "4.2.1",
+        "@effect/vitest": "catalog:",
+        "@types/bun": "1.4.5",
+        "vite": "8.4.2",
+        "vitest": "catalog:",
+      },
+    },
     "adapters/web-http": {
       "name": "@goodbots/web-http",
       "version": "0.0.0",
@@ -260,6 +275,9 @@
       "version": "0.0.0",
       "dependencies": {
         "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "vite": "8.4.2",
       },
     },
     "packages/ui": {
@@ -528,6 +546,8 @@
     "@goodbots/models": ["@goodbots/models@workspace:adapters/models"],
 
     "@goodbots/net": ["@goodbots/net@workspace:packages/net"],
+
+    "@goodbots/own-tools": ["@goodbots/own-tools@workspace:adapters/own-tools"],
 
     "@goodbots/testing": ["@goodbots/testing@workspace:packages/testing"],
 
