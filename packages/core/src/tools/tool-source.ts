@@ -1,7 +1,7 @@
-import type { ToolCallPart } from "@goodbots/domain/message";
+import type { ToolCallPart, ToolResultPart } from "@goodbots/domain/message";
 import type { Policy } from "@goodbots/domain/rule";
 import { defaultKey } from "@goodbots/domain/rule";
-import { Array, Cause, Context, Deferred, Effect, Record, Schema } from "effect";
+import { Array, Cause, Context, Deferred, Effect, Predicate, Record, Schema } from "effect";
 import type { JsonSchema } from "effect";
 import { Tool as AiTool, Toolkit } from "effect/ai";
 import { SecureRandom } from "effect/crypto/SecureRandom";
@@ -176,6 +176,37 @@ const framed = (from: string, text: string, id: string) =>
     "\n",
   );
 
+/** What a call that got no answer says first, before the tool's own words. */
+const noAnswer =
+  "The call went out and no answer came back: it may have done what you asked. Check before you repeat it.\n";
+
+/**
+ * What `framed` gives. The id stands in both markers, and no tool knows it. From the text's start: a frame further in is
+ * one that someone wrote into it.
+ */
+const frame =
+  /^Text from [^\n]* is between the two markers below\.[^\n]*\n<<<tool ([\da-f]{8})>>>\n([\s\S]*)\n<<<end tool \1>>>$/;
+
+const isError = Schema.is(Schema.Struct({ message: Schema.String }));
+
+/**
+ * What a call's stored `result` says and who says it: the tool, its text without the frame the model reads it in, or
+ * goodbots, when it answered in the tool's place.
+ */
+export const said = (result: ToolResultPart["result"]) => {
+  const text = Predicate.isString(result)
+    ? result
+    : isError(result)
+      ? result.message
+      : (JSON.stringify(result) ?? "");
+
+  const framed = frame.exec(text.startsWith(noAnswer) ? text.slice(noAnswer.length) : text)?.[2];
+
+  return framed === undefined
+    ? { by: "goodbots" as const, text }
+    : { by: "tool" as const, text: framed };
+};
+
 /** Runs `tools`, which `source` gave. A tool's words are framed, whether they say what it did or why it didn't. */
 export const handlers = ({ source, tools }: Listed) =>
   Toolkit.make(...Array.map(tools, define)).toLayer(
@@ -196,7 +227,7 @@ export const handlers = ({ source, tools }: Listed) =>
               return _tag === "ToolFailed" || tool.readOnly
                 ? new ToolFailed({ message: said })
                 : new OutcomeUnknown({
-                    message: `The call went out and no answer came back: it may have done what you asked. Check before you repeat it.\n${said}`,
+                    message: `${noAnswer}${said}`,
                   });
             }),
           );
