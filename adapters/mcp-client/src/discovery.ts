@@ -1,6 +1,7 @@
 import { Array, Effect, Option, Result, Schema } from "effect";
 import { HttpClientRequest } from "effect/http";
 import { SignInHttp } from "./sign-in-http.ts";
+import { Google } from "./google.ts";
 
 /** What a service says of itself (RFC 9728). */
 const Resource = Schema.Struct({
@@ -191,7 +192,10 @@ export const discover = Effect.fn("Discovery.discover")(function* (url: string) 
       said.token_endpoint_auth_methods_supported?.includes("client_secret_basic") !== false,
     resource: resource.value.resource,
     // Without it some give a sign-in that ends within the hour.
-    scopes: Array.dedupe([...wanted, ...(lasting ? ["offline_access"] : [])]),
+    scopes: Array.dedupe([
+      ...Google.scopesAt(service.host, wanted),
+      ...(lasting ? ["offline_access"] : []),
+    ]),
   };
 
   return discovered;

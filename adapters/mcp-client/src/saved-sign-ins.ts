@@ -21,6 +21,7 @@ import { HttpClientRequest } from "effect/http";
 import { SignInHttp } from "./sign-in-http.ts";
 import { ConnectionHttp } from "./connection-http.ts";
 import { Discovery } from "./discovery.ts";
+import { Google } from "./google.ts";
 
 /** How long a sign-in waits for your browser to come back. */
 const toSignIn = Duration.toMillis("10 minutes");
@@ -312,6 +313,7 @@ export const make = Effect.fnUntraced(function* (folder: string) {
       code_challenge_method: "S256",
       resource: service.resource,
       scope: scopeOf(service.scopes),
+      ...Google.paramsFor(service.issuer),
     };
 
     for (const [name, value] of Object.entries(params)) {
