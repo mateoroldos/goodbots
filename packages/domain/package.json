@@ -14,6 +14,7 @@
     "./message": "./src/message.ts",
     "./project": "./src/project.ts",
     "./rule": "./src/rule.ts",
+    "./secret": "./src/secret.ts",
     "./settings": "./src/settings.ts",
     "./text": "./src/text.ts",
     "./version": "./src/version.ts",
