@@ -22,6 +22,9 @@ const inWords = new RegExp(`(?<spelling>${spelling})|${unseen}|${piled}`, "gv");
 
 const inCode = new RegExp(String.raw`${unseen}|${piled}|[\p{Zs}--\x20]`, "gv");
 
+/** `text` in one line, without space around it. */
+export const oneLine = (text: string) => text.trim().replaceAll(/\s+/g, " ");
+
 /** The start of `text`, at most `most` characters, never half an emoji, and "…" when that isn't all of it. */
 export const startOf = (text: string, most: number) =>
   text.length > most ? `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/, "")}…` : text;

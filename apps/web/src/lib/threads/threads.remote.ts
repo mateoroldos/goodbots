@@ -12,6 +12,7 @@ import { error, invalid, redirect } from "@sveltejs/kit";
 import { Array, DateTime, Effect, Match, Option, Schema, Stream, absurd } from "effect";
 import { callDoing } from "#lib/tools/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
+import { callDetailOf } from "#lib/threads/call-detail.ts";
 import { linesOf } from "#lib/threads/lines.ts";
 import { endingWithoutModel, needsModel } from "#lib/threads/needs-model.ts";
 import { Written } from "#lib/threads/written.ts";
@@ -101,6 +102,18 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
     }),
     () => error(404, "This thread doesn't exist."),
   ),
+);
+
+/** A call of a thread, whole: what its tool was given, and what it said. */
+export const callDetail = query(
+  Schema.toStandardSchemaV1(Schema.Struct({ threadId: ThreadId, callId: Schema.String })),
+  ({ threadId, callId }) =>
+    CoreRuntime.run(
+      Threads.Service.use((threads) => threads.history(threadId)).pipe(
+        Effect.flatMap((messages) => Effect.fromOption(callDetailOf(messages, callId))),
+      ),
+      () => error(404, "This call doesn't exist."),
+    ),
 );
 
 /**

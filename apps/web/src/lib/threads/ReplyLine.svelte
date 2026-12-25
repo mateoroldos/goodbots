@@ -3,12 +3,14 @@
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import AgentText from "#lib/text/AgentText.svelte";
   import AgentMarkdown from "#lib/text/AgentMarkdown.svelte";
+  import CallDetails from "#lib/threads/CallDetails.svelte";
   import type { Reply, ToolLine } from "#lib/threads/lines.ts";
   import type { Draft } from "#lib/threads/threads.remote.ts";
   import Elapsed from "#lib/time/Elapsed.svelte";
   import CallLine from "#lib/tools/CallLine.svelte";
 
   interface Props {
+    threadId: string;
     reply: Reply;
     agent: string;
     draft: Draft | undefined;
@@ -16,7 +18,7 @@
     asking: Snippet<[ToolLine]>;
   }
 
-  let { reply, agent, draft, asking }: Props = $props();
+  let { threadId, reply, agent, draft, asking }: Props = $props();
 
   // A reply that works holds only its stored steps' text: the draft goes on from it.
   const text = $derived(
@@ -24,6 +26,19 @@
   );
 
   const done = $derived(reply.tools.filter(({ state }) => state === "done"));
+
+  /**
+   * The one finished call, when goodbots didn't write its tool: the line that names it opens on it. Not before the
+   * reply ends: a second call would close what you read.
+   */
+  const only = $derived(
+    reply.kind !== "working" &&
+      reply.kind !== "waiting" &&
+      done.length === 1 &&
+      done[0]?.call.others
+      ? done[0]
+      : undefined,
+  );
 
   /** What a call that didn't work out says first. */
   const says: Partial<Record<ToolLine["state"], string>> = {
@@ -40,7 +55,15 @@
   tabindex="-1"
   class="grid grid-cols-1 gap-2.5 rounded-sm text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 >
-  {#if done.length > 0}
+  {#if only}
+    <div class="text-muted-foreground">
+      <CallDetails {threadId} tool={only}
+        >{reply.done}{#if only.call.detail !== undefined}: <AgentText
+            text={only.call.detail}
+          />{/if}</CallDetails
+      >
+    </div>
+  {:else if done.length > 0}
     <details class="group text-muted-foreground">
       <summary
         class="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 [&::-webkit-details-marker]:hidden"
@@ -50,22 +73,33 @@
         /></summary
       >
       <ul class="mt-1 grid gap-1">
-        {#each done as { id, call } (id)}
-          <li class="wrap-anywhere"><CallLine {call} /></li>
+        {#each done as tool (tool.id)}
+          <li class="wrap-anywhere">
+            {#if tool.call.others}
+              <CallDetails {threadId} {tool}><CallLine call={tool.call} /></CallDetails>
+            {:else}
+              <CallLine call={tool.call} />
+            {/if}
+          </li>
         {/each}
       </ul>
     </details>
   {/if}
 
-  {#each reply.tools as { id, call, state, why } (id)}
-    {#if says[state] !== undefined}
-      <div class="wrap-anywhere text-muted-foreground">
-        <p class={[state === "failed" && "text-destructive"]}>
-          {says[state]}
-          <CallLine {call} />
-        </p>
-        {#if why !== undefined}
-          <p><AgentText text={why} /></p>
+  {#each reply.tools as tool (tool.id)}
+    {#if says[tool.state] !== undefined}
+      <div
+        class={[
+          "wrap-anywhere",
+          tool.state === "failed" ? "text-destructive" : "text-muted-foreground",
+        ]}
+      >
+        {#if tool.call.others}
+          <CallDetails {threadId} {tool}
+            >{says[tool.state]} <CallLine call={tool.call} /></CallDetails
+          >
+        {:else}
+          <p>{says[tool.state]} <CallLine call={tool.call} /></p>
         {/if}
       </div>
     {/if}
