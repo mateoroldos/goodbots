@@ -456,6 +456,32 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
     }),
   );
 
+  it.effect.each(["foo: *gone\n", "foo: &foo\n  again: *foo\n"])(
+    "says that %j may hold a rule, not that it looks like it",
+    (text) =>
+      Effect.gen(function* () {
+        const { warnings } = yield* settingsOf(yield* folderWith(text));
+
+        assert.deepStrictEqual(
+          warnings.map(({ message }) => message),
+          ["its value can't be read, so it may hold a rule"],
+        );
+      }),
+  );
+
+  it.effect.each(["key: !sk!SECRET x\n", "key: |sk-SECRET\n", 'key: "\\USKSECRET"\n'])(
+    "says nothing of what %j holds, only its line",
+    (text) =>
+      Effect.gen(function* () {
+        const { warnings } = yield* settingsOf(yield* folderWith(text));
+
+        assert.deepStrictEqual(
+          warnings.map(({ line, message }) => [line, message]),
+          [[1, "it isn't YAML, so every setting takes its default"]],
+        );
+      }),
+  );
+
   it.effect("says what isn't YAML in one line, without quoting the lines around it", () =>
     Effect.gen(function* () {
       const { warnings } = yield* settingsOf(

@@ -17,6 +17,7 @@ import {
   Schema,
   String,
 } from "effect";
+import type { ErrorCode } from "yaml";
 import { isCollection, isMap, isNode, isScalar, LineCounter, parseDocument } from "yaml";
 import { WorkspaceAgents } from "./agents.ts";
 
@@ -65,6 +66,15 @@ const knownAs = (name: string) =>
     (known) => known !== name && known.toLowerCase() === name.toLowerCase(),
   );
 
+/** The parser's errors whose words can quote the file, which may hold a secret. */
+const quoting: ReadonlySet<ErrorCode> = new Set([
+  "BAD_COLLECTION_TYPE",
+  "BAD_DIRECTIVE",
+  "BAD_DQ_ESCAPE",
+  "TAG_RESOLVE_FAILED",
+  "UNEXPECTED_TOKEN",
+]);
+
 const loosest: Rule = "allow";
 
 /** From the loosest rule to the strictest. */
@@ -103,7 +113,7 @@ const parse = (text: string) => {
 
   if (broken !== undefined) {
     return unusable(
-      `it isn't YAML, so every setting takes its default: ${broken.message}`,
+      `it isn't YAML, so every setting takes its default${quoting.has(broken.code) ? "" : `: ${broken.message}`}`,
       lines.linePos(broken.pos[0]).line,
     );
   }
@@ -154,18 +164,36 @@ const parse = (text: string) => {
         }),
   );
 
-  // Rules under another name, as `Rules:`, or outside their block, as a tool's line without its indent. A later format
-  // may use the same words for settings of its own. What can't be read may hold a rule, unless it should be a word.
-  const isStray = ({ name, value }: (typeof fields)[number]) =>
-    !isLater &&
-    name !== "rules" &&
-    (WorkspaceAgents.isRulesName(name) ||
-      Option.match(value, {
-        onNone: () => !takesWord.has(name),
-        onSome: (written) =>
-          !(takesWord.has(name) && String.isString(written)) &&
-          Option.getOrElse(Option.liftThrowable(WorkspaceAgents.holdsRule)(written), () => true),
-      }));
+  /**
+   * Why a setting may hold rules goodbots would lose: they are under another name, as `Rules:`, or outside their block,
+   * as a tool's line without its indent. A later format may use the same words for settings of its own. What can't be
+   * read may hold a rule, unless it should be a word.
+   */
+  const strayIn = ({ name, value }: (typeof fields)[number]) => {
+    const looksLike =
+      "it looks like it holds rules, and goodbots reads them only in the rules: block";
+
+    if (isLater) {
+      return Option.none();
+    }
+
+    if (WorkspaceAgents.isRulesName(name)) {
+      return Option.some(looksLike);
+    }
+
+    if (
+      takesWord.has(name) &&
+      Option.match(value, { onNone: () => true, onSome: String.isString })
+    ) {
+      return Option.none();
+    }
+
+    // Looking through a block that holds itself throws.
+    return Option.match(Option.flatMap(value, Option.liftThrowable(WorkspaceAgents.holdsRule)), {
+      onNone: () => Option.some("its value can't be read, so it may hold a rule"),
+      onSome: (holdsRule) => (holdsRule ? Option.some(looksLike) : Option.none()),
+    });
+  };
 
   // The first `rules` block as written: a pointer to another block isn't read, so it gets a warning rather than no
   // rules.
@@ -273,14 +301,8 @@ const parse = (text: string) => {
 
   /** Why a field may hold rules goodbots can't tell, when it may. */
   const hiddenIn = (field: (typeof fields)[number]) => {
-    if (isStray(field)) {
-      return Option.some(
-        "it looks like it holds rules, and goodbots reads them only in the rules: block",
-      );
-    }
-
     if (field.name !== "rules") {
-      return Option.none();
+      return strayIn(field);
     }
 
     if (Option.exists(firstOf("rules"), (first) => first !== field)) {
