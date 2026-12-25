@@ -1,4 +1,5 @@
 import type { OpenAiClient } from "@effect/ai-openai-compat";
+import type { OpenRouterClient } from "@effect/ai-openrouter";
 import { Array, Effect, Option, Predicate, Schema, Stream, String } from "effect";
 import { AiError, LanguageModel } from "effect/ai";
 
@@ -81,10 +82,44 @@ export const failing = (model: LanguageModel.LanguageModel) =>
       })) as LanguageModel.LanguageModel["streamText"],
   });
 
+/** Whether a chunk of a chat completion gives its `finish_reason`. A blank one, as some send with every chunk, isn't one. */
+const givesFinish = (
+  event: OpenAiClient.CreateResponse200Sse | OpenRouterClient.ChatStreamingResponseChunkData,
+) =>
+  event !== "[DONE]" &&
+  "choices" in event &&
+  Array.some(event.choices, (choice) => Boolean(choice.finish_reason));
+
+/** `events`, which only end when their connection breaks once the reply gave its finish: nothing of it is missing. */
+const wholeOnceFinished = <Event extends Parameters<typeof givesFinish>[0]>(
+  events: Stream.Stream<Event, AiError.AiError>,
+) =>
+  Stream.suspend(() => {
+    let isFinished = false;
+
+    return events.pipe(
+      Stream.tap((event) =>
+        Effect.sync(() => {
+          isFinished ||= givesFinish(event);
+        }),
+      ),
+      Stream.catch((error) => (isFinished ? Stream.empty : Stream.fail(error))),
+    );
+  });
+
+/** `client`, whose finished reply stays whole when its connection breaks. */
+export const wholeClient = (client: OpenRouterClient.Service): OpenRouterClient.Service => ({
+  ...client,
+  createChatCompletionStream: (options) =>
+    Effect.map(client.createChatCompletionStream(options), ([response, events]) => [
+      response,
+      wholeOnceFinished(events),
+    ]),
+});
+
 /**
  * `client`, whose stream fails on a chunk with an `error`, which the adapter for compatible servers drops. The adapter
- * finishes a reply only at `[DONE]`, which some servers never send: a reply that gave its `finish_reason` gets one. A blank one,
- * as some send with every chunk, isn't a finish.
+ * finishes a reply only at `[DONE]`, which some servers never send: a reply that gave its `finish_reason` gets one.
  */
 export const failingClient = (client: OpenAiClient.Service): OpenAiClient.Service => ({
   ...client,
@@ -92,11 +127,11 @@ export const failingClient = (client: OpenAiClient.Service): OpenAiClient.Servic
     Effect.map(client.createResponseStream(payload), ([response, events]) => {
       let owesDone = false;
 
-      const failing = Stream.tap(events, (event) => {
+      const failing = Stream.tap(wholeOnceFinished(events), (event) => {
         if (event === "[DONE]") {
           owesDone = false;
-        } else if ("choices" in event) {
-          owesDone ||= Array.some(event.choices, (choice) => Boolean(choice.finish_reason));
+        } else {
+          owesDone ||= givesFinish(event);
         }
 
         // A chunk that is only an error comes as unknown `data`; some servers add it to an ordinary chunk.

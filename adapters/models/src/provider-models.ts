@@ -60,6 +60,7 @@ const languageModel = (name: string, chatGpt: Effect.Success<typeof ChatGpt.make
     ),
     Match.when("openrouter", () =>
       OpenRouterLanguageModel.layer({ model }).pipe(
+        Layer.updateService(OpenRouterClient.OpenRouterClient, ProviderError.wholeClient),
         Layer.provide(OpenRouterClient.layerConfig({ apiKey: key("OPENROUTER_API_KEY") })),
       ),
     ),
