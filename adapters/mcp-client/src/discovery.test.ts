@@ -36,7 +36,8 @@ const signing = (resource: Documents = {}, server: Documents = {}) =>
     ({ standIn }) => Effect.sync(() => standIn.stop()),
   );
 
-const saidBy = NoSignIn.match({ NoAnswer: ({ host }) => host, Unsuitable: ({ what }) => what });
+/** What `why` says of the service. */
+const saidBy = (why: NoSignIn) => (NoSignIn.guards.Unsuitable(why) ? why.what : "");
 
 it.layer(FetchHttpClient.layer)("discovery", (it) => {
   it.effect("finds where a service signs you in, and what to ask for", () =>

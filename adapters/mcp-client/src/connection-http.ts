@@ -10,7 +10,7 @@ import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } fr
 import { Reaching } from "./reaching.ts";
 
 /** Whether `token` can't be sent: a header holds no space or line break. */
-const isMalformed = (token: Redacted.Redacted) => !/^[!-~]+$/.test(Redacted.value(token));
+export const isMalformed = (token: Redacted.Redacted) => !/^[!-~]+$/.test(Redacted.value(token));
 
 const decodeMessage = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ method: Schema.optionalKey(Schema.String) })),

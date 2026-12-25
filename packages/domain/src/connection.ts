@@ -112,8 +112,8 @@ export class AddressUnknown extends Schema.TaggedError<
 
 const reasons = {
   NeedsSecret: SecretFault.fields,
-  /** It wants to know who you are, and goodbots has no token for it. */
-  NeedsSignIn: {},
+  /** It wants to know who you are: you never signed in, or the sign-in ended. */
+  NeedsSignIn: { why: Schema.Literals(["never", "ended"]) },
   NoAnswer: {},
   /** It answered, but not as an MCP server does. */
   BadAnswer: { status: Schema.optionalKey(Schema.Int) },

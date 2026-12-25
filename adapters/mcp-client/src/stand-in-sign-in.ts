@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 const decodeClient = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ redirect_uris: Schema.NonEmptyArray(Schema.String) })),
@@ -12,6 +12,11 @@ interface Allowed {
   readonly returnTo: string;
   readonly challenge: string;
 }
+
+/** Fields of an answer, with what they hold instead. */
+type Changes = Readonly<Record<string, Schema.Json>>;
+
+const noChange: Changes = {};
 
 const refusing = (error: string) => Response.json({ error }, { status: 400 });
 
@@ -26,8 +31,10 @@ export const make = (origin: string, resource: string) => {
   const renewals = new Map<string, string>();
 
   const state = {
-    /** How many seconds an access lasts. */
-    lasts: 3600,
+    /** What it writes in place of its own words when it gives a token. */
+    odd: noChange,
+    /** What it does before it answers a request for a token. */
+    before: Effect.void,
     /** How many times it gave another access for a renewal token. */
     renewed: 0,
     /** Answers a request for a token in place of doing it. */
@@ -44,8 +51,9 @@ export const make = (origin: string, resource: string) => {
     return Response.json({
       access_token: token,
       token_type: "Bearer",
-      expires_in: state.lasts,
+      expires_in: 3600,
       refresh_token: renewal,
+      ...state.odd,
     });
   };
 
@@ -151,6 +159,8 @@ export const make = (origin: string, resource: string) => {
       }
 
       if (pathname === "/token") {
+        await Effect.runPromise(state.before);
+
         return state.down
           ? new Response(null, { status: 503 })
           : token(new URLSearchParams(await request.text()));
