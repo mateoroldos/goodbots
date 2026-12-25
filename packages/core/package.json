@@ -28,13 +28,14 @@
     "./result-tools": "./src/tools/result-tools.ts",
     "./thread-tools": "./src/tools/thread-tools.ts",
     "./web-tools": "./src/tools/web-tools.ts",
-    "./tool-rules": "./src/tools/tool-rules.ts",
     "./connections": "./src/tools/connections.ts",
     "./outside-text": "./src/tools/outside-text.ts",
+    "./tool-rules": "./src/tools/tool-rules.ts",
     "./program-variables": "./src/tools/program-variables.ts",
     "./saved-secret": "./src/tools/saved-secret.ts",
     "./secret-text": "./src/tools/secret-text.ts",
-    "./tool-source": "./src/tools/tool-source.ts"
+    "./tool-source": "./src/tools/tool-source.ts",
+    "./toolbox": "./src/tools/toolbox.ts"
   },
   "scripts": {
     "check-types": "tsrs --noEmit",

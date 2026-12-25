@@ -78,8 +78,7 @@ export const Connection = Schema.Struct({
 
 export type Connection = typeof Connection.Type;
 
-/** Why goodbots isn't connected to a service it tried. */
-export const Disconnected = Schema.TaggedUnion({
+const reasons = {
   NeedsSecret: SecretFault.fields,
   /** It wants to know who you are, and goodbots has no token for it. */
   NeedsSignIn: {},
@@ -97,9 +96,24 @@ export const Disconnected = Schema.TaggedUnion({
   Stopped: { said: Schema.String },
   /** goodbots itself failed. */
   Broke: {},
-});
+};
+
+/** Why goodbots isn't connected to a service it tried. */
+export const Disconnected = Schema.TaggedUnion(reasons);
 
 export type Disconnected = typeof Disconnected.Type;
+
+/** How a connection stands. */
+export const ConnectionState = Schema.TaggedUnion({
+  /** Its line turns it off. */
+  Off: {},
+  /** goodbots is trying for the first time. */
+  Connecting: {},
+  Connected: {},
+  ...reasons,
+});
+
+export type ConnectionState = typeof ConnectionState.Type;
 
 /** The name to save the token of the connection `id` under: `LINEAR_TOKEN`. */
 const tokenName = (id: ConnectionId) => {
