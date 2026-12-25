@@ -2,9 +2,12 @@
   import StopIcon from "phosphor-svelte/lib/StopIcon";
   import { Button } from "@goodbots/ui/ui/button";
   import { untrack } from "svelte";
+  import { afterTries } from "#lib/activity/after-activity.svelte.ts";
   import { attempt } from "#lib/attempt.ts";
+  import { toolProblems } from "#lib/agents/agents.remote.ts";
   import { unsentReply } from "#lib/threads/drafts.svelte.ts";
   import MessageBox from "#lib/threads/MessageBox.svelte";
+  import ProblemText from "#lib/tools/ProblemText.svelte";
   import { conversation, stopThread } from "#lib/threads/threads.remote.ts";
 
   interface Props {
@@ -18,7 +21,23 @@
   // Each thread keeps its own, so what you wrote here waits here. The page makes a new box for each thread.
   const { form, unsent } = untrack(() => unsentReply(threadId));
 
-  const { agent, working } = $derived(await conversation(threadId));
+  const { agent, agentId, working } = $derived(await conversation(threadId));
+
+  // Read with `current`: a connection slow to answer would hold up the thread.
+  const problems = $derived(toolProblems(agentId));
+
+  afterTries(() => [problems]);
+
+  // A turn reads goodbots.yaml and its secrets again.
+  $effect(() => {
+    void working;
+
+    untrack(() => {
+      if (problems.ready) {
+        void problems.refresh();
+      }
+    });
+  });
 
   let failure = $state<string>();
 
@@ -49,6 +68,21 @@
 
 <!-- The box hangs 16px outside the text, level with it by its padding. -->
 <div class="mx-auto grid w-full max-w-184 grid-cols-1 gap-2 px-8 pb-6 max-md:px-3 max-md:pb-5">
+  <div role="status" class="empty:hidden">
+    {#if problems.current !== undefined && problems.current.length > 0}
+      <ul
+        aria-label="What {agent} works without"
+        class="grid gap-1 px-4 text-xs wrap-anywhere text-muted-foreground"
+      >
+        {#each problems.current as { about, why, fix }, at (at)}
+          <li>
+            <span class="font-medium text-foreground">{about}</span>
+            <ProblemText {why} {fix} />
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
   {#if sent > 0 && isWaiting}
     <p role="status" class="px-4 text-xs wrap-anywhere text-muted-foreground">
       {sent === 1 ? "Sent" : `${sent} messages sent`}. {agent} reads {sent === 1 ? "it" : "them"} once

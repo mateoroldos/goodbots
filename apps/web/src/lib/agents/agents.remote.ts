@@ -14,6 +14,7 @@ import { settingsFaults } from "#lib/agents/tool-groups.ts";
 import { isFirstRun } from "#lib/first-run/is-first-run.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
+import { shownProblem } from "#lib/tools/shown-problem.ts";
 
 /**
  * The agents you can start a thread with, each with its face, if its file has one, and whether it names its model; and
@@ -67,6 +68,16 @@ export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
       })),
     ),
     () => undefined,
+  ),
+);
+
+/** What is wrong now with the tools an agent has from outside goodbots, each with what it is about. */
+export const toolProblems = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
+  CoreRuntime.run(
+    Threads.Service.use((threads) => threads.toolProblems(agentId)).pipe(
+      Effect.map(Array.map(shownProblem)),
+    ),
+    () => [],
   ),
 );
 

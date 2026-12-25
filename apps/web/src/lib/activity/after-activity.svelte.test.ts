@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 import { flushSync } from "svelte";
 import { assert, it } from "vitest";
-import { afterActivity } from "./after-activity.svelte.ts";
+import { afterActivity, afterTries } from "./after-activity.svelte.ts";
 
 /** Follows a count that starts at 1, over a read that is `ready` when the page still has it, and gives how often it refreshed. */
-const following = (ready = false) => {
-  const install = $state({ run: "one", activity: 1, broken: new Array<string>() });
+const following = (ready = false, after = afterActivity) => {
+  const install = $state({ run: "one", activity: 1, broken: new Array<string>(), tries: 0 });
   let refreshes = 0;
 
   const stop = $effect.root(() =>
-    afterActivity(
+    after(
       () => [
         {
           ready,
@@ -41,6 +41,20 @@ it("reads again after each change, and not before one", () => {
   // An agent's file, edited by hand.
   flushSync(() => (install.broken = ["agents/randal.md"]));
   assert.strictEqual(refreshes(), 3);
+
+  // goodbots tried a connection: only what says how one stands reads again.
+  flushSync(() => (install.tries = 1));
+  assert.strictEqual(refreshes(), 3);
+
+  stop();
+});
+
+it("reads how a connection stands again after each try", () => {
+  const { install, stop, refreshes } = following(false, afterTries);
+
+  flushSync();
+  flushSync(() => (install.tries = 1));
+  assert.strictEqual(refreshes(), 1);
 
   stop();
 });
@@ -75,7 +89,7 @@ it("reads again what is left of an earlier visit when the page turns to it", () 
 
         return [{ ready: project === "lima", refresh: async () => void refreshed.push(project) }];
       },
-      () => ({ run: "one", activity: 1, broken: [] }),
+      () => ({ run: "one", activity: 1, broken: [], tries: 0 }),
     ),
   );
 
