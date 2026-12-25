@@ -47,6 +47,7 @@ const server = Bun.spawn(["bun", "./build"], {
     GOODBOTS_DATABASE: join(folder, "goodbots.sqlite"),
     GOODBOTS_WORKSPACE: workspace,
     GOODBOTS_CHATGPT_AUTH: join(folder, "chatgpt.json"),
+    GOODBOTS_SECRETS: join(folder, "secrets"),
     GOODBOTS_API_TOKEN: "local-test-token",
     GOODBOTS_HTTP_HOST: "127.0.0.1",
     GOODBOTS_HTTP_PORT: port,

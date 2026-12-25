@@ -11,6 +11,7 @@ import {
   Array,
   Cache,
   Config,
+  ConfigProvider,
   Duration,
   Effect,
   Exit,
@@ -196,13 +197,15 @@ export const layer = Layer.effect(
       );
     }
 
-    // The environment is fixed while goodbots runs; a ChatGPT sign-in comes and goes.
-    const keyed = yield* Effect.all({
+    const config = yield* ConfigProvider.ConfigProvider;
+
+    // Read each time, as a key can be saved while goodbots runs.
+    const keyed = {
       anthropic: isSet("ANTHROPIC_API_KEY"),
       openrouter: isSet("OPENROUTER_API_KEY"),
       // A server of your own may ask for no key.
       openai: Effect.zipWith(isSet("OPENAI_API_KEY"), isSet("OPENAI_BASE_URL"), (a, b) => a || b),
-    });
+    };
 
     const models = yield* LayerMap.make((name: string) =>
       Option.match(languageModel(name, chatGpt), {
@@ -242,7 +245,12 @@ export const layer = Layer.effect(
           ? Effect.succeed(true)
           : Match.value(Array.headNonEmpty(String.split(name, "/"))).pipe(
               Match.whenOr("anthropic", "openrouter", "openai", (provider) =>
-                Effect.succeed(keyed[provider]),
+                keyed[provider].pipe(
+                  Effect.catch((error) =>
+                    Effect.as(Effect.logWarning(`Can't read a key: ${error.message}`), false),
+                  ),
+                  Effect.provideService(ConfigProvider.ConfigProvider, config),
+                ),
               ),
               Match.when("chatgpt", () => chatGpt.isSignedIn),
               Match.orElse(() => Effect.succeed(false)),

@@ -49,11 +49,11 @@ data/
 
 A setting has one home, the first row that fits:
 
-| The setting                         | Home                                                   |
-| ----------------------------------- | ------------------------------------------------------ |
-| Is a secret, or true of one machine | The environment or `secrets/`; the environment wins    |
-| Is something you'd want in a diff   | The workspace: `goodbots.yaml` or a file's frontmatter |
-| Is something that happened          | The database                                           |
+| The setting                         | Home                                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| Is a secret, or true of one machine | The environment, or for a key a file of its name in `secrets/`; the environment wins |
+| Is something you'd want in a diff   | The workspace: `goodbots.yaml` or a file's frontmatter                               |
+| Is something that happened          | The database                                                                         |
 
 `goodbots.yaml` holds the workspace's settings under a format `version`, the default `model` among them, and no environment variable overrides one. A turn reads it once, with its agent, so the version the turn records holds the settings it ran on. goodbots never refuses to start over it: a setting it can't read takes its default and becomes a warning. Its `rules:` block holds the install's rule per tool, with the keys an agent's file uses: the agent's file is read first, and in each file a tool's own line comes before `default`, which covers the tools without one; except that an install's `never` is a floor no agent's line loosens. A `default` that asks covers only tools that change something outside goodbots, so searches, page reads, memory and a project's status go on without asking. A rule for a name none of goodbots' own tools has becomes a warning, in an agent's file too, where it goes to the log: it does nothing unless a tool from outside goodbots has that name. In `goodbots.yaml`, a rule line goodbots can't read asks, and of two lines for one tool the strictest applies. An agent's file with either is skipped, with a warning in the log, and so is one with a rule outside its `rules:` block, as under `Rules:`, since a `never` would be lost; any other line it doesn't know is only a warning. While the file, its `rules:` block or its `default` can't be read, every tool asks unless its agent's line is stricter, since a `never` may be among the lines goodbots can't see.
 
