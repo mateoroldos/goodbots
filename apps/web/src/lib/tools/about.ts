@@ -1,6 +1,6 @@
 import type { Schema } from "effect";
 import { Array, Option, Order, Predicate } from "effect";
-import { readable } from "#lib/text/agent-text.ts";
+import { readable, startOf } from "#lib/text/agent-text.ts";
 import { isFields, isItems } from "#lib/tools/params.ts";
 
 /** Params that say what will run, and those that only tell of it, in the agent's own words. */
@@ -46,3 +46,23 @@ const inShort = (text: string) => {
 /** What a call with these params acts on, in short, to tell it from the others of its tool. */
 export const aboutOf = (params: Schema.Json) =>
   Option.getOrUndefined(Option.map(mainText(params), (text) => readable(inShort(text))));
+
+/** The most characters of a call's params that one line shows. */
+const lineChars = 200;
+
+/** Text in quotes, so it can't pass for what stands around it. */
+const quoted = (value: Schema.Json) =>
+  Predicate.isString(value) ? JSON.stringify(inShort(value)) : inShort(JSON.stringify(value));
+
+/** A call's params in one line, each with its name: `client "Tomi", amount 100`. Nothing when it has none. */
+export const paramsInLine = (params: Schema.Json) => {
+  const line = isFields(params)
+    ? Array.map(
+        Object.entries(params),
+        // A name that isn't spelt as one could pass for a param and its value.
+        ([key, value]) => `${/^[\w-]+$/.test(key) ? key : quoted(key)} ${quoted(value)}`,
+      ).join(", ")
+    : quoted(params);
+
+  return line === "" ? undefined : readable(startOf(line, lineChars));
+};

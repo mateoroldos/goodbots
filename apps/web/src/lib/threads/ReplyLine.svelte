@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import AgentText from "#lib/text/AgentText.svelte";
   import AgentMarkdown from "#lib/text/AgentMarkdown.svelte";
   import type { Reply, ToolLine } from "#lib/threads/lines.ts";
   import type { Draft } from "#lib/threads/threads.remote.ts";
@@ -56,14 +57,17 @@
     </details>
   {/if}
 
-  {#each reply.tools as { id, call, state } (id)}
+  {#each reply.tools as { id, call, state, why } (id)}
     {#if says[state] !== undefined}
-      <p
-        class={["wrap-anywhere", state === "failed" ? "text-destructive" : "text-muted-foreground"]}
-      >
-        {says[state]}
-        <CallLine {call} />
-      </p>
+      <div class="wrap-anywhere text-muted-foreground">
+        <p class={[state === "failed" && "text-destructive"]}>
+          {says[state]}
+          <CallLine {call} />
+        </p>
+        {#if why !== undefined}
+          <p><AgentText text={why} /></p>
+        {/if}
+      </div>
     {/if}
   {/each}
 

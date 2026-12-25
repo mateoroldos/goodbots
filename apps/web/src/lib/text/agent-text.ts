@@ -22,6 +22,10 @@ const inWords = new RegExp(`(?<spelling>${spelling})|${unseen}|${piled}`, "gv");
 
 const inCode = new RegExp(String.raw`${unseen}|${piled}|[\p{Zs}--\x20]`, "gv");
 
+/** The start of `text`, at most `most` characters, never half an emoji, and "…" when that isn't all of it. */
+export const startOf = (text: string, most: number) =>
+  text.length > most ? `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/, "")}…` : text;
+
 const escaped = (character: string) =>
   Array.from(
     { length: character.length },

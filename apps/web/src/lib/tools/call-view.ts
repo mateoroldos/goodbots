@@ -8,6 +8,7 @@ import type { Project } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
 import { Match, Option, Schema } from "effect";
 import { exact, readable } from "#lib/text/agent-text.ts";
+import { paramsInLine } from "#lib/tools/about.ts";
 import type { Field } from "#lib/tools/params.ts";
 import { jsonOf, restOf } from "#lib/tools/params.ts";
 import { toolWords } from "#lib/tools/tool-words.ts";
@@ -202,27 +203,13 @@ export interface CallLine extends Pick<CallView, "title" | "others"> {
   readonly detail: string | undefined;
 }
 
-/** The most characters of a call's params that one line shows. */
-const paramChars = 200;
-
-/** A call that went ahead without asking in one line, with its params as they were sent: you didn't see them before. */
-export const unaskedLine = (call: Asked["call"]): CallLine => {
-  const { title, others } = callView(
-    { call, isOutside: false },
-    { project: undefined, memory: undefined },
-  );
-
-  const params = exact(JSON.stringify(jsonOf(call.params)));
+export const callLine = (asked: Asked, around: Around): CallLine => {
+  const { title, others, words, on } = callView(asked, around);
 
   return {
     title,
     others,
-    detail: params.length > paramChars ? `${params.slice(0, paramChars)}…` : params,
+    // goodbots has no words for what another's tool acts on: its params say it.
+    detail: words ?? on ?? (others && paramsInLine(jsonOf(asked.call.params))),
   };
-};
-
-export const callLine = (asked: Asked, around: Around): CallLine => {
-  const { title, others, words, on } = callView(asked, around);
-
-  return { title, others, detail: words ?? on };
 };
