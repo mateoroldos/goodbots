@@ -736,7 +736,7 @@ export const layer = Layer.effect(
         ),
       );
 
-      const { text, calls, answered, asked, usage } = StepParts.settle(parts, { last });
+      const { text, isCut, calls, answered, asked, usage } = StepParts.settle(parts, { last });
 
       if (text === "" && !Array.isReadonlyArrayNonEmpty(calls)) {
         return yield* new EmptyReply({ threadId: thread.id });
@@ -749,7 +749,11 @@ export const layer = Layer.effect(
       const stored = yield* agentStep(
         thread,
         turnId,
-        [...(text === "" ? [] : [{ type: "text" as const, text }]), ...calls, ...answered],
+        [
+          ...(text === "" ? [] : [{ type: "text" as const, text, ...(isCut && { isCut }) }]),
+          ...calls,
+          ...answered,
+        ],
         usage,
       );
 

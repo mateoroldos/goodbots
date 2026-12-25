@@ -83,6 +83,21 @@ it.each([
   },
 );
 
+it("a reply the model's limit cut says so, and one that failed says why it failed", () => {
+  const cut: Part = { type: "text", text: "Sofi flies on", isCut: true };
+
+  const endings = lines(
+    [turn(1, "done"), turn(2, "failed"), turn(3, "done")],
+    [message(1, 1, agent, cut), message(2, 2, agent, cut), message(3, 3, agent, text("Friday."))],
+  ).map((line) => ("tools" in line ? line.ending : undefined));
+
+  assert.deepStrictEqual(endings, [
+    "Cut short: the model reached its limit for one reply.",
+    "The agent answered with nothing. Send it again.",
+    undefined,
+  ]);
+});
+
 it("a summary stands before the first message the agent still reads", () => {
   const rows = lines(
     [turn(1, "done"), turn(2, "done")],

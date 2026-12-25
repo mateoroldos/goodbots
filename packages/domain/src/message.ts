@@ -25,6 +25,8 @@ export type Author = typeof Author.Type;
 export const TextPart = Schema.Struct({
   type: Schema.Literal("text"),
   text: Schema.String,
+  /** Present when the model reached its limit for one reply here, so the rest is missing. */
+  isCut: Schema.optionalKey(Schema.Literal(true)),
 });
 
 /** The agent asks for a tool by name. `id` pairs the call with its result. */
