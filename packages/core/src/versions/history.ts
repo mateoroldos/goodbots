@@ -1,4 +1,9 @@
-import { ActivityId, agentRestored, agentSaved } from "@goodbots/domain/activity";
+import {
+  ActivityId,
+  agentRestored,
+  WorkspaceSave,
+  workspaceSaved,
+} from "@goodbots/domain/activity";
 import type { Actor } from "@goodbots/domain/activity";
 import type { AgentDraft, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
 import { AgentChanged, AgentId, agentIdOf } from "@goodbots/domain/agent";
@@ -91,7 +96,11 @@ export const layer = Layer.effect(
 
       const saveAs = (agentId: AgentId) =>
         Effect.map(
-          versions.save("AgentCreated", agentId, by, agents.create(agentId, draft)),
+          versions.save(
+            WorkspaceSave.cases.AgentCreated.make({ agentId }),
+            by,
+            agents.create(agentId, draft),
+          ),
           (version) => ({ agentId, version }),
         );
 
@@ -107,7 +116,14 @@ export const layer = Layer.effect(
         onSome: saveAs,
       });
 
-      yield* log.record(agentSaved("AgentCreated", agentId, version, yield* DateTime.now, by));
+      yield* log.record(
+        workspaceSaved(
+          WorkspaceSave.cases.AgentCreated.make({ agentId }),
+          version,
+          yield* DateTime.now,
+          by,
+        ),
+      );
 
       return agentId;
     }, Effect.uninterruptible);
@@ -115,16 +131,16 @@ export const layer = Layer.effect(
     // A version made just before goodbots stopped, or while the database failed, has no entry: it gets it now.
     yield* Effect.forEach(yield* versions.recorded, log.record);
 
-    /** Runs `write`, a change to the agent's file, as a version and its activity. */
-    const saveEdit = Effect.fnUntraced(function* <E>(
-      agentId: AgentId,
+    /** Runs `write`, which makes `change`, as a version and its activity. */
+    const save = Effect.fnUntraced(function* <E>(
+      change: WorkspaceSave,
       actor: Actor,
       write: Effect.Effect<void, E>,
     ) {
       const by = { activityId: ActivityId.fromUuid(yield* random.uuidV7()), actor };
-      const version = yield* versions.save("AgentEdited", agentId, by, write);
+      const version = yield* versions.save(change, by, write);
 
-      yield* log.record(agentSaved("AgentEdited", agentId, version, yield* DateTime.now, by));
+      yield* log.record(workspaceSaved(change, version, yield* DateTime.now, by));
     });
 
     const edit = Effect.fn("History.edit")(function* (
@@ -145,7 +161,11 @@ export const layer = Layer.effect(
         return false;
       }
 
-      yield* saveEdit(agentId, actor, agents.edit(agentId, draft, digest));
+      yield* save(
+        WorkspaceSave.cases.AgentEdited.make({ agentId }),
+        actor,
+        agents.edit(agentId, draft, digest),
+      );
 
       return true;
     }, Effect.uninterruptible);
@@ -166,7 +186,11 @@ export const layer = Layer.effect(
         return yield* new AgentChanged({ agentId });
       }
 
-      yield* saveEdit(agentId, actor, agents.setRule(agentId, change, digest));
+      yield* save(
+        WorkspaceSave.cases.AgentEdited.make({ agentId }),
+        actor,
+        agents.setRule(agentId, change, digest),
+      );
 
       return true;
     }, Effect.uninterruptible);

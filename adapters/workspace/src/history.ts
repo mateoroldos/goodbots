@@ -22,7 +22,7 @@ import { WorkspaceAgents } from "./agents.ts";
 import { WorkspaceLog } from "./log.ts";
 import { WorkspaceSettings } from "./settings.ts";
 import { starters } from "@goodbots/tool/starters";
-import type { AgentSave, Attribution } from "@goodbots/domain/activity";
+import type { Attribution, WorkspaceSave } from "@goodbots/domain/activity";
 import { Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
@@ -682,20 +682,19 @@ const isIgnored = (error: { readonly message: string }) =>
   Schema.is(GitFailed)(error) && error.stderr.includes("ignored by one of your .gitignore files");
 
 /**
- * Runs `write`, which writes `agentId`'s file, and commits the file in the actor's name. When it can't be
+ * Runs `write`, which writes the file `change` is about, and commits the file in the actor's name. When it can't be
  * committed, the file is put back as it was. Answers `write`'s own failure as a value, apart from git's.
  */
 const save = Effect.fn("WorkspaceHistory.save")(function* <E>(
   folder: string,
   git: Git,
-  did: AgentSave,
-  agentId: AgentId,
+  change: WorkspaceSave,
   by: Attribution,
   write: Effect.Effect<void, E>,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const file = WorkspaceLog.fileOf(agentId);
+  const file = WorkspaceLog.fileOf(change.agentId);
   const target = path.join(folder, file);
 
   yield* prepare(folder, git, file);
@@ -714,7 +713,7 @@ const save = Effect.fn("WorkspaceHistory.save")(function* <E>(
       Effect.catchIf(isIgnored, () => Effect.fail(new GitLeftOut({ files: [file] }))),
     );
 
-    return yield* commit(git, file, subjects[did], `Change: ${did}`, by);
+    return yield* commit(git, file, subjects[change._tag], `Change: ${change._tag}`, by);
   }).pipe(
     Effect.onError(() =>
       fileSystem.readFileString(target).pipe(
@@ -893,8 +892,8 @@ export const layer = ({ folder }: Options) =>
             Effect.uninterruptible,
             (effect) => lock.withPermit(effect),
           ),
-        save: (did, agentId, by, write) =>
-          save(folder, git, did, agentId, by, write).pipe(
+        save: (change, by, write) =>
+          save(folder, git, change, by, write).pipe(
             Effect.provideContext(context),
             Effect.catch((error) =>
               isYours(error)

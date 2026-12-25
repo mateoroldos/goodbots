@@ -28,7 +28,7 @@ const historyNoting = (asked: Ref.Ref<ReadonlyArray<Attribution>>, agents = rand
           Versions.Service,
           Versions.Service.of({
             ...Versions.none,
-            save: (_, __, by, write) =>
+            save: (_, by, write) =>
               Effect.as(
                 Effect.andThen(write, Ref.update(asked, Array.append(by))),
                 Option.some(made),
