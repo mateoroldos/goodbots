@@ -16,6 +16,7 @@
     "./project": "./src/project.ts",
     "./rule": "./src/rule.ts",
     "./secret": "./src/secret.ts",
+    "./sign-in": "./src/sign-in.ts",
     "./settings": "./src/settings.ts",
     "./text": "./src/text.ts",
     "./version": "./src/version.ts",
