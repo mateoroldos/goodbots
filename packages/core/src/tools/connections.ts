@@ -1,4 +1,9 @@
-import type { Connection, ConnectionState } from "@goodbots/domain/connection";
+import type {
+  AddressNotPublic,
+  AddressUnknown,
+  Connection,
+  ConnectionState,
+} from "@goodbots/domain/connection";
 import type { Effect, Stream } from "effect";
 import { Context } from "effect";
 
@@ -11,6 +16,8 @@ export interface Interface {
   readonly states: (
     connections: ReadonlyArray<Connection>,
   ) => Effect.Effect<ReadonlyArray<ConnectionState>>;
+  /** Refuses `url` unless it leads to the web, with https, and nowhere on your own network. */
+  readonly checkPublic: (url: string) => Effect.Effect<void, AddressNotPublic | AddressUnknown>;
   /** How many times goodbots has tried a connection, from now on: one may stand otherwise after each. */
   readonly follow: Stream.Stream<number>;
 }

@@ -26,6 +26,8 @@ export const install = (changed: Partial<SettingsValue>) =>
         warnings: [],
         ...changed,
       }),
+      addConnection: () => Effect.void,
+      changeConnection: () => Effect.void,
     }),
   );
 

@@ -22,8 +22,8 @@ import { WorkspaceAgents } from "./agents.ts";
 import { WorkspaceLog } from "./log.ts";
 import { WorkspaceSettings } from "./settings.ts";
 import { starters } from "@goodbots/tool/starters";
-import type { Attribution, WorkspaceSave } from "@goodbots/domain/activity";
-import { Actor } from "@goodbots/domain/activity";
+import type { Attribution } from "@goodbots/domain/activity";
+import { Actor, WorkspaceSave } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import { SaveRefused, VersionNotFound } from "@goodbots/domain/version";
@@ -68,6 +68,16 @@ class GitLeftOut extends Schema.TaggedError<GitLeftOut, { readonly brand: unique
 ) {
   override get message() {
     return `${Array.join(this.files, ", ")} is a file a turn reads, but History can't hold it: git ignores it or was told not to watch it, you stopped tracking it, it isn't text, its name says it holds a secret, or it is goodbots.yaml with a connection or a setting goodbots can't read, which may hold one.`;
+  }
+}
+
+/** `goodbots.yaml` while a line in it can't be read and may hold a secret: no version holds the file until it is fixed. */
+class GitUnread extends Schema.TaggedError<GitUnread, { readonly brand: unique symbol }>()(
+  "WorkspaceHistory.GitUnread",
+  { found: Schema.String },
+) {
+  override get message() {
+    return `${this.found}. Fix that first: goodbots saves no version of a file that may hold a secret.`;
   }
 }
 
@@ -126,7 +136,15 @@ class GitUnavailable extends Schema.TaggedError<
 
 /** Whether a failure is one you can end, by doing what its message says. Any other is a fault in the storage. */
 const isYours = Schema.is(
-  Schema.Union([GitLocked, GitLeftOut, GitEdited, GitCaseOnly, GitUnfinished, GitUntrusted]),
+  Schema.Union([
+    GitLocked,
+    GitLeftOut,
+    GitUnread,
+    GitEdited,
+    GitCaseOnly,
+    GitUnfinished,
+    GitUntrusted,
+  ]),
 );
 
 /** The first git whose `init` names the branch. */
@@ -316,6 +334,13 @@ const fileOf = (entry: string) => entry.slice(3);
 
 const lettersOf = (entry: string) => entry.slice(0, 2);
 
+/** The first line of `goodbots.yaml` goodbots can't read: a secret written where its name belongs would stay in the history for good. */
+const unreadIn = (bytes: Uint8Array) =>
+  Array.findFirst(
+    WorkspaceSettings.parse(new TextDecoder().decode(bytes)).warnings,
+    ({ mayHoldSecret }) => mayHoldSecret,
+  );
+
 /**
  * The files that differ from the latest version and that the history may hold: edited, new or deleted, staged or not.
  * All that goodbots commits is chosen here. `added` are the ones git doesn't track yet, and `conflicts` the ones a
@@ -339,15 +364,9 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
 
     const bytes = yield* fileSystem.readFile(target);
 
-    // A secret written where its name belongs would stay in the history for good.
-    const mayHoldSecret =
-      file === WorkspaceSettings.file &&
-      Array.some(
-        WorkspaceSettings.parse(new TextDecoder().decode(bytes)).warnings,
-        ({ mayHoldSecret }) => mayHoldSecret,
-      );
-
-    return !bytes.includes(0) && !mayHoldSecret;
+    return (
+      !bytes.includes(0) && (file !== WorkspaceSettings.file || Option.isNone(unreadIn(bytes)))
+    );
   });
 
   const status = yield* git([
@@ -619,6 +638,23 @@ const authorOf = Actor.match({
   Outside: ({ client }) => `${nameOf(client)} <client@goodbots.invalid>`,
 });
 
+/** Why no version holds `file`: for the settings, the line to fix when there is one. */
+const whyLeftOut = Effect.fnUntraced(function* (folder: string, file: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  if (file !== WorkspaceSettings.file) {
+    return new GitLeftOut({ files: [file] });
+  }
+
+  const bytes = yield* Effect.option(fileSystem.readFile(path.join(folder, file)));
+
+  return Option.match(Option.flatMap(bytes, unreadIn), {
+    onNone: () => new GitLeftOut({ files: [file] }),
+    onSome: (warning) => new GitUnread({ found: WorkspaceSettings.placed(warning) }),
+  });
+});
+
 /**
  * Makes the workspace ready for goodbots to change `file`: saves the edits made outside goodbots, as a version of
  * their own, and fails when a commit can't follow.
@@ -628,7 +664,9 @@ const prepare = Effect.fnUntraced(function* (folder: string, git: Git, file: str
   yield* saveOutside(folder, git).pipe(
     Effect.catchTags({
       "WorkspaceHistory.GitLeftOut": (error) =>
-        error.files.includes(file) ? Effect.fail(error) : Effect.void,
+        error.files.includes(file)
+          ? Effect.flatMap(whyLeftOut(folder, file), Effect.fail)
+          : Effect.void,
       "WorkspaceHistory.GitCaseOnly": (error) =>
         error.file === file ? Effect.fail(error) : Effect.void,
     }),
@@ -675,7 +713,15 @@ const commit = Effect.fnUntraced(function* (
   return Option.some(yield* decodeCommitId(String.trim(yield* git(["rev-parse", "HEAD"]))));
 });
 
-const subjects = { AgentCreated: "Created", AgentEdited: "Edited" } as const;
+/** The file `save` is about, and what its version is called. */
+const told = WorkspaceSave.match({
+  AgentCreated: ({ agentId }) => ({ file: WorkspaceLog.fileOf(agentId), subject: "Created" }),
+  AgentEdited: ({ agentId }) => ({ file: WorkspaceLog.fileOf(agentId), subject: "Edited" }),
+  ConnectionChanged: ({ connectionId, change }) => ({
+    file: WorkspaceSettings.file,
+    subject: `${String.capitalize(change)} the connection ${connectionId}`,
+  }),
+});
 
 /** Whether git refused to add a file because the repository ignores it. */
 const isIgnored = (error: { readonly message: string }) =>
@@ -694,7 +740,7 @@ const save = Effect.fn("WorkspaceHistory.save")(function* <E>(
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const file = WorkspaceLog.fileOf(change.agentId);
+  const { file, subject } = told(change);
   const target = path.join(folder, file);
 
   yield* prepare(folder, git, file);
@@ -713,7 +759,7 @@ const save = Effect.fn("WorkspaceHistory.save")(function* <E>(
       Effect.catchIf(isIgnored, () => Effect.fail(new GitLeftOut({ files: [file] }))),
     );
 
-    return yield* commit(git, file, subjects[change._tag], `Change: ${change._tag}`, by);
+    return yield* commit(git, file, subject, WorkspaceLog.trailersOf(change), by);
   }).pipe(
     Effect.onError(() =>
       fileSystem.readFileString(target).pipe(

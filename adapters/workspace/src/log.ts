@@ -21,6 +21,14 @@ const pageSize = 20;
 /** Where the workspace keeps an agent. */
 export const fileOf = (agentId: AgentId) => `agents/${agentId}.md`;
 
+/** The trailers that tell `save` in its version, where the file's name doesn't. */
+export const trailersOf = WorkspaceSave.match({
+  AgentCreated: ({ _tag }) => `Change: ${_tag}`,
+  AgentEdited: ({ _tag }) => `Change: ${_tag}`,
+  ConnectionChanged: ({ _tag, connectionId, change }) =>
+    `Change: ${_tag}\nConnection: ${connectionId}\nDid: ${change}`,
+});
+
 const decodeVersion = Schema.decodeUnknownOption(Version);
 
 /** Each version as one line: its id, author, date and subject, each ended by a NUL, as none of them can hold one. */
@@ -164,7 +172,7 @@ const actorOf = (name: string, email: string): Option.Option<Actor> => {
 
 /**
  * The activity of the latest changes goodbots made, newest first, rebuilt from their versions: the author, the date
- * and the trailers `Activity`, and `Restores` or `Change`. A version that doesn't tell all of it is left out, and when git can't
+ * and the trailers `Activity`, and `Restores` or those of `trailersOf`. A version that doesn't tell all of it is left out, and when git can't
  * read the history there are none, which the log explains.
  */
 export const recorded = (git: Git) =>
@@ -175,14 +183,24 @@ export const recorded = (git: Git) =>
     `--max-count=${lookBack}`,
     "--grep=^Activity: act_",
     "--name-only",
-    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,valueonly,separator=)%x00%(trailers:key=Change,valueonly,separator=)%x00",
+    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,valueonly,separator=)%x00%(trailers:key=Change,valueonly,separator=)%x00%(trailers:key=Connection,valueonly,separator=)%x00%(trailers:key=Did,valueonly,separator=)%x00",
     "HEAD",
   ]).pipe(
     Effect.map((printed) =>
       Array.getSomes(
         Array.map(Array.filter(String.split(printed, "\u0001"), String.isNonEmpty), (entry) => {
-          const [version, name = "", email = "", at, activityId, restored, did, files = ""] =
-            String.split(entry, "\0");
+          const [
+            version,
+            name = "",
+            email = "",
+            at,
+            activityId,
+            restored,
+            tag,
+            connectionId,
+            change,
+            files = "",
+          ] = String.split(entry, "\0");
 
           const agentId = /^agents\/(.+)\.md$/.exec(String.trim(files))?.[1];
 
@@ -192,7 +210,7 @@ export const recorded = (git: Git) =>
             email,
             at,
             activityId,
-            did: did === "" ? { restored, agentId } : { _tag: did, agentId },
+            did: tag === "" ? { restored, agentId } : { _tag: tag, agentId, connectionId, change },
           });
 
           return Option.flatMap(told, (change) =>

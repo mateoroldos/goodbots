@@ -1,13 +1,15 @@
 import { assert, it } from "@effect/vitest";
 import { ActivityLog } from "@goodbots/core/activity-log";
+import { Connections } from "@goodbots/core/connections";
 import { History } from "@goodbots/core/history";
 import { Versions } from "@goodbots/core/versions";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import type { Attribution } from "@goodbots/domain/activity";
 import { Action, ActivityId, Actor, agentRestored } from "@goodbots/domain/activity";
+import { AddressNotPublic, ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
 import type { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
-import { Array, Effect, Layer, Option, Ref } from "effect";
+import { Array, Effect, Layer, Option, Ref, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { AgentId } from "@goodbots/domain/agent";
 import { agentsOnly, noon, randal, randalOnly, uuid } from "./fixtures.ts";
@@ -15,6 +17,14 @@ import { agentsOnly, noon, randal, randalOnly, uuid } from "./fixtures.ts";
 const older = CommitId.make("1".repeat(40));
 const same = CommitId.make("2".repeat(40));
 const made = CommitId.make("3".repeat(40));
+
+/** Connections of which only `https://public.example` is public. */
+const publicOnly = Layer.succeed(Connections.Service, {
+  states: () => Effect.succeed([]),
+  checkPublic: (url) =>
+    url === "https://public.example/mcp" ? Effect.void : Effect.fail(new AddressNotPublic()),
+  follow: Stream.empty,
+});
 
 /** History on a workspace that makes the version `made` for any restore but one to `same`, and notes who asked. */
 const historyNoting = (asked: Ref.Ref<ReadonlyArray<Attribution>>, agents = randalOnly) =>
@@ -24,6 +34,7 @@ const historyNoting = (asked: Ref.Ref<ReadonlyArray<Attribution>>, agents = rand
         SqliteDatabase.layer({ filename: ":memory:" }),
         layerWebCrypto,
         agents,
+        publicOnly,
         Layer.succeed(
           Versions.Service,
           Versions.Service.of({
@@ -178,6 +189,31 @@ it.effect(
   },
 );
 
+it.effect("records a connection you add, and refuses one that isn't public", () =>
+  Effect.gen(function* () {
+    const history = yield* History.Service;
+    const log = yield* ActivityLog.Service;
+    const connectionId = ConnectionId.make("notes");
+
+    const add = (url: string) =>
+      history.addConnection(
+        connectionId,
+        Reach.cases.Web.make({ url, signsIn: SignsIn.cases.AsItAsks.make({}) }),
+        Actor.cases.You.make({}),
+      );
+
+    const refused = yield* Effect.flip(add("https://router.example/mcp"));
+
+    yield* add("https://public.example/mcp");
+
+    assert.strictEqual(refused._tag, "AddressNotPublic");
+    assert.deepStrictEqual(
+      Array.map(yield* log.latest(10), ({ action }) => action),
+      [Action.cases.ConnectionChanged.make({ connectionId, change: "added", version: made })],
+    );
+  }).pipe(Effect.provide(historyNoting(Ref.makeUnsafe<ReadonlyArray<Attribution>>([])))),
+);
+
 /** A restore the workspace holds as a version, whose activity the database may lack. */
 const unrecorded = agentRestored({ agentId: randal.id, restored: older, version: made }, noon, {
   activityId: ActivityId.fromUuid(uuid(7)),
@@ -202,6 +238,7 @@ it.effect(
               SqliteDatabase.layer({ filename: ":memory:" }),
               layerWebCrypto,
               randalOnly,
+              publicOnly,
               Layer.succeed(
                 Versions.Service,
                 Versions.Service.of({ ...Versions.none, recorded: Effect.succeed([unrecorded]) }),

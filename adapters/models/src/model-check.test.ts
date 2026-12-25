@@ -60,6 +60,8 @@ const checking = <A, E>(
                 connections: [],
                 warnings: [],
               })),
+              addConnection: () => Effect.void,
+              changeConnection: () => Effect.void,
             }),
           ),
         ]),
