@@ -95,6 +95,8 @@ export const Disconnected = Schema.TaggedUnion({
   CannotStart: { program: Schema.String },
   /** Its program ended by itself. `said` is the end of what it printed, without its secrets. */
   Stopped: { said: Schema.String },
+  /** goodbots itself failed. */
+  Broke: {},
 });
 
 export type Disconnected = typeof Disconnected.Type;
@@ -146,4 +148,5 @@ export const problemOf = (id: ConnectionId, why: Disconnected, folder: string): 
             fix: "Run its command yourself, in the workspace folder, to see what happens.",
           }
         : { why: `Its program stopped, and said: ${said}` },
+    Broke: () => ({ why: "goodbots broke while it connected, and the log says how." }),
   });
