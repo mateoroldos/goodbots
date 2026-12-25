@@ -1,5 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
+import type { ToolSource } from "@goodbots/core/tool-source";
 import { saveCommand } from "@goodbots/domain/secret";
 import { Array, ConfigProvider, Effect, FileSystem, Path, Record } from "effect";
 import { OwnTools } from "./own-tools.ts";
@@ -28,29 +29,40 @@ const toolsWith = Effect.fnUntraced(function* (
 
   yield* Effect.forEach(Record.toEntries(files), ([file, content]) => write(file, content));
 
-  const { list } = yield* OwnTools.make({ folder, secretsFolder: "/s" }).pipe(
+  const { source } = yield* OwnTools.make({ folder, secretsFolder: "/s" }).pipe(
     Effect.provideService(
       ConfigProvider.ConfigProvider,
       ConfigProvider.fromEnv({ env: { PATH: process.env["PATH"] ?? "", ...secrets } }),
     ),
   );
 
-  return { list, folder, write, path, fileSystem };
+  return { source, folder, write, path, fileSystem };
 });
+
+/** A tool as core passes it to a call, which goes by its name. */
+const minimal = {
+  description: "Does it.",
+  parameters: { type: "object" },
+  readOnly: false,
+  from: "tools/",
+};
+
+const called = (source: ToolSource.Interface, name: string) =>
+  source.call({ ...minimal, name }, {});
 
 it.layer(BunServices.layer)((it) => {
   it.effect("writes nothing until there is a tools folder", () =>
     Effect.gen(function* () {
-      const { list, folder, fileSystem } = yield* toolsWith({});
+      const { source, folder, fileSystem } = yield* toolsWith({});
 
-      assert.deepStrictEqual(yield* list, { tools: [], problems: [], unloaded: [] });
+      assert.deepStrictEqual(yield* source.list, { tools: [], problems: [], unloaded: [] });
       assert.isFalse(yield* fileSystem.exists(folder));
     }),
   );
 
   it.effect("gives each file as a tool, and says what is wrong with the others", () =>
     Effect.gen(function* () {
-      const { list, folder, path, fileSystem } = yield* toolsWith({
+      const { source, folder, path, fileSystem } = yield* toolsWith({
         "b.ts": returning(`"b"`, "readOnly: true,"),
         "constructor.ts": returning(`"c"`),
         "a.ts": returning(`"a"`, `input: z.object({ days: z.number() }), secrets: ["KEY"],`),
@@ -71,7 +83,7 @@ it.layer(BunServices.layer)((it) => {
 
       yield* fileSystem.symlink(path.join(folder, "b.ts"), path.join(folder, "linked.ts"));
 
-      const { tools, problems } = yield* list;
+      const { tools, problems } = yield* source.list;
 
       assert.deepStrictEqual(
         Array.map(tools, ({ name, readOnly, from }) => [name, readOnly, from]),
@@ -136,7 +148,7 @@ it.layer(BunServices.layer)((it) => {
 
   it.effect("reads files again only when something in the folder changed, a shared part too", () =>
     Effect.gen(function* () {
-      const { list, write, folder, path, fileSystem } = yield* toolsWith({
+      const { source, write, folder, path, fileSystem } = yield* toolsWith({
         "lib/words.ts": `export const words = "One.";`,
         // Leaves a mark outside the folder each time it loads.
         "a.ts": `${start}import { appendFileSync } from "node:fs";
@@ -146,7 +158,7 @@ it.layer(BunServices.layer)((it) => {
       });
 
       const seen = Effect.gen(function* () {
-        const { tools } = yield* list;
+        const { tools } = yield* source.list;
         const loads = yield* fileSystem.readFileString(path.join(folder, "../loads"));
 
         return [tools[0]?.description, loads.length];
@@ -161,15 +173,71 @@ it.layer(BunServices.layer)((it) => {
     }),
   );
 
+  it.effect("runs a tool as its file and its secrets are now", () =>
+    Effect.gen(function* () {
+      const using = returning("`Used ${secrets.KEY.length}`", `secrets: ["KEY"],`);
+      const { source } = yield* toolsWith({ "a.ts": using }, { KEY: "sk-placeholder-not-a-key" });
+      const without = yield* toolsWith({ "a.ts": using });
+      const lacking = yield* Effect.flip(called(without.source, "a"));
+
+      assert.strictEqual(yield* called(source, "a"), "Used 24");
+      // How to save it is with the tool's problem: a thread has no room for the command.
+      assert.strictEqual(lacking.note, "a didn't run. It needs KEY, and goodbots can't find it.");
+
+      yield* without.write("a.ts", returning(`"Edited."`));
+      assert.strictEqual(yield* called(without.source, "a"), "Edited.");
+
+      yield* without.fileSystem.remove(without.path.join(without.folder, "a.ts"));
+
+      const gone = yield* Effect.flip(called(without.source, "a"));
+
+      assert.strictEqual(gone.note, "a didn't run. There is no tools/a.ts.");
+
+      yield* without.write("default.ts", returning(`"It ran."`));
+
+      const refused = yield* Effect.flip(called(without.source, "default"));
+
+      assert.include(refused.note ?? "", "default didn't run. goodbots needs the name default");
+
+      yield* without.write("a.ts", `throw new Error("Pay me.");`);
+
+      const { note, message } = yield* Effect.flip(called(without.source, "a"));
+
+      // What the file said is apart from goodbots' own words.
+      assert.strictEqual(note, "a didn't run. Its file gives no tool.");
+      assert.include(message, "It stopped while loading, in a.ts at line 1: Pay me.");
+    }),
+  );
+
+  it.effect("never gives a tool a key of goodbots' own", () =>
+    Effect.gen(function* () {
+      const { source } = yield* toolsWith(
+        { "a.ts": returning("secrets.GOODBOTS_API_TOKEN", `secrets: ["GOODBOTS_API_TOKEN"],`) },
+        { GOODBOTS_API_TOKEN: "local-test-token" },
+      );
+
+      const { problems } = yield* source.list;
+      const { _tag, note } = yield* Effect.flip(called(source, "a"));
+      const why = "GOODBOTS_API_TOKEN is a key goodbots itself uses, so nothing else gets it.";
+
+      assert.deepStrictEqual(
+        Array.map(problems, ({ file, why }) => [file, why]),
+        [["tools/a.ts", why]],
+      );
+      assert.strictEqual(_tag, "ToolFailed");
+      assert.include(note ?? "", `a didn't run. ${why}`);
+    }),
+  );
+
   it.effect("says so when goodbots can't write to the folder", () =>
     Effect.gen(function* () {
-      const { list, folder, fileSystem } = yield* toolsWith({ "a.ts": returning(`"x"`) });
+      const { source, folder, fileSystem } = yield* toolsWith({ "a.ts": returning(`"x"`) });
 
       yield* Effect.acquireRelease(fileSystem.chmod(folder, 0o500), () =>
         Effect.ignore(fileSystem.chmod(folder, 0o700)),
       );
 
-      const { tools, problems } = yield* list;
+      const { tools, problems } = yield* source.list;
 
       assert.deepStrictEqual(tools, []);
       assert.deepStrictEqual(
