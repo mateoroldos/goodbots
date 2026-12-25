@@ -22,6 +22,15 @@ const files: Record<string, string> = {
   "workspace/agents/same.md": '---\nname: Same\nrules:\n  1: never\n  "1": allow\n---\nHi.\n',
   "workspace/agents/twin.md":
     "---\nname: Twin\nrules:\n  &f Forget: never\n  *f : allow\n---\nHi.\n",
+  "workspace/agents/merged.md":
+    "---\nname: Merged\nrules:\n  <<: [{ Forget: allow }, { Forget: never }]\n---\nHi.\n",
+  "workspace/agents/merges.md":
+    "---\n<<: { rules: { Forget: never } }\nname: Merges\nrules:\n  Remember: ask\n---\nHi.\n",
+  "workspace/agents/tagged.md":
+    "---\nname: Tagged\nrules:\n  !!merge <<: [{ Forget: allow }, { Forget: never }]\n---\nHi.\n",
+  "workspace/agents/ordered.md": "---\nname: Ordered\nrules: !!omap\n  - Forget: never\n---\nHi.\n",
+  "workspace/agents/set.md": "---\nname: Set\nrules: !!set\n  ? Forget\n---\nHi.\n",
+  "workspace/agents/marked.md": "\uFEFF---\nname: Marked\n---\nHi.\n",
   "workspace/agents/vague.md": "---\nname: Vague\nrules:\n  SendEmail: sometimes\n---\nHi.\n",
 };
 
@@ -42,7 +51,7 @@ const workspace = Layer.unwrap(
 ).pipe(Layer.provide(BunServices.layer));
 
 it.effect(
-  "names each agent by its file, skipping files that don't parse, hold a line twice or aren't named as an id",
+  "names each agent by its file, skipping files that don't parse, hold a line twice, merge another block or aren't named as an id",
   () =>
     Effect.gen(function* () {
       const agents = yield* Agents.Service;
@@ -53,6 +62,7 @@ it.effect(
         Array.map(yield* agents.list, ({ id, name }) => [id, name]),
         [
           ["careful", "Careful"],
+          ["marked", "Marked"],
           ["mila", "Mila"],
           ["plain", "Plain"],
           ["randal", "Randal"],
