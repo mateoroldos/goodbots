@@ -21,6 +21,7 @@ import {
   Result,
   Semaphore,
 } from "effect";
+import type { Duration } from "effect";
 import { ToolProcess } from "./tool-process.ts";
 import { ToolsFolder } from "./tools-folder.ts";
 
@@ -177,13 +178,13 @@ export const make = Effect.fn("OwnTools.make")(function* ({
     );
 
   const given = Effect.fnUntraced(
-    function* (entry: FileSystem.DirectoryEntry, stamp: string) {
+    function* (entry: FileSystem.DirectoryEntry, stamp: string, wait: Duration.Input) {
       const file = entry.name;
       const from = `tools/${file}`;
 
       // Read in the source's own scope: a slow file is ready for the next turn when this one goes on without it.
       const reading = yield* Effect.forkIn(read(entry, stamp), scope);
-      const inTime = yield* Effect.timeoutOption(Fiber.join(reading), toList);
+      const inTime = yield* Effect.timeoutOption(Fiber.join(reading), wait);
 
       if (Option.isNone(inTime)) {
         return yield* Effect.fail<SourceProblem>({
@@ -209,21 +210,22 @@ export const make = Effect.fn("OwnTools.make")(function* ({
       ),
   );
 
-  /** The tools the folder gives, and what is wrong with the others. */
-  const list = look.pipe(
-    Effect.flatMap(({ files, stamp }) =>
-      Effect.forEach(files, (entry) => given(entry, stamp), { concurrency: "unbounded" }),
-    ),
-    Effect.map((all) => ({
-      tools: Array.flatMap(all, ({ tools }) => tools),
-      unloaded: Array.flatMap(all, ({ unloaded }) => unloaded),
-      problems: Array.dedupeWith<SourceProblem>(
-        Array.flatMap(all, ({ problems }) => problems),
-        (a, b) => a.file === b.file && a.why === b.why,
+  /** The tools the folder gives, and what is wrong with the others, waiting up to `wait` for each file being read. */
+  const listWithin = (wait: Duration.Input) =>
+    look.pipe(
+      Effect.flatMap(({ files, stamp }) =>
+        Effect.forEach(files, (entry) => given(entry, stamp, wait), { concurrency: "unbounded" }),
       ),
-    })),
-    Effect.catch((error) => Effect.succeed({ tools: [], problems: [error] })),
-  );
+      Effect.map((all) => ({
+        tools: Array.flatMap(all, ({ tools }) => tools),
+        unloaded: Array.flatMap(all, ({ unloaded }) => unloaded),
+        problems: Array.dedupeWith<SourceProblem>(
+          Array.flatMap(all, ({ problems }) => problems),
+          (a, b) => a.file === b.file && a.why === b.why,
+        ),
+      })),
+      Effect.catch((error) => Effect.succeed({ tools: [], problems: [error] })),
+    );
 
   /** Runs the tool `name` with `params`, as its file is now: its answer, or why there is none, and what it printed. */
   const run = Effect.fn("OwnTools.run")(
@@ -272,7 +274,7 @@ export const make = Effect.fn("OwnTools.make")(function* ({
 
   const source: ToolSource.Interface = {
     name: ownTools,
-    list,
+    list: listWithin(toList),
     call: Effect.fnUntraced(function* ({ name }, params) {
       const { answer, printed } = yield* run(name, params);
 
@@ -284,8 +286,9 @@ export const make = Effect.fn("OwnTools.make")(function* ({
     }),
   };
 
-  // The command needs what a call printed, which a source has no place for: that is why this isn't a layer.
-  return { source, run };
+  // The command needs what a call printed, and every file however slow, which a source has no place for: that is why
+  // this isn't a layer.
+  return { source, run, listAll: listWithin("Infinity") };
 });
 
 export * as OwnTools from "./own-tools.ts";

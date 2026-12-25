@@ -6,12 +6,19 @@ export const location = Config.String("GOODBOTS_WORKSPACE").pipe(
   Config.withDefault("data/workspace"),
 );
 
-/** The tools you wrote, in the workspace's `tools/`. */
+/** Where your tools are. */
+export const tools = Effect.gen(function* () {
+  const path = yield* Path.Path;
+
+  return path.resolve(yield* location, "tools");
+});
+
+/** The tools you wrote. */
 export const ownTools = Effect.gen(function* () {
   const path = yield* Path.Path;
 
   return yield* OwnTools.make({
-    folder: path.resolve(yield* location, "tools"),
+    folder: yield* tools,
     secretsFolder: path.resolve(yield* Secrets.folder),
   });
 });

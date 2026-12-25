@@ -62,8 +62,10 @@ export default tool({
 
 - **Secrets:** a tool gets only the ones it names, [saved as files or set in the environment](#environment). An agent sees `[CLIENTS_KEY]` in place of the value.
 - **Rules:** a tool runs without asking, unless `goodbots.yaml` says `default: ask`. To make one ask, write its name under `rules:` there, as `add-client: ask`.
-- **Packages:** run `bun add <package>` in `data/workspace/tools/`, once goodbots has read your first tool.
-- **Problems:** a file goodbots can't load costs no other. The thread says what is wrong, and what to do.
+- **In your editor:** once the file is there, `bun run tool` writes the types it imports beside it.
+- **Try one:** `bun run tool add-client '{"name":"Tomi"}'` runs it as an agent would, and shows what it printed.
+- **Problems:** a file goodbots can't load costs no other. `bun run tool` lists your tools and says what is wrong, and what to do.
+- **Everything else**, packages and other languages included: [the guide](packages/tool/src/guide.md), which goodbots also puts beside your tools for your coding agent.
 
 A tool runs as you: it can read what goodbots can. Write it, or read it, before you add it.
 

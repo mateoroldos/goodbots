@@ -110,8 +110,8 @@ A file in the workspace's `tools/` is a tool: `adapters/own-tools` gives them to
 - A field the input's schema doesn't have is refused before the tool runs, unless the schema allows others: a misspelt `dryRun` can't be dropped without a word.
 - A call that threw failed. One that ended without an answer after `execute` started, or returned what no text holds, may have done what it was asked: the agent reads that, unless the tool is `readOnly`.
 - A secret's value is replaced by its name in answers, errors and what a tool prints, before anything is stored or logged. That catches a value repeated as it is, URL-encoded or inside JSON, of four characters or more; not one a tool splits, hashes or encodes another way.
-- What a tool prints goes to goodbots' log, its first 64,000 characters.
-- goodbots writes `tools/node_modules/goodbots`, which holds `goodbots/tool`, its zod at this goodbots' version, and a `package.json` and `tsconfig.json` where there are none. It installs nothing: a missing package is a problem that names the command.
+- What a tool prints goes to goodbots' log, its first 64,000 characters. `bun run tool` shows it: the same code as a turn's calls, beside a running goodbots or without one.
+- goodbots writes `tools/node_modules/goodbots`, which holds `goodbots/tool`, its zod and the guide at this goodbots' version, and a `package.json`, `tsconfig.json` and `AGENTS.md` where there are none. It installs nothing: a missing package is a problem that names the command.
 
 ## Approvals
 
