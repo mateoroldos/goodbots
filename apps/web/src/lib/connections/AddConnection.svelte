@@ -12,8 +12,12 @@
   } from "@goodbots/ui/ui/dialog";
   import { Input } from "@goodbots/ui/ui/input";
   import { Label } from "@goodbots/ui/ui/label";
+  import { NativeSelect, NativeSelectOption } from "@goodbots/ui/ui/native-select";
+  import { page } from "$app/state";
   import { attempt } from "#lib/attempt.ts";
+  import { knownServices } from "#lib/connections/known-services.ts";
   import ProblemText from "#lib/tools/ProblemText.svelte";
+  import { returnAddress } from "#lib/connections/return-address.ts";
   import { addConnection } from "#lib/tools/tools.remote.ts";
 
   interface Props {
@@ -29,10 +33,13 @@
   let failure = $state<string>();
   let added = $state<string>();
 
-  /** Whether the address gave no name that is free. */
+  /** Whether what you chose gave no name that is free. */
   let asksName = $state(false);
 
   const { fields } = addConnection;
+  const first = knownServices[0]?.id ?? "";
+  const chosen = $derived(fields.service.value() || first);
+  const known = $derived(knownServices.find(({ id }) => id === chosen));
   const isAdding = $derived(addConnection.pending > 0);
 </script>
 
@@ -85,24 +92,77 @@
       <DialogHeader>
         <DialogTitle>Add a connection</DialogTitle>
         <DialogDescription>
-          A service on the web that speaks MCP. Your agents get its tools, and your rules say when
-          they ask first.
+          Your agents get its tools, and your rules say when they ask first.
         </DialogDescription>
       </DialogHeader>
 
       <div class="grid gap-2">
-        <Label for="{id}-url">Address</Label>
-        <Input
-          id="{id}-url"
-          {...fields.url.as("url")}
-          placeholder="https://mcp.linear.app/mcp"
-          autocomplete="off"
-          required
-          aria-describedby="{id}-url-issues"
-          oninput={() => (asksName = false)}
-        />
-        {@render issues("url", fields.url.issues())}
+        <Label for="{id}-service">Service</Label>
+        <NativeSelect
+          id="{id}-service"
+          class="w-full"
+          {...fields.service.as("select", first)}
+          onchange={() => (asksName = false)}
+        >
+          {#each knownServices as { id, title } (id)}
+            <NativeSelectOption value={id}>{title}</NativeSelectOption>
+          {/each}
+          <NativeSelectOption value="other">Another one, by its address</NativeSelectOption>
+        </NativeSelect>
+        {#if known?.note}<p class="text-xs text-muted-foreground">{known.note}</p>{/if}
       </div>
+
+      {#if known === undefined}
+        <div class="grid gap-2">
+          <Label for="{id}-url">Address</Label>
+          <Input
+            id="{id}-url"
+            {...fields.url.as("url")}
+            placeholder="https://notes.example/mcp"
+            autocomplete="off"
+            required
+            aria-describedby="{id}-url-issues"
+            oninput={() => (asksName = false)}
+          />
+          {@render issues("url", fields.url.issues())}
+        </div>
+      {:else if known.signsIn.by === "token"}
+        <p class="text-sm text-muted-foreground">
+          It needs a token you <a
+            href={known.signsIn.madeAt}
+            target="_blank"
+            rel="external noopener noreferrer"
+            class="text-foreground underline underline-offset-4">make on {known.title}</a
+          >. Once you add it, this page shows how to save the token.
+        </p>
+      {:else if known.signsIn.by === "client"}
+        <div class="grid gap-2">
+          <p class="text-sm text-muted-foreground">
+            Google needs you to make an app of your own first. Follow <a
+              href={known.signsIn.guide}
+              target="_blank"
+              rel="external noopener noreferrer"
+              class="text-foreground underline underline-offset-4">its guide</a
+            >, choose Web application, and give it this redirect address:
+          </p>
+          <code class="font-mono text-xs break-all select-all">{returnAddress(page.url)}</code>
+          <Label for="{id}-client" class="mt-2">Client ID</Label>
+          <Input
+            id="{id}-client"
+            {...fields.clientId.as("text")}
+            placeholder="123.apps.googleusercontent.com"
+            autocapitalize="none"
+            autocomplete="off"
+            spellcheck="false"
+            required
+            aria-describedby="{id}-client-help {id}-client-issues"
+          />
+          <p id="{id}-client-help" class="text-xs text-muted-foreground">
+            Not its secret. Once you add it, this page shows how to save that.
+          </p>
+          {@render issues("client", fields.clientId.issues())}
+        </div>
+      {/if}
 
       {#if asksName}
         <div class="grid gap-2">
