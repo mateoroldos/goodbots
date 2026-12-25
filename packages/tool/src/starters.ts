@@ -19,4 +19,9 @@ export const starters = {
   }
 }
 `,
+  // It only points to the guide, which goodbots keeps at its own version.
+  "AGENTS.md": `# Your tools
+
+Each \`.ts\` file here is a tool that goodbots' agents can call. Read \`node_modules/goodbots/guide.md\` before you write or change one.
+`,
 };

@@ -69,7 +69,7 @@ const server = Bun.spawn(["bun", "./build"], {
 });
 
 process.stdout.write(
-  `offline: goodbots on http://127.0.0.1:${port}, its files in ${folder}; stop it with kill ${process.pid}\n`,
+  `offline: goodbots on http://127.0.0.1:${port}, its files in ${folder}; stop it with kill ${process.pid}\nTo try a tool there: GOODBOTS_WORKSPACE=${workspace} GOODBOTS_SECRETS=${join(folder, "secrets")} bun run tool\n`,
 );
 
 process.on("SIGINT", () => server.kill("SIGINT"));

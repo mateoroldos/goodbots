@@ -20,7 +20,8 @@
     "lint": "bun run --filter '@goodbots/web' prepare && oxlint . && bun run --filter '@goodbots/web' lint && bun run --filter '@goodbots/website' lint",
     "lint:fix": "bun run --filter '@goodbots/web' prepare && oxlint --fix .",
     "prepare": "effect-tsgo patch --oxlint --tsrs",
-    "test": "bun run --filter '*' test"
+    "test": "bun run --filter '*' test",
+    "tool": "bun apps/web/scripts/tool.ts"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.2.0",
