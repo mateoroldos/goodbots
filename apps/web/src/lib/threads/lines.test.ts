@@ -156,6 +156,13 @@ it.each([
     "The call the user approved did not run: its tool is gone, couldn't be loaded, or is left out. It stays unavailable for the rest of this turn: tell the user.",
     "The tool was gone or didn't load once you approved it, so it didn't run.",
   ],
+  [
+    "that never reached its service",
+    Schema.encodeSync(ToolSource.ToolFailed)(
+      new ToolSource.ToolFailed({ message: "linear didn't run it. It didn't answer." }),
+    ),
+    "linear didn't run it. It didn't answer.",
+  ],
   ["goodbots answered for", "Tools are disabled on the last step.", "It gave no result."],
 ])("a call %s says why, in words for you", (_, result, why) => {
   const [reply] = lines(

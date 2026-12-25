@@ -1,8 +1,10 @@
 import { OutsideText } from "@goodbots/core/outside-text";
 import { SecretText } from "@goodbots/core/secret-text";
-import type { ToolSource } from "@goodbots/core/tool-source";
+import { ToolSource } from "@goodbots/core/tool-source";
 import type { ConnectionId, WebReach } from "@goodbots/domain/connection";
-import { Disconnected } from "@goodbots/domain/connection";
+import { problemOf, Disconnected } from "@goodbots/domain/connection";
+import type { ToolCallPart } from "@goodbots/domain/message";
+import { sentenceOf } from "@goodbots/domain/tool-problem";
 import {
   Array,
   Effect,
@@ -33,11 +35,16 @@ const versions = [
 /** How long a server has to answer anything but a call. Some take 15 seconds to list their tools. */
 const toAnswer = "30 seconds";
 
+/** How long one call may take. */
+const toRun = "2 minutes";
+
 /** The most characters kept of anything a server says. */
 const mostText = 1_000_000;
 
 /** The most characters kept of what a tool or one of its inputs is for: every step sends it. */
 const mostDescribed = 4000;
+
+const isParams = Schema.is(Schema.Record(Schema.String, Schema.Unknown));
 
 const reasonIn = ({ reason }: McpClientError.McpClientError) =>
   Predicate.isTagged(reason, "TransportError")
@@ -134,9 +141,58 @@ const cleanSchema = (schema: JsonSchema.JsonSchema, describe: (text: string) => 
     ),
   );
 
+/** What a result says, as text. */
+const textOf = ({ content, structuredContent }: McpSchema.CallToolResult) => {
+  const parts = Array.map(content, (part) => {
+    switch (part.type) {
+      case "text":
+        return part.text;
+      case "resource_link":
+        return `${part.name}: ${part.uri}`;
+      case "resource":
+        return "text" in part.resource
+          ? part.resource.text
+          : `[A file, left out: ${part.resource.uri}]`;
+      case "image":
+        return "[An image, left out]";
+      case "audio":
+        return "[A sound, left out]";
+    }
+  });
+
+  return parts.length === 0 && structuredContent !== undefined
+    ? JSON.stringify(structuredContent)
+    : Array.join(parts, "\n");
+};
+
+/** The server forgot goodbots before it ran the call: a new client may send it again. */
+export class SessionEnded extends Schema.TaggedError<SessionEnded>()("Client.SessionEnded", {}) {}
+
+const failed = (note: string, message = "") => new ToolSource.ToolFailed({ message, note });
+
+const unknown = (note: string, message = "") => new ToolSource.OutcomeUnknown({ message, note });
+
+/** Whether `problemOf` repeats what a service or program said. */
+const quotes = Disconnected.isAnyOf(["Blocked", "Moved"]);
+
+/** What a call answers when `trouble`, of the connection `id`, kept it from running. */
+export const didNotRun = (id: ConnectionId, trouble: Disconnected, secretsFolder: string) => {
+  const why = sentenceOf(problemOf(id, trouble, secretsFolder));
+
+  return quotes(trouble)
+    ? failed(`${id} didn't run it.`, why)
+    : failed(`${id} didn't run it. ${why}`);
+};
+
 /** A tool as goodbots offers it, with the server's own description of it, which a call needs. */
 export interface Offered extends ToolSource.Tool {
   readonly original: McpSchema.Tool;
+}
+
+/** Where things are, as absolute paths. */
+export interface Folders {
+  /** Where a problem says to save a secret. Its value comes from the config. */
+  readonly secrets: string;
 }
 
 /** What a server lists. */
@@ -151,6 +207,14 @@ export interface Listed {
 export interface Server {
   /** Its tools now. */
   readonly list: Effect.Effect<Listed, Disconnected>;
+  /**
+   * Runs a tool `list` gave. It fails as `ToolFailed` only when the server said so, or can't have run it: any other
+   * end may have come after it did.
+   */
+  readonly call: (
+    tool: Offered,
+    params: ToolCallPart["params"],
+  ) => Effect.Effect<string, ToolSource.ToolFailed | ToolSource.OutcomeUnknown | SessionEnded>;
 }
 
 /**
@@ -161,6 +225,7 @@ export const connect = Effect.fn("Client.connect")(function* (
   id: ConnectionId,
   reach: WebReach,
   secrets: SecretText.Secrets,
+  folders: Folders,
 ) {
   const { transport } = yield* ConnectionHttp.make(reach, secrets);
   const failing = (error: McpClientError.McpClientError) => reasonOf(reach, error);
@@ -232,7 +297,73 @@ export const connect = Effect.fn("Client.connect")(function* (
     Effect.withSpan("Client.list"),
   );
 
-  const server: Server = { list };
+  const call = Effect.fn("Client.call")(function* (
+    { original: tool }: Offered,
+    params: ToolCallPart["params"],
+  ) {
+    const unreadable = unknown(`${id} answered in a way goodbots can't read.`);
+
+    if (!isParams(params)) {
+      return yield* failed("Its input must be an object.");
+    }
+
+    const result = yield* client.callTool({ tool, arguments: params }, { timeout: toRun }).pipe(
+      Effect.mapError((error) =>
+        Option.match(reasonIn(error), {
+          onSome: (trouble) =>
+            // Some servers run a call and then answer it with a redirect.
+            Match.value(trouble).pipe(
+              Match.tag("Moved", () =>
+                unknown(
+                  `${id} sent goodbots to another address.`,
+                  problemOf(id, trouble, folders.secrets).why,
+                ),
+              ),
+              Match.tag("BadAnswer", () => unknown(problemOf(id, trouble, folders.secrets).why)),
+              Match.orElse(() => didNotRun(id, trouble, folders.secrets)),
+            ),
+          onNone: () =>
+            Match.value(error.reason).pipe(
+              Match.tag("InputRequiredError", () =>
+                failed(
+                  `${id} asked for something only a person can answer, which goodbots can't pass on yet.`,
+                ),
+              ),
+              Match.tag("ProtocolError", ({ code, description }) =>
+                code === undefined
+                  ? unreadable
+                  : failed(`${id} refused it.`, clean(description ?? "")),
+              ),
+              Match.tag("HttpError", ({ status, description }) =>
+                // As after a redirect, only a refusal says that it didn't run.
+                status < 400 || status === 408 || status >= 500
+                  ? unknown(`${id} answered ${status}.`)
+                  : Option.match(refusedBy(reach, status), {
+                      onNone: () => failed(`${id} answered ${status}.`, clean(description ?? "")),
+                      onSome: (trouble) => didNotRun(id, trouble, folders.secrets),
+                    }),
+              ),
+              Match.tag("ClosedError", ({ sessionExpired }) =>
+                sessionExpired === true
+                  ? new SessionEnded()
+                  : unknown(`The connection to ${id} closed before it answered.`),
+              ),
+              Match.tag("TimeoutError", () => unknown(`${id} took over ${toRun} to answer.`)),
+              Match.tag("TransportError", () =>
+                unknown(`The connection to ${id} broke before it answered.`),
+              ),
+              Match.orElse(() => unreadable),
+            ),
+        }),
+      ),
+    );
+
+    const text = clean(textOf(result));
+
+    return result.isError === true ? yield* new ToolSource.ToolFailed({ message: text }) : text;
+  });
+
+  const server: Server = { list, call };
 
   return server;
 });

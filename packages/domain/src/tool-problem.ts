@@ -18,3 +18,7 @@ export interface ToolProblem {
 
 /** A problem as a source says it: `ToolSource.listed` adds which source that is. */
 export type SourceProblem = Omit<ToolProblem, "source">;
+
+/** What is wrong and what to do about it: "It has a typo at line 2. Fix it." */
+export const sentenceOf = ({ why, fix }: Pick<ToolProblem, "why" | "fix">) =>
+  fix === undefined ? why : `${why} ${fix}`;

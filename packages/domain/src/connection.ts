@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { SecretFault } from "./secret.ts";
+import type { SourceProblem } from "./tool-problem.ts";
+import { SecretFault, secretProblem } from "./secret.ts";
 
 /** The connection's name in `goodbots.yaml`, which starts its tools' names: `linear` for `linear__create_issue`. */
 export const ConnectionId = Schema.String.pipe(
@@ -91,3 +92,41 @@ export const Disconnected = Schema.TaggedUnion({
 });
 
 export type Disconnected = typeof Disconnected.Type;
+
+/** The name to save the token of the connection `id` under: `LINEAR_TOKEN`. */
+const tokenName = (id: ConnectionId) => {
+  const name = id.toUpperCase().replaceAll("-", "_");
+
+  // A secret's name starts with a letter.
+  return /^[A-Z]/.test(name) ? `${name}_TOKEN` : `TOKEN_${name}`;
+};
+
+/** What keeps goodbots from the connection `id`, in sentences for the person, who saves secrets in `folder`, an absolute path. */
+export const problemOf = (id: ConnectionId, why: Disconnected, folder: string): SourceProblem =>
+  Disconnected.match(why, {
+    NeedsSecret: (fault): SourceProblem => secretProblem(fault, folder),
+    NeedsSignIn: () => ({
+      why: "It wants to know who you are, and goodbots can't sign in with a browser yet.",
+      fix: `Make a token there, and write \`token: ${tokenName(id)}\` on its line in goodbots.yaml.`,
+    }),
+    NoAnswer: () => ({ why: "It didn't answer." }),
+    BadAnswer: ({ status }) =>
+      status !== undefined && status >= 500
+        ? { why: `It answered ${status}.` }
+        : {
+            why: `It answered${status === undefined ? "" : ` ${status}`}, but not in a way goodbots can read as an MCP server.`,
+            fix: "Check its line in goodbots.yaml.",
+          },
+    Moved: ({ to }) => ({
+      why: `It sent goodbots on to ${to}.`,
+      fix: "Change its address if you trust that one.",
+    }),
+    Blocked: ({ note }) => ({
+      why: `Its address leads to one goodbots never reaches (${note}).`,
+      fix: "Check its address.",
+    }),
+    NeedsHttps: () => ({
+      why: "Its address is on the web and starts with http:, so anyone on the way could read what goodbots sends.",
+      fix: "Start it with https:.",
+    }),
+  });
