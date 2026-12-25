@@ -1,5 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
+import { Connections } from "@goodbots/core/connections";
 import { ToolSource } from "@goodbots/core/tool-source";
 import type { Connection } from "@goodbots/domain/connection";
 import { ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
@@ -260,6 +261,10 @@ it.effect("leaves a server whose line is turned off, changed or gone", () =>
     assert.deepStrictEqual(yield* givenBy(yield* sourcesOf(line("notes", other.url))), [3]);
     yield* having(server, 0);
     assert.strictEqual(other.sessions.size, 1);
+
+    // As the page does, with no turn after you removed the line.
+    assert.deepStrictEqual(yield* (yield* Connections.Service).states([]), []);
+    yield* having(other, 0);
   }).pipe(Effect.scoped, Effect.provide(withSecrets())),
 );
 

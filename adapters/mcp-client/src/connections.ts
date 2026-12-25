@@ -2,7 +2,7 @@ import { Connections } from "@goodbots/core/connections";
 import { SavedSecret } from "@goodbots/core/saved-secret";
 import { ToolSource } from "@goodbots/core/tool-source";
 import type { Connection, ConnectionId } from "@goodbots/domain/connection";
-import { Disconnected, problemOf, Reach } from "@goodbots/domain/connection";
+import { ConnectionState, Disconnected, problemOf, Reach } from "@goodbots/domain/connection";
 import type { ToolCallPart } from "@goodbots/domain/message";
 import type { SecretFault } from "@goodbots/domain/secret";
 import type { Settings } from "@goodbots/domain/settings";
@@ -184,7 +184,7 @@ const kept = Effect.fnUntraced(function* (
     );
   });
 
-  return { given, call };
+  return { state: SubscriptionRef.get(state), given, call };
 });
 
 /** The names of the secrets a server at `reach` is given. */
@@ -272,7 +272,8 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
     return { id, reach, secrets } satisfies ServerKey;
   });
 
-  const sources = Effect.fnUntraced(function* ({ connections }: Settings) {
+  /** The key of each of `connections` that is on. The server of any other line is left. */
+  const keysOf = Effect.fnUntraced(function* (connections: ReadonlyArray<Connection>) {
     const used = Array.filter(connections, ({ enabled }) => enabled);
     const keys = yield* Effect.forEach(used, keyOf);
 
@@ -283,13 +284,42 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
     // Not waited for: a server that stopped answering takes seconds to leave.
     yield* Effect.forEach(dropped, (key) => Effect.forkIn(RcMap.invalidate(servers, key), scope));
 
-    return Array.map(keys, sourceOf);
+    return keys;
+  });
+
+  const sources = ({ connections }: Settings) =>
+    Effect.map(keysOf(connections), Array.map(sourceOf));
+
+  const states = Effect.fnUntraced(function* (connections: ReadonlyArray<Connection>) {
+    const keys = yield* keysOf(connections);
+
+    return yield* Effect.forEach(connections, ({ id }) =>
+      Option.match(
+        Array.findFirst(keys, (key) => key.id === id),
+        {
+          onNone: () => Effect.succeed<ConnectionState>(ConnectionState.cases.Off.make({})),
+          onSome: (key) =>
+            RcMap.get(servers, key).pipe(
+              Effect.flatMap(({ state }) => state),
+              Effect.map(
+                State.$match({
+                  Connecting: (): ConnectionState => ConnectionState.cases.Connecting.make({}),
+                  Connected: () => ConnectionState.cases.Connected.make({}),
+                  Failing: ({ why }) => why,
+                }),
+              ),
+              Effect.scoped,
+            ),
+        },
+      ),
+    );
   });
 
   return Context.make(ToolSource.Sources, sources).pipe(
     Context.add(
       Connections.Service,
       Connections.Service.of({
+        states,
         follow: SubscriptionRef.changes(tries),
       }),
     ),
