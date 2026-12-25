@@ -7,12 +7,18 @@
     "./stand-in": "./src/stand-in.ts"
   },
   "scripts": {
-    "check-types": "tsrs --noEmit"
+    "check-types": "tsrs --noEmit",
+    "test": "bun --bun vitest run"
   },
   "dependencies": {
+    "@goodbots/core": "workspace:*",
+    "@goodbots/domain": "workspace:*",
+    "@goodbots/net": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5"
+    "@effect/vitest": "catalog:",
+    "@types/bun": "1.4.5",
+    "vitest": "catalog:"
   }
 }

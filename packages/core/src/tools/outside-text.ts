@@ -16,6 +16,9 @@ export const plain = (text: string) =>
     .replaceAll(/\s+/g, " ")
     .trim();
 
+/** `text` as a sentence of goodbots' own repeats it: what is between backticks there is a command goodbots gives you. */
+export const repeated = (text: string) => plain(text).replaceAll("`", "'");
+
 /** A frame's id, from random `bytes`. */
 export const idOf = (bytes: Uint8Array) =>
   Array.join(
