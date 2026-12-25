@@ -94,7 +94,8 @@ const readPlain = (target: string) =>
     Effect.catchTag("NoSuchElementError", () => Effect.fail(new Skipped({ why: notPlain }))),
   );
 
-const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
+/** The mark some editors put at the start of a file is no part of it. */
+const frontMatter = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
 /** A value as YAML gives it, whatever it is. */
 const decodeValue = Schema.decodeUnknownSync(Schema.Unknown);
@@ -143,9 +144,10 @@ const parse = (id: AgentId, content: string) =>
       Option.fromNullishOr(frontMatter.exec(content)),
     );
 
-    // Fails on a line written twice: reading only the last could drop a `never` without a word.
+    // Fails on a line written twice: reading only the last could drop a `never` without a word. A merge, `<<`, could
+    // too, and so could a block tagged `!!omap` or `!!set`: untagged, neither reads as rules.
     const fields = yield* Effect.try(() =>
-      decodeValue(parseYaml(header, { merge: true, uniqueKeys: isSameKey })),
+      decodeValue(parseYaml(header, { resolveKnownTags: false, uniqueKeys: isSameKey })),
     );
 
     // Fails on a pointer to a block that holds it, which has no end to read to.
