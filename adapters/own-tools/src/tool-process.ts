@@ -1,5 +1,6 @@
 import type { Asked, Described, Ended, NoTool } from "@goodbots/tool/messages";
 import { ProgramVariables } from "@goodbots/core/program-variables";
+import { SecretText } from "@goodbots/core/secret-text";
 import { ToolSource } from "@goodbots/core/tool-source";
 import type { ToolCallPart } from "@goodbots/domain/message";
 import {
@@ -10,6 +11,8 @@ import {
   Match,
   Option,
   Path,
+  Record,
+  Redacted,
   Ref,
   Result,
   Schema,
@@ -96,10 +99,6 @@ export const didNotRun = (name: string, why: string, said = "") =>
 
 /** Why a call didn't run when its file, as it says itself, gives no tool. */
 export const givesNone = "Its file gives no tool.";
-
-/** `text`, and a note when it is only the start of one of `length`. */
-const shown = (text: string, length: number) =>
-  length > text.length ? `${text}\n\n[Cut here: it was ${length} characters long.]` : text;
 
 /** How a process ended that gave no reply. */
 interface Silence {
@@ -224,22 +223,32 @@ export const make = Effect.fnUntraced(function* (folder: string) {
 
   /**
    * Runs the tool in `file` with `input`, as the model wrote it: its answer, or how it ended without one, and what it
-   * printed. A call that started and gave no answer may have done what it was asked.
+   * printed, none with a value of `secrets`, the ones the file names. A call that started and gave no answer may have
+   * done what it was asked.
    */
   const call = Effect.fn("ToolProcess.call")(function* (
     file: string,
     input: ToolCallPart["params"],
+    secrets: SecretText.Secrets,
   ) {
     const { reply, printed } = yield* run(
       Ask.Call({
         file: path.join(folder, file),
         input,
+        secrets: Record.map(secrets, Redacted.value),
       }),
       decodeEnding,
       toRun,
     );
 
     const name = path.basename(file, ".ts");
+
+    const hidden = (text: string, isCut = false) => SecretText.hidden(text, secrets, { isCut });
+
+    const shown = (text: string, length: number) =>
+      length > text.length
+        ? `${hidden(text, true)}\n\n[Cut here: it was ${length} characters long.]`
+        : hidden(text);
 
     const unknown = (what: string, said = "") =>
       Result.fail(new ToolSource.OutcomeUnknown({ note: `${name} ${what}`, message: said }));
@@ -257,15 +266,20 @@ export const make = Effect.fnUntraced(function* (folder: string) {
         Threw: ({ message, length }) =>
           Result.fail(new ToolSource.ToolFailed({ message: shown(message, length) })),
         Unanswerable: ({ why }) =>
-          unknown("ended, but goodbots can't pass on what it returned.", `It returned ${why}.`),
-        InputRefused: ({ issues }) => didNotRun(name, "Its input isn't what it takes.", issues),
+          unknown(
+            "ended, but goodbots can't pass on what it returned.",
+            `It returned ${hidden(why)}.`,
+          ),
+        InputRefused: ({ issues }) =>
+          didNotRun(name, "Its input isn't what it takes.", hidden(issues)),
         MissingPackage: ({ name: missing }) =>
           didNotRun(name, `Its package \`${missing}\` isn't installed.`),
-        Refused: ({ why }) => didNotRun(name, givesNone, why),
+        Refused: ({ why }) => didNotRun(name, givesNone, hidden(why)),
       }),
     });
 
-    return { answer, printed };
+    // It is cut where the most kept ends, or where the process did.
+    return { answer, printed: hidden(printed, true) };
   });
 
   return { describe, call };

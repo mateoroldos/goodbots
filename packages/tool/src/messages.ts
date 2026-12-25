@@ -6,6 +6,8 @@ export type Asked =
       readonly file: string;
       /** As the model wrote it: the runner checks it. */
       readonly input: unknown;
+      /** The value of each secret the tool names. */
+      readonly secrets: Readonly<Record<string, string>>;
     };
 
 /** Why a file gives no tool. */
