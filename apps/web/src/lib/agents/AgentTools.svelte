@@ -14,7 +14,16 @@
 
   const read = $derived(await agentTools(agent.id));
   const groups = $derived(toolGroups(read?.tools ?? []));
-  const faults = $derived(read?.faults ?? []);
+  const faults = $derived(read?.faults);
+
+  const cost = $derived(
+    [
+      faults?.hideRules && "tools ask first",
+      faults?.stopVersions && "no version holds it, as a secret may be there",
+    ]
+      .filter(Boolean)
+      .join(", and "),
+  );
 
   async function change(change: RuleChange) {
     try {
@@ -38,11 +47,11 @@
 </script>
 
 <PageSection title="What {agent.name} can use">
-  {#if faults.length > 0}
+  {#if faults && faults.lines.length > 0}
     <div class="grid gap-1 py-2.5 text-sm wrap-anywhere">
-      <p>goodbots can't read the rules in goodbots.yaml, so tools ask first until you fix it:</p>
+      <p>goodbots can't read all of goodbots.yaml. Until you fix it, {cost}:</p>
       <ul class="grid gap-1 text-muted-foreground">
-        {#each faults as fault, index (index)}
+        {#each faults.lines as fault, index (index)}
           <li><AgentText text={fault} /></li>
         {/each}
       </ul>

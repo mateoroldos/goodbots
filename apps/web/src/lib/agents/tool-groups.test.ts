@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { lineWords, ruleFaults, toolGroups } from "#lib/agents/tool-groups.ts";
+import { lineWords, settingsFaults, toolGroups } from "#lib/agents/tool-groups.ts";
 
 type Tool = Parameters<typeof toolGroups>[0][number];
 
@@ -51,27 +51,45 @@ it("says when goodbots.yaml sets a rule", () => {
   ]);
 });
 
-const fault = (field: string | undefined, line: number | undefined, hidesRules = true) => ({
+const fault = (
+  field: string | undefined,
+  line: number | undefined,
+  hidesRules = true,
+  mayHoldSecret = false,
+) => ({
   field,
   line,
   message: "it is wrong",
   hidesRules,
-  mayHoldSecret: false,
+  mayHoldSecret,
 });
 
-it("says which lines keep goodbots.yaml's rules from being read, and leaves out what doesn't", () => {
+it("says which lines of goodbots.yaml it can't tell and what that costs, and leaves out what costs nothing", () => {
   expect(
-    ruleFaults([
+    settingsFaults([
       fault("theme", 1, false),
       fault("Rules", 3),
       fault(undefined, 4),
       fault(undefined, undefined),
+      fault("modle", 5, false, true),
     ]),
-  ).toEqual(["Line 3, Rules: it is wrong", "Line 4: it is wrong", "It is wrong"]);
+  ).toEqual({
+    lines: [
+      "Line 3, Rules: it is wrong",
+      "Line 4: it is wrong",
+      "It is wrong",
+      "Line 5, modle: it is wrong",
+    ],
+    hideRules: true,
+    stopVersions: true,
+  });
+  expect(settingsFaults([fault("modle", 5, false, true)]).hideRules).toBe(false);
 });
 
 it("keeps what is wrong in sight, however long a name in goodbots.yaml is, and says how many more there are", () => {
-  const [long, hidden, ...rest] = ruleFaults([
+  const {
+    lines: [long, hidden, ...rest],
+  } = settingsFaults([
     fault("a".repeat(1000), 1),
     fault("Ru\u202eles", 2),
     ...Array.from({ length: 6 }, () => fault("Rules", 3)),
@@ -101,7 +119,9 @@ it("leaves a rule to goodbots.yaml when no line in the agent's file would change
 });
 
 it("bounds what it says of goodbots.yaml as shown, with what hides written out", () => {
-  const [said] = ruleFaults([{ ...fault(undefined, 3), message: "\u202e".repeat(1000) }]);
+  const {
+    lines: [said],
+  } = settingsFaults([{ ...fault(undefined, 3), message: "\u202e".repeat(1000) }]);
 
   expect(said).toHaveLength(201);
 });

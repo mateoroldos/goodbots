@@ -66,7 +66,7 @@ class GitLeftOut extends Schema.TaggedError<GitLeftOut, { readonly brand: unique
   { files: Schema.Array(Schema.String) },
 ) {
   override get message() {
-    return `${Array.join(this.files, ", ")} is a file a turn reads, but History can't hold it: git ignores it or was told not to watch it, you stopped tracking it, it isn't text, or its name says it holds a secret.`;
+    return `${Array.join(this.files, ", ")} is a file a turn reads, but History can't hold it: git ignores it or was told not to watch it, you stopped tracking it, it isn't text, its name says it holds a secret, or it is goodbots.yaml with a connection or a setting goodbots can't read, which may hold one.`;
   }
 }
 
@@ -327,7 +327,7 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
   const isThere = (file: string) =>
     Effect.orElseSucceed(fileSystem.exists(path.join(folder, file)), () => false);
 
-  const isText = Effect.fnUntraced(function* (file: string) {
+  const isKeepable = Effect.fnUntraced(function* (file: string) {
     const target = path.join(folder, file);
     const { type, size } = yield* fileSystem.stat(target);
 
@@ -335,7 +335,17 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
       return false;
     }
 
-    return !(yield* fileSystem.readFile(target)).includes(0);
+    const bytes = yield* fileSystem.readFile(target);
+
+    // A secret written where its name belongs would stay in the history for good.
+    const mayHoldSecret =
+      file === WorkspaceSettings.file &&
+      Array.some(
+        WorkspaceSettings.parse(new TextDecoder().decode(bytes)).warnings,
+        ({ mayHoldSecret }) => mayHoldSecret,
+      );
+
+    return !bytes.includes(0) && !mayHoldSecret;
   });
 
   const status = yield* git([
@@ -364,7 +374,7 @@ const changed = Effect.fnUntraced(function* (folder: string, git: Git) {
   const kept = yield* Effect.filter(entries, (entry) =>
     lettersOf(entry).includes("D")
       ? Effect.map(isThere(fileOf(entry)), (isThere) => !isThere)
-      : Effect.orElseSucceed(isText(fileOf(entry)), () => false),
+      : Effect.orElseSucceed(isKeepable(fileOf(entry)), () => false),
   );
 
   // What git tracks in `agents/`, by exact name, each after a letter: `H` unless git was told not to look at the file.
@@ -438,7 +448,9 @@ const saveFirst = Effect.fnUntraced(function* (folder: string, git: Git) {
   const { kept, left } = yield* changed(folder, git);
 
   yield* Effect.forEach(left, (file) =>
-    Effect.logWarning(`Leaving ${file} out of History: it isn't a text file under 1 MiB`),
+    Effect.logWarning(
+      `Leaving ${file} out of History: it isn't a text file under 1 MiB, or goodbots can't read a connection or a setting in it, which may hold a secret`,
+    ),
   );
 
   yield* git(["add", ...named], Array.join(kept, "\0"));
