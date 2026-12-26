@@ -1,0 +1,102 @@
+import { ActivityId, Actor } from "@goodbots/domain/activity";
+import type { DeviceName } from "@goodbots/domain/device";
+import { Device, DeviceId, DeviceLinkEnded, isSignedIn } from "@goodbots/domain/device";
+import type { Redacted } from "effect";
+import { Context, DateTime, Effect, Layer, Option } from "effect";
+import type { Digest } from "effect/crypto";
+import { SecureRandom } from "effect/crypto/SecureRandom";
+import { DeviceLinks } from "./device-links.ts";
+import { DeviceStore } from "./device-store.ts";
+import { Token } from "./token.ts";
+
+export interface SignedIn {
+  readonly device: Device;
+  /** What the device shows from now on. It is given once: goodbots keeps only its hash. */
+  readonly token: Redacted.Redacted;
+}
+
+/** Which browsers are signed in to goodbots. One that isn't gets nothing. */
+export interface Interface {
+  /** Signs in the browser that brings the token of a link, as a new device called `name`. */
+  readonly signIn: (
+    link: Redacted.Redacted,
+    name: typeof DeviceName.Type,
+  ) => Effect.Effect<SignedIn, DeviceLinkEnded>;
+  /** The signed-in device that `token` is of, which counts as used now. None once it ended or was signed out. */
+  readonly of: (token: Redacted.Redacted) => Effect.Effect<Option.Option<Device>>;
+  /**
+   * Signs a device out, and ends every link not used yet: whoever had the device may have made one. One signed out
+   * already stays so.
+   */
+  readonly signOut: (deviceId: DeviceId) => Effect.Effect<void>;
+}
+
+export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Devices") {}
+
+export const layer = Layer.effect(
+  Service,
+  Effect.gen(function* () {
+    const store = yield* DeviceStore.Service;
+    const links = yield* DeviceLinks.Service;
+    const random = yield* SecureRandom;
+    const context = yield* Effect.context<Digest.Digest | SecureRandom>();
+
+    // Only you can sign a device in or out.
+    const byYou = Effect.map(random.uuidV7(), (uuid) => ({
+      activityId: ActivityId.fromUuid(uuid),
+      actor: Actor.cases.You.make({}),
+    }));
+
+    const signIn = Effect.fn("Devices.signIn")(function* (
+      link: Redacted.Redacted,
+      name: typeof DeviceName.Type,
+    ) {
+      if (!(yield* links.take(link))) {
+        return yield* new DeviceLinkEnded();
+      }
+
+      const now = yield* DateTime.now;
+      const token = yield* Token.fresh;
+
+      const device = Device.make({
+        id: DeviceId.fromUuid(yield* random.uuidV7()),
+        name,
+        createdAt: now,
+        usedAt: now,
+      });
+
+      yield* store.add(device, yield* Token.hashOf(token), yield* byYou);
+
+      return { device, token };
+    }, Effect.provideContext(context));
+
+    const of = Effect.fn("Devices.of")(function* (token: Redacted.Redacted) {
+      const now = yield* DateTime.now;
+
+      const device = Option.filter(yield* store.byTokenHash(yield* Token.hashOf(token)), (device) =>
+        isSignedIn(device, now),
+      );
+
+      // Written once an hour, not on each request.
+      if (
+        Option.isNone(device) ||
+        DateTime.isLessThan(now, DateTime.add(device.value.usedAt, { hours: 1 }))
+      ) {
+        return device;
+      }
+
+      const isThere = yield* store.use(device.value.id, now);
+
+      return isThere ? Option.some({ ...device.value, usedAt: now }) : Option.none();
+    }, Effect.provideContext(context));
+
+    const signOut = Effect.fn("Devices.signOut")(function* (deviceId: DeviceId) {
+      yield* store.remove(deviceId, yield* byYou);
+      yield* links.cancel;
+    });
+
+    return Service.of({ signIn, of, signOut });
+  }),
+);
+
+export * as Devices from "./devices.ts";
