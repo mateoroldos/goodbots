@@ -103,8 +103,9 @@ const OpenRouterModel = Schema.Struct({
 });
 
 /**
- * The context window the provider reports for `provider/model`: Anthropic and OpenRouter say; the rest don't, and
- * neither does a provider without its key, or one that refuses the ask. Fails while the provider can't be reached.
+ * The context window the provider reports for `provider/model`: Anthropic and OpenRouter say. None when it
+ * knows no such model. Fails while it can't be asked: it has no key, refuses the one it has, can't be reached, or
+ * is one of the rest.
  */
 const windowOf = (name: string) =>
   Effect.gen(function* () {
@@ -151,18 +152,15 @@ const windowOf = (name: string) =>
       Match.orElse(() => Option.none()),
     );
 
-    if (Option.isNone(ask)) {
+    const { request, read } = yield* Effect.fromOption(ask);
+    const response = yield* client.execute(request).pipe(Effect.timeout("3 seconds"));
+
+    // A refusal such as an unknown model holds until goodbots restarts; a refused key can be replaced before.
+    if (response.status >= 400 && response.status < 500 && ![401, 403].includes(response.status)) {
       return Option.none();
     }
 
-    const response = yield* client.execute(ask.value.request).pipe(Effect.timeout("3 seconds"));
-
-    // A refusal, such as a wrong key or an unknown model, holds until goodbots restarts.
-    if (response.status >= 400 && response.status < 500) {
-      return Option.none();
-    }
-
-    return yield* HttpClientResponse.filterStatusOk(response).pipe(Effect.flatMap(ask.value.read));
+    return yield* HttpClientResponse.filterStatusOk(response).pipe(Effect.flatMap(read));
   });
 
 /**
