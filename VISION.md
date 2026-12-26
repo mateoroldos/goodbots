@@ -14,11 +14,11 @@ You don't ask an assistant one question at a time. You give an agent a project: 
 | ---------- | ------------------------------------------------------------------------------- |
 | Project    | A goal with its status, tasks, people, rules, files and activity                |
 | Agent      | An instruction file you write, with the connections and permissions it may use  |
-| Thread     | A conversation between you and an agent in the app, usually inside a project    |
+| Thread     | A conversation between you and an agent, usually inside a project               |
 | Model      | The language model an agent thinks with, from any provider: a key, never a rule |
 | Tool       | What an agent can do: goodbots' own, a connection's, or a file you write        |
 | Connection | A service agents use, over MCP: email, a drive, GitHub, a messaging app         |
-| Channel    | Where you talk to goodbots besides the app, such as Telegram                    |
+| Channel    | Where you talk to your agents and approve besides the app, such as Telegram     |
 | Rule       | What an agent may do with a tool: run, ask after outside text, ask, or never    |
 | Approval   | An action waiting on you: what it does, why, and what it allows                 |
 | Proposal   | An agent's suggested change to its own instructions, shown as a diff            |
@@ -45,12 +45,13 @@ When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights s
 
 1. The core loop with one agent: a project, a thread in the app, an approval, the activity.
 2. Connections: one for messages, one for email, coding agents over ACP.
-3. Proposals: agents suggesting changes to their instructions.
-4. Whatever using 1 to 3 shows is missing.
+3. Channels: one, Telegram, where you talk to an agent and approve from your phone.
+4. Proposals: agents suggesting changes to their instructions.
+5. Whatever using 1 to 4 shows is missing.
 
 ## Not now
 
 - Agents that edit themselves
 - Teams, multiple users, a hosted cloud, serverless
 - A marketplace of agents or connections
-- Channels: you talk to goodbots in the app
+- Agents that write to other people in a channel: it reaches you alone
