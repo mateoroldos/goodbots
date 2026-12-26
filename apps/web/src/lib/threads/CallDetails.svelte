@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import NotRead from "#lib/page/NotRead.svelte";
+  import Waiting from "#lib/page/Waiting.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
   import CallPanel from "#lib/threads/CallPanel.svelte";
   import type { ToolLine } from "#lib/threads/lines.ts";
@@ -15,32 +17,15 @@
 
   let { threadId, tool, children }: Props = $props();
 
-  let isRead = $state(false);
-  let hasFailed = $state(false);
+  /** Its answer can be long, so it is read once you open it. */
+  let isOpened = $state(false);
 
-  /** Reads the call once you open it, as its answer can be long, and before it shows. */
-  async function read() {
-    if (isRead) {
-      return;
-    }
-
-    hasFailed = false;
-
-    try {
-      // Kit keeps a read that failed: each time you open it reads again.
-      const detail = callDetail({ threadId, callId: tool.id });
-      await detail.refresh();
-      await detail;
-
-      isRead = true;
-    } catch {
-      hasFailed = true;
-    }
-  }
+  let summary = $state<HTMLElement>();
 </script>
 
-<details class="group/call" ontoggle={(event) => event.currentTarget.open && void read()}>
+<details class="group/call" ontoggle={(event) => event.currentTarget.open && (isOpened = true)}>
   <summary
+    bind:this={summary}
     class="w-fit cursor-pointer list-none rounded-sm wrap-anywhere outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-3 [&::-webkit-details-marker]:hidden"
   >
     {@render children()}&nbsp;<CaretDownIcon
@@ -51,12 +36,25 @@
       <span class="block text-muted-foreground"><AgentText text={tool.why} /></span>
     {/if}
   </summary>
-  {#if hasFailed}
-    <p role="alert" class="mt-1 text-destructive">
-      Couldn't read this call. Close it, then open it again.
-    </p>
-  {/if}
-  {#if isRead}
-    <CallPanel {threadId} {tool} />
+  {#if isOpened}
+    <svelte:boundary>
+      <CallPanel {threadId} {tool} />
+
+      {#snippet pending()}
+        <div class="mt-1"><Waiting>Reading this call</Waiting></div>
+      {/snippet}
+
+      {#snippet failed(_, reset)}
+        <div class="mt-1 mb-2">
+          <NotRead
+            queries={() => [callDetail({ threadId, callId: tool.id })]}
+            onread={() => {
+              summary?.focus();
+              reset();
+            }}>Couldn't read this call.</NotRead
+          >
+        </div>
+      {/snippet}
+    </svelte:boundary>
   {/if}
 </details>

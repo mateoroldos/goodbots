@@ -1,6 +1,8 @@
 <script lang="ts">
   import { versionDiff } from "#lib/agents/agents.remote.ts";
   import VersionDiff from "#lib/agents/VersionDiff.svelte";
+  import NotRead from "#lib/page/NotRead.svelte";
+  import Waiting from "#lib/page/Waiting.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
@@ -23,28 +25,10 @@
 
   const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-  let isRead = $state(false);
-  let hasFailed = $state(false);
+  /** What it changed is read once you open it. */
+  let isOpened = $state(false);
 
-  /** Reads what it changed once you open it, and before it shows, so a failure leaves the page as it is. */
-  async function read() {
-    if (isRead) {
-      return;
-    }
-
-    hasFailed = false;
-
-    try {
-      // Kit keeps a read that failed: each time you open it reads again.
-      const diff = versionDiff({ agentId, versionId: version.id });
-      await diff.refresh();
-      await diff;
-
-      isRead = true;
-    } catch {
-      hasFailed = true;
-    }
-  }
+  let summary = $state<HTMLElement>();
 </script>
 
 <!-- A dot for each version, on one line from the newest to the oldest shown. -->
@@ -58,8 +42,9 @@
       isInUse ? "border-foreground bg-foreground" : "border-muted-foreground/50 bg-popover",
     ]}
   ></span>
-  <details ontoggle={(event) => event.currentTarget.open && void read()}>
+  <details ontoggle={(event) => event.currentTarget.open && (isOpened = true)}>
     <summary
+      bind:this={summary}
       class="group grid cursor-pointer list-none gap-0.5 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <span class="flex items-baseline gap-3">
@@ -75,33 +60,46 @@
         <time datetime={version.at} class="tabular-nums">{when.format(new Date(version.at))}</time>
       </span>
     </summary>
-    {#if hasFailed}
-      <p role="alert" class="mt-3 text-destructive">
-        Couldn't read what it changed. Open it again.
-      </p>
-    {/if}
-    {#if isRead}
-      <VersionDiff {agentId} versionId={version.id} />
-      <div class="mt-3 flex flex-wrap items-center gap-3">
-        {#if !isInUse}
-          <WorkButton
-            variant="outline"
-            size="sm"
-            class="max-sm:h-11"
-            isWorking={restoring === version.id}
-            isBlocked={restoring !== undefined}
-            onclick={onrestore}>Restore this version</WorkButton
-          >
-        {/if}
-        {#if said}
-          <p
-            role={said.failed ? "alert" : "status"}
-            class={said.failed ? "text-destructive" : "text-muted-foreground"}
-          >
-            {said.text}
-          </p>
-        {/if}
-      </div>
+    {#if isOpened}
+      <svelte:boundary>
+        <VersionDiff {agentId} versionId={version.id} />
+        <div class="mt-3 flex flex-wrap items-center gap-3">
+          {#if !isInUse}
+            <WorkButton
+              variant="outline"
+              size="sm"
+              class="max-sm:h-11"
+              isWorking={restoring === version.id}
+              isBlocked={restoring !== undefined}
+              onclick={onrestore}>Restore this version</WorkButton
+            >
+          {/if}
+          {#if said}
+            <p
+              role={said.failed ? "alert" : "status"}
+              class={said.failed ? "text-destructive" : "text-muted-foreground"}
+            >
+              {said.text}
+            </p>
+          {/if}
+        </div>
+
+        {#snippet pending()}
+          <div class="mt-3"><Waiting>Reading what it changed</Waiting></div>
+        {/snippet}
+
+        {#snippet failed(_, reset)}
+          <div class="mt-3">
+            <NotRead
+              queries={() => [versionDiff({ agentId, versionId: version.id })]}
+              onread={() => {
+                summary?.focus();
+                reset();
+              }}>Couldn't read what it changed.</NotRead
+            >
+          </div>
+        {/snippet}
+      </svelte:boundary>
     {/if}
   </details>
 </li>
