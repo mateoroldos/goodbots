@@ -13,6 +13,7 @@ import type { Passkey } from "./passkey.ts";
 import { PasskeyId } from "./passkey.ts";
 import type { Project } from "./project.ts";
 import { ProjectId } from "./project.ts";
+import { KeyedProvider } from "./provider.ts";
 import { RuledBy } from "./rule.ts";
 import { ModelName } from "./settings.ts";
 import { Text } from "./text.ts";
@@ -64,6 +65,9 @@ export const Action = Schema.TaggedUnion({
   },
   /** The `model:` of `goodbots.yaml` written in goodbots, which made the version `version`: none with History off. */
   ModelChosen: { model: ModelName, version: Schema.optionalKey(CommitId) },
+  /** You saved the key of a model provider in goodbots, or deleted it. */
+  ModelKeySaved: { provider: KeyedProvider },
+  ModelKeyRemoved: { provider: KeyedProvider },
   /** You signed goodbots in to a service with your browser, or out of it. */
   ConnectionSignedIn: { connectionId: ConnectionId },
   ConnectionSignedOut: { connectionId: ConnectionId },
