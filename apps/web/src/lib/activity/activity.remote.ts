@@ -14,6 +14,7 @@ import { actorName } from "#lib/agents/actor-name.ts";
 import { agentName } from "#lib/agents/agent-name.ts";
 import type { CallLine } from "#lib/tools/call-view.ts";
 import { callLine } from "#lib/tools/call-view.ts";
+import { providerName } from "#lib/models/provider-name.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 import { whyAsked, whyUnasked } from "#lib/tools/why-asked.ts";
@@ -140,6 +141,10 @@ export const activity = query(
               ConnectionChanged: ({ connectionId, change }) =>
                 Effect.succeed({ did: `${change} the connection ${connectionId}` }),
               ModelChosen: ({ model }) => Effect.succeed({ did: `chose ${model} for your agents` }),
+              ModelKeySaved: ({ provider }) =>
+                Effect.succeed({ did: `saved a key for ${providerName(provider)}` }),
+              ModelKeyRemoved: ({ provider }) =>
+                Effect.succeed({ did: `removed the key for ${providerName(provider)}` }),
               ConnectionSignedIn: ({ connectionId }) =>
                 Effect.succeed({ did: `signed goodbots in to ${connectionId}` }),
               ConnectionSignedOut: ({ connectionId }) =>
