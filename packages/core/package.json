@@ -29,6 +29,8 @@
     "./thread-tools": "./src/tools/thread-tools.ts",
     "./web-tools": "./src/tools/web-tools.ts",
     "./channel-store": "./src/channels/channel-store.ts",
+    "./channel-words": "./src/channels/channel-words.ts",
+    "./channels": "./src/channels/channels.ts",
     "./connections": "./src/tools/connections.ts",
     "./outside-text": "./src/tools/outside-text.ts",
     "./tool-rules": "./src/tools/tool-rules.ts",
