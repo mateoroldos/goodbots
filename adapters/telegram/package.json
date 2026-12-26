@@ -1,0 +1,26 @@
+{
+  "name": "@goodbots/telegram",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./bot": "./src/bot.ts",
+    "./stand-in": "./src/stand-in.ts"
+  },
+  "scripts": {
+    "check-types": "tsrs --noEmit",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@effect/chat-telegram": "4.2.2",
+    "@goodbots/core": "workspace:*",
+    "@goodbots/domain": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "4.2.2",
+    "@effect/vitest": "catalog:",
+    "@types/bun": "1.4.5",
+    "vitest": "catalog:"
+  }
+}

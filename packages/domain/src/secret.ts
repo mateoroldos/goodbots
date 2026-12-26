@@ -27,6 +27,7 @@ const reservedKeys = new Set([
   "OPENAI_API_KEY",
   "EXA_API_KEY",
   "BRAVE_API_KEY",
+  "TELEGRAM_BOT_TOKEN",
 ]);
 
 /** Whether `name` is a secret goodbots itself uses. No connection and no tool gets one: it would leave with the call. */

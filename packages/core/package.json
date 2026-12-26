@@ -28,6 +28,7 @@
     "./result-tools": "./src/tools/result-tools.ts",
     "./thread-tools": "./src/tools/thread-tools.ts",
     "./web-tools": "./src/tools/web-tools.ts",
+    "./channel-bot": "./src/channels/channel-bot.ts",
     "./channel-store": "./src/channels/channel-store.ts",
     "./channel-words": "./src/channels/channel-words.ts",
     "./channels": "./src/channels/channels.ts",

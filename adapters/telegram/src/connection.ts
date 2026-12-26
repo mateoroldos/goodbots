@@ -1,0 +1,187 @@
+import { TelegramBotApi } from "@effect/chat-telegram/TelegramBotApi";
+import { Channels } from "@goodbots/core/channels";
+import type { BotTrouble, ChannelId } from "@goodbots/domain/channel";
+import { Bot, BotState } from "@goodbots/domain/channel";
+import { Clock, Duration, Effect, Option, Predicate, Result, Schema } from "effect";
+import type { ChatError } from "effect/chat/ChatError";
+import { TelegramMessenger } from "./telegram-messenger.ts";
+import { Updates } from "./updates.ts";
+
+/** How long goodbots waits after Telegram fails it, longer each time, up to `last`. */
+const pause = { first: Duration.seconds(2), last: Duration.minutes(1) };
+
+/** How long a read waits at Telegram for a message to come. */
+const readLasts = Duration.seconds(30);
+
+/** How many times in a row Telegram may not answer before goodbots says so: a laptop that wakes up fails once or twice. */
+const blips = 2;
+
+/** How long goodbots must read the bot's messages undisturbed before it says it has the bot to itself. */
+const alone = Duration.minutes(1);
+
+/** What Telegram offers when you type `/` in the chat. */
+const commands = [
+  { command: "new", description: "Start another thread" },
+  { command: "stop", description: "Stop what the agent is doing" },
+  { command: "help", description: "What you can do here" },
+];
+
+const Me = Schema.Struct({ username: Schema.NonEmptyString, first_name: Schema.NonEmptyString });
+
+const Update = Schema.Struct({ update_id: Schema.Int });
+
+const Answered = Schema.Array(Schema.Json);
+
+/** What Telegram didn't do: it refused, or answered what goodbots can't read. */
+type Failure = ChatError | Schema.SchemaError;
+
+export const troubleOf = (error: Failure): BotTrouble => {
+  if (!Predicate.isTagged(error, "ChatError")) {
+    return "unreachable";
+  }
+
+  const { reason } = error;
+
+  if (Predicate.isTagged(reason, "Unauthenticated")) {
+    return "refused";
+  }
+
+  return Predicate.isTagged(reason, "InvalidRequest") && reason.detail === "conflict"
+    ? "taken"
+    : "unreachable";
+};
+
+/** How long to wait after so many failures in a row. */
+const waitAfter = (failures: number) =>
+  Duration.min(Duration.times(pause.first, 2 ** Math.min(failures - 1, 10)), pause.last);
+
+/** Who the bot is, as Telegram has it. */
+export const whoIs = Effect.gen(function* () {
+  const api = yield* TelegramBotApi;
+
+  const me = yield* Effect.flatMap(
+    api.call("getMe", {}, { retry: false }),
+    Schema.decodeUnknownEffect(Me),
+  );
+
+  return Bot.make({ username: me.username, name: me.first_name });
+});
+
+/** Keeps the bot connected, and says how it stands through `stands`. */
+export const serve = Effect.fnUntraced(function* (
+  channelId: ChannelId,
+  stands: (state: BotState) => Effect.Effect<void>,
+) {
+  const api = yield* TelegramBotApi;
+  const channels = yield* Channels.Service;
+
+  let failures = 0;
+
+  /** Who the bot is, once Telegram says. */
+  const known: Effect.Effect<Bot, never, TelegramBotApi> = Effect.catch(
+    whoIs,
+    Effect.fnUntraced(function* (error) {
+      failures += 1;
+
+      yield* stands(BotState.cases.Failing.make({ why: troubleOf(error) }));
+      yield* Effect.sleep(waitAfter(failures));
+
+      return yield* known;
+    }),
+  );
+
+  const bot = yield* known;
+
+  failures = 0;
+
+  let trouble = Option.none<BotTrouble>();
+  let isBlocked = false;
+
+  const show = Effect.suspend(() => {
+    const why = Option.orElse(trouble, () =>
+      isBlocked ? Option.some<BotTrouble>("blocked") : Option.none(),
+    );
+
+    return stands(
+      Option.match(why, {
+        onNone: () => BotState.cases.Connected.make({ bot }),
+        onSome: (why) => BotState.cases.Failing.make({ why, bot }),
+      }),
+    );
+  });
+
+  yield* show;
+
+  const messenger = yield* TelegramMessenger.make((blocked) => {
+    isBlocked = blocked;
+
+    return show;
+  });
+
+  const receive = yield* Updates.receiver(channelId, bot, messenger);
+
+  yield* Effect.forkScoped(channels.tell(channelId, bot.username, messenger));
+
+  // A bot without them works all the same.
+  yield* Effect.forkScoped(Effect.ignore(api.call("setMyCommands", { commands }, { write: true })));
+
+  let offset: number | undefined;
+  let takenAt = Number.NEGATIVE_INFINITY;
+
+  const read = Effect.suspend(() =>
+    api.call(
+      "getUpdates",
+      {
+        offset,
+        timeout: Duration.toSeconds(readLasts),
+        allowed_updates: ["message", "callback_query"],
+      },
+      { retry: false },
+    ),
+  ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Answered)));
+
+  const failed = Effect.fnUntraced(function* (why: BotTrouble) {
+    failures += 1;
+
+    if (why === "taken") {
+      takenAt = yield* Clock.currentTimeMillis;
+    }
+
+    if (why !== "unreachable" || failures > blips) {
+      trouble = Option.some(why);
+    }
+
+    yield* show;
+    yield* Effect.sleep(waitAfter(failures));
+  });
+
+  return yield* Effect.forever(
+    Effect.gen(function* () {
+      const updates = yield* Effect.result(read);
+
+      if (Result.isFailure(updates)) {
+        return yield* failed(troubleOf(updates.failure));
+      }
+
+      const now = yield* Clock.currentTimeMillis;
+
+      // Two programs that read one bot take turns to fail, so one read that works says little.
+      if (now - takenAt >= Duration.toMillis(alone)) {
+        failures = 0;
+        trouble = Option.none();
+        yield* show;
+      }
+
+      for (const update of updates.success) {
+        yield* receive(update);
+
+        // Asking for the ones after it is what tells Telegram goodbots has it.
+        if (Schema.is(Update)(update)) {
+          offset = update.update_id + 1;
+        }
+      }
+    }),
+  );
+});
+
+export * as Connection from "./connection.ts";
