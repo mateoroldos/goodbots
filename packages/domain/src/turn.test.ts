@@ -12,11 +12,18 @@ import {
   unfinishedStatuses,
 } from "./turn.ts";
 
-it.prop("a finished turn takes no event", [Status, Event], ([status, event]) => {
-  if (!Array.contains(unfinishedStatuses, status)) {
-    assert.isTrue(Option.isNone(next(status, event)));
-  }
-});
+it.prop(
+  "a finished turn takes no event, but that a failed one is tried again",
+  [Status, Event],
+  ([status, event]) => {
+    if (!Array.contains(unfinishedStatuses, status)) {
+      assert.deepStrictEqual(
+        next(status, event),
+        status === "failed" && Event.guards.TryAgain(event) ? Option.some("queued") : Option.none(),
+      );
+    }
+  },
+);
 
 it.prop("you can cancel any unfinished turn", [Status], ([status]) => {
   if (Array.contains(unfinishedStatuses, status)) {

@@ -213,6 +213,18 @@ export const sendMessage = form(
     ).then(() => conversation(threadId).refresh()),
 );
 
+/** Has the thread's agent answer your last message after all, and answers whether it does: not once it wrote something. */
+export const tryAgain = command(Schema.toStandardSchemaV1(ThreadId), (threadId) =>
+  CoreRuntime.run(
+    Threads.Service.use((threads) => threads.tryAgain(threadId)),
+    () => error(404, "This thread doesn't exist."),
+  ).then((isAnswering) =>
+    conversation(threadId)
+      .refresh()
+      .then(() => isAnswering),
+  ),
+);
+
 /** Gives the thread the title you wrote. */
 export const renameThread = form(
   Schema.toStandardSchemaV1(Schema.Struct({ threadId: ThreadId, title: Schema.String })),

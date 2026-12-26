@@ -2778,6 +2778,43 @@ it.effect("says why the model's provider failed a turn, in goodbots' words", () 
   ),
 );
 
+it.effect("answers your message after all when you have its failed turn tried again, once", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+
+    const failed = yield* settled(thread.id, "Is Sofi booked?");
+
+    const tries = yield* Effect.all([threads.tryAgain(thread.id), threads.tryAgain(thread.id)], {
+      concurrency: "unbounded",
+    });
+
+    const answered = yield* reached(thread.id, failed.id, (status) => status === "done");
+
+    assert.strictEqual(outcome(failed), "failed limited");
+    assert.sameMembers(tries, [true, false]);
+    assert.strictEqual(outcome(answered), "done ");
+    assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+      ["You", "Is Sofi booked?"],
+      ["Agent", "Yes, on the 9:40."],
+    ]);
+  }).pipe(Effect.provide(threadsWith([outOfCredit, Effect.succeed("Yes, on the 9:40.")]))),
+);
+
+it.effect("tries no turn again once the agent wrote something in it", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const thread = yield* startFlights;
+
+    const failed = yield* settled(thread.id, "Is Sofi booked?");
+
+    assert.strictEqual(outcome(failed), "failed limited");
+    assert.isFalse(yield* threads.tryAgain(thread.id));
+  }).pipe(
+    Effect.provide(threadsWith([cutAfter("Let me look.", new AiError.QuotaExhaustedError({}))])),
+  ),
+);
+
 /** Runs a turn of Booker's two models on `replies`: how it ended, and at which seconds each was asked for. */
 const askedFor = (replies: ReadonlyArray<Effect.Effect<ScriptedModel.Reply, AiError.AiError>>) => {
   const at: Array<number> = [];
