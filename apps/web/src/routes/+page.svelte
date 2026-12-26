@@ -6,6 +6,7 @@
   import NewAgentForm from "#lib/agents/NewAgentForm.svelte";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
+  import ChannelTrouble from "#lib/channels/ChannelTrouble.svelte";
   import { isFirstRun } from "#lib/first-run/is-first-run.ts";
   import FirstRun from "#lib/first-run/FirstRun.svelte";
   import Headline from "#lib/page/Headline.svelte";
@@ -45,6 +46,7 @@
       {/if}
     </div>
 
+    <ChannelTrouble />
     <WaitingOnYou {headline} />
     <UnaskedToday />
     <RecentThreads />
