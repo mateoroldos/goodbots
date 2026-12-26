@@ -2,7 +2,7 @@ import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { DeviceName } from "@goodbots/domain/device";
 import { Device, DeviceId, DeviceLinkEnded, isSignedIn } from "@goodbots/domain/device";
 import type { Redacted } from "effect";
-import { Context, DateTime, Effect, Layer, Option, Stream } from "effect";
+import { Array, Context, DateTime, Effect, Layer, Option, Stream } from "effect";
 import type { Digest } from "effect/crypto";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ActivityLog } from "../activity/activity-log.ts";
@@ -34,6 +34,10 @@ export interface Interface {
    * already stays so.
    */
   readonly signOut: (deviceId: DeviceId) => Effect.Effect<void>;
+  /** The devices signed in, the last used first. */
+  readonly list: Effect.Effect<ReadonlyArray<Device>>;
+  /** Signs out every device but this one, and ends every link not used yet. */
+  readonly signOutOthers: (deviceId: DeviceId) => Effect.Effect<void>;
   /** Succeeds once a device is signed out, or within a minute of its end, for what stays open longer than a request. */
   readonly ended: (deviceId: DeviceId) => Effect.Effect<void>;
 }
@@ -111,8 +115,28 @@ export const layer = Layer.effect(
     }, Effect.provideContext(context));
 
     const signOut = Effect.fn("Devices.signOut")(function* (deviceId: DeviceId) {
-      yield* store.remove(deviceId, yield* byYou);
       yield* links.cancel;
+      yield* store.remove(deviceId, yield* byYou);
+    });
+
+    const list = Effect.gen(function* () {
+      const now = yield* DateTime.now;
+
+      return Array.filter(yield* store.list, (device) => isSignedIn(device, now));
+    }).pipe(Effect.withSpan("Devices.list"));
+
+    const signOutOthers = Effect.fn("Devices.signOutOthers")(function* (deviceId: DeviceId) {
+      yield* links.cancel;
+
+      const others = Array.filter(yield* list, ({ id }) => id !== deviceId);
+
+      yield* Effect.forEach(
+        others,
+        ({ id }) => Effect.flatMap(byYou, (by) => store.remove(id, by)),
+        {
+          discard: true,
+        },
+      );
     });
 
     const ended = Effect.fn("Devices.ended")((deviceId: DeviceId) =>
@@ -126,7 +150,7 @@ export const layer = Layer.effect(
       ),
     );
 
-    return Service.of({ signIn, of, signOut, ended });
+    return Service.of({ signIn, of, signOut, list, signOutOthers, ended });
   }),
 );
 

@@ -3,7 +3,7 @@ import type { Attribution } from "@goodbots/domain/activity";
 import { deviceSignedIn, deviceSignedOut } from "@goodbots/domain/activity";
 import type { DeviceId } from "@goodbots/domain/device";
 import { Device } from "@goodbots/domain/device";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Array, Data, DateTime, Effect, Layer, Option, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
@@ -30,6 +30,16 @@ export const layer = Layer.effect(
         }).pipe(Effect.orDie),
       ),
     );
+
+    const list = database
+      .select()
+      .from(table)
+      .orderBy(desc(table.usedAt), desc(table.id))
+      .pipe(
+        Effect.flatMap((rows) => Effect.forEach(rows, (row) => fromRow(row))),
+        Effect.orDie,
+        Effect.withSpan("DeviceStore.list"),
+      );
 
     const byTokenHash = Effect.fn("DeviceStore.byTokenHash")(function* (tokenHash: string) {
       const rows = yield* database.select().from(table).where(eq(table.tokenHash, tokenHash));
@@ -79,7 +89,7 @@ export const layer = Layer.effect(
       ).pipe(Effect.catchTag("Raced", () => Effect.void));
     });
 
-    return DeviceStore.Service.of({ add, byTokenHash, byId, use, remove });
+    return DeviceStore.Service.of({ add, list, byTokenHash, byId, use, remove });
   }),
 );
 
