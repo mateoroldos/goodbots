@@ -12,7 +12,7 @@
     /** The page's main button, unless something else is by now. */
     variant?: "default" | "outline";
     /** Runs once a model answered. */
-    onanswered?: () => void;
+    onanswered?: () => void | Promise<void>;
   }
 
   let { form, variant = "default", onanswered }: Props = $props();
@@ -58,7 +58,7 @@
         await sending.submit();
 
         if (Predicate.isTagged(form.result, "Answered")) {
-          onanswered?.();
+          await onanswered?.();
         }
       }, "Check again");
     })}
