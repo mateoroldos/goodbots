@@ -209,17 +209,20 @@ it.effect(
 
 it.effect.each<[string, (id: DeviceId) => Effect.Effect<void, never, Devices.Service>]>([
   ["it is signed out", (id) => Devices.Service.use((devices) => devices.signOut(id))],
-  ["its time is up", () => TestClock.adjust("30 days")],
+  ["its time is up", () => TestClock.adjust("1 hour")],
 ])("what a device keeps open is told once %s", ([, end]) =>
   onFolder(() =>
     Effect.gen(function* () {
       const devices = yield* Devices.Service;
       const { device } = yield* signedIn("Laptop");
       const other = yield* signedIn("Phone");
+
+      // Close to its end: it is looked at once a minute.
+      yield* TestClock.adjust({ days: 29, hours: 23 });
       const ended = yield* Effect.forkChild(devices.ended(device.id));
 
       yield* devices.signOut(other.device.id);
-      yield* TestClock.adjust("29 days");
+      yield* TestClock.adjust("1 minute");
       assert.isUndefined(ended.pollUnsafe());
 
       yield* end(device.id);
