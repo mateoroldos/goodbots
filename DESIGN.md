@@ -31,7 +31,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 ## Calm screens
 
 12. **One filled button per screen,** on its main action: the first approval, in a thread or on Home when its row can approve it; Send once you write. Navigation is the quietest part.
-13. **The headline is the state,** not the page's name: "3 things happened today", not "Activity". Home leads with the work: where to write, then what needs you, then how often agents went ahead without asking, then what you were doing. A part with nothing in it isn't there.
+13. **The headline is the state,** not the page's name: "3 things happened today", not "Activity". Home leads with the work: where to write, then what needs you, then how often agents went ahead without asking, then what you were doing. A part with nothing in it isn't there. A tab another service sends you back to has no sidebar: the wordmark, the headline, and what happens next in a sentence or two.
 14. **Leave it out** unless you decide or act on it here. Detail is one click away. No setting, filter or chart before a real use asks for it.
 15. **Space before lines, lines before boxes.** Never a card in a card. If removing a border changes nothing, remove it.
 16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`; only a row that approves wraps, to show it all. Prose stays under 75 characters a line.

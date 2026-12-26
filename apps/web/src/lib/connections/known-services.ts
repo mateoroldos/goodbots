@@ -91,6 +91,13 @@ const knownIn = (service: string) => Array.findFirst(knownServices, ({ id }) => 
 /** The name a service of the list takes by itself. */
 export const nameOf = (service: string) => Option.map(knownIn(service), ({ id }) => id);
 
+/** What a service calls itself, by the address its connection is at: a connection's own name proves nothing. */
+export const titleAt = (url: string) =>
+  Option.map(
+    Array.findFirst(knownServices, (known) => new URL(known.url).host === new URL(url).host),
+    ({ title }) => title,
+  );
+
 const web = (url: string, signsIn: Signing) => Reach.cases.Web.make({ url, signsIn });
 
 /**
