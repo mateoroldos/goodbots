@@ -3,6 +3,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
+  import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import HouseIcon from "phosphor-svelte/lib/HouseIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
@@ -165,6 +166,12 @@
         </SidebarLink>
         <SidebarLink href={resolve("/tools")} isActive={page.url.pathname.startsWith("/tools")}>
           <PlugIcon aria-hidden="true" />Tools
+        </SidebarLink>
+        <SidebarLink
+          href={resolve("/channels")}
+          isActive={page.url.pathname.startsWith("/channels")}
+        >
+          <ChatCircleIcon aria-hidden="true" />Channels
         </SidebarLink>
         <SidebarLink
           href={resolve("/activity")}

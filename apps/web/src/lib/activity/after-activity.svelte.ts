@@ -15,6 +15,8 @@ interface Followed {
   readonly broken: ReadonlyArray<unknown>;
   /** How many times goodbots tried a connection. */
   readonly tries: number;
+  /** How goodbots' bot in Telegram stands. */
+  readonly bot: string;
 }
 
 const changes = ({ run, activity, broken }: Followed) =>
@@ -74,4 +76,15 @@ export const afterTries = (
     const at = followed();
 
     return at && `${changes(at)}/${at.tries}`;
+  });
+
+/** `afterActivity` for what says how your chat in Telegram stands: it changes with its bot, too. */
+export const afterBot = (
+  reads: () => ReadonlyArray<Read>,
+  followed: () => Followed | undefined = () => followInstall().current,
+) =>
+  after(reads, () => {
+    const at = followed();
+
+    return at && `${changes(at)}/${at.bot}`;
   });
