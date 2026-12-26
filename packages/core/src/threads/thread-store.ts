@@ -58,7 +58,10 @@ export interface Interface {
    * has them; none when no turn was queued, or none could take them.
    */
   readonly take: (threadId: ThreadId, turnId: TurnId) => Effect.Effect<Option.Option<TurnId>>;
-  /** Moves a turn by `event`, only from the status it is in when the write lands. Answers the moved turn. */
+  /**
+   * Moves a turn by `event`, only from the status it is in when the write lands. Answers the moved turn; one tried
+   * again keeps nothing of how it failed.
+   */
   readonly advance: (
     turnId: TurnId,
     event: Event,
