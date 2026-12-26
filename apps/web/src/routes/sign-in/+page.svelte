@@ -75,7 +75,7 @@
         {:else if signIn === "none"}
           Where goodbots runs, in its folder, make a link and open it here:
         {:else if signIn === "unreachable"}
-          Your link is still here. Try again once goodbots answers.
+          Try again once it answers. If your link was used by then, make another.
         {:else}
           This browser will be able to read everything in goodbots, and approve for you.
         {/if}
