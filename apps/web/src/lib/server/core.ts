@@ -1,5 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { ActivityLog } from "@goodbots/core/activity-log";
+import { Devices } from "@goodbots/core/devices";
 import { Approvals } from "@goodbots/core/approvals";
 import { History } from "@goodbots/core/history";
 import { Memories } from "@goodbots/core/memories";
@@ -12,17 +13,20 @@ import { Toolbox } from "@goodbots/core/toolbox";
 import { ToolSource } from "@goodbots/core/tool-source";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { GitWorkspace } from "@goodbots/workspace/workspace";
-import { Config, Effect, Layer } from "effect";
+import { GOODBOTS_HTTP_ORIGIN } from "$app/env/private";
+import { Effect, Layer } from "effect";
+import { Digest } from "effect/crypto";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { McpConnections } from "@goodbots/mcp-client/connections";
 import { ProviderModels } from "@goodbots/models/provider-models";
 import { HttpSearch } from "@goodbots/web-http/http-search";
 import { HttpWeb } from "@goodbots/web-http/http-web";
 import { Secrets } from "./secrets.ts";
+import { SignInFolder } from "./sign-in-folder.ts";
 import { WorkspaceFolder } from "./workspace-folder.ts";
 
 const Database = SqliteDatabase.layerConfig({
-  filename: Config.String("GOODBOTS_DATABASE").pipe(Config.withDefault("data/goodbots.sqlite")),
+  filename: SignInFolder.database,
 });
 
 const Workspace = GitWorkspace.layerConfig({ folder: WorkspaceFolder.location });
@@ -45,11 +49,18 @@ const Sources = Layer.effect(
 /** The activity log from the database, alone: pages read it, and the stores stay behind core's services. */
 const Activity = Layer.effect(ActivityLog.Service, Effect.service(ActivityLog.Service));
 
+/** The devices signed in, and the address a link signs one in at, written once its folder is there. */
+const SignedInDevices = Devices.layer.pipe(
+  Layer.merge(SignInFolder.announced(GOODBOTS_HTTP_ORIGIN)),
+  Layer.provide(SignInFolder.links),
+);
+
 /** Every core service the web app calls, on SQLite, the workspace folder and the model. Each layer reads its own config. */
 export const layer = Threads.layer.pipe(
   Layer.provide(Steps.layer),
   Layer.provideMerge(Toolbox.layer),
   Layer.provideMerge(SignIns.layer),
+  Layer.provideMerge(SignedInDevices),
   Layer.provideMerge(Approvals.layer),
   Layer.provideMerge(Projects.layer),
   Layer.provideMerge(Memories.layer),
@@ -64,6 +75,7 @@ export const layer = Threads.layer.pipe(
     HttpSearch.layerConfig,
     HttpWeb.layer,
     layerWebCrypto,
+    Digest.layerWebCrypto,
   ]),
   // Merged, not only provided: `/mcp` reads its token from it, outside these layers.
   Layer.provideMerge(Secrets.layer),
