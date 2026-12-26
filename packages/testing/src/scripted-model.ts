@@ -185,6 +185,8 @@ export const layer = (
       const models = Models.Service.of({
         isSetUp: () => Effect.succeed(true),
         chain: (names) => Array.map(names, layer),
+        withKey: layer,
+        ownServer: Effect.succeedNone,
         window: (names) => Effect.as(Ref.update(sized, Array.append(names)), window),
       });
 

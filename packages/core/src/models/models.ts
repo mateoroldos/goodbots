@@ -1,5 +1,5 @@
 import type { ModelNotFound } from "@goodbots/domain/agent";
-import type { Array, Effect, Layer } from "effect";
+import type { Array, Effect, Layer, Option, Redacted } from "effect";
 import { Context } from "effect";
 import type { LanguageModel } from "effect/ai";
 
@@ -10,11 +10,20 @@ export interface Interface {
     models: Array.NonEmptyReadonlyArray<string>,
   ) => Array.NonEmptyReadonlyArray<Layer.Layer<LanguageModel.LanguageModel, ModelNotFound>>;
 
+  /** `model`, asked with `key` in place of the one goodbots has for its provider. */
+  readonly withKey: (
+    model: string,
+    key: Redacted.Redacted,
+  ) => Layer.Layer<LanguageModel.LanguageModel, ModelNotFound>;
+
   /**
    * The most tokens a prompt can hold for whichever model in `chain(models)` answers: the smallest of their context
    * windows. A model whose provider doesn't say counts as the adapter assumes.
    */
   readonly window: (models: Array.NonEmptyReadonlyArray<string>) => Effect.Effect<number>;
+
+  /** The host that answers as `openai`, and gets its key, when it isn't OpenAI's own. */
+  readonly ownServer: Effect.Effect<Option.Option<string>>;
 
   /** Whether goodbots has what the model's provider asks for: a key or a sign-in, right or wrong. Asks no provider. */
   readonly isSetUp: (model: string) => Effect.Effect<boolean>;
