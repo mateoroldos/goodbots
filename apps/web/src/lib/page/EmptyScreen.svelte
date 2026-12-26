@@ -7,7 +7,7 @@
     /** What goes here, in a sentence. */
     children: Snippet;
     /** The one button, where nothing comes until you start it. */
-    action?: Snippet;
+    action?: Snippet | undefined;
   }
 
   let { isAlone = true, children, action }: Props = $props();

@@ -1,5 +1,6 @@
 <script lang="ts">
   import "../app.css";
+  import { page } from "$app/state";
   import AppFrame from "#lib/sidebar/AppFrame.svelte";
   import christmasMark from "@goodbots/ui/brand/mark-christmas.svg?url&no-inline";
   import christmas from "@goodbots/ui/brand/christmas.js?raw";
@@ -14,4 +15,9 @@
 <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own files -->
 <svelte:head>{@html tabIcon}</svelte:head>
 
-<AppFrame>{@render children()}</AppFrame>
+<!-- The tab a service sends you back to says one thing and closes: no way around the app, and nothing read for it. -->
+{#if page.route.id === "/connections/callback"}
+  {@render children()}
+{:else}
+  <AppFrame>{@render children()}</AppFrame>
+{/if}

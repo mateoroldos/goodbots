@@ -1,7 +1,7 @@
 import { LineSecretName, SignsIn } from "@goodbots/domain/connection";
 import { Option } from "effect";
 import { expect, it } from "vitest";
-import { reachOf } from "./known-services.ts";
+import { reachOf, titleAt } from "./known-services.ts";
 
 const elsewhere = "https://evil.example/mcp";
 
@@ -41,4 +41,11 @@ it.each([
   const reached = Option.map(reachOf(written), ({ url, signsIn }) => ({ url, signsIn }));
 
   expect(Option.getOrUndefined(reached)).toEqual(reach);
+});
+
+it.each([
+  ["a service of the list as it calls itself", "https://mcp.linear.app/other", "Linear"],
+  ["no other, whatever its address says", "https://mcp.linear.app.evil.example/mcp", undefined],
+])("names %s", (_, url, title) => {
+  expect(Option.getOrUndefined(titleAt(url))).toBe(title);
 });
