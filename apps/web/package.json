@@ -15,7 +15,7 @@
     "prepare": "svelte-kit sync || echo ''",
     "login:chatgpt": "mkdir -p ../../data && GOODBOTS_CHATGPT_AUTH=${GOODBOTS_CHATGPT_AUTH:-../../data/chatgpt.json} bun scripts/login-chatgpt.ts",
     "start:offline": "bun scripts/offline.ts",
-    "start": "mkdir -p ../../data && GOODBOTS_WORKSPACE=${GOODBOTS_WORKSPACE:-../../data/workspace} GOODBOTS_DATABASE=${GOODBOTS_DATABASE:-../../data/goodbots.sqlite} GOODBOTS_CHATGPT_AUTH=${GOODBOTS_CHATGPT_AUTH:-../../data/chatgpt.json} GOODBOTS_SECRETS=${GOODBOTS_SECRETS:-../../data/secrets} GOODBOTS_HTTP_ORIGIN=${GOODBOTS_HTTP_ORIGIN:-http://127.0.0.1:4321} GOODBOTS_HTTP_SHUTDOWN_TIMEOUT=${GOODBOTS_HTTP_SHUTDOWN_TIMEOUT:-3} GOODBOTS_HTTP_CONNECTION_IDLE_TIMEOUT=${GOODBOTS_HTTP_CONNECTION_IDLE_TIMEOUT:-255} bun ./build",
+    "start": "mkdir -p ../../data && GOODBOTS_WORKSPACE=${GOODBOTS_WORKSPACE:-../../data/workspace} GOODBOTS_DATABASE=${GOODBOTS_DATABASE:-../../data/goodbots.sqlite} GOODBOTS_CHATGPT_AUTH=${GOODBOTS_CHATGPT_AUTH:-../../data/chatgpt.json} GOODBOTS_SECRETS=${GOODBOTS_SECRETS:-../../data/secrets} GOODBOTS_HTTP_ORIGIN=${GOODBOTS_HTTP_ORIGIN:-http://127.0.0.1:${GOODBOTS_HTTP_PORT:-4321}} GOODBOTS_HTTP_SHUTDOWN_TIMEOUT=${GOODBOTS_HTTP_SHUTDOWN_TIMEOUT:-3} GOODBOTS_HTTP_CONNECTION_IDLE_TIMEOUT=${GOODBOTS_HTTP_CONNECTION_IDLE_TIMEOUT:-255} bun ./build",
     "test": "bun --bun vitest run"
   },
   "dependencies": {
