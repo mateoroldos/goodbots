@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 const you = 7;
 
@@ -30,7 +30,7 @@ export interface Written {
 }
 
 /** What Telegram does wrong. */
-export type Fault =
+type Fault =
   /** Another program reads the bot's messages. */
   | "shared"
   /** You stopped the bot in Telegram. */
@@ -64,6 +64,8 @@ const faults: Record<Fault, () => Response> = {
   down: () => refused(502, "Bad Gateway"),
 };
 
+const asFault = Schema.decodeUnknownOption(Schema.Literals(["shared", "blocked", "down"]));
+
 /** Which methods a fault hits. */
 const isHit = (fault: Fault, method: string) =>
   fault === "down" ||
@@ -72,7 +74,9 @@ const isHit = (fault: Fault, method: string) =>
 
 /**
  * Telegram on this machine, with one bot and your chat with it, for tests and `dev:offline`. Write and press there
- * with what it returns, or from a terminal: `curl -d "Hello" <url>/chat`, `curl -X POST <url>/chat/101/Run`.
+ * with what it returns, or from a terminal: `curl -d "Hello" <url>/chat`, `curl -X POST <url>/chat/101/Run` with
+ * the button's own words,
+ * and `curl <url>/fault/shared` to have it go wrong, up to `curl <url>/fault/none`.
  */
 export const serve = (
   options: { readonly port?: number; readonly say?: (line: string) => void } = {},
@@ -207,6 +211,12 @@ export const serve = (
     idleTimeout: 0,
     fetch: async (request) => {
       const [, first = "", ...rest] = new URL(request.url).pathname.split("/");
+
+      if (first === "fault") {
+        state.fault = Option.getOrUndefined(asFault(rest[0]));
+
+        return new Response(`${state.fault ?? "none"}\n`);
+      }
 
       if (first === "chat") {
         return fromTerminal(request, rest);
