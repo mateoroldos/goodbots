@@ -8,8 +8,6 @@ You see what is waiting on you, what your agents are doing, and where each proje
 
 Pre-alpha. It runs on your machine: threads with your agents, projects, and approvals that outside agents such as Claude Code ask for over MCP. What it stores may still change.
 
-Its pages have no login, unlike MCP, which needs `GOODBOTS_API_TOKEN`: anyone who can reach its address can read your threads and approve as you. It listens on `127.0.0.1` only; if you set `GOODBOTS_HTTP_HOST` (and `GOODBOTS_HTTP_ORIGIN` to match) to reach it from elsewhere, put something in front that signs you in.
-
 Why it exists and what it will and won't be: [VISION.md](VISION.md).
 
 ## Run it
@@ -26,13 +24,23 @@ ANTHROPIC_API_KEY=sk-ant-... bun run dev
 
 `bun` comes from mise: activate mise in your shell, or put `mise exec --` before each `bun` command.
 
-Open <http://localhost:5173>, start a thread with Randal and write to it. Randal thinks with `anthropic/claude-opus-5-5` unless you name another model.
+Open <http://localhost:5173>. It asks you to [sign in](#sign-in): run `bun run open` in a second terminal. Then start a thread with Randal and write to it. Randal thinks with `anthropic/claude-opus-5-5` unless you name another model.
 
-- **Without a key:** `bun run dev:offline` builds goodbots and runs it against a stand-in model on your machine, with its files in a scratch folder. It prints its address and how to stop it. A message `call <Tool> {json}` makes the stand-in call that tool.
+- **Without a key:** `bun run dev:offline` builds goodbots and runs it against a stand-in model on your machine, with its files in a scratch folder. It prints its address, a link that signs you in, and how to stop it. A message `call <Tool> {json}` makes the stand-in call that tool.
 - **Your own agent:** create and edit one in the app, or write its file. An agent is a markdown file, `data/workspace/agents/<id>.md`: a `name` in its frontmatter, a `face` if you like, then its instructions. [`workspace.example/agents/randal.md`](workspace.example/agents/randal.md) is one. goodbots reads the file again on each turn.
 - **Another model:** set `model:` in `data/workspace/goodbots.yaml`, or in an agent's frontmatter, to `anthropic/<model>`, `openrouter/<model>`, `openai/<model>` or `chatgpt/<model>`. A list is tried in order when a provider fails. For a ChatGPT plan, run `bun run login:chatgpt` first.
 - **Thread titles:** a new thread is named by its agent's model, from your first message: one more small request per thread, to the same provider. Set `titleModel:` in `goodbots.yaml` to a cheaper model, or to `off` to keep the first message as the title.
 - **Tools from a service:** pick it on the Tools page, or name it under `connections:` in `data/workspace/goodbots.yaml`, such as `notes: { url: https://notes.example/mcp, token: NOTES_TOKEN }`, and [save the token](#environment) as `NOTES_TOKEN`. It has to speak MCP. Your agents have its tools from their next turn. One that signs you in itself needs no token: sign in on the Tools page. Google's want an app of your own: `gmail: { url: https://gmailmcp.googleapis.com/mcp/v1self, client: { id: 123.apps.googleusercontent.com, secret: GOOGLE_CLIENT_SECRET } }`, with the secret saved the same way.
+
+## Sign in
+
+`bun run open`, where goodbots runs, prints a link that signs one browser in. It works once, for 10 minutes; for your phone, scan the code under it. There is no password to choose or to lose: whoever can run commands there can make another link. A browser stays signed in until 30 days pass without you, or 90 in all.
+
+To open goodbots from another device, give it an `https://` address: goodbots refuses to start on plain `http://`, except on the computer it runs on. With [Tailscale](https://tailscale.com), `tailscale serve --bg 4321` gives the built server one; start it with `GOODBOTS_HTTP_ORIGIN` set to that address, such as `https://<computer>.<tailnet>.ts.net`.
+
+- **Another proxy** works too, if it passes the `Host` header on as it came. goodbots keeps listening on `127.0.0.1` behind it.
+- **A name of its own:** a browser sends the cookie that signs you in to every port of a host, so share the name only with what you trust.
+- **Agents you don't run here** come in at `/mcp`, with `GOODBOTS_API_TOKEN` and never your sign-in.
 
 ## Your own tools
 
@@ -99,7 +107,7 @@ sh -c 'umask 077; mkdir -p data/secrets; rm -f data/secrets/ANTHROPIC_API_KEY; c
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL`                                | `openai/` models; the URL points at any server that speaks OpenAI's API                                                                                                                                                                                   |
 | `EXA_API_KEY`, `BRAVE_API_KEY`, `SEARXNG_URL`                      | Web search, with the first one set, in that order. With none set, agents search with Exa's free search, which needs no key and answers a limited number of searches a day. To turn search off, write `WebSearch: never` under `rules:` in `goodbots.yaml` |
 | `GOODBOTS_API_TOKEN`                                               | The bearer token `/mcp` asks for                                                                                                                                                                                                                          |
-| `GOODBOTS_HTTP_HOST`, `GOODBOTS_HTTP_PORT`, `GOODBOTS_HTTP_ORIGIN` | Where the built server listens, and the address you open it at                                                                                                                                                                                            |
+| `GOODBOTS_HTTP_HOST`, `GOODBOTS_HTTP_PORT`, `GOODBOTS_HTTP_ORIGIN` | Where the built server listens, and the address you [open it at](#sign-in)                                                                                                                                                                                |
 | `GOODBOTS_WORKSPACE`, `GOODBOTS_DATABASE`, `GOODBOTS_CHATGPT_AUTH` | Where the workspace, the database and the ChatGPT sign-in live: in `data/`, unless set                                                                                                                                                                    |
 | `GOODBOTS_SECRETS`                                                 | The folder of the keys saved as files: `data/secrets` unless set                                                                                                                                                                                          |
 | `GOODBOTS_CONTEXT_WINDOW`                                          | The window, in tokens, assumed for a model goodbots doesn't know: 128000 unless set                                                                                                                                                                       |

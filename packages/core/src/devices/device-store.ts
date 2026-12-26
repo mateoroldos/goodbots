@@ -9,6 +9,8 @@ export interface Interface {
   readonly add: (device: Device, tokenHash: string, by: Attribution) => Effect.Effect<void>;
   /** The device whose token has this hash, whether or not it still is signed in. */
   readonly byTokenHash: (tokenHash: string) => Effect.Effect<Option.Option<Device>>;
+  /** The device with this id, whether or not it still is signed in. */
+  readonly byId: (deviceId: DeviceId) => Effect.Effect<Option.Option<Device>>;
   /** Marks a device used at `at`. Answers whether it is there: one signed out meanwhile never comes back. */
   readonly use: (deviceId: DeviceId, at: DateTime.Utc) => Effect.Effect<boolean>;
   /** Deletes a device, with its activity. One that isn't there records nothing. */

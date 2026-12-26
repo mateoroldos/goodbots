@@ -1,5 +1,6 @@
 import { error } from "@sveltejs/kit";
 import { getRequestEvent } from "$app/server";
+import { Devices } from "@goodbots/core/devices";
 import type { Layer } from "effect";
 import { Cause, Effect, Exit, ManagedRuntime, Result, Schedule, Semaphore, Stream } from "effect";
 import { Core } from "./core.ts";
@@ -157,29 +158,49 @@ const replaced = (runtime: Runtime, signal: AbortSignal) =>
     }).pipe(Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("250 millis") })),
   );
 
+const signedOut = (): never => error(401, "This browser isn't signed in.");
+
 /**
  * Yields a core stream's values to a `query.live` for as long as its request lasts. `failed` turns an expected
  * error into a thrown `error(status, message)`, which ends the live query for good.
  * The stream stops when the request ends, so a closed tab leaves nothing running: Kit can't interrupt a pending
  * read, and leaves cleanup to the request's signal. It also stops when its runtime starts to stop; after a dev
- * reload it starts again on the new runtime, and each value is a fresh read, so nothing is lost.
+ * reload it starts again on the new runtime, and each value is a fresh read, so nothing is lost. Once the device is
+ * signed out it ends as the error 401: a page left open would otherwise go on showing what changes.
  */
 // oxlint-disable-next-line effecttsgo/async-function -- Kit's query.live takes an async iterable, and this follows a dev reload onto the next runtime, which one Effect runtime can't do.
 export async function* live<A, E>(
   stream: Stream.Stream<A, E, Services>,
   failed: (error: E) => never,
 ): AsyncGenerator<A> {
-  const { signal } = getRequestEvent().request;
+  const { request, locals } = getRequestEvent();
+  const { signal } = request;
+  const { device } = locals;
+
+  if (device === undefined) {
+    return signedOut();
+  }
 
   while (!signal.aborted) {
     const runtime = current();
     const stopping = globalThis.goodbotsStopping?.signal ?? AbortSignal.abort();
+    let isSignedOut = false;
+
+    const signOut = Devices.Service.use((devices) => devices.ended(device.id)).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          isSignedOut = true;
+        }),
+      ),
+    );
 
     // Expected errors travel as values, so only a defect throws.
     const values = await runtime.runPromise(
       Stream.toAsyncIterableEffect(
         Stream.result(stream).pipe(
-          Stream.interruptWhen(aborted(AbortSignal.any([signal, stopping]))),
+          Stream.interruptWhen(
+            Effect.raceFirst(aborted(AbortSignal.any([signal, stopping])), signOut),
+          ),
         ),
       ),
     );
@@ -197,6 +218,10 @@ export async function* live<A, E>(
       if (!stopping.aborted) {
         throw error_;
       }
+    }
+
+    if (isSignedOut) {
+      signedOut();
     }
 
     // Ended by the request, or on its own: done. Ended by its runtime stopping: follow the next one.
