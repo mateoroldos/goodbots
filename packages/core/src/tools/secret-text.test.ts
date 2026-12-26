@@ -24,6 +24,25 @@ it("replaces a secret whose characters JSON escapes", () => {
   );
 });
 
+it("replaces a secret in JSON that JSON holds as text", () => {
+  const quoted = { KEY: Redacted.make('sk-"placeholder"') };
+  const body = JSON.stringify({ key: Redacted.value(quoted.KEY) });
+
+  assert.strictEqual(
+    SecretText.hidden(JSON.stringify({ body }), quoted, whole),
+    String.raw`{"body":"{\"key\":\"[KEY]\"}"}`,
+  );
+});
+
+it("replaces a secret said without the line break its variable ends in", () => {
+  const ending = { KEY: Redacted.make("sk-placeholder-not-a-key\n"), PIN: Redacted.make("abc\n") };
+
+  assert.strictEqual(
+    SecretText.hidden("Used sk-placeholder-not-a-key, by abc.", ending, whole),
+    "Used [KEY], by abc.",
+  );
+});
+
 it("leaves a value under four characters, which is in too many words", () => {
   assert.strictEqual(SecretText.hidden("Order 12345", secrets, whole), "Order 12345");
 });

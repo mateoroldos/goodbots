@@ -15,10 +15,11 @@ const quoted = (text: string) =>
 
 /**
  * The command that saves the secret `name` as a file in `folder`, an absolute path, that only you can read. It waits
- * for the value: paste it, then press Enter and Ctrl D.
+ * for the value: paste it, then press Enter and Ctrl D. It takes away what was there first, as a file keeps who can read
+ * it, and a link can lead to one others read.
  */
 export const saveCommand = (folder: string, name: SecretName) =>
-  `sh -c 'umask 077; mkdir -p "$1"; cat > "$1/$2"' sh ${quoted(folder)} ${name}`;
+  `sh -c 'umask 077; mkdir -p "$1"; rm -f "$1/$2"; cat > "$1/$2"' sh ${quoted(folder)} ${name}`;
 
 const reservedKeys = new Set([
   "ANTHROPIC_API_KEY",

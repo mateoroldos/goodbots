@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  copyFileSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, it, onTestFinished } from "@effect/vitest";
@@ -20,3 +29,23 @@ it("saves what is pasted, for you alone, in a folder of any name", () => {
   assert.strictEqual(statSync(file).mode & 0o777, 0o600);
   assert.strictEqual(statSync(folder).mode & 0o777, 0o700);
 });
+
+it.each(["a file others can read", "a link to one"])(
+  "saves over %s as a file of your own",
+  (was) => {
+    const folder = mkdtempSync(join(tmpdir(), "secret-"));
+    const file = join(folder, "STRIPE_KEY");
+    const others = join(folder, "others");
+
+    onTestFinished(() => rmSync(folder, { recursive: true }));
+    writeFileSync(others, "theirs", { mode: 0o644 });
+    (was === "a link to one" ? symlinkSync : copyFileSync)(others, file);
+    execFileSync("sh", ["-c", saveCommand(folder, SecretName.make("STRIPE_KEY"))], {
+      input: "new",
+    });
+
+    assert.strictEqual(readFileSync(file, "utf8"), "new");
+    assert.strictEqual(lstatSync(file).mode & 0o777, 0o600);
+    assert.strictEqual(readFileSync(others, "utf8"), "theirs");
+  },
+);

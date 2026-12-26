@@ -12,18 +12,23 @@ interface Form {
   readonly name: string;
 }
 
+/** `text` as JSON writes it, without the quotes around it. */
+const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
+
 /** The longest first, as one value can begin another. */
 const formsOf = (secrets: Secrets): ReadonlyArray<Form> =>
   Array.sortWith(
     Array.flatMap(Record.toEntries(secrets), ([name, secret]) => {
-      const value = Redacted.value(secret);
+      // Few programs say the line break a variable can end in, and what stands before it is in both.
+      const value = Redacted.value(secret).replace(/[\r\n]+$/, "");
 
       return value.length < shortest
         ? []
         : [
             { text: value, name },
             { text: encodeURIComponent(value), name },
-            { text: JSON.stringify(value).slice(1, -1), name },
+            { text: inJson(value), name },
+            { text: inJson(inJson(value)), name },
           ];
     }),
     ({ text }) => text.length,
@@ -52,8 +57,8 @@ const endOf = (text: string, forms: Array.NonEmptyReadonlyArray<Form>, any: RegE
 
 /**
  * `text` with each secret's value replaced by its name, `[STRIPE_KEY]`: as it is, as an address writes it and as JSON
- * does. For what a program that was given `secrets` says, before it is stored, logged or shown. When `isCut`, the text went on, so an
- * end that begins a value is dropped too.
+ * does, also inside a text that JSON holds. For what a program that was given `secrets` says, before it is stored,
+ * logged or shown. When `isCut`, the text went on, so an end that begins a value is dropped too.
  *
  * It catches a program that repeats a secret, not one that hides it: a value split, shortened, hashed or encoded
  * another way stays, and so does one under four characters.
