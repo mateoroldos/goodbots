@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { page } from "$app/state";
-  import { Button } from "@goodbots/ui/ui/button";
   import { activity } from "#lib/activity/activity.remote.ts";
   import ActivityLine from "#lib/activity/ActivityLine.svelte";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
@@ -9,6 +8,7 @@
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import { showMore } from "#lib/page/show-more.ts";
   import { clock } from "#lib/time/clock.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   /** Whether it lists only what agents went ahead with without asking you. */
   let { unasked = false }: { unasked?: boolean } = $props();
@@ -35,10 +35,6 @@
   let hasFailed = $state(false);
 
   async function showEarlier() {
-    if (isReading) {
-      return;
-    }
-
     isReading = true;
     hasFailed = false;
 
@@ -80,12 +76,12 @@
 
 {#if shown.hasMore}
   <div class="grid justify-items-start gap-2">
-    <Button
+    <WorkButton
       variant="ghost"
       size="sm"
-      class="-ml-2.5 text-muted-foreground aria-disabled:opacity-50 max-sm:h-11"
-      aria-disabled={isReading}
-      onclick={showEarlier}>Show earlier</Button
+      class="-ml-2.5 text-muted-foreground max-sm:h-11"
+      isWorking={isReading}
+      onclick={showEarlier}>Show earlier</WorkButton
     >
     {#if hasFailed}
       <p role="alert" class="text-sm text-destructive">

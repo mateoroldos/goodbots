@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { Button } from "@goodbots/ui/ui/button";
   import { versionDiff } from "#lib/agents/agents.remote.ts";
   import VersionDiff from "#lib/agents/VersionDiff.svelte";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
     agentId: string;
@@ -84,13 +84,13 @@
       <VersionDiff {agentId} versionId={version.id} />
       <div class="mt-3 flex flex-wrap items-center gap-3">
         {#if !isInUse}
-          <Button
+          <WorkButton
             variant="outline"
             size="sm"
-            class="aria-disabled:opacity-50 max-sm:h-11"
-            aria-disabled={restoring !== undefined}
-            onclick={onrestore}
-            >{restoring === version.id ? "Restoring…" : "Restore this version"}</Button
+            class="max-sm:h-11"
+            isWorking={restoring === version.id}
+            isBlocked={restoring !== undefined}
+            onclick={onrestore}>Restore this version</WorkButton
           >
         {/if}
         {#if said}

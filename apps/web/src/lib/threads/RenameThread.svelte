@@ -4,6 +4,7 @@
   import { Input } from "@goodbots/ui/ui/input";
   import { attempt } from "#lib/attempt.ts";
   import { renameThread } from "#lib/threads/threads.remote.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
     threadId: string;
@@ -45,7 +46,9 @@
       }
     }}
   />
-  <Button type="submit" size="sm" class="max-md:h-11" disabled={form.pending > 0}>Save</Button>
+  <WorkButton type="submit" size="sm" class="max-md:h-11" isWorking={form.pending > 0}
+    >Save</WorkButton
+  >
   <Button type="button" size="sm" variant="ghost" class="max-md:h-11" onclick={onclose}
     >Cancel</Button
   >

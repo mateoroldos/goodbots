@@ -60,7 +60,7 @@
   <div bind:this={card} class="rounded-xl border bg-background p-4 shadow-xs max-md:p-4.5">
     <ApprovalCard
       {approval}
-      standing={isOpen ? standing : { kind: "deciding" }}
+      standing={isOpen ? standing : { kind: "deciding", decision: undefined }}
       {ondecide}
       inThread={{ isFirst, place }}
     />

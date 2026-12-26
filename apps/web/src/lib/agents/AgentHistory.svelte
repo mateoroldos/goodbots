@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { Button } from "@goodbots/ui/ui/button";
   import { settled, untrack } from "svelte";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { agentVersions, listAgents, restoreVersion } from "#lib/agents/agents.remote.ts";
   import AgentVersion from "#lib/agents/AgentVersion.svelte";
   import { attempt } from "#lib/attempt.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   let { agentId }: { agentId: string } = $props();
 
@@ -47,7 +47,7 @@
   async function showOlder() {
     const last = shown.versions.at(-1)?.id;
 
-    if (isReading || last === undefined) {
+    if (last === undefined) {
       return;
     }
 
@@ -79,10 +79,6 @@
   let said = $state<{ versionId: string; text: string; failed: boolean }>();
 
   async function restore(versionId: string) {
-    if (restoring !== undefined) {
-      return;
-    }
-
     restoring = versionId;
     said = undefined;
 
@@ -120,11 +116,11 @@
     </p>
   {/if}
   {#if shown.hasMore}
-    <Button
+    <WorkButton
       variant="outline"
-      class="mt-5 ml-6 aria-disabled:opacity-50 max-sm:h-11"
-      aria-disabled={isReading}
-      onclick={showOlder}>Older versions</Button
+      class="mt-5 ml-6 max-sm:h-11"
+      isWorking={isReading}
+      onclick={showOlder}>Older versions</WorkButton
     >
   {/if}
 {/if}
