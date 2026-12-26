@@ -2,10 +2,12 @@ import { resolve } from "$app/paths";
 import { command, form, getRequestEvent, query } from "$app/server";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Agents } from "@goodbots/core/agents";
+import { ChannelBot } from "@goodbots/core/channel-bot";
 import { Connections } from "@goodbots/core/connections";
 import { ModelCheck } from "@goodbots/core/model-check";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
+import { BotState } from "@goodbots/domain/channel";
 import { FirstMessage, MessageId } from "@goodbots/domain/message";
 import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { ThreadId } from "@goodbots/domain/thread";
@@ -120,7 +122,7 @@ export const callDetail = query(
 /**
  * What changed in this run of goodbots, kept current while a page is open: every thread's revision, the reply each
  * agent is writing with what it does meanwhile, the threads whose agent is at work, how many changes with activity were
- * written, the agents' files that are broken, and how many times goodbots tried a connection. It takes no argument, so a
+ * written, the agents' files that are broken, how many times goodbots tried a connection, and how its bot in Telegram stands. It takes no argument, so a
  * tab holds one connection for it, opened by the layout: Kit closes a live query's connection only once the browser
  * collects it, and the browser allows six per address. Sent at most every 100ms.
  */
@@ -131,18 +133,20 @@ export const followInstall = query.live(() =>
       const log = yield* ActivityLog.Service;
       const agents = yield* Agents.Service;
       const connections = yield* Connections.Service;
+      const bot = yield* ChannelBot.Service;
 
       return Stream.zipLatestAll(
         threads.follow,
         log.follow,
         agents.followBroken,
         connections.follow,
+        bot.follow,
       );
     }).pipe(
       Stream.unwrap,
       Stream.buffer({ capacity: 1, strategy: "sliding" }),
       Stream.throttle({ cost: () => 1, units: 1, duration: "100 millis" }),
-      Stream.map(([{ run, revisions, drafts, working }, activity, broken, tries]) => ({
+      Stream.map(([{ run, revisions, drafts, working }, activity, broken, tries, bot]) => ({
         run,
         revisions: Object.fromEntries(revisions),
         // The first call running names what the agent does.
@@ -163,6 +167,12 @@ export const followInstall = query.live(() =>
         activity,
         broken,
         tries,
+        bot: BotState.match(bot, {
+          Off: () => "off",
+          Connecting: () => "connecting",
+          Connected: ({ bot }) => `connected as ${bot.username}`,
+          Failing: ({ why }) => why,
+        }),
       })),
     ),
     absurd,
