@@ -12,6 +12,17 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     {
+      name: "goodbots:sign-in-hint",
+      configureServer(server) {
+        const printUrls = server.printUrls.bind(server);
+
+        server.printUrls = () => {
+          printUrls();
+          server.config.logger.info("  ➜  To sign in, in another terminal: bun run open");
+        };
+      },
+    },
+    {
       // A worker runs from a file of its own, which the server build wouldn't otherwise make: `@goodbots/web-http`
       // converts pages in one, and looks for it beside the built code.
       name: "goodbots:conversion-worker",
