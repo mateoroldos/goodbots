@@ -5,7 +5,6 @@
   import { beforeNavigate } from "$app/navigation";
   import type { AgentDraft } from "@goodbots/domain/agent";
   import { Face } from "@goodbots/domain/face";
-  import { Button } from "@goodbots/ui/ui/button";
   import { Input } from "@goodbots/ui/ui/input";
   import { Label } from "@goodbots/ui/ui/label";
   import { Textarea } from "@goodbots/ui/ui/textarea";
@@ -13,6 +12,7 @@
   import FaceMaker from "#lib/agents/FaceMaker.svelte";
   import { isChanged } from "#lib/agents/is-changed.ts";
   import { attempt } from "#lib/attempt.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
     /** The form that sends it. */
@@ -138,16 +138,8 @@
 
   <div class="grid grid-cols-1 gap-2 sm:col-span-2">
     <div class="flex items-center gap-3.5 max-sm:grid max-sm:grid-cols-1">
-      <!-- It waits with `aria-disabled`: `disabled` would drop the focus a failed send needs to try again. -->
-      <Button
-        type="submit"
-        class="min-w-0 shrink aria-disabled:opacity-50 max-sm:h-12"
-        aria-disabled={isSending}
-        onclick={(event) => {
-          if (isSending) {
-            event.preventDefault();
-          }
-        }}><span class="truncate">{submit(name)}</span></Button
+      <WorkButton type="submit" class="min-w-0 shrink max-sm:h-12" isWorking={isSending}
+        ><span class="truncate">{submit(name)}</span></WorkButton
       >
       {@render beside()}
     </div>

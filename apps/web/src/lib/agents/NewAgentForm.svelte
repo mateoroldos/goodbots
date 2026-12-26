@@ -17,12 +17,7 @@
   };
 </script>
 
-<AgentForm
-  {form}
-  {start}
-  submit={(name) => `${form.pending > 0 ? "Creating" : "Create"} ${name || "agent"}`}
-  again="Create it again"
->
+<AgentForm {form} {start} submit={(name) => `Create ${name || "agent"}`} again="Create it again">
   {#snippet beside()}
     <span class="shrink-0 text-xs text-muted-foreground">You can change all of this later.</span>
   {/snippet}

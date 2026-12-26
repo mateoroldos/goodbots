@@ -9,11 +9,14 @@
     isWorking?: boolean;
     /** Whether it waits for something else that is. */
     isBlocked?: boolean;
+    /** Whether words beside it say that it works. */
+    isSaid?: boolean;
   };
 
   let {
     isWorking = false,
     isBlocked = false,
+    isSaid = false,
     ref = $bindable(null),
     class: className,
     children,
@@ -41,7 +44,7 @@
 >
   <span
     class={[
-      "inline-flex items-center gap-[inherit]",
+      "inline-flex max-w-full min-w-0 items-center gap-[inherit]",
       isSlow.current ? "opacity-0" : isBusy && "opacity-50",
     ]}
   >
@@ -49,4 +52,4 @@
   </span>
   {#if isSlow.current}<Working class="absolute inset-0 m-auto" />{/if}
 </Button>
-<span role="status" class="sr-only">{isSlow.current ? "Working" : ""}</span>
+<span role="status" class="sr-only">{isSlow.current && !isSaid ? "Working" : ""}</span>

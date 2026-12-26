@@ -2,7 +2,7 @@ import { assert, it } from "vitest";
 import type { Progress } from "./standing.ts";
 import { failureOf, isUndecided, placeUnder, standingOf } from "./standing.ts";
 
-const deciding: Progress = { kind: "deciding" };
+const deciding: Progress = { kind: "deciding", decision: "approved" };
 const approved: Progress = { kind: "decided", decision: "approved" };
 const failed: Progress = { kind: "failed", message: "Couldn't reach goodbots." };
 

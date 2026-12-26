@@ -1,6 +1,6 @@
 /** How far your own decision on an approval is. */
 export type Progress =
-  | { readonly kind: "deciding" }
+  | { readonly kind: "deciding"; readonly decision: "approved" | "denied" }
   | { readonly kind: "decided"; readonly decision: "approved" | "denied" }
   | { readonly kind: "failed"; readonly message: string };
 
@@ -8,7 +8,8 @@ export type Progress =
 export type Standing =
   /** You can decide it. `failure` says why your last decision didn't go through. */
   | { readonly kind: "open"; readonly failure: string | undefined }
-  | { readonly kind: "deciding" }
+  /** On its way, or `undefined` when only its card is about to go. */
+  | { readonly kind: "deciding"; readonly decision: "approved" | "denied" | undefined }
   | { readonly kind: "decided"; readonly decision: "approved" | "denied" }
   /** Decided, but not by the decision you made here, if you made one. */
   | { readonly kind: "gone"; readonly hasFailed: boolean };
