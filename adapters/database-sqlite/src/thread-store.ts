@@ -21,7 +21,7 @@ import { Array, DateTime, Effect, Equal, Layer, Option, Schema, Struct } from "e
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
-import { message, thread, turn } from "./schema.ts";
+import { channelTold, message, thread, turn } from "./schema.ts";
 
 const threadToRow = Schema.encodeEffect(Thread);
 
@@ -400,6 +400,14 @@ export const layer = Layer.effect(
 
             if (!Array.isReadonlyArrayNonEmpty(updated)) {
               return yield* conflict;
+            }
+
+            // A channel told that it failed is owed how it ends now.
+            if (Event.guards.TryAgain(event)) {
+              yield* database
+                .delete(channelTold)
+                .where(eq(channelTold.topic, turnId))
+                .pipe(Effect.orDie);
             }
 
             return moved;
