@@ -5,21 +5,18 @@ import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import { Actor } from "@goodbots/domain/activity";
-import type { Agent } from "@goodbots/domain/agent";
 import type { Approval } from "@goodbots/domain/approval";
 import { ApprovalId, Decision, Requester } from "@goodbots/domain/approval";
 import { error } from "@sveltejs/kit";
-import type { Project } from "@goodbots/domain/project";
 import type { Thread } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Option, Schema, Struct } from "effect";
-import { agentName } from "#lib/agents/agent-name.ts";
+import type { Known } from "#lib/approvals/approval-words.ts";
+import { approvalWords } from "#lib/approvals/approval-words.ts";
 import type { CallView } from "#lib/tools/call-view.ts";
-import { callView, forgets } from "#lib/tools/call-view.ts";
 import type { RowView } from "#lib/approvals/row-view.ts";
 import { rowView } from "#lib/approvals/row-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { exact, readable } from "#lib/text/agent-text.ts";
-import { whyAsked } from "#lib/tools/why-asked.ts";
 
 /** One approval waiting on you, as the page shows it. */
 export interface WaitingApproval {
@@ -49,51 +46,13 @@ export interface WaitingApproval {
 /** Indented, for reading. Params arrived as JSON, so they encode back; a failure is a defect. */
 const encodeCall = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
 
-/** The memory a Forget names, while its thread can still read it. */
-const memoryOf = (memories: Memories.Interface, approval: Approval) =>
-  Option.match(forgets(approval), {
-    onNone: () => Effect.succeedNone,
-    onSome: (memoryId) =>
-      Effect.map(memories.readableIn(approval.projectId), (all) =>
-        Array.findFirst(all, ({ id }) => id === memoryId),
-      ),
-  });
-
-const waitingOf = (
-  agents: ReadonlyArray<Agent>,
-  memories: Memories.Interface,
-  threads: ReadonlyArray<Thread>,
-  projects: ReadonlyArray<Project>,
-  approval: Approval,
-) =>
+const waitingOf = (approval: Approval, threads: ReadonlyArray<Thread>, known: Known) =>
   Effect.all([
     encodeCall(Struct.pick(approval.call, ["name", "params"])).pipe(Effect.orDie),
-    memoryOf(memories, approval),
+    approvalWords(approval, known),
   ]).pipe(
-    Effect.map(([exactCall, memory]): WaitingApproval => {
-      const who = Requester.match(approval.requester, {
-        Agent: ({ agentId }) => agentName(agents, agentId),
-        Outside: ({ client }) => readable(client),
-      });
-
-      const asked = {
-        call: approval.call,
-        isOutside: Requester.guards.Outside(approval.requester),
-        ruledBy: approval.ruledBy,
-        readOutside: approval.readOutside,
-      };
-
-      const around = {
-        project: projects.find(({ id }) => id === approval.projectId),
-        memory: Option.getOrUndefined(memory),
-      };
-
-      const call = callView(asked, around);
-
-      const project = around.project && {
-        id: around.project.id,
-        title: readable(around.project.title),
-      };
+    Effect.map(([exactCall, { who, asked, call, project: its, reason, why }]): WaitingApproval => {
+      const project = its && { id: its.id, title: readable(its.title) };
 
       return {
         id: approval.id,
@@ -114,8 +73,8 @@ const waitingOf = (
         }),
         project,
         exactCall: exact(exactCall),
-        reason: approval.reason && readable(approval.reason),
-        why: whyAsked(approval),
+        reason,
+        why,
         askedAt: DateTime.formatIso(approval.createdAt),
       };
     }),
@@ -135,7 +94,7 @@ export const waitingOnYou = query(() =>
       ]);
 
       return yield* Effect.forEach(pending, (approval) =>
-        waitingOf(agents, memories, threads, projects, approval),
+        waitingOf(approval, threads, { agents, projects, memories }),
       );
     }),
   ),
