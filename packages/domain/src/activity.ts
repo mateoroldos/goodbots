@@ -3,6 +3,8 @@ import { Option, Schema, Struct } from "effect";
 import { AgentId } from "./agent.ts";
 import type { Approval } from "./approval.ts";
 import { ApprovalId, Decision, Requester, ToolCall } from "./approval.ts";
+import type { LinkedChat } from "./channel.ts";
+import { ChannelId } from "./channel.ts";
 import { ConnectionChange, ConnectionId } from "./connection.ts";
 import type { Device } from "./device.ts";
 import { DeviceId, DeviceName } from "./device.ts";
@@ -77,6 +79,9 @@ export const Action = Schema.TaggedUnion({
   /** You added a passkey that signs you in, or removed it. */
   PasskeyAdded: { passkeyId: PasskeyId, name: DeviceName },
   PasskeyRemoved: { passkeyId: PasskeyId, name: DeviceName },
+  /** A chat in a channel linked to you, whom its service calls `name`: you talk to your agents and approve there. */
+  ChannelLinked: { channelId: ChannelId, name: Text },
+  ChannelUnlinked: { channelId: ChannelId },
   /** Names the memory and never what it says, as the four below: deleting one leaves its words nowhere. */
   MemoryRemembered: { memoryId: MemoryId },
   /** A memory given a new text. */
@@ -269,6 +274,24 @@ export const passkeyRemoved = ({ id, name }: Passkey, at: DateTime.Utc, by: Attr
     id: by.activityId,
     actor: by.actor,
     action: Action.cases.PasskeyRemoved.make({ passkeyId: id, name }),
+    createdAt: at,
+  });
+
+/** The entry for a chat you linked. */
+export const channelLinked = ({ channelId, name, createdAt }: LinkedChat, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.ChannelLinked.make({ channelId, name }),
+    createdAt,
+  });
+
+/** The entry for a channel that no longer hears you, at `at`. */
+export const channelUnlinked = (channelId: ChannelId, at: DateTime.Utc, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.ChannelUnlinked.make({ channelId }),
     createdAt: at,
   });
 
