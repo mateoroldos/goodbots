@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
-  import { Button } from "@goodbots/ui/ui/button";
   import { attempt } from "#lib/attempt.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
   import ProblemText from "#lib/tools/ProblemText.svelte";
   import { tryConnection } from "#lib/tools/tools.remote.ts";
 
@@ -12,8 +12,8 @@
     isTrying: boolean;
     /** Runs when you ask, for this to stay while goodbots tries. */
     onTry: () => void;
-    /** Runs when this goes from the page and takes the focus with it, as it does once the connection works. */
-    onGone: () => void;
+    /** Runs when this goes from the page after you asked, as it does once the connection works, with whether the focus went too. */
+    onGone: (hadFocus: boolean) => void;
   }
 
   let { connectionId, isTrying, onTry, onGone }: Props = $props();
@@ -24,12 +24,7 @@
 
   const isBusy = $derived(isAsking || isTrying);
 
-  /** `disabled` would drop the focus one that fails needs to try again. */
   async function start() {
-    if (isBusy) {
-      return;
-    }
-
     isAsking = true;
     hasAsked = true;
     onTry();
@@ -40,8 +35,8 @@
   onDestroy(async () => {
     await tick();
 
-    if (hasAsked && document.activeElement === document.body) {
-      onGone();
+    if (hasAsked) {
+      onGone(document.activeElement === document.body);
     }
   });
 </script>
@@ -51,11 +46,11 @@
     <ProblemText why={failure} fix={undefined} />
   </span>
 {/if}
-<Button
+<WorkButton
   variant="outline"
   size="sm"
-  class="aria-disabled:opacity-50 max-sm:h-11"
-  aria-label="{isBusy ? 'Trying' : 'Try'} {connectionId}{isBusy ? '' : ' again'}"
-  aria-disabled={isBusy}
-  onclick={start}>{isBusy ? "Trying…" : "Try again"}</Button
+  class="max-sm:h-11"
+  aria-label="Try {connectionId} again"
+  isWorking={isBusy}
+  onclick={start}>Try again</WorkButton
 >
