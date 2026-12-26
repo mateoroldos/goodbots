@@ -21,6 +21,7 @@ import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { McpConnections } from "@goodbots/mcp-client/connections";
 import { WebAuthn } from "@goodbots/passkeys/webauthn";
 import { ProviderModels } from "@goodbots/models/provider-models";
+import { SavedKeys } from "@goodbots/models/saved-keys";
 import { HttpSearch } from "@goodbots/web-http/http-search";
 import { HttpWeb } from "@goodbots/web-http/http-web";
 import { Secrets } from "./secrets.ts";
@@ -81,7 +82,10 @@ export const layer = Threads.layer.pipe(
     Digest.layerWebCrypto,
   ]),
   // Merged, not only provided: `/mcp` reads its token from it, outside these layers.
-  Layer.provideMerge(Secrets.layer),
+  // The keys' own layer stands beside it, as it has to tell the environment's from the files.
+  Layer.provideMerge(
+    Layer.merge(Secrets.layer, SavedKeys.layerConfig({ secrets: Secrets.folder })),
+  ),
   Layer.provide(BunServices.layer),
 );
 

@@ -16,6 +16,7 @@
     "./memory-tools": "./src/tools/memory-tools.ts",
     "./model-check": "./src/models/model-check.ts",
     "./models": "./src/models/models.ts",
+    "./provider-keys": "./src/models/provider-keys.ts",
     "./passkey-checker": "./src/passkeys/passkey-checker.ts",
     "./passkey-store": "./src/passkeys/passkey-store.ts",
     "./passkeys": "./src/passkeys/passkeys.ts",
