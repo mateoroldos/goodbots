@@ -1,6 +1,7 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { DeviceName } from "@goodbots/domain/device";
 import { Device, DeviceId, DeviceLinkEnded, isSignedIn } from "@goodbots/domain/device";
+import type { PasskeyId } from "@goodbots/domain/passkey";
 import type { Redacted } from "effect";
 import { Array, Context, DateTime, Effect, Layer, Option, Stream } from "effect";
 import type { Digest } from "effect/crypto";
@@ -27,6 +28,12 @@ export interface Interface {
     name: typeof DeviceName.Type,
     before: Option.Option<Redacted.Redacted>,
   ) => Effect.Effect<SignedIn, DeviceLinkEnded>;
+  /** Signs in the browser that brought this passkey, as a new device called `name`. `Passkeys` alone calls it, once it checked. */
+  readonly admit: (
+    passkeyId: PasskeyId,
+    name: typeof DeviceName.Type,
+    before: Option.Option<Redacted.Redacted>,
+  ) => Effect.Effect<SignedIn>;
   /** The signed-in device that `token` is of, which counts as used now. None once it ended or was signed out. */
   readonly of: (token: Redacted.Redacted) => Effect.Effect<Option.Option<Device>>;
   /**
@@ -59,15 +66,11 @@ export const layer = Layer.effect(
       actor: Actor.cases.You.make({}),
     }));
 
-    const signIn = Effect.fn("Devices.signIn")(function* (
-      link: Redacted.Redacted,
+    const start = Effect.fn("Devices.start")(function* (
       name: typeof DeviceName.Type,
       before: Option.Option<Redacted.Redacted>,
+      passkeyId: PasskeyId | undefined,
     ) {
-      if (!(yield* links.take(link))) {
-        return yield* new DeviceLinkEnded();
-      }
-
       const now = yield* DateTime.now;
       const token = yield* Token.fresh;
 
@@ -84,7 +87,7 @@ export const layer = Layer.effect(
         ),
       );
 
-      yield* store.add(device, yield* Token.hashOf(token), yield* byYou);
+      yield* store.add(device, { tokenHash: yield* Token.hashOf(token), passkeyId }, yield* byYou);
 
       // No sign-out of yours, so a link you made for another device still works.
       if (Option.isSome(replaced)) {
@@ -93,6 +96,24 @@ export const layer = Layer.effect(
 
       return { device, token };
     }, Effect.provideContext(context));
+
+    const signIn = Effect.fn("Devices.signIn")(function* (
+      link: Redacted.Redacted,
+      name: typeof DeviceName.Type,
+      before: Option.Option<Redacted.Redacted>,
+    ) {
+      if (!(yield* links.take(link))) {
+        return yield* new DeviceLinkEnded();
+      }
+
+      return yield* start(name, before, undefined);
+    });
+
+    const admit = (
+      passkeyId: PasskeyId,
+      name: typeof DeviceName.Type,
+      before: Option.Option<Redacted.Redacted>,
+    ) => start(name, before, passkeyId);
 
     const of = Effect.fn("Devices.of")(function* (token: Redacted.Redacted) {
       const now = yield* DateTime.now;
@@ -150,7 +171,7 @@ export const layer = Layer.effect(
       ),
     );
 
-    return Service.of({ signIn, of, signOut, list, signOutOthers, ended });
+    return Service.of({ signIn, admit, of, signOut, list, signOutOthers, ended });
   }),
 );
 
