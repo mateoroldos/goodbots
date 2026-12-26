@@ -164,10 +164,10 @@ const problemOf = ({ failure, failureDetail }: Turn) =>
       () =>
         "No model answered: goodbots has no key for it, or its provider refused the key. Save its API key, or for chatgpt/ run bun run login:chatgpt.",
     ),
-    Match.when(
-      "limited",
-      () =>
-        `The model's provider is limiting goodbots for now${failureDetail === undefined ? "" : `: ${failureDetail}`}. Wait, then send it again.`,
+    Match.when("limited", () =>
+      failureDetail === undefined
+        ? "The model's provider is limiting goodbots for now. Wait, then send it again."
+        : `The model's provider is limiting goodbots. Wait, or fix what it says, then send it again. It said: ${failureDetail}`,
     ),
     Match.when(
       "unreachable",
