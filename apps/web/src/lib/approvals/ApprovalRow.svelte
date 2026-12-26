@@ -1,6 +1,5 @@
 <script lang="ts">
   import CheckIcon from "phosphor-svelte/lib/CheckIcon";
-  import { Button } from "@goodbots/ui/ui/button";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import CallTitle from "#lib/tools/CallTitle.svelte";
   import { ignoreHeldKey, pressGuard } from "#lib/approvals/press.svelte.ts";
@@ -8,6 +7,7 @@
   import { failureOf, isUndecided } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import Age from "#lib/time/Age.svelte";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
     approval: WaitingApproval;
@@ -130,18 +130,16 @@
     {#if row.kind === "approve"}
       <!-- The button and its result share one cell, as wide and tall as the larger, so no row ever moves. -->
       <div class="grid shrink-0 py-1.5 pr-3 *:col-start-1 *:row-start-1">
-        <Button
+        <WorkButton
           bind:ref={button}
           variant={isFirst ? "default" : "outline"}
-          class={[
-            "min-h-11 min-w-21 sm:min-h-7 sm:text-xs aria-disabled:opacity-50",
-            !canDecide && "invisible",
-          ]}
+          class={["min-h-11 min-w-21 sm:min-h-7 sm:text-xs", !canDecide && "invisible"]}
           aria-label="{call.approve}: {row.detail}"
           aria-describedby={besideId}
-          aria-disabled={standing.kind === "deciding"}
+          isWorking={standing.kind === "deciding" && standing.decision === "approved"}
+          isBlocked={standing.kind === "deciding"}
           onkeydown={ignoreHeldKey}
-          onclick={approve}>{call.approve}</Button
+          onclick={approve}>{call.approve}</WorkButton
         >
         <p
           bind:this={result}
