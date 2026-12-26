@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { navigating } from "$app/state";
   import { SidebarMenuButton, SidebarMenuItem } from "@goodbots/ui/ui/sidebar";
 
   interface Props {
@@ -14,12 +15,21 @@
   }
 
   let { href, isActive = false, waiting = 0, children, end }: Props = $props();
+
+  /** Whether you go there now: the page you leave stays until it is read. */
+  const isNext = $derived.by(() => {
+    const path = navigating.to?.url.pathname;
+
+    return path === href || (isActive && path?.startsWith(`${href}/`) === true);
+  });
+
+  const isShown = $derived(navigating.to === null ? isActive : isNext);
 </script>
 
 <!-- One height for every row, tall enough for a thumb on a phone. -->
 <SidebarMenuItem>
   <SidebarMenuButton
-    {isActive}
+    isActive={isShown}
     class="text-muted-foreground max-md:h-11 data-active:text-sidebar-foreground"
   >
     {#snippet child({ props })}
