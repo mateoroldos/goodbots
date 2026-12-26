@@ -3,6 +3,7 @@ import { ProgramVariables } from "@goodbots/core/program-variables";
 import { SecretText } from "@goodbots/core/secret-text";
 import { ToolSource } from "@goodbots/core/tool-source";
 import type { ToolCallPart } from "@goodbots/domain/message";
+import { SecretName } from "@goodbots/domain/secret";
 import {
   ByteSize,
   Data,
@@ -36,7 +37,7 @@ const Description = Schema.TaggedUnion({
     description: Schema.String,
     parameters: Schema.Record(Schema.String, Schema.Unknown),
     readOnly: Schema.Boolean,
-    secrets: Schema.Array(Schema.String),
+    secrets: Schema.Array(SecretName),
   },
   ...noTool,
 } satisfies Fields<Described | NoTool>) satisfies Schema.Schema<Described | NoTool>;
@@ -201,7 +202,7 @@ export const make = Effect.fnUntraced(function* (folder: string) {
   /** What `file`, a file of the folder, says it is. */
   const describe = Effect.fn("ToolProcess.describe")(function* (
     file: string,
-  ): Effect.fn.Return<Described, Unreadable> {
+  ): Effect.fn.Return<typeof Description.cases.Described.Type, Unreadable> {
     const { reply, printed } = yield* run(
       Ask.Describe({ file: path.join(folder, file) }),
       decodeDescription,

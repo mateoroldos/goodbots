@@ -3,7 +3,13 @@ import { assert, it } from "@effect/vitest";
 import { Connections } from "@goodbots/core/connections";
 import { ToolSource } from "@goodbots/core/tool-source";
 import type { Connection } from "@goodbots/domain/connection";
-import { ConnectionId, ConnectionState, Reach, SignsIn } from "@goodbots/domain/connection";
+import {
+  ConnectionId,
+  ConnectionState,
+  LineSecretName,
+  Reach,
+  SignsIn,
+} from "@goodbots/domain/connection";
 import type { Settings } from "@goodbots/domain/settings";
 import { NoSignIn } from "@goodbots/domain/sign-in";
 import {
@@ -36,7 +42,7 @@ const line = (id: string, url: string, token?: string): Connection => ({
     signsIn:
       token === undefined
         ? SignsIn.cases.AsItAsks.make({})
-        : SignsIn.cases.Token.make({ name: token }),
+        : SignsIn.cases.Token.make({ name: LineSecretName.make(token) }),
   }),
 });
 
@@ -46,7 +52,7 @@ const program: Connection = {
   enabled: true,
   reach: Reach.cases.Program.make({
     command: ["bun", new URL("stand-in-program.ts", import.meta.url).pathname],
-    env: ["NOTES_KEY"],
+    env: [LineSecretName.make("NOTES_KEY")],
   }),
 };
 
@@ -539,7 +545,10 @@ it.effect("signs in as an app of your own with its secret as it is saved then", 
         id,
         Reach.cases.Web.make({
           url: server.url,
-          signsIn: SignsIn.cases.Client.make({ id: "yours", secret: "NOTES_SECRET" }),
+          signsIn: SignsIn.cases.Client.make({
+            id: "yours",
+            secret: LineSecretName.make("NOTES_SECRET"),
+          }),
         }),
         returnTo,
       );

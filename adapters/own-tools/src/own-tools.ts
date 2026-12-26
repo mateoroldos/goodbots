@@ -5,6 +5,7 @@ import type { ToolCallPart } from "@goodbots/domain/message";
 import type { SourceProblem } from "@goodbots/domain/tool-problem";
 import { ownTools } from "@goodbots/domain/tool-problem";
 import { sentenceOf } from "@goodbots/domain/tool-problem";
+import type { SecretName } from "@goodbots/domain/secret";
 import { secretProblem } from "@goodbots/domain/secret";
 import {
   Array,
@@ -168,7 +169,7 @@ export const make = Effect.fn("OwnTools.make")(function* ({
     );
 
   /** The value of the secret `name`, which the tool file `file` needs, as it is now. */
-  const secretOf = (file: string, name: string) =>
+  const secretOf = (file: string, name: SecretName) =>
     SavedSecret.named(name).pipe(
       Effect.mapError((fault): SourceProblem => ({
         ...secretProblem(fault, secretsFolder),

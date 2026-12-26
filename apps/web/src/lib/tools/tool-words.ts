@@ -1,4 +1,6 @@
 import { ThreadTools } from "@goodbots/core/thread-tools";
+import { partsOf } from "@goodbots/domain/connection";
+import { Option } from "effect";
 import { inWords } from "#lib/tools/params.ts";
 
 /** Connections whose name would read as goodbots' own tools, or yours. */
@@ -14,7 +16,10 @@ export const toolWords = (name: string) => {
     return undefined;
   }
 
-  const [, connection, tool = name] = /^(.+?)__(.+)$/.exec(name) ?? [];
+  const { connection, tool } = Option.getOrElse(partsOf(name), () => ({
+    connection: undefined,
+    tool: name,
+  }));
 
   if (misleading.has(connection)) {
     return undefined;

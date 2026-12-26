@@ -1,5 +1,5 @@
 import { Option, Record, Schema } from "effect";
-import { ConnectionId } from "./connection.ts";
+import { ConnectionId, partsOf, toolPrefix } from "./connection.ts";
 
 /**
  * What an agent may do with a tool: run it without asking, ask you once the thread has read text from outside goodbots,
@@ -13,17 +13,18 @@ export type Rule = typeof Rule.Type;
 export const defaultKey = "default";
 
 /** The key of the line that covers a connection's tools, `linear__*`, for one of them, such as `linear__create_issue`. */
-export const connectionKeyOf = (tool: string) => {
-  const end = tool.indexOf("__");
-
-  return end > 0 ? Option.some(`${tool.slice(0, end)}__*`) : Option.none();
-};
+export const connectionKeyOf = (tool: string) =>
+  Option.map(partsOf(tool), ({ connection }) => `${toolPrefix(connection)}*`);
 
 const isConnectionId = Schema.is(ConnectionId);
 
 /** Whether `key` holds a `*` where goodbots can't tell which tools it covers: one stands only for a connection's, as in `linear__*`. */
 export const isUnclearKey = (key: string) =>
-  key.includes("*") && !(key.endsWith("__*") && isConnectionId(key.slice(0, -"__*".length)));
+  key.includes("*") &&
+  !Option.exists(
+    partsOf(key),
+    ({ connection, tool }) => tool === "*" && isConnectionId(connection),
+  );
 
 /** An agent's rules, as its file writes them: by tool name, by connection as `linear__*`, and its `default`. */
 export const Rules = Schema.Record(Schema.String, Rule);

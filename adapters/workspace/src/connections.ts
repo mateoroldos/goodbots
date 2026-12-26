@@ -3,12 +3,12 @@ import {
   ClientId,
   ConnectionId,
   namesSecret,
-  SecretName,
+  LineSecretName,
   SignsIn,
   Reach,
 } from "@goodbots/domain/connection";
 import type { Connection } from "@goodbots/domain/connection";
-import { isOwnKey } from "@goodbots/domain/secret";
+import { isReservedKey } from "@goodbots/domain/secret";
 import type { Warning } from "@goodbots/domain/settings";
 import { Array, Option, Predicate, Record, Result, Schema, String } from "effect";
 import type { Document, LineCounter, Pair } from "yaml";
@@ -17,14 +17,14 @@ import { WorkspaceAgents } from "./agents.ts";
 import { Yaml } from "./yaml.ts";
 
 /** What a connection's lines can set. An address alone is short for `{ url }`. */
-const Lines = Schema.Struct({
+const Written = Schema.Struct({
   url: Schema.optionalKey(Address),
-  token: Schema.optionalKey(SecretName),
+  token: Schema.optionalKey(LineSecretName),
   client: Schema.optionalKey(
-    Schema.Struct({ id: ClientId, secret: Schema.optionalKey(SecretName) }),
+    Schema.Struct({ id: ClientId, secret: Schema.optionalKey(LineSecretName) }),
   ),
   command: Schema.optionalKey(Schema.NonEmptyArray(Schema.NonEmptyString)),
-  env: Schema.optionalKey(Schema.Array(SecretName)),
+  env: Schema.optionalKey(Schema.Array(LineSecretName)),
   enabled: Schema.optionalKey(Schema.Boolean),
 });
 
@@ -62,10 +62,10 @@ const holdsSecret = (command: ReadonlyArray<string>) =>
   );
 
 const decodeId = Schema.decodeUnknownOption(ConnectionId);
-const decodeLines = Schema.decodeUnknownOption(Lines, { onExcessProperty: "error" });
+const decodeWritten = Schema.decodeUnknownOption(Written, { onExcessProperty: "error" });
 
 /** What to say of each value goodbots can't use. None repeats the value: it may be a secret. */
-const mustBe: Record<keyof typeof Lines.fields, string> = {
+const mustBe: Record<keyof typeof Written.fields, string> = {
   url: "`url` must be a web address such as https://mcp.linear.app/mcp, with no password or key in it",
   token:
     "`token` must be the name a secret is saved under, such as LINEAR_TOKEN, never the token itself",
@@ -88,12 +88,12 @@ const connectionOf = (
     return Result.fail("it must be a web address, or hold a `url` or a `command`");
   }
 
-  const lines = decodeLines(written);
+  const lines = decodeWritten(written);
 
   if (Option.isNone(lines)) {
     const wrong = Array.findFirst(
       Record.keys(mustBe),
-      (name) => name in written && Option.isNone(decodeLines({ [name]: written[name] })),
+      (name) => name in written && Option.isNone(decodeWritten({ [name]: written[name] })),
     );
 
     return Result.fail(
@@ -108,7 +108,7 @@ const connectionOf = (
 
   const names = [...Array.fromNullishOr(token ?? client?.secret), ...(env ?? [])];
 
-  if (Array.some(names, isOwnKey)) {
+  if (Array.some(names, isReservedKey)) {
     return Result.fail(
       "it names a key goodbots itself uses, which no connection gets: save the service's own under a name such as LINEAR_TOKEN",
     );

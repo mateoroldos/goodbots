@@ -1,4 +1,4 @@
-import { SignsIn } from "@goodbots/domain/connection";
+import { LineSecretName, SignsIn } from "@goodbots/domain/connection";
 import { Option } from "effect";
 import { expect, it } from "vitest";
 import { reachOf } from "./known-services.ts";
@@ -16,7 +16,7 @@ it.each([
     { service: "github" },
     {
       url: "https://api.githubcopilot.com/mcp/",
-      signsIn: SignsIn.cases.Token.make({ name: "GITHUB_TOKEN" }),
+      signsIn: SignsIn.cases.Token.make({ name: LineSecretName.make("GITHUB_TOKEN") }),
     },
   ],
   [
@@ -26,7 +26,7 @@ it.each([
       url: "https://gmailmcp.googleapis.com/mcp/v1self",
       signsIn: SignsIn.cases.Client.make({
         id: "123.apps.googleusercontent.com",
-        secret: "GOOGLE_CLIENT_SECRET",
+        secret: LineSecretName.make("GOOGLE_CLIENT_SECRET"),
       }),
     },
   ],
