@@ -1,6 +1,6 @@
 # Architecture
 
-goodbots is one process per install that owns one data folder. You reach it through the web app, served by that process; agents reach the outside world through connections.
+goodbots is one process per install that owns one data folder. You reach it through the web app, served by that process, or through a channel; agents reach the outside world through connections.
 
 ## Layers
 
@@ -49,7 +49,7 @@ data/
 ```
 
 - An empty data folder is enough to start: the server fills it, and setup happens in the browser.
-- The browser takes an API key only once the pages have a login.
+- The browser takes an API key only once the pages have a login. Until then it takes one secret, a channel's bot token, and only at an address of this machine.
 
 A setting has one home, the first row that fits:
 
@@ -128,3 +128,16 @@ A file in the workspace's `tools/` is a tool: `adapters/own-tools` gives them to
 - What remains: where no rule asks, outside text can make an agent use any tool it has. A memory or a project's status saved in a thread that has read outside text carries what it says into threads without the mark.
 - What remains of links: a site the thread trusts can learn what the agent read through which of its own links the agent follows. A call you approved for an address the thread didn't hold follows its redirects wherever they lead. A link in a reply can carry what the agent read to its site when you click it: the thread shows the site beside the link, not the whole address. A search result's extract is a page's words too, and can ask for a second search whose sites are trusted. A thread holds what you wrote, what it read, and the notes it reads of your memories. A page a thread reads can ask the agent to put a note in a link, and a link on a site the thread trusts doesn't ask: the private mark that makes a page's links always ask in such a thread isn't built.
 - An approval stores the exact action it allows. Approving it twice runs it once; it never expires.
+
+## Channels
+
+A channel is a chat service where you talk to your agents and approve. Its adapter translates the service's messages and holds no rule: `Channels` in core decides who is heard, which thread a message goes to and what is sent back, so another service is another adapter.
+
+- One person is heard: the one who linked the channel, by the id the service gives them, which no one can take over as they can a name. Nobody else gets an answer, and nor does a group. A link is a code the web app shows, good once and for ten minutes.
+- goodbots asks the service for messages, so no address of yours has to be open to the internet.
+- A chat goes on in one thread until you write `/new`. What you write in the web app stays there: a channel gets the answers to what you wrote in it, and every approval that waits on you.
+- A message is stored under the service's own id for it before it runs, with the thread it is for. A service sends one again when goodbots stopped before saying it had it, so the work is finished, not skipped: the same id gives the same message, which runs once.
+- An answer is owed from the moment its turn ends until the service says it has it, and what is owed is read from the database, so a restart loses none. When goodbots can't tell whether the service got one, it sends it again, marked as a possible repeat.
+- An approval there shows all that will happen, or has no buttons and points to goodbots. Deciding in one place shows in the other.
+- Reading messages never ends by itself. A message goodbots breaks on is logged and answered as one that failed, and the ones after it go on. When the service refuses goodbots, or another program reads the same bot's messages, the Channels page and Home say so, and goodbots tries again, ever less often.
+- The bot's token is a secret like any other, and whoever has it can read what you write there and answer as goodbots. The service reads all of it too.
