@@ -12,6 +12,7 @@ import type { ThreadId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Number, Option, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
 import { agentName } from "#lib/agents/agent-name.ts";
+import { channelName } from "#lib/channels/channel-name.ts";
 import type { CallLine } from "#lib/tools/call-view.ts";
 import { callLine } from "#lib/tools/call-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
@@ -143,6 +144,10 @@ export const activity = query(
                 Effect.succeed({ did: `signed goodbots in to ${connectionId}` }),
               ConnectionSignedOut: ({ connectionId }) =>
                 Effect.succeed({ did: `signed goodbots out of ${connectionId}` }),
+              ChannelLinked: ({ channelId, name }) =>
+                Effect.succeed({ did: `linked ${channelName(channelId)} to ${name}` }),
+              ChannelUnlinked: ({ channelId }) =>
+                Effect.succeed({ did: `unlinked ${channelName(channelId)}` }),
               // A memory's words stay out of the log, so deleting it leaves none.
               MemoryRemembered: () => Effect.succeed({ did: "remembered something" }),
               MemoryEdited: () => Effect.succeed({ did: "changed a memory" }),
