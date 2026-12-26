@@ -268,7 +268,8 @@ it.effect("waits for a server that says nothing once, not at each turn", () =>
           fetch: () => new Promise<Response>(() => {}),
         }),
       ),
-      (server) => Effect.promise(() => server.stop(true)),
+      // Not waited for: Bun's `stop` never ends while a request has no answer.
+      (server) => Effect.sync(() => void server.stop(true)),
     );
 
     const sources = yield* sourcesOf(line("notes", `http://127.0.0.1:${silent.port}/mcp`));
