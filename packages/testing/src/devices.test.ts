@@ -5,8 +5,9 @@ import { DeviceLinks } from "@goodbots/core/device-links";
 import { Devices } from "@goodbots/core/devices";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Action } from "@goodbots/domain/activity";
+import type { DeviceId } from "@goodbots/domain/device";
 import type { Duration, Scope } from "effect";
-import { Array, Effect, FileSystem, Layer, Option, Redacted } from "effect";
+import { Array, Effect, Fiber, FileSystem, Layer, Option, Redacted } from "effect";
 import { Digest } from "effect/crypto";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { TestClock } from "effect/testing";
@@ -204,6 +205,27 @@ it.effect(
         assert.isFalse(yield* isSignedIn(token));
       }),
     ),
+);
+
+it.effect.each<[string, (id: DeviceId) => Effect.Effect<void, never, Devices.Service>]>([
+  ["it is signed out", (id) => Devices.Service.use((devices) => devices.signOut(id))],
+  ["its time is up", () => TestClock.adjust("30 days")],
+])("what a device keeps open is told once %s", ([, end]) =>
+  onFolder(() =>
+    Effect.gen(function* () {
+      const devices = yield* Devices.Service;
+      const { device } = yield* signedIn("Laptop");
+      const other = yield* signedIn("Phone");
+      const ended = yield* Effect.forkChild(devices.ended(device.id));
+
+      yield* devices.signOut(other.device.id);
+      yield* TestClock.adjust("29 days");
+      assert.isUndefined(ended.pollUnsafe());
+
+      yield* end(device.id);
+      yield* Fiber.join(ended);
+    }),
+  ),
 );
 
 it.effect("only you can open the folder of links, and no file there tells a link", () =>

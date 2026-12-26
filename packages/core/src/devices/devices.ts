@@ -2,9 +2,10 @@ import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { DeviceName } from "@goodbots/domain/device";
 import { Device, DeviceId, DeviceLinkEnded, isSignedIn } from "@goodbots/domain/device";
 import type { Redacted } from "effect";
-import { Context, DateTime, Effect, Layer, Option } from "effect";
+import { Context, DateTime, Effect, Layer, Option, Stream } from "effect";
 import type { Digest } from "effect/crypto";
 import { SecureRandom } from "effect/crypto/SecureRandom";
+import { ActivityLog } from "../activity/activity-log.ts";
 import { DeviceLinks } from "./device-links.ts";
 import { DeviceStore } from "./device-store.ts";
 import { Token } from "./token.ts";
@@ -33,6 +34,8 @@ export interface Interface {
    * already stays so.
    */
   readonly signOut: (deviceId: DeviceId) => Effect.Effect<void>;
+  /** Succeeds once a device is signed out, or within a minute of its end, for what stays open longer than a request. */
+  readonly ended: (deviceId: DeviceId) => Effect.Effect<void>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Devices") {}
@@ -42,6 +45,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* DeviceStore.Service;
     const links = yield* DeviceLinks.Service;
+    const log = yield* ActivityLog.Service;
     const random = yield* SecureRandom;
     const context = yield* Effect.context<Digest.Digest | SecureRandom>();
 
@@ -111,7 +115,18 @@ export const layer = Layer.effect(
       yield* links.cancel;
     });
 
-    return Service.of({ signIn, of, signOut });
+    const ended = Effect.fn("Devices.ended")((deviceId: DeviceId) =>
+      // A sign-out is activity; time alone is not.
+      Stream.merge(log.follow, Stream.tick("1 minute")).pipe(
+        Stream.mapEffect(() => Effect.all([store.byId(deviceId), DateTime.now])),
+        Stream.takeWhile(([device, now]) =>
+          Option.exists(device, (device) => isSignedIn(device, now)),
+        ),
+        Stream.runDrain,
+      ),
+    );
+
+    return Service.of({ signIn, of, signOut, ended });
   }),
 );
 
