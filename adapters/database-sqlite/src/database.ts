@@ -6,6 +6,7 @@ import { SqliteActivityLog } from "./activity-log.ts";
 import { SqliteApprovalStore } from "./approval-store.ts";
 import { SqliteDeviceStore } from "./device-store.ts";
 import { SqlitePasskeyStore } from "./passkey-store.ts";
+import { SqliteChannelStore } from "./channel-store.ts";
 import { Drizzle } from "./drizzle.ts";
 import { SqliteMemoryStore } from "./memory-store.ts";
 import { SqliteProjectStore } from "./project-store.ts";
@@ -67,6 +68,7 @@ export const layer = (options: Options) =>
     SqliteMemoryStore.layer,
     SqliteDeviceStore.layer,
     SqlitePasskeyStore.layer,
+    SqliteChannelStore.layer,
     SqliteActivityLog.layer,
   ).pipe(
     Layer.provide(SqliteActivityLog.Writer.layer),
