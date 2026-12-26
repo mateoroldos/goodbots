@@ -1,0 +1,22 @@
+{
+  "name": "@goodbots/passkeys",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./webauthn": "./src/webauthn.ts"
+  },
+  "scripts": {
+    "check-types": "tsrs --noEmit"
+  },
+  "dependencies": {
+    "@goodbots/core": "workspace:*",
+    "@goodbots/domain": "workspace:*",
+    "@simplewebauthn/server": "14.2.1",
+    "effect": "catalog:",
+    "reflect-metadata": "0.2.2"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5"
+  }
+}

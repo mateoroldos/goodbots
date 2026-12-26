@@ -138,10 +138,22 @@ export const memoryVersion = sqliteTable(
   (table) => [index("memory_version_memory").on(table.memoryId, table.id)],
 );
 
-/** The browsers you signed in. Only the hash of a device's token is here, so reading this table signs no one in. */
+/** The passkeys that sign you in, each with the public key that checks it. */
+export const passkey = sqliteTable("passkey", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  host: text("host").notNull(),
+  credentialId: text("credential_id").notNull().unique(),
+  publicKey: text("public_key").notNull(),
+  uses: integer("uses").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+/** The browsers you signed in. Only the hash of a device's token is here, so reading this table signs no one in. One that a passkey signed in goes with it. */
 export const device = sqliteTable("device", {
   id: text("id").primaryKey(),
   tokenHash: text("token_hash").notNull().unique(),
+  passkeyId: text("passkey_id").references(() => passkey.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   createdAt: text("created_at").notNull(),
   usedAt: text("used_at").notNull(),
