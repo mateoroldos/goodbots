@@ -1,6 +1,6 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { DeviceLinks } from "@goodbots/core/device-links";
-import { Console, Effect, Layer, Redacted } from "effect";
+import { Console, Effect, FileSystem, Layer, Path, Redacted } from "effect";
 import { Digest } from "effect/crypto";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { encode, renderUnicodeCompact } from "uqr";
@@ -45,6 +45,8 @@ const answers = (origin: string) =>
 
 /** Makes a link that signs one browser in, and prints it. It is written by who asked for it, never to a log. */
 const open = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const folder = yield* SignInFolder.folder;
 
   const origin = yield* SignInFolder.address.pipe(
@@ -71,12 +73,20 @@ const open = Effect.gen(function* () {
   }
 
   const program = opener();
+  // A page only you can read, not the link itself: every user of this computer sees what a program is started with.
+  const page = path.join(folder, "open.html");
 
   if (program !== undefined) {
+    yield* fileSystem.writeFileString(
+      page,
+      `<!doctype html><meta http-equiv="refresh" content="0;url=${link}">`,
+      { mode: 0o600 },
+    );
+
     // It may be missing: the link is there to copy.
     yield* Effect.ignore(
       Effect.try(() =>
-        Bun.spawn([program, link], { stdio: ["ignore", "ignore", "ignore"] }).unref(),
+        Bun.spawn([program, page], { stdio: ["ignore", "ignore", "ignore"] }).unref(),
       ),
     );
   }
