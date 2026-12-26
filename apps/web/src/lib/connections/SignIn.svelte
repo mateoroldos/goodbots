@@ -96,8 +96,8 @@
     run(async () => {
       const finished = await finishSignIn(pasted);
 
-      if (Predicate.isTagged(finished, "Declined")) {
-        return fail(finished.why, true);
+      if (!Predicate.isTagged(finished, "SignedIn")) {
+        return fail(finished.why, Predicate.isTagged(finished, "Declined"));
       }
 
       isSignedIn = true;
@@ -153,7 +153,7 @@
         {:else if failure === undefined}
           Finding out where you sign in…
         {:else if failure.isDeclined}
-          {failure.why}
+          You said no: {failure.why}
         {:else}
           You aren't signed in.
         {/if}

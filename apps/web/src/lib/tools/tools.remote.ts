@@ -19,7 +19,7 @@ import { NoSignIn } from "@goodbots/domain/sign-in";
 import { Array, Effect, Match, Option, Result, Schema } from "effect";
 import { Actor } from "@goodbots/domain/activity";
 import { nameFrom } from "#lib/connections/connection-name.ts";
-import { nameOf, reachOf } from "#lib/connections/known-services.ts";
+import { nameOf, reachOf, titleAt } from "#lib/connections/known-services.ts";
 import { returnAddress } from "#lib/connections/return-address.ts";
 import { stateIn } from "#lib/connections/sign-in-tabs.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
@@ -32,6 +32,13 @@ const placeOf = ({ reach }: Connection) =>
   Reach.match(reach, {
     Web: ({ url }) => new URL(url).host,
     Program: ({ command }) => Array.join(command, " "),
+  });
+
+/** What you call the service of a connection: its own name when goodbots knows it, else the connection's. */
+const serviceOf = ({ id, reach }: Connection) =>
+  Reach.match(reach, {
+    Web: ({ url }) => Option.getOrElse(titleAt(url), () => id),
+    Program: () => id,
   });
 
 const tryAgain = () => "TryAgain" as const;
@@ -91,6 +98,7 @@ export const listToolSources = query(() =>
               title: connection.id,
               connection: {
                 isOn: connection.enabled,
+                service: serviceOf(connection),
                 address: readable(placeOf(connection)),
                 isConnecting: ConnectionState.guards.Connecting(state),
                 waitsFor: waitsFor(state),
@@ -231,9 +239,9 @@ const refusal = (why: NoSignIn) =>
       NoAnswer: ({ host }) => `${host} didn't answer. Try again in a while.`,
       Unsuitable: ({ what }) => `goodbots can't sign you in there: ${what}.`,
       NeedsClient: () => "It doesn't let goodbots register itself.",
-      Declined: () => "You said no, so nothing changed.",
+      Declined: () => "goodbots got no access, and nothing changed.",
       NotWaiting: () =>
-        "goodbots isn't waiting for this sign-in: it came too late, was used before, or began in another browser. Start it again.",
+        "This sign-in was used before, took too long, or began in another browser. If you still need it, start it again.",
     }),
   );
 
@@ -279,8 +287,11 @@ export const startSignIn = command(
 
 /** What came of a sign-in you ended there. */
 const Finished = Schema.TaggedUnion({
-  SignedIn: { connectionId: ConnectionId },
+  SignedIn: { service: Schema.String },
   Declined: { why: Schema.String },
+  /** goodbots doesn't wait for it, so it says nothing about whether you are signed in. */
+  Over: { why: Schema.String },
+  Failed: { why: Schema.String },
 });
 
 /** Ends the sign-in that `answer`, the address the service sent your browser to, is for. */
@@ -288,18 +299,48 @@ export const finishSignIn = command(
   Schema.toStandardSchemaV1(Schema.Trim.check(Schema.isMaxLength(8192))),
   async (answer) => {
     const { cookies } = getRequestEvent();
+    const cookie = cookies.get(cookieOf(answer));
 
     const finished = await CoreRuntime.run(
-      SignIns.Service.use((signIns) =>
-        signIns.finishSignIn(answer, cookies.get(cookieOf(answer)) ?? "", Actor.cases.You.make({})),
-      ).pipe(Effect.map((connectionId) => Finished.cases.SignedIn.make({ connectionId }))),
-      ({ why }) =>
-        NoSignIn.guards.Declined(why)
-          ? Finished.cases.Declined.make({ why: refusal(why) })
-          : error(409, refusal(why)),
+      Effect.gen(function* () {
+        const signIns = yield* SignIns.Service;
+        const settings = yield* Settings.Service;
+
+        const connectionId = yield* signIns.finishSignIn(
+          answer,
+          cookie ?? "",
+          Actor.cases.You.make({}),
+        );
+
+        const { connections } = yield* settings.current;
+        const connection = Array.findFirst(connections, ({ id }) => id === connectionId);
+
+        return Finished.cases.SignedIn.make({
+          service: Option.match(connection, { onNone: () => connectionId, onSome: serviceOf }),
+        });
+      }).pipe(
+        Effect.catchTag("SignInRefused", ({ why }) => {
+          const said = { why: refusal(why) };
+          const failed = Finished.cases.Failed.make({ why: `${said.why} Nothing changed.` });
+
+          return Effect.succeed(
+            NoSignIn.match(why, {
+              Declined: () => Finished.cases.Declined.make(said),
+              NotWaiting: () => Finished.cases.Over.make(said),
+              NoAnswer: () => failed,
+              Unsuitable: () => failed,
+              NeedsClient: () => failed,
+            }),
+          );
+        }),
+      ),
     );
 
-    cookies.delete(cookieOf(answer), { path: "/" });
+    // An address pasted by mistake can name one no cookie may have.
+    if (cookie !== undefined) {
+      cookies.delete(cookieOf(answer), { path: "/" });
+    }
+
     await listToolSources().refresh();
 
     return finished;
