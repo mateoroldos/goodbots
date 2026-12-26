@@ -5,6 +5,7 @@ import { Approvals } from "@goodbots/core/approvals";
 import { History } from "@goodbots/core/history";
 import { Memories } from "@goodbots/core/memories";
 import { ModelCheck } from "@goodbots/core/model-check";
+import { Passkeys } from "@goodbots/core/passkeys";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import { SignIns } from "@goodbots/core/sign-ins";
@@ -15,9 +16,10 @@ import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { GitWorkspace } from "@goodbots/workspace/workspace";
 import { GOODBOTS_HTTP_ORIGIN } from "$app/env/private";
 import { Effect, Layer } from "effect";
-import { Digest } from "effect/crypto";
+import { Digest, Mac } from "effect/crypto";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { McpConnections } from "@goodbots/mcp-client/connections";
+import { WebAuthn } from "@goodbots/passkeys/webauthn";
 import { ProviderModels } from "@goodbots/models/provider-models";
 import { HttpSearch } from "@goodbots/web-http/http-search";
 import { HttpWeb } from "@goodbots/web-http/http-web";
@@ -49,10 +51,11 @@ const Sources = Layer.effect(
 /** The activity log from the database, alone: pages read it, and the stores stay behind core's services. */
 const Activity = Layer.effect(ActivityLog.Service, Effect.service(ActivityLog.Service));
 
-/** The devices signed in, and the address a link signs one in at, written once its folder is there. */
-const SignedInDevices = Devices.layer.pipe(
+/** The devices signed in, the passkeys that sign one in, and the address a link signs one in at, written once its folder is there. */
+const SignedInDevices = Passkeys.layer.pipe(
+  Layer.provideMerge(Devices.layer),
   Layer.merge(SignInFolder.announced(GOODBOTS_HTTP_ORIGIN)),
-  Layer.provide(SignInFolder.links),
+  Layer.provide([SignInFolder.links, WebAuthn.layer(GOODBOTS_HTTP_ORIGIN), Mac.layerWebCrypto]),
 );
 
 /** Every core service the web app calls, on SQLite, the workspace folder and the model. Each layer reads its own config. */
