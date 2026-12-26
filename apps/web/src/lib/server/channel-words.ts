@@ -1,0 +1,38 @@
+import { Agents } from "@goodbots/core/agents";
+import { ChannelWords } from "@goodbots/core/channel-words";
+import { Memories } from "@goodbots/core/memories";
+import { Projects } from "@goodbots/core/projects";
+import { Config, Effect, Layer, Option } from "effect";
+import { approvalWords } from "#lib/approvals/approval-words.ts";
+import { approvalPost } from "#lib/channels/approval-post.ts";
+import { isThisMachine } from "#lib/connections/return-address.ts";
+import { readable } from "#lib/text/agent-text.ts";
+import { plain } from "#lib/text/as-markdown.ts";
+import { problemOf } from "#lib/threads/lines.ts";
+
+/** A channel's words, which are the pages' own. */
+export const layer = Layer.effect(
+  ChannelWords.Service,
+  Effect.gen(function* () {
+    const agents = yield* Agents.Service;
+    const projects = yield* Projects.Service;
+    const memories = yield* Memories.Service;
+    const origin = yield* Config.option(Config.URL("GOODBOTS_HTTP_ORIGIN"));
+
+    return ChannelWords.Service.of({
+      approval: Effect.fnUntraced(function* (approval) {
+        const known = { agents: yield* agents.list, projects: yield* projects.list, memories };
+
+        return approvalPost(yield* approvalWords(approval, known));
+      }),
+      failure: (turn) => plain(readable(problemOf(turn))),
+      app: Option.match(
+        // Your phone can't open an address of this machine.
+        Option.filter(origin, ({ hostname }) => !isThisMachine(hostname)),
+        { onNone: () => "goodbots", onSome: ({ origin }) => `[goodbots](${origin})` },
+      ),
+    });
+  }),
+);
+
+export * as WebChannelWords from "./channel-words.ts";

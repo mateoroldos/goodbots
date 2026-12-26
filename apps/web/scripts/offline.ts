@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StandInServer } from "@goodbots/mcp-client/stand-in";
 import { StandIn } from "@goodbots/models/stand-in";
+import { StandInTelegram } from "@goodbots/telegram/stand-in";
 
 const folder =
   process.env["GOODBOTS_OFFLINE_DIR"] || mkdtempSync(join(tmpdir(), "goodbots-offline-"));
@@ -17,12 +18,13 @@ const port = process.env["GOODBOTS_HTTP_PORT"] || "4390";
 /** The web app's folder, so the command runs the same from anywhere. */
 const app = join(import.meta.dir, "..");
 
-/** What a provider would take: the server offline has no use for them. */
+/** What a provider or Telegram would take: the server offline has no use for them. */
 const secrets = new Set([
   "ANTHROPIC_API_KEY",
   "OPENROUTER_API_KEY",
   "OPENAI_API_KEY",
   "OPENAI_BASE_URL",
+  "TELEGRAM_BOT_TOKEN",
 ]);
 
 /** The stand-in for a service agents connect to. Its port is the same each time, as the kept settings name it. */
@@ -32,6 +34,12 @@ notes.token = "sk-placeholder-not-a-key";
 
 /** The stand-in for a service you sign in to with your browser. */
 const tasks = StandInServer.serve({ port: Number(port) + 2000, signsIn: true });
+
+/** The stand-in for Telegram. */
+const telegram = StandInTelegram.serve({
+  port: Number(port) + 3000,
+  say: (line) => process.stdout.write(`stand-in ${line}\n`),
+});
 
 if (!existsSync(workspace)) {
   mkdirSync(workspace, { recursive: true });
@@ -62,6 +70,7 @@ const server = Bun.spawn(["bun", "./build"], {
     GOODBOTS_WORKSPACE: workspace,
     GOODBOTS_CHATGPT_AUTH: join(folder, "chatgpt.json"),
     GOODBOTS_SECRETS: join(folder, "secrets"),
+    GOODBOTS_TELEGRAM_URL: telegram.url,
     GOODBOTS_API_TOKEN: "local-test-token",
     GOODBOTS_HTTP_HOST: "127.0.0.1",
     GOODBOTS_HTTP_PORT: port,
@@ -72,7 +81,7 @@ const server = Bun.spawn(["bun", "./build"], {
 });
 
 process.stdout.write(
-  `offline: goodbots on http://127.0.0.1:${port}, its files in ${folder}; stop it with kill ${process.pid}\nTo try a tool there: GOODBOTS_WORKSPACE=${workspace} GOODBOTS_SECRETS=${join(folder, "secrets")} bun run tool\n`,
+  `offline: goodbots on http://127.0.0.1:${port}, its files in ${folder}; stop it with kill ${process.pid}\nTo try a tool there: GOODBOTS_WORKSPACE=${workspace} GOODBOTS_SECRETS=${join(folder, "secrets")} bun run tool\nTo try a channel there, connect the bot ${telegram.token} on /channels, link it with curl -d '/start <what follows start= in the page's link>' ${telegram.url}/chat, then write to it: curl -d Hello ${telegram.url}/chat\n`,
 );
 
 process.on("SIGINT", () => server.kill("SIGINT"));
@@ -84,6 +93,8 @@ await server.exited;
 notes.stop();
 
 tasks.stop();
+
+await telegram.stop();
 
 await model.stop(true);
 
