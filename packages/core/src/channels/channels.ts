@@ -1,6 +1,7 @@
 import type { Actor } from "@goodbots/domain/activity";
 import { ActivityId, Actor as Actors } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
+import type { ApprovalId, Decision } from "@goodbots/domain/approval";
 import type { ChannelId, PostId } from "@goodbots/domain/channel";
 import { LinkedChat, Received } from "@goodbots/domain/channel";
 import { MessageId } from "@goodbots/domain/message";
@@ -18,15 +19,23 @@ import {
   Ref,
   Semaphore,
   Struct,
+  SubscriptionRef,
 } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
+import { ActivityLog } from "../activity/activity-log.ts";
 import { Agents } from "../agents/agents.ts";
+import { Approvals } from "../approvals/approvals.ts";
 import { Threads } from "../threads/threads.ts";
 import { ChannelStore } from "./channel-store.ts";
 import { ChannelWords } from "./channel-words.ts";
+import type { Messenger } from "./messenger.ts";
+import { Outbox } from "./outbox.ts";
 
 /** How long a link you open on your phone is good. */
 const codeLasts = Duration.toMillis("10 minutes");
+
+/** How long goodbots waits after a bug before it tells a channel anything again. */
+const afterBug = "10 seconds";
 
 /** A message as it came, from anyone. */
 export interface Arrived {
@@ -47,6 +56,15 @@ export interface Arrived {
   readonly hasFile: boolean;
   /** Whether someone else wrote it, and it was only passed on. */
   readonly isForwarded: boolean;
+}
+
+/** A button pressed under an approval, by anyone. */
+export interface Pressed {
+  readonly channelId: ChannelId;
+  readonly userId: string;
+  readonly postId: PostId;
+  readonly approvalId: ApprovalId;
+  readonly decision: Decision;
 }
 
 /** The code that links the chat that sends it, until `until`, in milliseconds. */
@@ -70,6 +88,18 @@ export interface Interface {
    * was begun: the message runs once.
    */
   readonly hear: (arrived: Arrived) => Effect.Effect<Option.Option<string>>;
+  /** Decides an approval. What the message shows then follows from `tell`. */
+  readonly press: (pressed: Pressed) => Effect.Effect<void>;
+  /**
+   * Tells the channel's chat, for as long as it runs, what your messages there came to and what waits on you, through
+   * the `messenger` of `bot`, by its username. What it couldn't say is still owed when it runs again. A chat linked
+   * with another bot is unlinked first: this one can't write there until you start it.
+   */
+  readonly tell: (
+    channelId: ChannelId,
+    bot: string,
+    messenger: Messenger.Interface,
+  ) => Effect.Effect<never>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Channels") {}
@@ -88,14 +118,21 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* ChannelStore.Service;
     const threads = yield* Threads.Service;
+    const approvals = yield* Approvals.Service;
     const agents = yield* Agents.Service;
     const words = yield* ChannelWords.Service;
+    const log = yield* ActivityLog.Service;
     const random = yield* SecureRandom;
 
     const codes = yield* Ref.make<ReadonlyArray<Code>>([]);
 
     // You write one message after another, so each finds the thread the one before it left the chat in.
     const inOrder = Semaphore.withPermit(yield* Semaphore.make(1));
+
+    /** Counts what you did in a chat, so what is owed there is tried at once. */
+    const heard = yield* SubscriptionRef.make(0);
+
+    const noted = SubscriptionRef.update(heard, (count) => count + 1);
 
     const by = (actor: Actor) =>
       Effect.map(random.uuidV7(), (uuid) => ({ activityId: ActivityId.fromUuid(uuid), actor }));
@@ -183,7 +220,7 @@ export const layer = Layer.effect(
       const agentId = yield* agentFor(Option.some(link));
 
       return Option.isNone(agentId) ? noAgent : yield* hello(agentId.value);
-    });
+    }, Effect.ensuring(noted));
 
     /** Whether the message is in a turn that waits on you. */
     const isWaiting = Effect.fnUntraced(function* (threadId: ThreadId, messageId: MessageId) {
@@ -325,6 +362,7 @@ export const layer = Layer.effect(
           ),
         ),
       ),
+      Effect.ensuring(noted),
     );
 
     const hear = Effect.fn("Channels.hear")(function* (arrived: Arrived) {
@@ -352,9 +390,52 @@ export const layer = Layer.effect(
         : Option.none();
     }, inOrder);
 
+    const press = Effect.fn("Channels.press")(function* ({
+      channelId,
+      userId,
+      postId,
+      approvalId,
+      decision,
+    }: Pressed) {
+      const link = yield* store.get(channelId);
+
+      if (!Option.exists(link, (link) => link.userId === userId)) {
+        return;
+      }
+
+      // The message you pressed shows the decision, also one from before you linked the chat again, or the first of two
+      // that ask the same.
+      yield* store.telling(channelId, approvalId);
+      yield* store.shown(channelId, approvalId, postId);
+
+      yield* approvals.decide(approvalId, decision, Actors.cases.You.make({})).pipe(
+        // You decided it before, elsewhere: the message then says how.
+        Effect.catchTag(["ApprovalConflict", "ApprovalNotFound"], () => Effect.void),
+      );
+    }, Effect.ensuring(noted));
+
     const unlink = Effect.fn("Channels.unlink")(function* (channelId: ChannelId, actor: Actor) {
       yield* store.remove(channelId, yield* DateTime.now, yield* by(actor));
     }, inOrder);
+
+    const isWithAnother = (channelId: ChannelId, bot: string) =>
+      Effect.map(
+        store.get(channelId),
+        Option.exists((link) => link.bot !== bot),
+      );
+
+    const tell: Interface["tell"] = (channelId, bot, messenger) =>
+      Effect.when(unlink(channelId, Actors.cases.You.make({})), isWithAnother(channelId, bot)).pipe(
+        Effect.andThen(
+          Outbox.run(channelId, messenger, { store, threads, approvals, words, log, heard }),
+        ),
+        Effect.catchDefect((defect) =>
+          Effect.logError(`goodbots stopped telling ${channelId}, and starts again`, defect).pipe(
+            Effect.andThen(Effect.sleep(afterBug)),
+            Effect.andThen(Effect.suspend(() => tell(channelId, bot, messenger))),
+          ),
+        ),
+      );
 
     return Service.of({
       link: store.get,
@@ -365,6 +446,8 @@ export const layer = Layer.effect(
         return yield* agentFor(yield* store.get(channelId));
       }),
       hear,
+      press,
+      tell,
     });
   }),
 );

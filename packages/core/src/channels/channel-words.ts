@@ -1,7 +1,23 @@
+import type { Approval } from "@goodbots/domain/approval";
+import type { Turn } from "@goodbots/domain/turn";
+import type { Effect } from "effect";
 import { Context } from "effect";
+
+/** An approval as a chat shows it, in Markdown that says nothing the call only pretends to. */
+export interface ApprovalText {
+  /** What would happen, in one line. */
+  readonly title: string;
+  /** All of it: who asks, what leaves goodbots, and why it asks. */
+  readonly whole: string;
+  readonly approve: string;
+  readonly decline: string;
+}
 
 /** How a channel says what the web app shows, so both use the same words. */
 export interface Interface {
+  readonly approval: (approval: Approval) => Effect.Effect<ApprovalText>;
+  /** Why a turn failed, and what you can do. */
+  readonly failure: (turn: Turn) => string;
   /** The web app, by name: a link when it has an address your phone can open. */
   readonly app: string;
 }
