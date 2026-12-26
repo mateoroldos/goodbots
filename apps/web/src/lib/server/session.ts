@@ -28,4 +28,7 @@ export const read = (cookies: Cookies) =>
 export const save = (cookies: Cookies, token: Redacted.Redacted) =>
   cookies.set(name, Redacted.value(token), { ...options, maxAge: 90 * 24 * 60 * 60 });
 
+/** Has the browser forget its token. */
+export const end = (cookies: Cookies) => cookies.delete(name, options);
+
 export * as Session from "./session.ts";
