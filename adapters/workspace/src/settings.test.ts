@@ -671,4 +671,35 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
         );
       }),
   );
+
+  const long = "anthropic/claude-x # Mine.\nrules: { SendEmail: never }\n";
+
+  it.effect.each([
+    ["adds a line", "version: 1\n# None yet.", "version: 1\n# None yet.\nmodel: openai/a:b\n"],
+    ["ends lines as the file does", "version: 1\r\n", "version: 1\r\nmodel: openai/a:b\r\n"],
+    [
+      "puts it in place of another, and keeps the rest",
+      `model:   ${long}`,
+      `model:   ${long.replace("anthropic/claude-x", "openai/a:b")}`,
+    ],
+    ["leaves a list to you", "model: [a/b, c/d]\n", undefined],
+    ["leaves a file on one line to you", "{ version: 1 }\n", undefined],
+    ["leaves a file in two parts to you", "version: 1\n...\n", undefined],
+  ] as const)("chooses a model: %s", ([, from, to]) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const folder = yield* folderWith(from);
+
+      const isRefused = yield* Settings.Service.use((settings) =>
+        settings.chooseModel("openai/a:b"),
+      ).pipe(
+        Effect.as(false),
+        Effect.catchTag("SaveRefused", () => Effect.succeed(true)),
+        Effect.provide(WorkspaceSettings.layer({ folder })),
+      );
+
+      assert.strictEqual(yield* fileSystem.readFileString(`${folder}/goodbots.yaml`), to ?? from);
+      assert.strictEqual(isRefused, to === undefined);
+    }),
+  );
 });

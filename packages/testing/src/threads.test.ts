@@ -4097,6 +4097,7 @@ it.effect("reads the install's settings once for a turn, however many steps it t
       }),
       addConnection: () => Effect.void,
       changeConnection: () => Effect.void,
+      chooseModel: () => Effect.void,
     }),
   );
 
@@ -4305,6 +4306,7 @@ const settingsEditedOnRead = Layer.unwrap(
         Settings.Service.of({
           addConnection: () => Effect.void,
           changeConnection: () => Effect.void,
+          chooseModel: () => Effect.void,
           current: Effect.gen(function* () {
             // The first read is the thread's start; the second is the turn's.
             if ((yield* Ref.updateAndGet(reads, (n) => n + 1)) === 2) {

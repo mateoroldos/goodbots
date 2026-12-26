@@ -4,7 +4,7 @@ import { InstallRules } from "./rule.ts";
 import { Text } from "./text.ts";
 
 /** A model's name as `provider/model`. */
-const ModelName = Text.check(Schema.isPattern(/^[^/\s]+\/\S+$/));
+export const ModelName = Text.check(Schema.isPattern(/^[^/\s]+\/\S+$/));
 
 /** The `model` setting as the file writes it: one model, or several, each next one answering when the one before fails. */
 export const Model = Schema.Union([ModelName, Schema.NonEmptyArray(ModelName)]);
