@@ -6,6 +6,8 @@ const origin = "https://goodbots.example";
 it.each([
   ["GET", "/sign-in", true],
   ["POST", "/sign-in/link", true],
+  ["POST", "/sign-in/passkey/start", true],
+  ["POST", "/sign-in/passkey", true],
   ["GET", "/api/health", true],
   ["GET", "/", false],
   ["POST", "/sign-in", false],

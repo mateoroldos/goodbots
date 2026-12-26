@@ -1,5 +1,11 @@
 /** What a browser that isn't signed in may ask for. `/mcp` has a token of its own. */
-const open = new Set(["GET /sign-in", "POST /sign-in/link", "GET /api/health"]);
+const open = new Set([
+  "GET /sign-in",
+  "POST /sign-in/link",
+  "POST /sign-in/passkey/start",
+  "POST /sign-in/passkey",
+  "GET /api/health",
+]);
 
 /**
  * Whether a request needs no device. The path is the one asked for, to the letter, and never `event.url` or
@@ -38,10 +44,13 @@ export const isForeign = ({ method, headers }: Request, origin: string) => {
   );
 };
 
-/** Sends a browser that asks for a page to sign in, and tells the code of a page that it has to. */
-export const refused = ({ headers }: Request) =>
+/** Sends a browser that asks for a page to sign in, with that page after the `#`, which stays out of logs, and tells the code of a page that it has to. */
+export const refused = ({ headers, url }: Request) =>
   headers.get("accept")?.includes("text/html")
-    ? new Response(null, { status: 303, headers: { location: "/sign-in" } })
+    ? new Response(null, {
+        status: 303,
+        headers: { location: `/sign-in#next=${new URL(url).pathname}` },
+      })
     : Response.json(
         { type: "error", error: { status: 401, message: "This browser isn't signed in." } },
         { status: 401 },

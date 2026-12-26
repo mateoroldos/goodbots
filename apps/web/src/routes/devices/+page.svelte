@@ -4,6 +4,8 @@
   import { attempt } from "#lib/attempt.ts";
   import DeviceRow from "#lib/devices/DeviceRow.svelte";
   import { listDevices, signOutOthers } from "#lib/devices/devices.remote.ts";
+  import { listPasskeys } from "#lib/devices/passkeys.remote.ts";
+  import PasskeySection from "#lib/devices/PasskeySection.svelte";
   import CommandLine from "#lib/models/CommandLine.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
@@ -11,9 +13,10 @@
   import PageTitle from "#lib/page/PageTitle.svelte";
 
   // A link can sign one in while you look.
-  afterActivity(() => [listDevices()]);
+  afterActivity(() => [listDevices(), listPasskeys()]);
 
   const devices = $derived(await listDevices());
+  const passkeys = $derived(await listPasskeys());
 
   let headline = $state<HTMLElement>();
   let isBusy = $state(false);
@@ -66,9 +69,13 @@
     </ul>
     <p class="max-w-prose text-sm text-muted-foreground">
       Each one reads everything in goodbots and approves as you. Once signed out, it needs a new
-      link to come back.
+      link{passkeys?.length ? ", or a passkey," : ""} to come back.
     </p>
   </section>
+
+  {#if passkeys !== undefined}
+    <PasskeySection {passkeys} />
+  {/if}
 
   <PageSection title="Sign in another">
     <div class="grid max-w-88 gap-2">
