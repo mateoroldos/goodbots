@@ -1,3 +1,4 @@
+import { chmodSync, closeSync, openSync } from "node:fs";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { Database, SQLiteError } from "bun:sqlite";
 import { Config, Effect, Layer } from "effect";
@@ -41,6 +42,21 @@ const onlyOne = ({ filename }: Options) =>
         }),
       );
 
+/**
+ * Lets no other user of this computer read the database, which holds what the pages ask you to sign in for. SQLite gives
+ * the files it adds beside it the same mode.
+ */
+const yoursAlone = ({ filename }: Options) =>
+  filename === ":memory:"
+    ? Layer.empty
+    : Layer.effectDiscard(
+        Effect.sync(() => {
+          closeSync(openSync(filename, "a", 0o600));
+          // One that was there keeps its own mode.
+          chmodSync(filename, 0o600);
+        }),
+      );
+
 /** Every core store on one SQLite file, migrated on open. Drizzle and the client stay inside. */
 export const layer = (options: Options) =>
   Layer.mergeAll(
@@ -54,6 +70,7 @@ export const layer = (options: Options) =>
     Layer.provide(SqliteActivityLog.Writer.layer),
     Layer.provide(Drizzle.layer),
     Layer.provide(SqliteClient.layer(options)),
+    Layer.provide(yoursAlone(options)),
     // Held before the file is opened, so a second goodbots changes nothing in it.
     Layer.provide(onlyOne(options)),
     Layer.orDie,

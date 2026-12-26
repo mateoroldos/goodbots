@@ -22,7 +22,7 @@ import { CommitId, Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, next, Trigger, Turn, TurnConflict, TurnId } from "@goodbots/domain/turn";
 import { WebUrl } from "@goodbots/domain/web";
 import { Database } from "bun:sqlite";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -350,6 +350,29 @@ it.effect(
 
       assert.isTrue(Exit.hasDies(opened));
     }),
+);
+
+it.effect("lets no other user read the database, also one that was there", () =>
+  Effect.gen(function* () {
+    const folder = yield* Effect.acquireRelease(
+      Effect.promise(() => mkdtemp(join(tmpdir(), "goodbots-"))),
+      (path) => Effect.promise(() => rm(path, { recursive: true })),
+    );
+
+    const filename = join(folder, "goodbots.sqlite");
+
+    yield* Effect.promise(() => writeFile(filename, "", { mode: 0o644 }));
+    yield* Layer.build(SqliteDatabase.layer({ filename }));
+
+    const modes = yield* Effect.forEach(["", "-wal", "-shm"], (end) =>
+      Effect.map(
+        Effect.promise(() => stat(`${filename}${end}`)),
+        ({ mode }) => mode & 0o777,
+      ),
+    );
+
+    assert.deepStrictEqual(modes, [0o600, 0o600, 0o600]);
+  }),
 );
 
 it.effect("refuses a database another goodbots has open, until that one closes", () =>
