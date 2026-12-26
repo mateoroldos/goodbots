@@ -6,6 +6,7 @@
   import ModelAnswer from "#lib/models/ModelAnswer.svelte";
   import { checkModel, installModel } from "#lib/models/models.remote.ts";
   import { unsentReply } from "#lib/threads/drafts.svelte.ts";
+  import { tryAgain } from "#lib/threads/threads.remote.ts";
 
   interface Props {
     threadId: string;
@@ -27,9 +28,11 @@
   // goodbots starts with a key in a new run, which counts as a change.
   afterActivity(() => [installModel()]);
 
-  /** Puts your message back in the box, unless you are writing another. */
-  function writeAgain() {
-    if (!isWriting) {
+  /** Has your message answered. One the agent began to answer goes back in the box, unless you are writing another. */
+  async function goOn() {
+    const isAnswering = await tryAgain(threadId);
+
+    if (!isAnswering && !isWriting) {
       reply.fields.text.set(unanswered);
       isInBox = true;
     }
@@ -49,5 +52,5 @@
 </div>
 
 {#if !Predicate.isTagged(form.result, "Answered")}
-  <ConnectModel {form} variant={isWriting ? "outline" : "default"} onanswered={writeAgain} />
+  <ConnectModel {form} variant={isWriting ? "outline" : "default"} onanswered={goOn} />
 {/if}
