@@ -162,7 +162,7 @@ const problemOf = ({ failure, failureDetail }: Turn) =>
     Match.when(
       "signedOut",
       () =>
-        "No model answered: goodbots has no key for it, or its provider refused the key. Save its API key, or for chatgpt/ run bun run login:chatgpt.",
+        "No model answered: goodbots has no key for it, or its provider refused the key. Connect one on the Model page.",
     ),
     Match.when("limited", () =>
       failureDetail === undefined
