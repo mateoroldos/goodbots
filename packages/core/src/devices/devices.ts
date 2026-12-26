@@ -17,10 +17,14 @@ export interface SignedIn {
 
 /** Which browsers are signed in to goodbots. One that isn't gets nothing. */
 export interface Interface {
-  /** Signs in the browser that brings the token of a link, as a new device called `name`. */
+  /**
+   * Signs in the browser that brings the token of a link, as a new device called `name`. It takes the place of the device
+   * the browser was, whose token is `before`, so one browser is one device.
+   */
   readonly signIn: (
     link: Redacted.Redacted,
     name: typeof DeviceName.Type,
+    before: Option.Option<Redacted.Redacted>,
   ) => Effect.Effect<SignedIn, DeviceLinkEnded>;
   /** The signed-in device that `token` is of, which counts as used now. None once it ended or was signed out. */
   readonly of: (token: Redacted.Redacted) => Effect.Effect<Option.Option<Device>>;
@@ -50,6 +54,7 @@ export const layer = Layer.effect(
     const signIn = Effect.fn("Devices.signIn")(function* (
       link: Redacted.Redacted,
       name: typeof DeviceName.Type,
+      before: Option.Option<Redacted.Redacted>,
     ) {
       if (!(yield* links.take(link))) {
         return yield* new DeviceLinkEnded();
@@ -65,7 +70,18 @@ export const layer = Layer.effect(
         usedAt: now,
       });
 
+      const replaced = Option.flatten(
+        yield* Effect.transposeOption(
+          Option.map(before, (token) => Effect.flatMap(Token.hashOf(token), store.byTokenHash)),
+        ),
+      );
+
       yield* store.add(device, yield* Token.hashOf(token), yield* byYou);
+
+      // No sign-out of yours, so a link you made for another device still works.
+      if (Option.isSome(replaced)) {
+        yield* store.remove(replaced.value.id, yield* byYou);
+      }
 
       return { device, token };
     }, Effect.provideContext(context));
