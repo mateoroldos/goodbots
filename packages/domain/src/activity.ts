@@ -9,6 +9,8 @@ import { DeviceId, DeviceName } from "./device.ts";
 import { PrefixedId } from "./id.ts";
 import type { Memory } from "./memory.ts";
 import { MemoryId } from "./memory.ts";
+import type { Passkey } from "./passkey.ts";
+import { PasskeyId } from "./passkey.ts";
 import type { Project } from "./project.ts";
 import { ProjectId } from "./project.ts";
 import { RuledBy } from "./rule.ts";
@@ -65,6 +67,9 @@ export const Action = Schema.TaggedUnion({
   /** You signed a browser in to goodbots, or out of it. Named here too, as signing out deletes the device. */
   DeviceSignedIn: { deviceId: DeviceId, name: DeviceName },
   DeviceSignedOut: { deviceId: DeviceId, name: DeviceName },
+  /** You added a passkey that signs you in, or removed it. */
+  PasskeyAdded: { passkeyId: PasskeyId, name: DeviceName },
+  PasskeyRemoved: { passkeyId: PasskeyId, name: DeviceName },
   /** Names the memory and never what it says, as the four below: deleting one leaves its words nowhere. */
   MemoryRemembered: { memoryId: MemoryId },
   /** A memory given a new text. */
@@ -238,6 +243,24 @@ export const deviceSignedOut = ({ id, name }: Device, at: DateTime.Utc, by: Attr
     id: by.activityId,
     actor: by.actor,
     action: Action.cases.DeviceSignedOut.make({ deviceId: id, name }),
+    createdAt: at,
+  });
+
+/** The entry for a passkey added. */
+export const passkeyAdded = ({ id, name, createdAt }: Passkey, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.PasskeyAdded.make({ passkeyId: id, name }),
+    createdAt,
+  });
+
+/** The entry for a passkey removed at `at`. */
+export const passkeyRemoved = ({ id, name }: Passkey, at: DateTime.Utc, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.PasskeyRemoved.make({ passkeyId: id, name }),
     createdAt: at,
   });
 

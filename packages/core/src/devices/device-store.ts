@@ -1,12 +1,17 @@
 import type { Attribution } from "@goodbots/domain/activity";
 import type { Device, DeviceId } from "@goodbots/domain/device";
+import type { PasskeyId } from "@goodbots/domain/passkey";
 import type { DateTime, Effect, Option } from "effect";
 import { Context } from "effect";
 
 /** Where the devices you signed in are kept, each with the hash of its token and never the token. */
 export interface Interface {
-  /** Adds a device, with its activity. A duplicate id or hash is a defect. */
-  readonly add: (device: Device, tokenHash: string, by: Attribution) => Effect.Effect<void>;
+  /** Adds a device, with its activity. A duplicate id or hash is a defect, and so is a passkey that isn't there. */
+  readonly add: (
+    device: Device,
+    key: { readonly tokenHash: string; readonly passkeyId: PasskeyId | undefined },
+    by: Attribution,
+  ) => Effect.Effect<void>;
   /** Every device, whether or not it still is signed in, the last used first. */
   readonly list: Effect.Effect<ReadonlyArray<Device>>;
   /** The device whose token has this hash, whether or not it still is signed in. */
