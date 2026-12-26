@@ -10,7 +10,7 @@
   import Headline from "#lib/page/Headline.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import Working from "#lib/page/Working.svelte";
-  import { stateIn, tellFailed } from "#lib/connections/sign-in-tabs.ts";
+  import { stateIn, tellFailed, tellFinishing } from "#lib/connections/sign-in-tabs.ts";
   import Wordmark from "#lib/sidebar/Wordmark.svelte";
   import ProblemText from "#lib/tools/ProblemText.svelte";
   import Elapsed from "#lib/time/Elapsed.svelte";
@@ -22,6 +22,9 @@
   let failure = $state<string>();
 
   const why = $derived(failure ?? (Predicate.isTagged(ended, "SignedIn") ? undefined : ended?.why));
+
+  /** Which sign-in it ends. */
+  let signIn = "";
 
   const since = new Date().toISOString();
   const isSlow = late(() => ended === undefined && failure === undefined);
@@ -53,6 +56,10 @@
       return goto(resolve("/tools"), { replaceState: true });
     }
 
+    signIn = stateIn(href);
+
+    tellFinishing(signIn);
+
     failure = await attempt(async () => {
       ended = await finishSignIn(href);
     }, "Sign in again from Tools");
@@ -61,10 +68,23 @@
     await replaceState(resolve("/connections/callback"), {});
 
     if (why !== undefined) {
-      tellFailed({ state: stateIn(href), why, isDeclined: Predicate.isTagged(ended, "Declined") });
+      tellFailed({ state: signIn, why, isDeclined: Predicate.isTagged(ended, "Declined") });
     }
   });
+
+  /** Tells the tab it began in, which would wait for good for an answer this one no longer gets. */
+  function leave() {
+    if (signIn !== "" && ended === undefined && failure === undefined) {
+      tellFailed({
+        state: signIn,
+        why: "That tab closed before goodbots could say how it ended.",
+        isDeclined: false,
+      });
+    }
+  }
 </script>
+
+<svelte:window onpagehide={leave} />
 
 <PageTitle title={headline} />
 

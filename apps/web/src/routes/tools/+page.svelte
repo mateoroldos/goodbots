@@ -137,6 +137,7 @@
         {#snippet signInButton()}
           <SignIn
             connectionId={id}
+            service={connection?.service ?? id}
             address={connection?.address ?? ""}
             isAgain={waitsFor === "SignInAgain"}
             opensAtOnce={id === added}
