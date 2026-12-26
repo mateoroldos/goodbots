@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { Predicate } from "effect";
+  import type { ComponentProps } from "svelte";
   import { untrack } from "svelte";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import ConnectModel from "#lib/models/ConnectModel.svelte";
   import ModelAnswer from "#lib/models/ModelAnswer.svelte";
-  import { checkModel, installModel } from "#lib/models/models.remote.ts";
+  import { installModel } from "#lib/models/models.remote.ts";
   import { unsentReply } from "#lib/threads/drafts.svelte.ts";
   import { tryAgain } from "#lib/threads/threads.remote.ts";
 
@@ -18,18 +18,19 @@
 
   let { threadId, unanswered, isWriting }: Props = $props();
 
-  const form = $derived(checkModel.for(threadId));
-
   // This thread's box, also for a check that ends once you are in another thread.
   const reply = untrack(() => unsentReply(threadId).form);
 
   let isInBox = $state(false);
+  let answer = $state<ComponentProps<typeof ModelAnswer>>();
 
   // goodbots starts with a key in a new run, which counts as a change.
   afterActivity(() => [installModel()]);
 
   /** Has your message answered. One the agent began to answer goes back in the box, unless you are writing another. */
-  async function goOn() {
+  async function goOn(given: ComponentProps<typeof ModelAnswer>) {
+    answer = given;
+
     const isAnswering = await tryAgain(threadId);
 
     if (!isAnswering && !isWriting) {
@@ -43,14 +44,14 @@
 
 <!-- Where the answer would be, when no model could give one. -->
 <div role="status" class="grid grid-cols-1 gap-1 empty:hidden">
-  {#if Predicate.isTagged(form.result, "Answered")}
-    <ModelAnswer {...form.result} />
+  {#if answer}
+    <ModelAnswer {...answer} />
     {#if isInBox && isWriting}
       <p class="text-sm text-muted-foreground">Your message is in the box, to send again.</p>
     {/if}
   {/if}
 </div>
 
-{#if !Predicate.isTagged(form.result, "Answered")}
-  <ConnectModel {form} variant={isWriting ? "outline" : "default"} onanswered={goOn} />
+{#if !answer}
+  <ConnectModel id={threadId} variant={isWriting ? "outline" : "default"} onanswered={goOn} />
 {/if}
