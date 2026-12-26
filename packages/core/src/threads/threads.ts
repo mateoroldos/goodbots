@@ -141,6 +141,12 @@ export interface Interface {
    * it still asks you is denied in your name.
    */
   readonly stop: (threadId: ThreadId) => Effect.Effect<void, ThreadNotFound>;
+  /**
+   * Has the agent answer your last message after all, once what failed its turn is fixed: the same turn runs again.
+   * Answers false, and changes nothing, unless the thread's last turn failed before the agent wrote or did anything:
+   * past that, trying again could do something twice.
+   */
+  readonly tryAgain: (threadId: ThreadId) => Effect.Effect<boolean, ThreadNotFound>;
   /** Gives the thread the title you wrote. */
   readonly rename: (threadId: ThreadId, title: string) => Effect.Effect<Thread, ThreadNotFound>;
   /** Newest first. */
@@ -1171,6 +1177,16 @@ export const layer = Layer.effect(
       );
     });
 
+    /** Runs a turn that ran before. Its last fiber may still be ending; running the next one now would interrupt it. */
+    const goOn = (turnId: TurnId, next: Effect.Effect<"done" | "waiting", TurnError>) =>
+      Effect.andThen(
+        Effect.flatMap(
+          FiberMap.get(turns, turnId),
+          Option.match({ onNone: () => Effect.void, onSome: Fiber.await }),
+        ),
+        FiberMap.run(turns, turnId, next),
+      );
+
     /**
      * Resumes a waiting turn once you decided every call it asked about; until then it waits. One "Stop here" stops it
      * at once, whatever else waits.
@@ -1203,13 +1219,7 @@ export const layer = Layer.effect(
         );
 
         if (resumed) {
-          // The fiber that waited may still be ending; running the turn's next one now would interrupt it.
-          yield* Option.match(yield* FiberMap.get(turns, turn.id), {
-            onNone: () => Effect.void,
-            onSome: Fiber.await,
-          });
-
-          yield* FiberMap.run(turns, turn.id, resume(thread, turn.id, asked, agentRead));
+          yield* goOn(turn.id, resume(thread, turn.id, asked, agentRead));
         }
       }).pipe(Effect.orDie, (effect) => control.withPermit(effect));
 
@@ -1312,6 +1322,30 @@ export const layer = Layer.effect(
         Effect.uninterruptible(
           Effect.andThen(control.withPermit(stopTurn(thread, id)), denyAsked(thread, id)),
         ),
+      );
+    });
+
+    const tryAgain = Effect.fn("Threads.tryAgain")(function* (threadId: ThreadId) {
+      // Uninterruptible, so a queued turn always gets its fiber. Under `control`, so of two tries only one runs it.
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const last = Array.last(yield* store.turns(threadId));
+
+          if (Option.isNone(last) || last.value.status !== "failed") {
+            return false;
+          }
+
+          const { id } = last.value;
+
+          if (Array.isReadonlyArrayNonEmpty(stepsIn(yield* store.history(threadId), id))) {
+            return false;
+          }
+
+          yield* advance(id, Event.cases.TryAgain.make({})).pipe(Effect.orDie);
+          yield* goOn(id, run(threadId, id));
+
+          return true;
+        }).pipe((effect) => control.withPermit(effect)),
       );
     });
 
@@ -1458,6 +1492,7 @@ export const layer = Layer.effect(
       startWith,
       post,
       stop,
+      tryAgain,
       rename: Effect.fn("Threads.rename")(function* (threadId: ThreadId, title: string) {
         const renamed = yield* store.rename(threadId, title, yield* DateTime.now, {
           activityId: ActivityId.fromUuid(yield* random.uuidV7()),

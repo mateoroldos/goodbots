@@ -368,7 +368,9 @@ export const layer = Layer.effect(
               ? { ...current, ...Struct.omit(event, ["_tag"]) }
               : Event.guards.Resume(event)
                 ? { ...Struct.omit(current, ["resumedOn"]), ...Struct.omit(event, ["_tag"]) }
-                : current;
+                : Event.guards.TryAgain(event)
+                  ? Struct.omit(current, ["failure", "failureDetail", "startedOn", "resumedOn"])
+                  : current;
 
             const base = { ...held, status, updatedAt };
 
