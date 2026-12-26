@@ -1,4 +1,6 @@
-import type { Provider } from "@goodbots/domain/provider";
+import type { KeyedProvider, Provider } from "@goodbots/domain/provider";
+import { Provider as ProviderSchema } from "@goodbots/domain/provider";
+import { Schema } from "effect";
 
 const names: Readonly<Record<Provider, string>> = {
   anthropic: "Anthropic",
@@ -9,3 +11,19 @@ const names: Readonly<Record<Provider, string>> = {
 
 /** What you call a provider. */
 export const providerName = (provider: Provider) => names[provider];
+
+const isProvider = Schema.is(ProviderSchema);
+
+/** Who answers as `model`: its provider, or the model itself where any server can answer or goodbots knows none. */
+export const answering = (model: string) => {
+  const provider = model.split("/")[0];
+
+  return isProvider(provider) && provider !== "openai" ? names[provider] : model;
+};
+
+/** Where you make a key of each provider. */
+export const keyPages: ReadonlyArray<{ readonly provider: KeyedProvider; readonly url: string }> = [
+  { provider: "anthropic", url: "https://platform.claude.com/keys/api-keys" },
+  { provider: "openai", url: "https://platform.openai.com/api-keys" },
+  { provider: "openrouter", url: "https://openrouter.ai/keys" },
+];

@@ -4,7 +4,7 @@
   import type { ListedAgent } from "#lib/agents/agents.remote.ts";
   import ConnectModel from "#lib/models/ConnectModel.svelte";
   import ModelAnswer from "#lib/models/ModelAnswer.svelte";
-  import { checkModel, installModel } from "#lib/models/models.remote.ts";
+  import { installModel } from "#lib/models/models.remote.ts";
 
   interface Props {
     /** Who you are writing to. */
@@ -39,7 +39,7 @@
     >
     <div class="pt-4">
       <ConnectModel
-        form={checkModel}
+        id="new"
         variant="outline"
         onanswered={() => {
           isChecked = true;

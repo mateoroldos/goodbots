@@ -3,6 +3,7 @@
   import { Button } from "@goodbots/ui/ui/button";
   import { attempt } from "#lib/attempt.ts";
   import type { checkModel } from "#lib/models/models.remote.ts";
+  import NoAnswer from "#lib/models/NoAnswer.svelte";
   import { installModel } from "#lib/models/models.remote.ts";
   import { followInstall } from "#lib/threads/threads.remote.ts";
   import Elapsed from "#lib/time/Elapsed.svelte";
@@ -12,7 +13,7 @@
     /** The page's main button, unless something else is by now. */
     variant?: "default" | "outline";
     /** Runs once a model answered. */
-    onanswered?: () => void | Promise<void>;
+    onanswered?: (answer: { readonly who: string; readonly said: string }) => void | Promise<void>;
   }
 
   let { form, variant = "default", onanswered }: Props = $props();
@@ -40,11 +41,7 @@
       {#if failure !== undefined}
         <p class="text-destructive">{failure}</p>
       {:else if Predicate.isTagged(last, "Unanswered")}
-        <p class="font-medium text-destructive wrap-anywhere">{last.what}</p>
-        <p>{last.todo}</p>
-        {#if last.said !== undefined}
-          <p class="text-muted-foreground wrap-anywhere">{last.said}</p>
-        {/if}
+        <NoAnswer {...last} />
       {/if}
     {/if}
   </div>
@@ -58,7 +55,7 @@
         await sending.submit();
 
         if (Predicate.isTagged(form.result, "Answered")) {
-          await onanswered?.();
+          await onanswered?.(form.result);
         }
       }, "Check again");
     })}

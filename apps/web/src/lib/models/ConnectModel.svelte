@@ -1,38 +1,104 @@
 <script lang="ts">
   import { Predicate } from "effect";
-  import type { ComponentProps } from "svelte";
+  import { tick } from "svelte";
   import CheckModel from "#lib/models/CheckModel.svelte";
-  import ConnectWay from "#lib/models/ConnectWay.svelte";
-  import { installModel } from "#lib/models/models.remote.ts";
+  import ChooseProvider from "#lib/models/ChooseProvider.svelte";
+  import CommandLine from "#lib/models/CommandLine.svelte";
+  import type { ConnectedProvider } from "#lib/models/connected-provider.ts";
+  import KeyForm from "#lib/models/KeyForm.svelte";
+  import ModelAnswer from "#lib/models/ModelAnswer.svelte";
+  import {
+    checkModel,
+    chooseProvider,
+    connectKey,
+    installModel,
+  } from "#lib/models/models.remote.ts";
 
-  let check: ComponentProps<typeof CheckModel> = $props();
+  interface Props {
+    /** Tells this one's forms from those on another page. */
+    id: string;
+    /** The page's main button, unless something else is by now. */
+    variant?: "default" | "outline";
+    /** Runs once a model your agents think with answered. */
+    onanswered: (answer: { readonly who: string; readonly said: string }) => void | Promise<void>;
+  }
+
+  let { id, variant = "default", onanswered }: Props = $props();
+
+  const uid = $props.id();
 
   const model = $derived(await installModel());
+  const answered = $derived(Predicate.isTagged(model.check, "Answered"));
 
-  /** None once a check was answered: what is left is to check again. */
-  const ways = $derived(Predicate.isTagged(model.check, "Answered") ? [] : model.ways);
+  /** One that answered, while your agents still think with another. */
+  let spare = $state<ConnectedProvider>();
+  let choosing = $state<HTMLElement>();
+
+  async function connected(provider: ConnectedProvider) {
+    spare = provider.isChosen ? undefined : provider;
+
+    // The key's form goes, and the focus with it: the button says what is next, and what came of the key.
+    if (spare) {
+      await tick();
+      choosing?.querySelector("button")?.focus();
+    }
+
+    if (provider.isChosen) {
+      await onanswered(provider);
+    }
+  }
 </script>
 
-<!-- How to give your agents a model, and the button that proves it answers. -->
+<!-- How to give your agents a model: each way proves it answers. -->
 <div class="grid grid-cols-1 gap-5 text-sm leading-normal">
-  {#if ways[0]}
-    <ConnectWay way={ways[0]} />
-  {:else if model.ways.length === 0}
-    <p class="wrap-anywhere">
-      goodbots.yaml names {model.name}, whose provider goodbots doesn’t know. Write it as
-      provider/model, with provider anthropic, openrouter, openai or chatgpt.
-    </p>
-  {/if}
-
-  {#each ways.slice(1) as way (way.command)}
-    <details>
-      <summary
-        class="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-3"
-        >Use {way.takes} instead</summary
+  {#if spare}
+    <div bind:this={choosing} class="grid grid-cols-1 gap-3">
+      <div id="{uid}-spare">
+        <ModelAnswer {...spare} />
+        <p class="mt-1 wrap-anywhere">
+          {spare.refused ??
+            `Its key is saved. Your agents still think with ${model.name}, as goodbots.yaml says.`}
+        </p>
+      </div>
+      <ChooseProvider
+        form={chooseProvider.for(id)}
+        provider={spare.provider}
+        describedby="{uid}-spare"
+        onconnected={connected}>Use {spare.who}</ChooseProvider
       >
-      <div class="mt-3"><ConnectWay {way} /></div>
-    </details>
-  {/each}
+    </div>
+  {:else}
+    {#if model.isSetUp}
+      <CheckModel form={checkModel.for(id)} {variant} {onanswered} />
+    {/if}
 
-  <CheckModel {...check} />
+    {#if !answered}
+      <KeyForm
+        form={connectKey.for(id)}
+        variant={model.isSetUp ? "outline" : variant}
+        onconnected={connected}
+      />
+
+      <details>
+        <summary
+          class="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-3"
+          >Use a ChatGPT plan instead</summary
+        >
+        <div class="mt-3 grid grid-cols-1 gap-3">
+          <div class="grid grid-cols-1 gap-1.5">
+            <p>On the computer goodbots runs on, in its folder, run</p>
+            <CommandLine command="bun run login:chatgpt" />
+            <p class="text-muted-foreground">
+              It gives you a code to enter at OpenAI, on any device. Once it says “Signed in.”:
+            </p>
+          </div>
+          <ChooseProvider
+            form={chooseProvider.for(`${id}-chatgpt`)}
+            provider="chatgpt"
+            onconnected={connected}>Use ChatGPT</ChooseProvider
+          >
+        </div>
+      </details>
+    {/if}
+  {/if}
 </div>
