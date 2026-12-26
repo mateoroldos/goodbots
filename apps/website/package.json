@@ -16,7 +16,7 @@
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@astrojs/check": "0.9.12",
     "@astrojs/svelte": "9.1.7",
-    "@effect/platform-node": "4.2.1",
+    "@effect/platform-node": "4.2.2",
     "@goodbots/domain": "workspace:*",
     "@goodbots/face": "workspace:*",
     "@goodbots/ui": "workspace:*",
