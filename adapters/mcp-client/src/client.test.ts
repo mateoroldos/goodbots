@@ -597,3 +597,19 @@ it("names a tool the same each time, in what every provider takes, with a mark o
     ["notes__find_note", `notes__${"a".repeat(50)}_0f45e8`, `notes__${"a".repeat(50)}_e3edc3`],
   );
 });
+
+it("tells an agent whose call lacked a key no path", () => {
+  const { note } = Client.didNotRun(
+    notes,
+    Disconnected.cases.NeedsSecret.make({
+      name: LineSecretName.make("NOTES_TOKEN"),
+      why: "missing",
+    }),
+    "/s",
+  );
+
+  assert.strictEqual(
+    note,
+    "notes didn't run it. It needs NOTES_TOKEN, and goodbots can't find it. To save it, go to the Tools page.",
+  );
+});

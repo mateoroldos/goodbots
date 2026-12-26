@@ -4,7 +4,7 @@ import { ToolSource } from "@goodbots/core/tool-source";
 import type { ToolCallPart } from "@goodbots/domain/message";
 import type { SourceProblem } from "@goodbots/domain/tool-problem";
 import { ownTools } from "@goodbots/domain/tool-problem";
-import { sentenceOf } from "@goodbots/domain/tool-problem";
+import { agentSentenceOf } from "@goodbots/domain/tool-problem";
 import type { SecretName } from "@goodbots/domain/secret";
 import { secretProblem } from "@goodbots/domain/secret";
 import {
@@ -120,8 +120,9 @@ export const make = Effect.fn("OwnTools.make")(function* ({
     Effect.provideService(FileSystem.FileSystem, fileSystem),
     Effect.provideService(Path.Path, path),
     Effect.mapError(({ message }): SourceProblem => ({
-      why: `goodbots can't prepare the folder, so none of its tools load: ${message}.`,
-      fix: `Let the user goodbots runs as read and write ${folder}.`,
+      why: "goodbots can't prepare the folder, so none of its tools load.",
+      fix: `Let the user goodbots runs as read and write ${folder}. It said: ${message}.`,
+      agentFix: "Let the user goodbots runs as read and write the workspace's tools folder.",
     })),
   );
 
@@ -135,11 +136,13 @@ export const make = Effect.fn("OwnTools.make")(function* ({
             {
               why: "The packages in its package.json aren't installed.",
               fix: `Run \`bun install\` in ${folder}.`,
+              agentFix: "Run `bun install` in the workspace's tools folder.",
             }
           : {
               file,
               why: `Its package \`${name}\` isn't installed.`,
               fix: `Run \`bun add ${name}\` in ${folder}.`,
+              agentFix: `Run \`bun add ${name}\` in the workspace's tools folder.`,
             },
       Refused: ({ why, fix }) => ({ file, why: ended(OutsideText.plain(why)), fix }),
       TookTooLong: () => ({
@@ -246,7 +249,7 @@ export const make = Effect.fn("OwnTools.make")(function* ({
       const loaded = yield* load(entry, stamp);
 
       if (Result.isFailure(loaded)) {
-        const why = sentenceOf(problemOf(file, loaded.failure));
+        const why = agentSentenceOf(problemOf(file, loaded.failure));
 
         return {
           answer: repeatsFile(loaded.failure)
@@ -260,16 +263,16 @@ export const make = Effect.fn("OwnTools.make")(function* ({
 
       const secrets = yield* Effect.all(
         Record.fromIterableWith(names, (secret) => [secret, secretOf(file, secret)]),
-      ).pipe(
-        // How to save it is a long command. The tool's problem gives it whole, to the model and to you.
-        Effect.mapError(({ why }): SourceProblem => ({ why })),
       );
 
       return yield* processes.call(file, params, secrets);
     },
     (running, name) =>
       Effect.catch(running, (error) =>
-        Effect.succeed({ answer: ToolProcess.didNotRun(name, sentenceOf(error)), printed: "" }),
+        Effect.succeed({
+          answer: ToolProcess.didNotRun(name, agentSentenceOf(error)),
+          printed: "",
+        }),
       ),
   );
 
