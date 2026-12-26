@@ -3,6 +3,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
+  import DevicesIcon from "phosphor-svelte/lib/DevicesIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import HouseIcon from "phosphor-svelte/lib/HouseIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
@@ -171,6 +172,9 @@
           isActive={page.url.pathname.startsWith("/activity")}
         >
           <PulseIcon aria-hidden="true" />Activity
+        </SidebarLink>
+        <SidebarLink href={resolve("/devices")} isActive={page.url.pathname === "/devices"}>
+          <DevicesIcon aria-hidden="true" />Devices
         </SidebarLink>
       </SidebarMenu>
     </SidebarFooter>

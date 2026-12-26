@@ -34,7 +34,7 @@ Open <http://localhost:5173>. It asks you to [sign in](#sign-in): run `bun run o
 
 ## Sign in
 
-`bun run open`, where goodbots runs, prints a link that signs one browser in. It works once, for 10 minutes; for your phone, scan the code under it. There is no password to choose or to lose: whoever can run commands there can make another link. A browser stays signed in until 30 days pass without you, or 90 in all.
+`bun run open`, where goodbots runs, prints a link that signs one browser in. It works once, for 10 minutes; for your phone, scan the code under it. There is no password to choose or to lose: whoever can run commands there can make another link. A browser stays signed in until 30 days pass without you, or 90 in all. The Devices page lists them, and signs any of them out at once.
 
 To open goodbots from another device, give it an `https://` address: goodbots refuses to start on plain `http://`, except on the computer it runs on. With [Tailscale](https://tailscale.com), `tailscale serve --bg 4321` gives the built server one; start it with `GOODBOTS_HTTP_ORIGIN` set to that address, such as `https://<computer>.<tailnet>.ts.net`.
 
