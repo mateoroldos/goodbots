@@ -1,8 +1,11 @@
 import { defineEnvVars } from "@sveltejs/kit/env";
 
+/** This computer, which no one else can listen in on. */
+const ownComputer = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 export const variables = defineEnvVars({
   /**
-   * The address you open goodbots at, as an origin; only its host is answered. The Bun adapter reads it before the app
+   * The address you open goodbots at, as an origin; only its host is answered, over https or on this computer. The Bun adapter reads it before the app
    * starts, so `bun run start` repeats this default: without it, the adapter assumes https and refuses every form.
    */
   GOODBOTS_HTTP_ORIGIN: {
@@ -11,7 +14,16 @@ export const variables = defineEnvVars({
         throw new Error(`GOODBOTS_HTTP_ORIGIN is not an address: ${value}`);
       }
 
-      return new URL(value).origin;
+      const { protocol, hostname, origin } = new URL(value);
+
+      // Plain http would carry what signs you in where anyone on the way can read it.
+      if (protocol !== "https:" && !(protocol === "http:" && ownComputer.has(hostname))) {
+        throw new Error(
+          `GOODBOTS_HTTP_ORIGIN has to start with https:// unless you open goodbots on the computer it runs on: ${value}`,
+        );
+      }
+
+      return origin;
     },
   },
 });

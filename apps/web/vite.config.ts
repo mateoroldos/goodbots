@@ -5,6 +5,8 @@ import { String } from "effect";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  // Only its own address is answered: on the next free port, no page would open.
+  server: { port: 5173, strictPort: true },
   // Vitest would load Svelte's server build, which mounts nothing.
   ...(process.env["VITEST"] !== undefined && { resolve: { conditions: ["browser"] } }),
   plugins: [

@@ -1,9 +1,11 @@
 import { GOODBOTS_HTTP_ORIGIN } from "$app/env/private";
-import { dev } from "$app/env";
 import type { Handle, HandleServerError, ServerInit } from "@sveltejs/kit/hooks";
-import { Cause, Effect } from "effect";
+import { Devices } from "@goodbots/core/devices";
+import { Cause, Effect, Option } from "effect";
 import { layerWebCrypto, SecureRandom } from "effect/crypto/SecureRandom";
+import { Gate } from "#lib/server/gate.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
+import { Session } from "#lib/server/session.ts";
 
 export const init: ServerInit = CoreRuntime.start;
 
@@ -22,14 +24,63 @@ const guarded = (response: Response) => {
   return response;
 };
 
+/** Says which address goodbots answers at, as a wrong `GOODBOTS_HTTP_ORIGIN` shows here first. */
+const misdirected = (received: string | null) => {
+  Effect.runSync(
+    Effect.logWarning("Refused a request for another host").pipe(
+      Effect.annotateLogs({ received, expected: host }),
+    ),
+  );
+
+  return new Response(
+    `goodbots answers at ${GOODBOTS_HTTP_ORIGIN}, and this came for another host. If you moved it, set GOODBOTS_HTTP_ORIGIN to its new address and restart it.\n`,
+    { status: 403 },
+  );
+};
+
 /**
- * Answers 403 to any Host but the origin's, which stops DNS rebinding. In dev, Vite's `server.allowedHosts` does the same.
- * Kit itself refuses a foreign Origin on forms and remote functions.
+ * What every request passes, in this order: its Host is the origin's, which stops DNS rebinding; no other site is behind
+ * it; and it comes from a device that is signed in, but for the few paths `Gate` names.
  */
-export const handle: Handle = ({ event, resolve }) =>
-  dev || event.request.headers.get("host") === host
-    ? Promise.resolve(resolve(event)).then(guarded)
-    : guarded(new Response(null, { status: 403 }));
+export const handle: Handle = async ({ event, resolve }) => {
+  const { request, cookies, locals } = event;
+  const received = request.headers.get("host");
+
+  if (received !== host) {
+    return guarded(misdirected(received));
+  }
+
+  if (Gate.isForAgents(request)) {
+    return guarded(await resolve(event));
+  }
+
+  if (Gate.isForeign(request, GOODBOTS_HTTP_ORIGIN)) {
+    return guarded(new Response("Another site asked for this.\n", { status: 403 }));
+  }
+
+  if (Gate.isOpen(request)) {
+    return guarded(await resolve(event));
+  }
+
+  const device = await CoreRuntime.run(
+    Devices.Service.use((devices) =>
+      Effect.transposeOption(Option.map(Session.read(cookies), devices.of)),
+    ).pipe(Effect.map(Option.flatten)),
+  );
+
+  if (Option.isNone(device)) {
+    return guarded(Gate.refused(request));
+  }
+
+  locals.device = device.value;
+
+  const response = guarded(await resolve(event));
+
+  // Nothing you see here is left in the browser for who uses it once you signed out.
+  response.headers.set("cache-control", "no-store");
+
+  return response;
+};
 
 /** A defect gets an incident id: the log holds the cause under it, and the error message names it. Expected errors keep Kit's defaults. */
 export const handleError: HandleServerError = ({ kind, error }) => {

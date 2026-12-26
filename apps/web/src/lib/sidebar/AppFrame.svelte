@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { isHttpError } from "@sveltejs/kit";
   import type { Snippet } from "svelte";
+  import { onMount } from "svelte";
   import { page } from "$app/state";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
@@ -20,6 +22,25 @@
     () => [listAgents(), listProjects(), listThreads(), waitingOnYou()],
     () => followed,
   );
+
+  /**
+   * Waits until this browser is signed out, from here or another one, or its time is up. Read again, the page sends you to
+   * sign in, or shows itself when this browser signed in anew. An `$effect` on the query's `error` never runs: the
+   * `await` above fails with it.
+   */
+  async function leaveOnceSignedOut() {
+    try {
+      for await (const _ of followInstall()) {
+        // Only its end matters here.
+      }
+    } catch (error) {
+      if (isHttpError(error, 401)) {
+        location.reload();
+      }
+    }
+  }
+
+  onMount(() => void leaveOnceSignedOut());
 
   const listed = $derived(JSON.stringify(listAgents().current?.broken));
   const isBehind = $derived(listed !== undefined && listed !== JSON.stringify(followed.broken));
