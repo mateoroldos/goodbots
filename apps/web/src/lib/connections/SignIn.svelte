@@ -14,6 +14,7 @@
   import { Label } from "@goodbots/ui/ui/label";
   import { attempt } from "#lib/attempt.ts";
   import { late } from "#lib/late.svelte.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
   import Working from "#lib/page/Working.svelte";
   import Elapsed from "#lib/time/Elapsed.svelte";
   import ProblemText from "#lib/tools/ProblemText.svelte";
@@ -256,18 +257,19 @@
           <Button variant="outline" {...props}>Cancel</Button>
         {/snippet}
       </DialogClose>
-      <!-- One button throughout, so it keeps the focus and its place. Once the tab is open, the work is there. -->
-      <Button
+      <!-- One button throughout, so it keeps the focus and its place. Once the tab is open, the work is there. The words above
+           have the spinner. -->
+      <WorkButton
         bind:ref={main}
         variant={step === "waiting" || step === "finishing" ? "outline" : "default"}
-        class="min-w-42 aria-disabled:opacity-50"
-        aria-disabled={isWorking}
+        class="min-w-42"
+        isBlocked={isWorking}
         onclick={({ detail }) => {
           // The second click of a double one finds the tab open already.
           if (step !== "waiting" || detail < 2) {
             press();
           }
-        }}>{does}</Button
+        }}>{does}</WorkButton
       >
     </DialogFooter>
   </DialogContent>

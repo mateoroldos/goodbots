@@ -4,6 +4,7 @@
   import PlugIcon from "phosphor-svelte/lib/PlugIcon";
   import type { Snippet } from "svelte";
   import { ruleWords } from "#lib/agents/tool-groups.ts";
+  import Working from "#lib/page/Working.svelte";
   import ProblemLine from "#lib/tools/ProblemLine.svelte";
   import type { ShownProblem } from "#lib/tools/shown-problem.ts";
 
@@ -61,7 +62,7 @@
     }
 
     if (isConnecting) {
-      return "Connecting…";
+      return "Connecting";
     }
 
     if (tools.length === 0) {
@@ -100,7 +101,12 @@
           class={["size-3 shrink-0 text-muted-foreground", isOpen && "rotate-180"]}
         />
         {#if !button}
-          <span class="ml-auto shrink-0 text-muted-foreground tabular-nums">{says}</span>
+          <span
+            class="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground tabular-nums"
+          >
+            {#if isOn && isConnecting}<Working />{/if}
+            {says}
+          </span>
         {/if}
       </button>
     </h2>

@@ -16,7 +16,21 @@
 
   afterTries(() => [listToolSources(), listUnreadLines()]);
 
-  const sources = $derived(await listToolSources());
+  const read = $derived(await listToolSources());
+
+  /** The connection you had goodbots try again, with what was wrong. */
+  let tried = $state<Pick<(typeof read)[number], "id" | "problems">>();
+
+  const isTried = ({ id, connection }: (typeof read)[number]) =>
+    id === tried?.id && connection?.isConnecting === true;
+
+  // What was wrong stays until the try ends: gone and back, it would move the page for nothing.
+  const sources = $derived(
+    read.map((source) =>
+      isTried(source) ? { ...source, problems: tried?.problems ?? [] } : source,
+    ),
+  );
+
   const unread = $derived(await listUnreadLines());
 
   const connections = $derived(sources.filter(({ connection }) => connection));
@@ -55,9 +69,6 @@
     }
   });
 
-  /** The connection you had goodbots try again: its button stays while it tries. */
-  let tried = $state<string>();
-
   // One that works without a sign-in opens none by itself should it want one later.
   $effect(() => {
     const connection = sources.find(({ id }) => id === added)?.connection;
@@ -94,24 +105,27 @@
 
 <PageColumn>
   <header class="flex items-center justify-between gap-4">
-    <Headline bind:ref={headline}>
-      {#if wrong > 0}
-        {wrong === 1 ? "One connection" : `${wrong} connections`}
-        {areYoursWrong ? "and your tools need you" : wrong === 1 ? "needs you" : "need you"}
-      {:else if areYoursWrong}
-        Your tools need you
-      {:else if unread.length > 0}
-        goodbots.yaml needs you
-      {:else if sources.length === 0}
-        No connections yet
-      {:else if used > 0}
-        Your agents use {used === 1 ? "one connection" : `${used} connections`}
-      {:else if connections.length > 0}
-        Your connections are off
-      {:else}
-        Your agents use your own tools
-      {/if}
-    </Headline>
+    <!-- It says how your connections stand, so a change is read aloud. Empty, it takes the focus, which reads it too. -->
+    <div aria-live={isEmpty ? undefined : "polite"} class="group-has-data-empty/page:mx-auto">
+      <Headline bind:ref={headline}>
+        {#if wrong > 0}
+          {wrong === 1 ? "One connection" : `${wrong} connections`}
+          {areYoursWrong ? "and your tools need you" : wrong === 1 ? "needs you" : "need you"}
+        {:else if areYoursWrong}
+          Your tools need you
+        {:else if unread.length > 0}
+          goodbots.yaml needs you
+        {:else if sources.length === 0}
+          No connections yet
+        {:else if used > 0}
+          Your agents use {used === 1 ? "one connection" : `${used} connections`}
+        {:else if connections.length > 0}
+          Your connections are off
+        {:else}
+          Your agents use your own tools
+        {/if}
+      </Headline>
+    </div>
     {#if !isEmpty}
       <Button
         variant="outline"
@@ -149,8 +163,16 @@
           <TryAgain
             connectionId={id}
             {isTrying}
-            onTry={() => (tried = id)}
-            onGone={() => enter(id)}
+            onTry={() => (tried = { id, problems })}
+            onGone={(hadFocus) => {
+              if (tried?.id === id) {
+                tried = undefined;
+              }
+
+              if (hadFocus) {
+                enter(id);
+              }
+            }}
           />
         {/snippet}
         <SourceRow
@@ -164,7 +186,7 @@
           problems={wantsSignIn ? [] : problems}
           button={wantsSignIn
             ? signInButton
-            : waitsFor === "TryAgain" || (isTrying && tried === id)
+            : waitsFor === "TryAgain" || (isTrying && tried?.id === id)
               ? tryButton
               : undefined}
         >

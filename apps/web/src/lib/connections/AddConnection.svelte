@@ -16,6 +16,7 @@
   import { page } from "$app/state";
   import { attempt } from "#lib/attempt.ts";
   import { knownServices } from "#lib/connections/known-services.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
   import ProblemText from "#lib/tools/ProblemText.svelte";
   import { returnAddress } from "#lib/connections/return-address.ts";
   import { addConnection } from "#lib/tools/tools.remote.ts";
@@ -200,17 +201,7 @@
             <Button variant="outline" {...props}>Cancel</Button>
           {/snippet}
         </DialogClose>
-        <!-- It waits with `aria-disabled`: `disabled` would drop the focus a failed send needs to try again. -->
-        <Button
-          type="submit"
-          class="aria-disabled:opacity-50"
-          aria-disabled={isAdding}
-          onclick={(event) => {
-            if (isAdding) {
-              event.preventDefault();
-            }
-          }}>{isAdding ? "Adding" : "Add"}</Button
-        >
+        <WorkButton type="submit" isWorking={isAdding}>Add</WorkButton>
       </DialogFooter>
     </form>
   </DialogContent>
