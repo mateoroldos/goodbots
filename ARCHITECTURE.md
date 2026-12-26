@@ -133,11 +133,13 @@ A file in the workspace's `tools/` is a tool: `adapters/own-tools` gives them to
 
 A channel is a chat service where you talk to your agents and approve. Its adapter translates the service's messages and holds no rule: `Channels` in core decides who is heard, which thread a message goes to and what is sent back, so another service is another adapter.
 
-- One person is heard: the one who linked the channel, by the id the service gives them, which no one can take over as they can a name. Nobody else gets an answer, and nor does a group. A link is a code the web app shows, good once and for ten minutes.
+- One person is heard: the one who linked the channel, by the id the service gives them, which no one can take over as they can a name. Nobody else gets an answer, and nor does a group; only while no chat is linked, whoever starts the bot reads that it isn't theirs yet. A link is a code the web app shows, good once and for ten minutes: whoever opens it first is the one heard, so the Channels page says who that is. A chat is linked with one bot, and another bot is linked anew.
+- What you write there is trusted as what you write in the app is. A message you forward is someone else's words, so the agent doesn't get it, and you're told to paste what it should read.
 - goodbots asks the service for messages, so no address of yours has to be open to the internet.
 - A chat goes on in one thread until you write `/new`. What you write in the web app stays there: a channel gets the answers to what you wrote in it, and every approval that waits on you.
 - A message is stored under the service's own id for it before it runs, with the thread it is for. A service sends one again when goodbots stopped before saying it had it, so the work is finished, not skipped: the same id gives the same message, which runs once.
 - An answer is owed from the moment its turn ends until the service says it has it, and what is owed is read from the database, so a restart loses none. When goodbots can't tell whether the service got one, it sends it again, marked as a possible repeat.
-- An approval there shows all that will happen, or has no buttons and points to goodbots. Deciding in one place shows in the other.
+- An approval there shows all that will happen, in the one message its buttons are under, or has no buttons and points to goodbots. Deciding in one place shows in the other.
 - Reading messages never ends by itself. A message goodbots breaks on is logged and answered as one that failed, and the ones after it go on. When the service refuses goodbots, or another program reads the same bot's messages, the Channels page and Home say so, and goodbots tries again, ever less often.
-- The bot's token is a secret like any other, and whoever has it can read what you write there and answer as goodbots. The service reads all of it too.
+- The bot's token is a secret like any other, and whoever has it can read what you write there, answer as goodbots, and put your approval under words of their own. The service reads all of it too.
+- What remains: a link in an agent's answer shows its words in the chat, not the site it goes to, and an answer can read like goodbots' own words. Buttons are only ever goodbots'.
