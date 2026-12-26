@@ -7,6 +7,8 @@ import { CoreRuntime } from "#lib/server/runtime.ts";
 
 export const init: ServerInit = CoreRuntime.start;
 
+const { host } = new URL(GOODBOTS_HTTP_ORIGIN);
+
 /**
  * Headers on every response. No other site may frame a page, so none can trick you into clicking Approve; the browser
  * takes each response as the type it says; links out tell no other site which page you were on. Not `no-referrer`, which
@@ -25,7 +27,7 @@ const guarded = (response: Response) => {
  * Kit itself refuses a foreign Origin on forms and remote functions.
  */
 export const handle: Handle = ({ event, resolve }) =>
-  dev || event.request.headers.get("host") === GOODBOTS_HTTP_ORIGIN
+  dev || event.request.headers.get("host") === host
     ? Promise.resolve(resolve(event)).then(guarded)
     : guarded(new Response(null, { status: 403 }));
 

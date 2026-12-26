@@ -50,7 +50,11 @@ const signedIn = (name: string) =>
   Effect.gen(function* () {
     const devices = yield* Devices.Service;
 
-    return yield* devices.signIn(yield* DeviceLinks.Service.use(({ make }) => make), name);
+    return yield* devices.signIn(
+      yield* DeviceLinks.Service.use(({ make }) => make),
+      name,
+      Option.none(),
+    );
   });
 
 const isSignedIn = (token: Redacted.Redacted) =>
@@ -67,7 +71,7 @@ it.effect("a link signs in one browser, however many bring it at once", () =>
 
       const tries = yield* Effect.forEach(
         Array.range(1, 10),
-        (n) => Effect.option(devices.signIn(link, `Browser ${n}`)),
+        (n) => Effect.option(devices.signIn(link, `Browser ${n}`, Option.none())),
         { concurrency: "unbounded" },
       );
 
@@ -78,7 +82,7 @@ it.effect("a link signs in one browser, however many bring it at once", () =>
       assert.isTrue(yield* isSignedIn(first.token));
       assert.isFalse(yield* isSignedIn(link));
 
-      const late = yield* Effect.flip(devices.signIn(link, "Late"));
+      const late = yield* Effect.flip(devices.signIn(link, "Late", Option.none()));
       assert.strictEqual(late._tag, "DeviceLinkEnded");
     }),
   ),
@@ -93,17 +97,35 @@ it.effect("a link ends after ten minutes, and with any sign-out", () =>
       const inTime = yield* links.make;
       const late = yield* links.make;
       yield* TestClock.adjust("599 seconds");
-      const { device } = yield* devices.signIn(inTime, "Laptop");
+      const { device } = yield* devices.signIn(inTime, "Laptop", Option.none());
 
       yield* TestClock.adjust("1 second");
-      const afterTen = yield* Effect.flip(devices.signIn(late, "Phone"));
+      const afterTen = yield* Effect.flip(devices.signIn(late, "Phone", Option.none()));
 
       const cancelled = yield* links.make;
       yield* devices.signOut(device.id);
-      const afterSignOut = yield* Effect.flip(devices.signIn(cancelled, "Phone"));
+      const afterSignOut = yield* Effect.flip(devices.signIn(cancelled, "Phone", Option.none()));
 
       assert.strictEqual(afterTen._tag, "DeviceLinkEnded");
       assert.strictEqual(afterSignOut._tag, "DeviceLinkEnded");
+    }),
+  ),
+);
+
+it.effect("a browser that signs in again is one device, and a link for another still works", () =>
+  onFolder(() =>
+    Effect.gen(function* () {
+      const devices = yield* Devices.Service;
+      const links = yield* DeviceLinks.Service;
+
+      const before = yield* signedIn("Laptop");
+      const forPhone = yield* links.make;
+      const again = yield* devices.signIn(yield* links.make, "Laptop", Option.some(before.token));
+      const phone = yield* devices.signIn(forPhone, "Phone", Option.none());
+
+      assert.isFalse(yield* isSignedIn(before.token));
+      assert.isTrue(yield* isSignedIn(again.token));
+      assert.isTrue(yield* isSignedIn(phone.token));
     }),
   ),
 );

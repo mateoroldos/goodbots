@@ -21,6 +21,7 @@
     "lint:fix": "bun run --filter '@goodbots/web' prepare && oxlint --fix .",
     "prepare": "effect-tsgo patch --oxlint --tsrs",
     "test": "bun run --filter '*' test",
+    "open": "bun apps/web/scripts/open.ts",
     "tool": "bun apps/web/scripts/tool.ts"
   },
   "devDependencies": {
