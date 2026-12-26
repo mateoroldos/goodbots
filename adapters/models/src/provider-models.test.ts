@@ -84,9 +84,12 @@ it.effect(
   },
 );
 
-it.effect("assumes 128000 while a provider can't be reached, and asks again a minute later", () => {
+it.effect.each([
+  ["can't be reached", 503],
+  ["refuses the key", 401],
+] as const)("assumes 128000 while a provider %s, and asks again a minute later", ([, status]) => {
   const { asked, fetch } = providers((url, count) =>
-    count === 1 ? new Response("Unavailable", { status: 503 }) : known(url),
+    count === 1 ? new Response("No", { status }) : known(url),
   );
 
   return Effect.gen(function* () {

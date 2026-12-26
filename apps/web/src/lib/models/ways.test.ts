@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { waysFor } from "#lib/models/ways.ts";
 
-const chatGpt = "a ChatGPT sign-in";
+const chatGpt = "a ChatGPT plan";
 const anthropic = "an Anthropic key";
 
 it.each([
