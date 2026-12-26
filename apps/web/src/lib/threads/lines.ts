@@ -157,7 +157,7 @@ const toolsOf = (
  * Why a turn failed, for you. A sign-in problem gets a fixed hint; a limit or an outage says to wait; anything else
  * quotes the model's provider, which names what it refused.
  */
-const problemOf = ({ failure, failureDetail }: Turn) =>
+export const problemOf = ({ failure, failureDetail }: Turn) =>
   Match.value(failure ?? "bug").pipe(
     Match.when(
       "signedOut",

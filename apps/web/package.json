@@ -29,6 +29,7 @@
     "@goodbots/models": "workspace:*",
     "@goodbots/own-tools": "workspace:*",
     "@goodbots/passkeys": "workspace:*",
+    "@goodbots/telegram": "workspace:*",
     "@goodbots/ui": "workspace:*",
     "@goodbots/web-http": "workspace:*",
     "@goodbots/workspace": "workspace:*",

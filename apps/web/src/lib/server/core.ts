@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Devices } from "@goodbots/core/devices";
 import { Approvals } from "@goodbots/core/approvals";
+import { Channels } from "@goodbots/core/channels";
 import { History } from "@goodbots/core/history";
 import { Memories } from "@goodbots/core/memories";
 import { ModelCheck } from "@goodbots/core/model-check";
@@ -23,8 +24,10 @@ import { McpConnections } from "@goodbots/mcp-client/connections";
 import { WebAuthn } from "@goodbots/passkeys/webauthn";
 import { ProviderModels } from "@goodbots/models/provider-models";
 import { SavedKeys } from "@goodbots/models/saved-keys";
+import { TelegramBot } from "@goodbots/telegram/bot";
 import { HttpSearch } from "@goodbots/web-http/http-search";
 import { HttpWeb } from "@goodbots/web-http/http-web";
+import { WebChannelWords } from "./channel-words.ts";
 import { Secrets } from "./secrets.ts";
 import { SignInFolder } from "./sign-in-folder.ts";
 import { WorkspaceFolder } from "./workspace-folder.ts";
@@ -60,8 +63,15 @@ const SignedInDevices = Passkeys.layer.pipe(
   Layer.provide([SignInFolder.links, WebAuthn.layer(GOODBOTS_HTTP_ORIGIN), Mac.layerWebCrypto]),
 );
 
+/** The bot you talk to your agents through, running from the start. */
+const Telegram = TelegramBot.layerConfig({ secrets: Secrets.folder }).pipe(
+  Layer.provideMerge(Channels.layer),
+  Layer.provide(WebChannelWords.layer),
+);
+
 /** Every core service the web app calls, on SQLite, the workspace folder and the model. Each layer reads its own config. */
-export const layer = Threads.layer.pipe(
+export const layer = Telegram.pipe(
+  Layer.provideMerge(Threads.layer),
   Layer.provide(Steps.layer),
   Layer.provideMerge(Toolbox.layer),
   Layer.provideMerge(SignIns.layer),
