@@ -37,6 +37,12 @@ export const layer = Layer.effect(
       return yield* Effect.transposeOption(Option.map(Array.head(rows), (row) => fromRow(row)));
     }, Effect.orDie);
 
+    const byId = Effect.fn("DeviceStore.byId")(function* (deviceId: DeviceId) {
+      const rows = yield* database.select().from(table).where(eq(table.id, deviceId));
+
+      return yield* Effect.transposeOption(Option.map(Array.head(rows), (row) => fromRow(row)));
+    }, Effect.orDie);
+
     const use = Effect.fn("DeviceStore.use")(function* (deviceId: DeviceId, at: DateTime.Utc) {
       const used = yield* database
         .update(table)
@@ -50,18 +56,14 @@ export const layer = Layer.effect(
     const remove = Effect.fn("DeviceStore.remove")(function* (deviceId: DeviceId, by: Attribution) {
       const at = yield* DateTime.now;
 
-      const [row] = yield* database
-        .select()
-        .from(table)
-        .where(eq(table.id, deviceId))
-        .pipe(Effect.orDie);
+      const device = yield* byId(deviceId);
 
-      if (row === undefined) {
+      if (Option.isNone(device)) {
         return;
       }
 
       yield* write(
-        deviceSignedOut(yield* Effect.orDie(fromRow(row)), at, by),
+        deviceSignedOut(device.value, at, by),
         Effect.gen(function* () {
           const removed = yield* database
             .delete(table)
@@ -77,7 +79,7 @@ export const layer = Layer.effect(
       ).pipe(Effect.catchTag("Raced", () => Effect.void));
     });
 
-    return DeviceStore.Service.of({ add, byTokenHash, use, remove });
+    return DeviceStore.Service.of({ add, byTokenHash, byId, use, remove });
   }),
 );
 
