@@ -16,6 +16,7 @@
     "./message": "./src/message.ts",
     "./passkey": "./src/passkey.ts",
     "./project": "./src/project.ts",
+    "./provider": "./src/provider.ts",
     "./rule": "./src/rule.ts",
     "./secret": "./src/secret.ts",
     "./sign-in": "./src/sign-in.ts",

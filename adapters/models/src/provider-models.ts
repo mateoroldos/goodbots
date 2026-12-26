@@ -16,9 +16,9 @@ import {
   Effect,
   Exit,
   Layer,
-  LayerMap,
   Match,
   Option,
+  Record,
   Redacted,
   Schema,
   String,
@@ -27,6 +27,7 @@ import { LanguageModel } from "effect/ai";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChatGpt } from "./chatgpt.ts";
 import { ProviderError } from "./provider-error.ts";
+import { SavedKeys } from "./saved-keys.ts";
 
 const key = (name: string) =>
   Config.Redacted(name).pipe(Config.option, Config.map(Option.getOrUndefined));
@@ -197,6 +198,7 @@ export const layer = Layer.effect(
     }
 
     const config = yield* ConfigProvider.ConfigProvider;
+    const http = yield* HttpClient.HttpClient;
 
     // Read each time, as a key can be saved while goodbots runs.
     const keyed = {
@@ -206,7 +208,8 @@ export const layer = Layer.effect(
       openai: Effect.zipWith(isSet("OPENAI_API_KEY"), isSet("OPENAI_BASE_URL"), (a, b) => a || b),
     };
 
-    const models = yield* LayerMap.make((name: string) =>
+    // Built for each ask, never shared with a turn that runs: what asks next takes the key as it is now.
+    const modelLayer = (name: string, keys = config) =>
       Option.match(languageModel(name, chatGpt), {
         onNone: () =>
           Layer.effect(
@@ -226,8 +229,9 @@ export const layer = Layer.effect(
             ),
             Layer.orDie,
           ),
-      }),
-    );
+      }).pipe(
+        Layer.provide([Layer.succeed(HttpClient.HttpClient, http), ConfigProvider.layer(keys)]),
+      );
 
     // A provider's answer holds; a failed ask is tried again a minute later.
     const windows = yield* Cache.makeWith(
@@ -254,7 +258,28 @@ export const layer = Layer.effect(
               Match.when("chatgpt", () => chatGpt.isSignedIn),
               Match.orElse(() => Effect.succeed(false)),
             ),
-      chain: (names) => Array.map(names, (name) => models.get(name)),
+      chain: (names) => Array.map(names, (name) => modelLayer(name)),
+      withKey: (name, apiKey) =>
+        modelLayer(
+          name,
+          ConfigProvider.orElse(
+            ConfigProvider.fromUnknown(
+              Record.fromEntries(
+                Array.map(Record.values(SavedKeys.variables), (variable) => [
+                  variable,
+                  Redacted.value(apiKey),
+                ]),
+              ),
+            ),
+            config,
+          ),
+        ),
+      ownServer: Config.option(Config.String("OPENAI_BASE_URL")).pipe(
+        Effect.map(Option.flatMap((address) => Option.fromNullishOr(URL.parse(address)?.host))),
+        Effect.map(Option.filter((host) => host !== "api.openai.com")),
+        Effect.orElseSucceed(() => Option.none()),
+        Effect.provideService(ConfigProvider.ConfigProvider, config),
+      ),
       window: (names) =>
         Effect.map(
           Effect.forEach(
