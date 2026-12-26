@@ -12,7 +12,7 @@
     "check-types": "tsrs --noEmit && bun run --filter '*' check-types",
     "dev": "bun run --filter '@goodbots/web' dev",
     "dev:offline": "bun run --filter '@goodbots/web' build && bun run --filter '@goodbots/web' start:offline",
-    "dev:agent": "mkdir -p data/workspace && cp -R workspace.example/agents data/workspace/",
+    "dev:agent": "[ -e data/workspace/agents/randal.md ] && echo 'Randal is there already, and stays as he is.' || { mkdir -p data/workspace && cp -R workspace.example/agents data/workspace/; }",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "knip": "knip",
