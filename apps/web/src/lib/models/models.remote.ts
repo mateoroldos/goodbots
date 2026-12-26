@@ -3,13 +3,21 @@ import type { Connected, NotAnswered } from "@goodbots/core/providers";
 import { Providers } from "@goodbots/core/providers";
 import { Settings } from "@goodbots/core/settings";
 import { Actor } from "@goodbots/domain/activity";
-import { ownerOf, Provider, ProviderKey } from "@goodbots/domain/provider";
+import {
+  KeyedProvider,
+  KeyStanding,
+  ownerOf,
+  Provider,
+  ProviderKey,
+} from "@goodbots/domain/provider";
 import { invalid } from "@sveltejs/kit";
-import { Effect, Match, Option, Predicate, Redacted, Result, Schema } from "effect";
-import { form, query } from "$app/server";
+import { Array, Effect, Match, Option, Predicate, Redacted, Result, Schema } from "effect";
+import { command, form, query } from "$app/server";
 import { answering, providerName } from "#lib/models/provider-name.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
+
+const you = Actor.cases.You.make({});
 
 /** What came of a check, for you. */
 const Outcome = Schema.TaggedUnion({
@@ -119,6 +127,57 @@ export const installModel = query(() =>
   ),
 );
 
+/** What you call who answers as `provider`: the server of your own, when `OPENAI_BASE_URL` names one. */
+const nameOf = (provider: Provider) =>
+  Effect.map(
+    Providers.Service.use(({ ownServer }) => ownServer),
+    (own) =>
+      Option.getOrElse(
+        Option.filter(own, () => provider === "openai"),
+        () => providerName(provider),
+      ),
+  );
+
+/** The providers goodbots can ask, or that `goodbots.yaml` names, and how each stands. */
+export const listProviders = query(() =>
+  CoreRuntime.run(
+    Effect.gen(function* () {
+      const { isModelOpen } = yield* Settings.Service.use((settings) => settings.current);
+      const all = yield* Providers.Service.use((providers) => providers.list);
+      const openAi = yield* nameOf("openai");
+
+      return Array.filterMap(all, ({ provider, key, isSetUp, model, isChosen }) =>
+        isSetUp || (isChosen && !isModelOpen)
+          ? Result.succeed({
+              provider,
+              name: provider === "openai" ? openAi : providerName(provider),
+              model,
+              isSetUp,
+              isChosen,
+              /** Whether goodbots holds its key, so you can delete it here. */
+              hasSavedKey: Option.exists(key, KeyStanding.guards.Saved),
+              access: Option.match(key, {
+                onNone: () => (isSetUp ? "Signed in" : "Not signed in"),
+                onSome: KeyStanding.match({
+                  Saved: ({ ending }) => `Key ending in ${ending}`,
+                  InEnvironment: ({ name }) => `Key from ${name}, set where goodbots starts`,
+                  Missing: () => (isSetUp ? "Needs no key" : "No key"),
+                }),
+              }),
+            })
+          : Result.failVoid,
+      );
+    }),
+  ),
+);
+
+/** Deletes a provider's saved key. */
+export const removeKey = command(Schema.toStandardSchemaV1(KeyedProvider), (provider) =>
+  CoreRuntime.run(Providers.Service.use((providers) => providers.removeKey(provider, you))).then(
+    () => Promise.all([installModel().refresh(), listProviders().refresh()]),
+  ),
+);
+
 /** Sends the model one short message, and answers what came of it. */
 export const checkModel = form(async () => {
   const outcome = await CoreRuntime.run(
@@ -133,17 +192,6 @@ export const checkModel = form(async () => {
   return outcome;
 });
 
-/** What you call who answers as `provider`: the server of your own, when `OPENAI_BASE_URL` names one. */
-const nameOf = (provider: Provider) =>
-  Effect.map(
-    Providers.Service.use(({ ownServer }) => ownServer),
-    (own) =>
-      Option.getOrElse(
-        Option.filter(own, () => provider === "openai"),
-        () => providerName(provider),
-      ),
-  );
-
 /** What came of connecting `provider`, for you. */
 const connected = (provider: Provider, who: string, { said, isChosen, refused }: Connected) =>
   Outcome.cases.Connected.make({
@@ -156,7 +204,12 @@ const connected = (provider: Provider, who: string, { said, isChosen, refused }:
 
 const notConnected = (provider: Provider, who: string, { answer }: NotAnswered) => {
   if (!Predicate.isTagged(answer, "Failed")) {
-    return notSetUp;
+    return provider === "chatgpt"
+      ? Unanswered.make({
+          what: "goodbots found no ChatGPT sign-in.",
+          todo: "Run the command where goodbots runs first, then try again.",
+        })
+      : notSetUp;
   }
 
   return answer.reason === "signedOut" && provider !== "chatgpt"
@@ -166,8 +219,6 @@ const notConnected = (provider: Provider, who: string, { answer }: NotAnswered) 
       })
     : whyNot(answer, who);
 };
-
-const you = Actor.cases.You.make({});
 
 /** Has `act` connect `provider`, and says what came of it. */
 const connecting = <E>(
@@ -218,7 +269,7 @@ export const connectKey = form(
         ),
     );
 
-    await installModel().refresh();
+    await Promise.all([installModel().refresh(), listProviders().refresh()]);
 
     return outcome;
   },
@@ -233,7 +284,7 @@ export const chooseProvider = form(
       ({ reason }) => invalid(reason),
     );
 
-    await installModel().refresh();
+    await Promise.all([installModel().refresh(), listProviders().refresh()]);
 
     return outcome;
   },
