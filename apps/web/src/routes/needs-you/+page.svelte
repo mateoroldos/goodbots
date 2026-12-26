@@ -2,6 +2,7 @@
   import ApprovalList from "#lib/approvals/ApprovalList.svelte";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { needsYou } from "#lib/approvals/needs-you.ts";
+  import ApproveFromPhone from "#lib/channels/ApproveFromPhone.svelte";
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
@@ -23,4 +24,6 @@
       <EmptyScreen>When an agent needs your yes, it asks you here.</EmptyScreen>
     {/snippet}
   </ApprovalList>
+
+  <ApproveFromPhone />
 </PageColumn>
