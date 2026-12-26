@@ -1,6 +1,7 @@
 <script lang="ts">
   import { versionDiff } from "#lib/agents/agents.remote.ts";
   import VersionDiff from "#lib/agents/VersionDiff.svelte";
+  import Waiting from "#lib/page/Waiting.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
@@ -24,14 +25,16 @@
   const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
   let isRead = $state(false);
+  let isReading = $state(false);
   let hasFailed = $state(false);
 
   /** Reads what it changed once you open it, and before it shows, so a failure leaves the page as it is. */
   async function read() {
-    if (isRead) {
+    if (isRead || isReading) {
       return;
     }
 
+    isReading = true;
     hasFailed = false;
 
     try {
@@ -43,6 +46,8 @@
       isRead = true;
     } catch {
       hasFailed = true;
+    } finally {
+      isReading = false;
     }
   }
 </script>
@@ -75,6 +80,9 @@
         <time datetime={version.at} class="tabular-nums">{when.format(new Date(version.at))}</time>
       </span>
     </summary>
+    {#if isReading}
+      <div class="mt-3"><Waiting>Reading what it changed</Waiting></div>
+    {/if}
     {#if hasFailed}
       <p role="alert" class="mt-3 text-destructive">
         Couldn't read what it changed. Open it again.

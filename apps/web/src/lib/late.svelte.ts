@@ -1,4 +1,6 @@
-/** Turns true once `isBusy` has been true for 400 ms: what a fast answer would only flash stays unsaid. */
+import { moment } from "#lib/soon.ts";
+
+/** Turns true once `isBusy` has been true for a moment: what a fast answer would only flash stays unsaid. */
 export const late = (isBusy: () => boolean) => {
   let isLate = $state(false);
 
@@ -7,7 +9,7 @@ export const late = (isBusy: () => boolean) => {
       return undefined;
     }
 
-    const timer = setTimeout(() => (isLate = true), 400);
+    const timer = setTimeout(() => (isLate = true), moment);
 
     return () => {
       clearTimeout(timer);

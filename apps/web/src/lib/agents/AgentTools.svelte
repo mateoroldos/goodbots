@@ -8,15 +8,26 @@
   import type { RuleChange } from "@goodbots/domain/rule";
   import { ruleWords, toolGroups, toolSources } from "#lib/agents/tool-groups.ts";
   import PageSection from "#lib/page/PageSection.svelte";
+  import Waiting from "#lib/page/Waiting.svelte";
+  import { soon } from "#lib/soon.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import SourceTools from "#lib/tools/SourceTools.svelte";
 
   let { agent }: { agent: { readonly id: string; readonly name: string } } = $props();
 
-  const read = $derived(await agentTools(agent.id));
+  const reading = $derived(agentTools(agent.id));
+  const readingProblems = $derived(toolProblems(agent.id));
+
+  // A connection can take seconds to say what it gives, and the rest of the page doesn't wait for it.
+  const first = $derived(await soon(Promise.all([reading, readingProblems])));
+
+  const isRead = $derived(first !== undefined || (reading.ready && readingProblems.ready));
+  const hasFailed = $derived(reading.error !== undefined || readingProblems.error !== undefined);
+
+  const read = $derived(reading.current ?? first?.[0]);
   const tools = $derived(read?.tools ?? []);
   const groups = $derived(toolGroups(tools));
-  const sources = $derived(toolSources(tools, await toolProblems(agent.id)));
+  const sources = $derived(toolSources(tools, readingProblems.current ?? first?.[1] ?? []));
   const faults = $derived(read?.faults);
 
   const cost = $derived(
@@ -68,33 +79,41 @@
       </ul>
     </div>
   {/if}
-  <ul class="divide-y text-sm">
-    {#each groups as { kind, title, tools } (kind)}
-      {@const Icon = icons[kind]}
-      <li class="flex items-baseline gap-3 py-2.5">
-        <Icon aria-hidden="true" class="size-4 shrink-0 translate-y-0.5" />
-        <div class="min-w-0 flex-1 gap-x-4 wrap-anywhere sm:flex sm:items-baseline">
-          <h3 class="font-medium sm:w-20">{title}</h3>
-          <ul class="grid min-w-0 flex-1 gap-1.5">
-            {#each tools as tool (tool.name)}
-              {@const { does, note } = tool}
-              <li class="flex items-baseline justify-between gap-x-4">
-                <div class="min-w-0">
-                  <p class="text-muted-foreground">{does}</p>
-                  {#if note}<p class="text-xs text-muted-foreground">{note}</p>{/if}
-                </div>
-                {@render ruleOf(tool)}
-              </li>
-            {/each}
-          </ul>
-        </div>
-      </li>
-    {/each}
-    {#each sources as { source, title, tools, problems } (source)}
-      <SourceTools name={title} {tools} {problems} aside={ruleOf} />
-    {/each}
-    {#if groups.length + sources.length === 0}
-      <li class="py-2.5 text-muted-foreground">No tools: it only writes back.</li>
-    {/if}
-  </ul>
+  {#if isRead}
+    <ul class="divide-y text-sm">
+      {#each groups as { kind, title, tools } (kind)}
+        {@const Icon = icons[kind]}
+        <li class="flex items-baseline gap-3 py-2.5">
+          <Icon aria-hidden="true" class="size-4 shrink-0 translate-y-0.5" />
+          <div class="min-w-0 flex-1 gap-x-4 wrap-anywhere sm:flex sm:items-baseline">
+            <h3 class="font-medium sm:w-20">{title}</h3>
+            <ul class="grid min-w-0 flex-1 gap-1.5">
+              {#each tools as tool (tool.name)}
+                {@const { does, note } = tool}
+                <li class="flex items-baseline justify-between gap-x-4">
+                  <div class="min-w-0">
+                    <p class="text-muted-foreground">{does}</p>
+                    {#if note}<p class="text-xs text-muted-foreground">{note}</p>{/if}
+                  </div>
+                  {@render ruleOf(tool)}
+                </li>
+              {/each}
+            </ul>
+          </div>
+        </li>
+      {/each}
+      {#each sources as { source, title, tools, problems } (source)}
+        <SourceTools name={title} {tools} {problems} aside={ruleOf} />
+      {/each}
+      {#if groups.length + sources.length === 0}
+        <li class="py-2.5 text-muted-foreground">No tools: it only writes back.</li>
+      {/if}
+    </ul>
+  {:else if hasFailed}
+    <p role="alert" class="py-2.5 text-sm text-destructive">
+      Couldn't read its tools. Load the page again.
+    </p>
+  {:else}
+    <div class="py-2.5"><Waiting isLate>Asking your connections what they give</Waiting></div>
+  {/if}
 </PageSection>
