@@ -14,7 +14,7 @@ export const Trigger = Schema.TaggedUnion({
 
 export type Trigger = typeof Trigger.Type;
 
-/** Where a turn is. `done`, `failed` and `interrupted` are final. */
+/** Where a turn is. `done` and `interrupted` are final, and so is `failed` unless you have it tried again. */
 export const Status = Schema.Literals([
   "queued",
   "running",
@@ -65,6 +65,8 @@ export const Event = Schema.TaggedUnion({
   Finish: {},
   /** The full cause is in the log. `detail` is the model provider's own words, when it gave some. */
   Fail: { reason: TurnFailure, detail: Schema.optionalKey(Schema.String) },
+  /** You had it tried again, from the start. */
+  TryAgain: {},
   /** You stopped it. */
   Cancel: {},
   /** goodbots stopped it: a dropped request or a restart. */
@@ -124,6 +126,7 @@ const moves = [
   ["running", "Interrupt", "interrupted"],
   ["waiting", "Resume", "running"],
   ["waiting", "Cancel", "interrupted"],
+  ["failed", "TryAgain", "queued"],
 ] as const satisfies ReadonlyArray<readonly [Status, Event["_tag"], Status]>;
 
 /** The status `event` moves a turn to, or none when the turn can't take it. */
