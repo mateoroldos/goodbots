@@ -138,7 +138,9 @@
     {#if signIn !== undefined}
       <Headline>{headline}</Headline>
       <EmptyScreen {action}>
-        {#if signIn === "ended"}
+        {#if signIn === "ended" && data.isSignedIn}
+          You need none here: this browser is signed in.
+        {:else if signIn === "ended"}
           A link works once, for 10 minutes.
           {data.hasPasskey ? "" : "Where goodbots runs, in its folder, make another:"}
         {:else if signIn === "unreachable"}
@@ -158,6 +160,8 @@
 {#snippet action()}
   {#if signIn === "link" || signIn === "unreachable"}
     {@render button(signIn === "link" ? "Sign in" : "Try again", bringLink)}
+  {:else if signIn === "ended" && data.isSignedIn}
+    <Button href={resolve("/")} class="max-sm:h-12">Go to Home</Button>
   {:else if data.hasPasskey}
     {@render button("Use your passkey", bringPasskey)}
     {#if failure !== undefined}
