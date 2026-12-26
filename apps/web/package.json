@@ -34,6 +34,7 @@
     "@goodbots/workspace": "workspace:*",
     "effect": "catalog:",
     "markdown-it": "15.0.3",
+    "uqr": "0.1.3",
     "uuid": "14.0.3"
   },
   "devDependencies": {

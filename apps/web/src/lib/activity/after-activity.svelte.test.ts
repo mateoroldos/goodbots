@@ -1,11 +1,18 @@
 // @vitest-environment happy-dom
 import { flushSync, settled } from "svelte";
 import { assert, it } from "vitest";
-import { afterActivity, afterTries } from "./after-activity.svelte.ts";
+import { afterActivity, afterBot, afterTries } from "./after-activity.svelte.ts";
 
 /** Follows a count that starts at 1, over a read that is `ready` when the page still has it, and gives how often it refreshed. */
 const following = (ready = false, after = afterActivity) => {
-  const install = $state({ run: "one", activity: 1, broken: new Array<string>(), tries: 0 });
+  const install = $state({
+    run: "one",
+    activity: 1,
+    broken: new Array<string>(),
+    tries: 0,
+    bot: "off",
+  });
+
   let refreshes = 0;
 
   const stop = $effect.root(() =>
@@ -44,6 +51,9 @@ it("reads again after each change, and not before one", () => {
 
   // goodbots tried a connection: only what says how one stands reads again.
   flushSync(() => (install.tries = 1));
+  assert.strictEqual(refreshes(), 3);
+
+  flushSync(() => (install.bot = "taken"));
   assert.strictEqual(refreshes(), 3);
 
   stop();
@@ -92,7 +102,7 @@ it("reads again what is left of an earlier visit when the page turns to it", asy
 
         return [{ ready: project === "lima", refresh: async () => void refreshed.push(project) }];
       },
-      () => ({ run: "one", activity: 1, broken: [], tries: 0 }),
+      () => ({ run: "one", activity: 1, broken: [], tries: 0, bot: "off" }),
     ),
   );
 
@@ -100,6 +110,16 @@ it("reads again what is left of an earlier visit when the page turns to it", asy
   flushSync(() => (visited.project = "lima"));
   await settled();
   assert.deepStrictEqual(refreshed, ["lima"]);
+
+  stop();
+});
+
+it("reads how your chat stands again as its bot changes", () => {
+  const { install, stop, refreshes } = following(false, afterBot);
+
+  flushSync();
+  flushSync(() => (install.bot = "taken"));
+  assert.strictEqual(refreshes(), 1);
 
   stop();
 });
