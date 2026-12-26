@@ -97,6 +97,22 @@
         "vitest": "catalog:",
       },
     },
+    "adapters/telegram": {
+      "name": "@goodbots/telegram",
+      "version": "0.0.0",
+      "dependencies": {
+        "@effect/chat-telegram": "4.2.2",
+        "@goodbots/core": "workspace:*",
+        "@goodbots/domain": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "4.2.2",
+        "@effect/vitest": "catalog:",
+        "@types/bun": "1.4.5",
+        "vitest": "catalog:",
+      },
+    },
     "adapters/web-http": {
       "name": "@goodbots/web-http",
       "version": "0.0.0",
@@ -460,6 +476,8 @@
 
     "@effect/ai-openrouter": ["@effect/ai-openrouter@4.2.2", "", { "peerDependencies": { "effect": "^4.2.2" } }, "sha512-OqnI4FqH3YGLb8fr6rPHbxCXzJOoKVjixtgCiVno5hTBC2XtAMnGX+JxUgS98sPyiOtT4p4UBVRBJkN34MhbSw=="],
 
+    "@effect/chat-telegram": ["@effect/chat-telegram@4.2.2", "", { "peerDependencies": { "effect": "^4.2.2" } }, "sha512-z9z/KRF+ng9N1ieqOAWQ+M+sBt3kwKbeMJAF1NaAoClSbDe2n8eVV7uwm2fM0yzL+XvcnbDVzR8YMPQZRR2DOQ=="],
+
     "@effect/language-service": ["@effect/language-service@0.87.2", "", { "bin": { "effect-language-service": "cli.js" } }, "sha512-CfiSoaVQO8pZgaMZGw5VvMvRGybsJ2LaSDoLYaqiVGvo/YYPYVR2GzUKY0h1NtIweq/+SQ5XLrvtzPIttWQ0GQ=="],
 
     "@effect/platform-bun": ["@effect/platform-bun@4.2.2", "", { "dependencies": { "@effect/platform-node-shared": "4.2.2" }, "peerDependencies": { "effect": "^4.2.2" } }, "sha512-J04zPWXD/M5PnWtPervc2QJx+tNgp8Du/atRtqZoudlAi+wsmhK9NKFXfl6gUn+dZnX0bC7m3paOweBJ6Esx6g=="],
@@ -553,6 +571,8 @@
     "@goodbots/net": ["@goodbots/net@workspace:packages/net"],
 
     "@goodbots/own-tools": ["@goodbots/own-tools@workspace:adapters/own-tools"],
+
+    "@goodbots/telegram": ["@goodbots/telegram@workspace:adapters/telegram"],
 
     "@goodbots/testing": ["@goodbots/testing@workspace:packages/testing"],
 
@@ -1791,20 +1811,6 @@
     "@bruits/satteri-wasm32-wasi/@emnapi/core": ["@emnapi/core@1.11.1", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.2", "tslib": "^2.4.0" } }, "sha512-RSvbQmHzdKzNsLYa/wHrbc3KN4sYLKAdPZxqiM2HATqv/SBk2/ENSHpvXGaLOMcsAyz0poEGqkmmKYG3OWiJEQ=="],
 
     "@bruits/satteri-wasm32-wasi/@emnapi/runtime": ["@emnapi/runtime@1.11.1", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-vgj7R3y3Wgx24IQaGPA/R6YFXLHVMOZ0uVEyIQPaWs+rd1AzfEMXlAC22FYwO1XkKR6NPsq7mUandH8oIRdZFw=="],
-
-    "@distilled.cloud/acme/effect": ["effect@4.2.1", "", {}, "sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw=="],
-
-    "@distilled.cloud/aws/effect": ["effect@4.2.1", "", {}, "sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw=="],
-
-    "@distilled.cloud/aws4signer/effect": ["effect@4.2.1", "", {}, "sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw=="],
-
-    "@distilled.cloud/cloudflare/effect": ["effect@4.2.1", "", {}, "sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw=="],
-
-    "@distilled.cloud/core/effect": ["effect@4.2.1", "", {}, "sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw=="],
-
-    "@distilled.cloud/iceberg/effect": ["effect@4.2.1", "", {}, "sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw=="],
-
-    "@distilled.cloud/s3/effect": ["effect@4.2.1", "", {}, "sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw=="],
 
     "@eslint-community/eslint-utils/eslint-visitor-keys": ["eslint-visitor-keys@3.4.3", "", {}, "sha512-wpc+LXeiyiisxPlEkUzU6svyS1frIO3Mgxj1fdy7Pm8Ygzguax2N3Fa/D/ag1WqbOprdI+uY6wMUl8/a2G+iag=="],
 

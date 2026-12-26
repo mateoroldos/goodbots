@@ -51,3 +51,47 @@ export const Received = Schema.Struct({
 });
 
 export type Received = typeof Received.Type;
+
+/** What goodbots speaks through in a channel, as its service calls it. */
+export const Bot = Schema.Struct({
+  /** Names it alone in the whole service, without the `@`. */
+  username: Schema.NonEmptyString,
+  name: Schema.NonEmptyString,
+});
+
+export type Bot = typeof Bot.Type;
+
+/**
+ * Why a bot doesn't work.
+ * - `refused`: the service takes its token no more, or never did.
+ * - `taken`: another program reads its messages, which can go to one alone.
+ * - `unreachable`: the service doesn't answer.
+ * - `blocked`: you stopped the bot there, or never started it.
+ */
+export const BotTrouble = Schema.Literals(["refused", "taken", "unreachable", "blocked"]);
+
+export type BotTrouble = typeof BotTrouble.Type;
+
+/** How a channel's bot stands. goodbots tries a failing one again by itself. */
+export const BotState = Schema.TaggedUnion({
+  /** goodbots has no token for it. */
+  Off: {},
+  Connecting: {},
+  Connected: { bot: Bot },
+  Failing: { why: BotTrouble, bot: Schema.optionalKey(Bot) },
+});
+
+export type BotState = typeof BotState.Type;
+
+/**
+ * A token goodbots can't use, so it keeps the one it had: there is `none` in what you gave, the service `refused` it,
+ * it was `unreachable`, so goodbots couldn't tell, or the `environment` gives one, which wins over any you save.
+ */
+export class TokenRefused extends Schema.TaggedError<
+  TokenRefused,
+  { readonly brand: unique symbol }
+>()(
+  "TokenRefused",
+  { why: Schema.Literals(["none", "refused", "unreachable", "environment"]) },
+  { httpApiStatus: 422 },
+) {}
