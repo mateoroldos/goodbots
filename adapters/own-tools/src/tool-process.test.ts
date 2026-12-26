@@ -206,7 +206,7 @@ it.layer(BunServices.layer)((it) => {
         "almost.ts": `import "goodbot/tool";`,
         "almost-inside.ts": `import "goodbots/tools";`,
         "unmarked.ts": `import "lib/gone.ts";`,
-        "export.ts": `import { gone } from "node:path"; gone;`,
+        "export.ts": `import { gone } from "./empty.ts"; gone;`,
         "module.ts": `import "./lib/gone.ts";`,
         "unreadable.ts": `import { writeFileSync } from "node:fs";
           writeFileSync("lib/locked.ts", "", { mode: 0 });
@@ -256,7 +256,7 @@ it.layer(BunServices.layer)((it) => {
           fix: correct,
         }),
         "export.ts": Refused.make({
-          why: "Export named 'gone' not found in module 'node:path'.",
+          why: "Export named 'gone' not found in module 'empty.ts'.",
           fix: "Correct the import, or export that name.",
         }),
         "module.ts": Refused.make({

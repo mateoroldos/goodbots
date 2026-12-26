@@ -26,6 +26,9 @@
   // Read with `current`: a connection slow to answer would hold up the thread.
   const problems = $derived(toolProblems(agentId));
 
+  // Nothing is broken where goodbots left tools out for a limit of its own.
+  const broken = $derived((problems.current ?? []).filter(({ isLimit }) => !isLimit));
+
   afterTries(() => [problems]);
 
   // A turn reads goodbots.yaml and its secrets again.
@@ -72,12 +75,12 @@
 <!-- The box hangs 16px outside the text, level with it by its padding. -->
 <div class="mx-auto grid w-full max-w-184 grid-cols-1 gap-2 px-8 pb-6 max-md:px-3 max-md:pb-5">
   <div role="status" class="empty:hidden">
-    {#if problems.current !== undefined && problems.current.length > 0}
+    {#if broken.length > 0}
       <ul
         aria-label="What {agent} works without"
         class="grid gap-1 px-4 text-xs wrap-anywhere text-muted-foreground"
       >
-        {#each problems.current as { about, why, fix }, at (at)}
+        {#each broken as { about, why, fix }, at (at)}
           <li>
             <span class="font-medium text-foreground">{about}</span>
             <ProblemText {why} {fix} />
