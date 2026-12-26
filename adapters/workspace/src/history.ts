@@ -721,6 +721,7 @@ const told = WorkspaceSave.match({
     file: WorkspaceSettings.file,
     subject: `${String.capitalize(change)} the connection ${connectionId}`,
   }),
+  ModelChosen: ({ model }) => ({ file: WorkspaceSettings.file, subject: `Chose ${model}` }),
 });
 
 /** Whether git refused to add a file because the repository ignores it. */

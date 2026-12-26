@@ -23,6 +23,8 @@ export interface Interface {
     id: ConnectionId,
     change: ConnectionEdit,
   ) => Effect.Effect<void, ConnectionNotFound | SaveRefused>;
+  /** Writes `model` as the one agents think with when their file names none. Refused where the file has a list of them. */
+  readonly chooseModel: (model: string) => Effect.Effect<void, SaveRefused>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Settings") {}
