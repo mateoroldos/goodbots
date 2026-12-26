@@ -1,9 +1,11 @@
 import { TurnFailure } from "@goodbots/domain/turn";
+import type { Redacted } from "effect";
 import { Array, Context, Effect, Layer, Option, Predicate, Ref, Schema } from "effect";
 import { AiError, LanguageModel, Prompt } from "effect/ai";
 import { Settings } from "../settings/settings.ts";
 import { Failures } from "../threads/failures.ts";
 import { Title } from "../threads/title.ts";
+import { SecretText } from "../tools/secret-text.ts";
 import { Models } from "./models.ts";
 
 /** How the install's models took the message. */
@@ -28,7 +30,13 @@ export interface Interface {
   readonly setUp: Effect.Effect<Option.Option<string>>;
   /** Sends one short message to the models that are set up, in order, until one answers. */
   readonly ask: Effect.Effect<Answer>;
-  /** What the last `ask` of this run found, while it still holds: none once the models set up are others. */
+  /** Sends the message to `model` alone, if it is set up. */
+  readonly askOne: (model: string) => Effect.Effect<Answer>;
+  /** Sends it to `model` with `key` in place of the one goodbots has. What the provider says never holds `key`. */
+  readonly askWith: (model: string, key: Redacted.Redacted) => Effect.Effect<Answer>;
+  /** Keeps `answer` as the `last`, when it is of a model your agents think with. */
+  readonly remember: (answer: Answer) => Effect.Effect<void>;
+  /** What the last `ask` of this run found, or what was remembered since, while it still holds: none once the models set up are others. */
   readonly last: Effect.Effect<Option.Option<Answer>>;
 }
 
@@ -53,10 +61,10 @@ export const layer = Layer.effect(
       Effect.map(Effect.filter(model, models.isSetUp), (ready) => ({ first: model[0], ready })),
     );
 
-    const askOne = (model: string) =>
+    const answerOf = (model: string, layer: ReturnType<typeof models.withKey>) =>
       LanguageModel.streamText({ prompt: message }).pipe(
         Title.written,
-        Effect.provide(Array.headNonEmpty(models.chain([model]))),
+        Effect.provide(layer),
         Effect.timeoutOption("30 seconds"),
         Effect.map(
           Option.match({
@@ -79,12 +87,14 @@ export const layer = Layer.effect(
         ),
       );
 
+    const saved = (model: string) => answerOf(model, Array.headNonEmpty(models.chain([model])));
+
     const ask = Effect.fn("ModelCheck.ask")(function* () {
       const { first, ready } = yield* setUp;
       let answer: Answer = Answer.cases.NotSetUp.make({ model: first });
 
       for (const model of ready) {
-        answer = yield* askOne(model);
+        answer = yield* saved(model);
 
         if (Predicate.isTagged(answer, "Answered")) {
           return answer;
@@ -101,6 +111,22 @@ export const layer = Layer.effect(
     return Service.of({
       setUp: Effect.map(setUp, ({ ready }) => Array.head(ready)),
       ask: Effect.tap(ask(), (answer) => Ref.set(latest, Option.some(answer))),
+      askOne: Effect.fn("ModelCheck.askOne")(function* (model) {
+        return (yield* models.isSetUp(model))
+          ? yield* saved(model)
+          : Answer.cases.NotSetUp.make({ model });
+      }),
+      askWith: Effect.fn("ModelCheck.askWith")(function* (model, key) {
+        const answer = yield* answerOf(model, models.withKey(model, key));
+
+        return Predicate.isTagged(answer, "Failed") && answer.detail !== undefined
+          ? { ...answer, detail: SecretText.hidden(answer.detail, { key }, { isCut: false }) }
+          : answer;
+      }),
+      remember: (answer) =>
+        Effect.flatMap(settings.current, ({ model }) =>
+          Array.contains(model, answer.model) ? Ref.set(latest, Option.some(answer)) : Effect.void,
+        ),
       last: Effect.gen(function* () {
         const { first, ready } = yield* setUp;
 

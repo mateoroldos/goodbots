@@ -7,6 +7,7 @@ import { Memories } from "@goodbots/core/memories";
 import { ModelCheck } from "@goodbots/core/model-check";
 import { Passkeys } from "@goodbots/core/passkeys";
 import { Projects } from "@goodbots/core/projects";
+import { Providers } from "@goodbots/core/providers";
 import { Threads } from "@goodbots/core/threads";
 import { SignIns } from "@goodbots/core/sign-ins";
 import { Steps } from "@goodbots/core/steps";
@@ -68,6 +69,7 @@ export const layer = Threads.layer.pipe(
   Layer.provideMerge(Approvals.layer),
   Layer.provideMerge(Projects.layer),
   Layer.provideMerge(Memories.layer),
+  Layer.provideMerge(Providers.layer),
   Layer.provideMerge(History.layer),
   Layer.provideMerge(Sources),
   Layer.provideMerge(ModelCheck.layer),
