@@ -442,7 +442,8 @@ it.layer(Layer.merge(FetchHttpClient.layer, BunServices.layer))("an MCP server",
             },
           }),
         ),
-        (server) => Effect.promise(() => server.stop(true)),
+        // Not waited for: Bun's `stop` never ends while a request has no answer.
+        (server) => Effect.sync(() => void server.stop(true)),
       );
 
       const waiting = yield* Effect.forkChild(reasonAt(`http://127.0.0.1:${silent.port}/mcp`));
