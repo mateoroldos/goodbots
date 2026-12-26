@@ -22,13 +22,14 @@ export const layer = Layer.effect(
     const database = yield* Drizzle.Service;
     const { write } = yield* SqliteActivityLog.Writer;
 
-    const add = Effect.fn("DeviceStore.add")((device: Device, tokenHash: string, by: Attribution) =>
-      write(
-        deviceSignedIn(device, by),
-        Effect.gen(function* () {
-          yield* database.insert(table).values({ ...(yield* toRow(device)), tokenHash });
-        }).pipe(Effect.orDie),
-      ),
+    const add = Effect.fn("DeviceStore.add")(
+      (device: Device, key: Parameters<DeviceStore.Interface["add"]>[1], by: Attribution) =>
+        write(
+          deviceSignedIn(device, by),
+          Effect.gen(function* () {
+            yield* database.insert(table).values({ ...(yield* toRow(device)), ...key });
+          }).pipe(Effect.orDie),
+        ),
     );
 
     const list = database
