@@ -27,6 +27,7 @@ export const trailersOf = WorkspaceSave.match({
   AgentEdited: ({ _tag }) => `Change: ${_tag}`,
   ConnectionChanged: ({ _tag, connectionId, change }) =>
     `Change: ${_tag}\nConnection: ${connectionId}\nDid: ${change}`,
+  ModelChosen: ({ _tag, model }) => `Change: ${_tag}\nModel: ${model}`,
 });
 
 const decodeVersion = Schema.decodeUnknownOption(Version);
@@ -183,7 +184,7 @@ export const recorded = (git: Git) =>
     `--max-count=${lookBack}`,
     "--grep=^Activity: act_",
     "--name-only",
-    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,valueonly,separator=)%x00%(trailers:key=Change,valueonly,separator=)%x00%(trailers:key=Connection,valueonly,separator=)%x00%(trailers:key=Did,valueonly,separator=)%x00",
+    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,valueonly,separator=)%x00%(trailers:key=Change,valueonly,separator=)%x00%(trailers:key=Connection,valueonly,separator=)%x00%(trailers:key=Did,valueonly,separator=)%x00%(trailers:key=Model,valueonly,separator=)%x00",
     "HEAD",
   ]).pipe(
     Effect.map((printed) =>
@@ -199,6 +200,7 @@ export const recorded = (git: Git) =>
             tag,
             connectionId,
             change,
+            model,
             files = "",
           ] = String.split(entry, "\0");
 
@@ -210,7 +212,10 @@ export const recorded = (git: Git) =>
             email,
             at,
             activityId,
-            did: tag === "" ? { restored, agentId } : { _tag: tag, agentId, connectionId, change },
+            did:
+              tag === ""
+                ? { restored, agentId }
+                : { _tag: tag, agentId, connectionId, change, model },
           });
 
           return Option.flatMap(told, (change) =>

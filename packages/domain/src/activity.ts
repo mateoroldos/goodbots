@@ -14,6 +14,7 @@ import { PasskeyId } from "./passkey.ts";
 import type { Project } from "./project.ts";
 import { ProjectId } from "./project.ts";
 import { RuledBy } from "./rule.ts";
+import { ModelName } from "./settings.ts";
 import { Text } from "./text.ts";
 import type { Thread } from "./thread.ts";
 import { CommitId, ThreadId } from "./thread.ts";
@@ -61,6 +62,8 @@ export const Action = Schema.TaggedUnion({
     change: ConnectionChange,
     version: Schema.optionalKey(CommitId),
   },
+  /** The `model:` of `goodbots.yaml` written in goodbots, which made the version `version`: none with History off. */
+  ModelChosen: { model: ModelName, version: Schema.optionalKey(CommitId) },
   /** You signed goodbots in to a service with your browser, or out of it. */
   ConnectionSignedIn: { connectionId: ConnectionId },
   ConnectionSignedOut: { connectionId: ConnectionId },
@@ -207,6 +210,7 @@ export const WorkspaceSave = Schema.TaggedUnion({
   AgentCreated: { agentId: AgentId },
   AgentEdited: { agentId: AgentId },
   ConnectionChanged: { connectionId: ConnectionId, change: ConnectionChange },
+  ModelChosen: { model: ModelName },
 });
 
 export type WorkspaceSave = typeof WorkspaceSave.Type;

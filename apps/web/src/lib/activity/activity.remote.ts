@@ -139,6 +139,7 @@ export const activity = query(
                 Effect.succeed({ did: `edited ${agentName(agents, agentId)}` }),
               ConnectionChanged: ({ connectionId, change }) =>
                 Effect.succeed({ did: `${change} the connection ${connectionId}` }),
+              ModelChosen: ({ model }) => Effect.succeed({ did: `chose ${model} for your agents` }),
               ConnectionSignedIn: ({ connectionId }) =>
                 Effect.succeed({ did: `signed goodbots in to ${connectionId}` }),
               ConnectionSignedOut: ({ connectionId }) =>
