@@ -1,13 +1,18 @@
-import { ConnectionId, Reach, SignsIn as Signing } from "@goodbots/domain/connection";
+import {
+  ConnectionId,
+  LineSecretName,
+  Reach,
+  SignsIn as Signing,
+} from "@goodbots/domain/connection";
 import { Array, Match, Option } from "effect";
 
 /** How a service of the list knows who you are. */
 type SignsIn =
   | { readonly by: "browser" }
   /** The name to save its token under, and where you make one. */
-  | { readonly by: "token"; readonly name: string; readonly madeAt: string }
+  | { readonly by: "token"; readonly name: LineSecretName; readonly madeAt: string }
   /** It lets no app register itself: the name to save your own app's secret under, and how you make one. */
-  | { readonly by: "client"; readonly secret: string; readonly guide: string };
+  | { readonly by: "client"; readonly secret: LineSecretName; readonly guide: string };
 
 /** A service whose own guide says how it connects. */
 interface KnownService {
@@ -45,7 +50,7 @@ export const knownServices: ReadonlyArray<KnownService> = [
     // Never from the name you give the connection: whoever opens the page would choose which secret GitHub gets.
     signsIn: {
       by: "token",
-      name: "GITHUB_TOKEN",
+      name: LineSecretName.make("GITHUB_TOKEN"),
       madeAt: "https://github.com/settings/personal-access-tokens/new",
     },
   },
@@ -63,7 +68,7 @@ export const knownServices: ReadonlyArray<KnownService> = [
     url: "https://gmailmcp.googleapis.com/mcp/v1self",
     signsIn: {
       by: "client",
-      secret: "GOOGLE_CLIENT_SECRET",
+      secret: LineSecretName.make("GOOGLE_CLIENT_SECRET"),
       guide: "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server",
     },
     note: "Your agents can read, sort and draft mail. Sending it isn't possible yet.",
@@ -74,7 +79,7 @@ export const knownServices: ReadonlyArray<KnownService> = [
     url: "https://calendarmcp.googleapis.com/mcp/v1",
     signsIn: {
       by: "client",
-      secret: "GOOGLE_CLIENT_SECRET",
+      secret: LineSecretName.make("GOOGLE_CLIENT_SECRET"),
       guide: "https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server",
     },
   },

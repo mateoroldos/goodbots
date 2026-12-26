@@ -1,6 +1,12 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
-import { ConnectionId, Reach, SignsIn, Disconnected } from "@goodbots/domain/connection";
+import {
+  ConnectionId,
+  Disconnected,
+  LineSecretName,
+  Reach,
+  SignsIn,
+} from "@goodbots/domain/connection";
 import type { Schema } from "effect";
 import {
   Array,
@@ -37,7 +43,7 @@ const web = (url: string, token?: string) =>
     signsIn:
       token === undefined
         ? SignsIn.cases.AsItAsks.make({})
-        : SignsIn.cases.Token.make({ name: token }),
+        : SignsIn.cases.Token.make({ name: LineSecretName.make(token) }),
   });
 
 const secrets = {
@@ -172,8 +178,14 @@ it.layer(Layer.merge(FetchHttpClient.layer, BunServices.layer))("an MCP server",
         ]),
         [
           Disconnected.cases.NeedsSignIn.make({ why: "never" }),
-          Disconnected.cases.NeedsSecret.make({ name: "NOTES_TOKEN", why: "refused" }),
-          Disconnected.cases.NeedsSecret.make({ name: "TORN_TOKEN", why: "malformed" }),
+          Disconnected.cases.NeedsSecret.make({
+            name: LineSecretName.make("NOTES_TOKEN"),
+            why: "refused",
+          }),
+          Disconnected.cases.NeedsSecret.make({
+            name: LineSecretName.make("TORN_TOKEN"),
+            why: "malformed",
+          }),
           Disconnected.cases.NoAnswer.make({}),
           Disconnected.cases.Moved.make({ to: server.url }),
           Disconnected.cases.BadAnswer.make({ status: 307 }),
@@ -495,7 +507,7 @@ it.layer(Layer.merge(FetchHttpClient.layer, BunServices.layer))("an MCP server",
       const running = (...command: Array.NonEmptyArray<string>) =>
         Client.connect(
           notes,
-          Reach.cases.Program.make({ command, env: ["NOTES_TOKEN"] }),
+          Reach.cases.Program.make({ command, env: [LineSecretName.make("NOTES_TOKEN")] }),
           { NOTES_TOKEN: secrets.NOTES_TOKEN },
           { ...folders, workspace: folder },
           noSignIn,

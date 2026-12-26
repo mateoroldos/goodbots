@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
+import { ConnectionId, LineSecretName, Reach, SignsIn } from "@goodbots/domain/connection";
 import { WorkspaceSettings } from "./settings.ts";
 
 it("reads a web address, one with a token, one with your own client, and a program", () => {
@@ -28,7 +28,7 @@ connections:
       enabled: false,
       reach: Reach.cases.Web.make({
         url: "https://api.githubcopilot.com/mcp/",
-        signsIn: SignsIn.cases.Token.make({ name: "GITHUB_TOKEN" }),
+        signsIn: SignsIn.cases.Token.make({ name: LineSecretName.make("GITHUB_TOKEN") }),
       }),
     },
     {
@@ -38,7 +38,7 @@ connections:
         url: "https://gmailmcp.googleapis.com/mcp/v1self",
         signsIn: SignsIn.cases.Client.make({
           id: "123-abc.apps.googleusercontent.com",
-          secret: "GOOGLE_CLIENT_SECRET",
+          secret: LineSecretName.make("GOOGLE_CLIENT_SECRET"),
         }),
       }),
     },
@@ -47,7 +47,7 @@ connections:
       enabled: true,
       reach: Reach.cases.Program.make({
         command: ["bunx", "some-server", "--header", "Authorization: Bearer ${FILES_KEY}"],
-        env: ["FILES_KEY"],
+        env: [LineSecretName.make("FILES_KEY")],
       }),
     },
   ]);

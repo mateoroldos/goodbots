@@ -1,4 +1,4 @@
-import { ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
+import { ConnectionId, LineSecretName, Reach, SignsIn } from "@goodbots/domain/connection";
 import { Result } from "effect";
 import { assert, it } from "vitest";
 import { ConnectionLines } from "./connection-lines.ts";
@@ -14,7 +14,7 @@ const add = (text: string, token?: string) =>
       signsIn:
         token === undefined
           ? SignsIn.cases.AsItAsks.make({})
-          : SignsIn.cases.Token.make({ name: token }),
+          : SignsIn.cases.Token.make({ name: LineSecretName.make(token) }),
     }),
   );
 
@@ -50,7 +50,10 @@ it.each([
         notes,
         Reach.cases.Web.make({
           url: "https://n.example/mcp",
-          signsIn: SignsIn.cases.Client.make({ id: "mine", secret: "NOTES_SECRET" }),
+          signsIn: SignsIn.cases.Client.make({
+            id: "mine",
+            secret: LineSecretName.make("NOTES_SECRET"),
+          }),
         }),
       ),
     from: "connections:\n",

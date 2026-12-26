@@ -10,7 +10,7 @@ import {
   SignsIn,
 } from "@goodbots/domain/connection";
 import type { ToolCallPart } from "@goodbots/domain/message";
-import type { SecretFault } from "@goodbots/domain/secret";
+import type { SecretFault, SecretName } from "@goodbots/domain/secret";
 import type { Settings } from "@goodbots/domain/settings";
 import type { Redacted, Result } from "effect";
 import {
@@ -296,7 +296,7 @@ const make = Effect.fnUntraced(function* (folders: Client.Folders) {
   });
 
   /** The secret saved under `name` as it is now. */
-  const secretNamed = (name: string) =>
+  const secretNamed = (name: SecretName) =>
     Effect.provideService(SavedSecret.named(name), ConfigProvider.ConfigProvider, config);
 
   /** The app of yours that `reach` names, with its secret, for a service to know goodbots as. */

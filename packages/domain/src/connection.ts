@@ -1,6 +1,6 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import type { SourceProblem } from "./tool-problem.ts";
-import { SecretFault, secretProblem } from "./secret.ts";
+import { SecretFault, SecretName, secretProblem } from "./secret.ts";
 
 /** The connection's name in `goodbots.yaml`, which starts its tools' names: `linear` for `linear__create_issue`. */
 export const ConnectionId = Schema.String.pipe(
@@ -10,17 +10,30 @@ export const ConnectionId = Schema.String.pipe(
 
 export type ConnectionId = typeof ConnectionId.Type;
 
+const separator = "__";
+
 /** What the names of a connection's tools start with: `linear__`. */
-export const toolPrefix = (id: string) => `${id}__`;
+export const toolPrefix = (id: string) => `${id}${separator}`;
+
+/** The connection and the tool that a name such as `linear__create_issue` is made of. */
+export const partsOf = (tool: string) => {
+  const end = tool.indexOf(separator);
+
+  return end > 0
+    ? Option.some({ connection: tool.slice(0, end), tool: tool.slice(end + separator.length) })
+    : Option.none();
+};
 
 /** Whether a tool of this name is a connection's. A tool of yours has no `_`. */
-export const isOfConnection = (tool: string) => tool.includes(toolPrefix(""));
+export const isOfConnection = (tool: string) => tool.includes(separator);
 
-/** The name a secret is saved under, such as `LINEAR_TOKEN`. It needs a `_`, which few keys pasted here by mistake fit. */
-export const SecretName = Schema.String.check(
+/** A secret's name on a connection's line, such as `LINEAR_TOKEN`. It needs a `_`, which few keys pasted here by mistake fit. */
+export const LineSecretName = SecretName.check(
   Schema.isPattern(/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/),
   Schema.isMaxLength(64),
 );
+
+export type LineSecretName = typeof LineSecretName.Type;
 
 /** Whether something called `name` is a secret: `api_key`, `--access-token`. */
 export const namesSecret = (name: string) =>
@@ -55,9 +68,9 @@ export const SignsIn = Schema.TaggedUnion({
   /** Its line says nothing of it: the service asks nothing, or says what it wants. */
   AsItAsks: {},
   /** With a token you made there. */
-  Token: { name: SecretName },
+  Token: { name: LineSecretName },
   /** With your browser, as an app you registered there: some services let none register itself. */
-  Client: { id: ClientId, secret: Schema.optionalKey(SecretName) },
+  Client: { id: ClientId, secret: Schema.optionalKey(LineSecretName) },
 });
 
 export type SignsIn = typeof SignsIn.Type;
@@ -65,7 +78,10 @@ export type SignsIn = typeof SignsIn.Type;
 export const Reach = Schema.TaggedUnion({
   Web: { url: Address, signsIn: SignsIn },
   /** A program goodbots runs on this machine, given these secrets in its environment. */
-  Program: { command: Schema.NonEmptyArray(Schema.NonEmptyString), env: Schema.Array(SecretName) },
+  Program: {
+    command: Schema.NonEmptyArray(Schema.NonEmptyString),
+    env: Schema.Array(LineSecretName),
+  },
 });
 
 export type Reach = typeof Reach.Type;

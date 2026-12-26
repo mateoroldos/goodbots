@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { ToolSource } from "@goodbots/core/tool-source";
+import { SecretName } from "@goodbots/domain/secret";
 import {
   ConfigProvider,
   Deferred,
@@ -178,7 +179,7 @@ it.layer(BunServices.layer)((it) => {
             additionalProperties: false,
           },
           readOnly: true,
-          secrets: ["KEY"],
+          secrets: [SecretName.make("KEY")],
         },
         "plain.ts": {
           description: "Plain.",

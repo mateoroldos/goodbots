@@ -1,6 +1,14 @@
 import { Schema } from "effect";
 import type { SourceProblem } from "./tool-problem.ts";
 
+/** The name a secret is saved under, which is its file's and its variable's, and stands in a command as it is: `STRIPE_KEY`. */
+export const SecretName = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[A-Za-z_]\w*$/)),
+  Schema.brand("SecretName"),
+);
+
+export type SecretName = typeof SecretName.Type;
+
 /** What a shell reads as `text`: sh, bash, zsh and fish, which differ in what a backslash is between single quotes. */
 const quoted = (text: string) =>
   `'${text.replaceAll(/['\\]/g, (character) => (character === "'" ? `'"'"'` : String.raw`'"\\"'`))}'`;
@@ -9,10 +17,10 @@ const quoted = (text: string) =>
  * The command that saves the secret `name` as a file in `folder`, an absolute path, that only you can read. It waits
  * for the value: paste it, then press Enter and Ctrl D.
  */
-export const saveCommand = (folder: string, name: string) =>
+export const saveCommand = (folder: string, name: SecretName) =>
   `sh -c 'umask 077; mkdir -p "$1"; cat > "$1/$2"' sh ${quoted(folder)} ${name}`;
 
-const ownKeys = new Set([
+const reservedKeys = new Set([
   "ANTHROPIC_API_KEY",
   "OPENROUTER_API_KEY",
   "OPENAI_API_KEY",
@@ -21,11 +29,12 @@ const ownKeys = new Set([
 ]);
 
 /** Whether `name` is a secret goodbots itself uses. No connection and no tool gets one: it would leave with the call. */
-export const isOwnKey = (name: string) => name.startsWith("GOODBOTS_") || ownKeys.has(name);
+export const isReservedKey = (name: string) =>
+  name.startsWith("GOODBOTS_") || reservedKeys.has(name);
 
 /** Why goodbots can't use the secret `name`. */
 export const SecretFault = Schema.Struct({
-  name: Schema.String,
+  name: SecretName,
   why: Schema.Literals(["missing", "reserved", "unreadable", "malformed", "refused"]),
 });
 

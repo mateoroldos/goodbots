@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import type { ToolSource } from "@goodbots/core/tool-source";
-import { saveCommand } from "@goodbots/domain/secret";
+import { saveCommand, SecretName } from "@goodbots/domain/secret";
 import { Array, ConfigProvider, Deferred, Effect, Fiber, FileSystem, Path, Record } from "effect";
 import { TestClock } from "effect/testing";
 import { OwnTools } from "./own-tools.ts";
@@ -102,7 +102,7 @@ it.layer(BunServices.layer)((it) => {
           [
             "tools/a.ts",
             "It needs KEY, and goodbots can't find it.",
-            `To save it, run \`${saveCommand("/s", "KEY")}\`, paste it, then press Enter and Ctrl D.`,
+            `To save it, run \`${saveCommand("/s", SecretName.make("KEY"))}\`, paste it, then press Enter and Ctrl D.`,
           ],
           [
             "tools/broken.ts",

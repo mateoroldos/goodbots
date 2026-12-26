@@ -4,7 +4,13 @@ import { Connections } from "@goodbots/core/connections";
 import { SignIns } from "@goodbots/core/sign-ins";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Action, Actor } from "@goodbots/domain/activity";
-import { Connection, ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
+import {
+  Connection,
+  ConnectionId,
+  LineSecretName,
+  Reach,
+  SignsIn,
+} from "@goodbots/domain/connection";
 import { Array, Effect, Layer } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { install, noConnections } from "./fixtures.ts";
@@ -53,7 +59,10 @@ it.effect("signs in only to a connection without a token of its own, and records
           install({
             connections: [
               connection(notes, SignsIn.cases.AsItAsks.make({})),
-              connection(mail, SignsIn.cases.Token.make({ name: "MAIL_TOKEN" })),
+              connection(
+                mail,
+                SignsIn.cases.Token.make({ name: LineSecretName.make("MAIL_TOKEN") }),
+              ),
             ],
           }),
         ]),
