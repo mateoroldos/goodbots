@@ -89,7 +89,7 @@ Secrets and what is true of one machine come from the environment. Everything el
 A key can also be a file named after its variable in `data/secrets/`; the environment wins. To save one that only you can read, run this in the folder that holds `data/`, paste the key, then press Enter and Ctrl D:
 
 ```sh
-sh -c 'umask 077; mkdir -p data/secrets; cat > data/secrets/ANTHROPIC_API_KEY'
+sh -c 'umask 077; mkdir -p data/secrets; rm -f data/secrets/ANTHROPIC_API_KEY; cat > data/secrets/ANTHROPIC_API_KEY'
 ```
 
 | Variable                                                           | For                                                                                                                                                                                                                                                       |
