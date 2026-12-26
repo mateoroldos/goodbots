@@ -15,8 +15,8 @@
 <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own files -->
 <svelte:head>{@html tabIcon}</svelte:head>
 
-<!-- The tab a service sends you back to says one thing and closes: no way around the app, and nothing read for it. -->
-{#if page.route.id === "/connections/callback"}
+<!-- Nothing is read for a browser that isn't signed in. The tab a service sends you back to says one thing and closes. -->
+{#if page.route.id === "/sign-in" || page.route.id === "/connections/callback"}
   {@render children()}
 {:else}
   <AppFrame>{@render children()}</AppFrame>
