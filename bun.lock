@@ -263,6 +263,7 @@
       "name": "@goodbots/testing",
       "version": "0.0.0",
       "devDependencies": {
+        "@effect/platform-bun": "4.2.1",
         "@effect/vitest": "catalog:",
         "@goodbots/core": "workspace:*",
         "@goodbots/database-sqlite": "workspace:*",

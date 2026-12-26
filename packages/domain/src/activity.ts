@@ -4,6 +4,8 @@ import { AgentId } from "./agent.ts";
 import type { Approval } from "./approval.ts";
 import { ApprovalId, Decision, Requester, ToolCall } from "./approval.ts";
 import { ConnectionChange, ConnectionId } from "./connection.ts";
+import type { Device } from "./device.ts";
+import { DeviceId, DeviceName } from "./device.ts";
 import { PrefixedId } from "./id.ts";
 import type { Memory } from "./memory.ts";
 import { MemoryId } from "./memory.ts";
@@ -60,6 +62,9 @@ export const Action = Schema.TaggedUnion({
   /** You signed goodbots in to a service with your browser, or out of it. */
   ConnectionSignedIn: { connectionId: ConnectionId },
   ConnectionSignedOut: { connectionId: ConnectionId },
+  /** You signed a browser in to goodbots, or out of it. Named here too, as signing out deletes the device. */
+  DeviceSignedIn: { deviceId: DeviceId, name: DeviceName },
+  DeviceSignedOut: { deviceId: DeviceId, name: DeviceName },
   /** Names the memory and never what it says, as the four below: deleting one leaves its words nowhere. */
   MemoryRemembered: { memoryId: MemoryId },
   /** A memory given a new text. */
@@ -215,6 +220,24 @@ export const workspaceSaved = (
       ...save,
       ...Option.match(version, { onNone: () => ({}), onSome: (version) => ({ version }) }),
     },
+    createdAt: at,
+  });
+
+/** The entry for a device that signed in. */
+export const deviceSignedIn = ({ id, name, createdAt }: Device, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.DeviceSignedIn.make({ deviceId: id, name }),
+    createdAt,
+  });
+
+/** The entry for a device signed out at `at`. */
+export const deviceSignedOut = ({ id, name }: Device, at: DateTime.Utc, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.DeviceSignedOut.make({ deviceId: id, name }),
     createdAt: at,
   });
 

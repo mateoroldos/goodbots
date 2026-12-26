@@ -137,3 +137,12 @@ export const memoryVersion = sqliteTable(
   },
   (table) => [index("memory_version_memory").on(table.memoryId, table.id)],
 );
+
+/** The browsers you signed in. Only the hash of a device's token is here, so reading this table signs no one in. */
+export const device = sqliteTable("device", {
+  id: text("id").primaryKey(),
+  tokenHash: text("token_hash").notNull().unique(),
+  name: text("name").notNull(),
+  createdAt: text("created_at").notNull(),
+  usedAt: text("used_at").notNull(),
+});
