@@ -1,4 +1,5 @@
 import { GOODBOTS_HTTP_ORIGIN } from "$app/env/private";
+import type { Cookies } from "@sveltejs/kit";
 import type { Handle, HandleServerError, ServerInit } from "@sveltejs/kit/hooks";
 import { Devices } from "@goodbots/core/devices";
 import { Cause, Effect, Option } from "effect";
@@ -28,7 +29,8 @@ const guarded = (response: Response) => {
 const misdirected = (received: string | null) => {
   Effect.runSync(
     Effect.logWarning("Refused a request for another host").pipe(
-      Effect.annotateLogs({ received, expected: host }),
+      // Not whole: anyone can send one, and long.
+      Effect.annotateLogs({ received: received?.slice(0, 100), expected: host }),
     ),
   );
 
@@ -37,6 +39,14 @@ const misdirected = (received: string | null) => {
     { status: 403 },
   );
 };
+
+/** The device that asks, if it is signed in. */
+const signedIn = (cookies: Cookies) =>
+  CoreRuntime.run(
+    Devices.Service.use((devices) =>
+      Effect.transposeOption(Option.map(Session.read(cookies), devices.of)),
+    ).pipe(Effect.map(Option.flatten)),
+  );
 
 /**
  * What every request passes, in this order: its Host is the origin's, which stops DNS rebinding; no other site is behind
@@ -62,11 +72,17 @@ export const handle: Handle = async ({ event, resolve }) => {
     return guarded(await resolve(event));
   }
 
-  const device = await CoreRuntime.run(
-    Devices.Service.use((devices) =>
-      Effect.transposeOption(Option.map(Session.read(cookies), devices.of)),
-    ).pipe(Effect.map(Option.flatten)),
-  );
+  let device = await signedIn(cookies);
+  let whole = event;
+
+  // A request can hold its body back for minutes, and its device be signed out meanwhile: it counts once it is whole.
+  if (Option.isSome(device) && request.body !== null) {
+    const { method, signal } = request;
+    const body = await request.arrayBuffer();
+
+    whole = { ...event, request: new Request(request, { method, signal, body }) };
+    device = await signedIn(cookies);
+  }
 
   if (Option.isNone(device)) {
     return guarded(Gate.refused(request));
@@ -74,7 +90,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   locals.device = device.value;
 
-  const response = guarded(await resolve(event));
+  const response = guarded(await resolve(whole));
 
   // Nothing you see here is left in the browser for who uses it once you signed out.
   response.headers.set("cache-control", "no-store");
