@@ -3,6 +3,7 @@ import { Database, SQLiteError } from "bun:sqlite";
 import { Config, Effect, Layer } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { SqliteApprovalStore } from "./approval-store.ts";
+import { SqliteChannelStore } from "./channel-store.ts";
 import { Drizzle } from "./drizzle.ts";
 import { SqliteMemoryStore } from "./memory-store.ts";
 import { SqliteProjectStore } from "./project-store.ts";
@@ -47,6 +48,7 @@ export const layer = (options: Options) =>
     SqliteThreadStore.layer,
     SqliteApprovalStore.layer,
     SqliteMemoryStore.layer,
+    SqliteChannelStore.layer,
     SqliteActivityLog.layer,
   ).pipe(
     Layer.provide(SqliteActivityLog.Writer.layer),

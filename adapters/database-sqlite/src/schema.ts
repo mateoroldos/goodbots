@@ -1,4 +1,11 @@
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 export const project = sqliteTable("project", {
   id: text("id").primaryKey(),
@@ -136,4 +143,52 @@ export const memoryVersion = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("memory_version_memory").on(table.memoryId, table.id)],
+);
+
+/** The chat you linked in each channel. */
+export const channelLink = sqliteTable("channel_link", {
+  channelId: text("channel_id").primaryKey(),
+  userId: text("user_id").notNull(),
+  chatId: text("chat_id").notNull(),
+  bot: text("bot").notNull(),
+  name: text("name").notNull(),
+  agentId: text("agent_id"),
+  threadId: text("thread_id").references(() => thread.id),
+  createdAt: text("created_at").notNull(),
+});
+
+/** What came from a linked chat. `message_id` points to no row until the message is in its thread. */
+export const channelMessage = sqliteTable(
+  "channel_message",
+  {
+    channelId: text("channel_id")
+      .notNull()
+      .references(() => channelLink.channelId, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    postId: text("post_id").notNull(),
+    messageId: text("message_id").notNull(),
+    agentId: text("agent_id").notNull(),
+    threadId: text("thread_id").references(() => thread.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.channelId, table.key] }),
+    uniqueIndex("channel_message_message").on(table.messageId),
+  ],
+);
+
+/**
+ * What a linked chat was told of. `topic` is the id of a turn or an approval. `status` is `telling` while goodbots
+ * doesn't know that it arrived, `shown` while an approval is owed its decision, in `post_id`, and `settled` after.
+ */
+export const channelTold = sqliteTable(
+  "channel_told",
+  {
+    channelId: text("channel_id")
+      .notNull()
+      .references(() => channelLink.channelId, { onDelete: "cascade" }),
+    topic: text("topic").notNull(),
+    status: text("status", { enum: ["telling", "shown", "settled"] }).notNull(),
+    postId: text("post_id"),
+  },
+  (table) => [primaryKey({ columns: [table.channelId, table.topic] })],
 );

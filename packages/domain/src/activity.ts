@@ -3,6 +3,8 @@ import { Option, Schema, Struct } from "effect";
 import { AgentId } from "./agent.ts";
 import type { Approval } from "./approval.ts";
 import { ApprovalId, Decision, Requester, ToolCall } from "./approval.ts";
+import type { LinkedChat } from "./channel.ts";
+import { ChannelId } from "./channel.ts";
 import { ConnectionChange, ConnectionId } from "./connection.ts";
 import { PrefixedId } from "./id.ts";
 import type { Memory } from "./memory.ts";
@@ -60,6 +62,9 @@ export const Action = Schema.TaggedUnion({
   /** You signed goodbots in to a service with your browser, or out of it. */
   ConnectionSignedIn: { connectionId: ConnectionId },
   ConnectionSignedOut: { connectionId: ConnectionId },
+  /** A chat in a channel linked to you, whom its service calls `name`: you talk to your agents and approve there. */
+  ChannelLinked: { channelId: ChannelId, name: Text },
+  ChannelUnlinked: { channelId: ChannelId },
   /** Names the memory and never what it says, as the four below: deleting one leaves its words nowhere. */
   MemoryRemembered: { memoryId: MemoryId },
   /** A memory given a new text. */
@@ -215,6 +220,24 @@ export const workspaceSaved = (
       ...save,
       ...Option.match(version, { onNone: () => ({}), onSome: (version) => ({ version }) }),
     },
+    createdAt: at,
+  });
+
+/** The entry for a chat you linked. */
+export const channelLinked = ({ channelId, name, createdAt }: LinkedChat, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.ChannelLinked.make({ channelId, name }),
+    createdAt,
+  });
+
+/** The entry for a channel that no longer hears you, at `at`. */
+export const channelUnlinked = (channelId: ChannelId, at: DateTime.Utc, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.ChannelUnlinked.make({ channelId }),
     createdAt: at,
   });
 
