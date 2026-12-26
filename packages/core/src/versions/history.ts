@@ -71,6 +71,8 @@ export interface Interface {
     change: ConnectionEdit,
     actor: Actor,
   ) => Effect.Effect<void, ConnectionNotFound | SaveRefused>;
+  /** Writes the `model:` of `goodbots.yaml`, recorded as `actor`'s activity. */
+  readonly chooseModel: (model: string, actor: Actor) => Effect.Effect<void, SaveRefused>;
   /**
    * Writes an agent's file as one of its versions left it, recorded as `actor`'s activity with the version it made.
    * Answers whether it made one: a file that already reads that way gets no version and no activity.
@@ -256,7 +258,21 @@ export const layer = Layer.effect(
       }
     }, Effect.uninterruptible);
 
-    return Service.of({ create, edit, setRule, addConnection, changeConnection, restore });
+    const chooseModel = Effect.fn("History.chooseModel")(
+      (model: string, actor: Actor) =>
+        save(WorkspaceSave.cases.ModelChosen.make({ model }), actor, settings.chooseModel(model)),
+      Effect.uninterruptible,
+    );
+
+    return Service.of({
+      create,
+      edit,
+      setRule,
+      addConnection,
+      changeConnection,
+      chooseModel,
+      restore,
+    });
   }),
 );
 

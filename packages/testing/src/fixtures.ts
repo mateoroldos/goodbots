@@ -30,6 +30,7 @@ export const install = (changed: Partial<SettingsValue>) =>
       }),
       addConnection: () => Effect.void,
       changeConnection: () => Effect.void,
+      chooseModel: () => Effect.void,
     }),
   );
 
