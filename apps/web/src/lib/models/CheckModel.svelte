@@ -1,11 +1,11 @@
 <script lang="ts">
   import { Predicate } from "effect";
-  import { Button } from "@goodbots/ui/ui/button";
   import { attempt } from "#lib/attempt.ts";
   import type { checkModel } from "#lib/models/models.remote.ts";
   import { installModel } from "#lib/models/models.remote.ts";
   import { followInstall } from "#lib/threads/threads.remote.ts";
   import Elapsed from "#lib/time/Elapsed.svelte";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
     form: ReturnType<typeof checkModel.for>;
@@ -64,17 +64,13 @@
     })}
     class="flex flex-wrap items-center gap-x-3.5 gap-y-2 max-sm:grid"
   >
-    <!-- It waits with `aria-disabled`: `disabled` would drop the focus a failed check needs to try again. -->
-    <Button
+    <WorkButton
       type="submit"
       {variant}
-      class="aria-disabled:opacity-50 max-sm:h-12"
-      aria-disabled={isChecking || isStopped}
-      onclick={(event) => {
-        if (isChecking || isStopped) {
-          event.preventDefault();
-        }
-      }}>Check it answers</Button
+      class="max-sm:h-12"
+      isWorking={isChecking && !isStopped}
+      isBlocked={isStopped}
+      isSaid>Check it answers</WorkButton
     >
     <p class="text-muted-foreground">
       <span role="status">

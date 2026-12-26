@@ -4,12 +4,12 @@
   import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
   import type { RemoteForm } from "$app/server";
   import { navigating } from "$app/state";
-  import { Button } from "@goodbots/ui/ui/button";
   import { Textarea } from "@goodbots/ui/ui/textarea";
   import { attempt } from "#lib/attempt.ts";
   import { nextMessageId } from "#lib/threads/message-id.ts";
   import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
   import type { Unsent } from "#lib/threads/unsent.svelte.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
     /** The form that sends it. */
@@ -113,20 +113,15 @@
       <div class="ml-auto flex items-center gap-2">
         {@render beside?.()}
         {#if !beside || !isEmpty}
-          <!-- Filled once there is something to send. It waits with `aria-disabled`: `disabled` would drop the focus a
-             failed send needs to try again. -->
-          <Button
+          <!-- Filled once there is something to send. -->
+          <WorkButton
             type="submit"
             size="icon"
             variant={isEmpty ? "secondary" : "default"}
-            class="rounded-full aria-disabled:opacity-50 max-md:size-11"
+            class="rounded-full max-md:size-11"
             aria-label="Send"
-            aria-disabled={form.pending > 0}
-            onclick={(event) => {
-              if (form.pending > 0) {
-                event.preventDefault();
-              }
-            }}><ArrowUpIcon aria-hidden="true" weight="bold" /></Button
+            isWorking={form.pending > 0}
+            ><ArrowUpIcon aria-hidden="true" weight="bold" /></WorkButton
           >
         {/if}
       </div>

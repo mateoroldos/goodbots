@@ -14,7 +14,7 @@ export class Decisions {
 
   /** Sends your decision, and says whether it was taken. */
   async decide(approvalId: string, decision: "approved" | "denied") {
-    this.#set(approvalId, { kind: "deciding" });
+    this.#set(approvalId, { kind: "deciding", decision });
 
     const failure = await attempt(() => decide({ approvalId, decision }), "Decide again");
 

@@ -102,7 +102,7 @@ it("a card that just moved takes no decision, and one that only becomes first do
 
 it("a decision on its way takes no second one", () => {
   vi.advanceTimersByTime(500);
-  props.standing = standingOf({ kind: "deciding" }, true);
+  props.standing = standingOf({ kind: "deciding", decision: "approved" }, true);
   flushSync();
 
   assert.deepStrictEqual(press(), []);

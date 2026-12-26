@@ -1,6 +1,5 @@
 <script lang="ts">
   import StopIcon from "phosphor-svelte/lib/StopIcon";
-  import { Button } from "@goodbots/ui/ui/button";
   import { untrack } from "svelte";
   import { afterTries } from "#lib/activity/after-activity.svelte.ts";
   import { attempt } from "#lib/attempt.ts";
@@ -9,6 +8,7 @@
   import MessageBox from "#lib/threads/MessageBox.svelte";
   import ProblemText from "#lib/tools/ProblemText.svelte";
   import { conversation, stopThread } from "#lib/threads/threads.remote.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
     threadId: string;
@@ -40,6 +40,7 @@
   });
 
   let failure = $state<string>();
+  let isStopping = $state(false);
 
   $effect(() => {
     if (!working) {
@@ -49,7 +50,9 @@
 
   /** Stop goes with the work, so the focus moves to where you go on. */
   async function stop() {
+    isStopping = true;
     failure = await attempt(() => stopThread(threadId), "Stop it again");
+    isStopping = false;
 
     if (failure === undefined) {
       form.element?.querySelector("textarea")?.focus();
@@ -109,10 +112,10 @@
 </div>
 
 {#snippet stopping()}
-  <Button
-    type="button"
+  <WorkButton
     variant="outline"
     class="gap-1.5 rounded-full px-3 max-md:h-11 max-md:px-4"
-    onclick={stop}><StopIcon weight="fill" aria-hidden="true" />Stop</Button
+    isWorking={isStopping}
+    onclick={stop}><StopIcon weight="fill" aria-hidden="true" />Stop</WorkButton
   >
 {/snippet}

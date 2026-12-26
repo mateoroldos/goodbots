@@ -17,6 +17,7 @@
   import { SidebarGroupAction } from "@goodbots/ui/ui/sidebar";
   import { attempt } from "#lib/attempt.ts";
   import { createProject } from "#lib/projects/projects.remote.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   let open = $state(false);
   let navigated = false;
@@ -97,7 +98,7 @@
             <Button variant="outline" {...props}>Cancel</Button>
           {/snippet}
         </DialogClose>
-        <Button type="submit" disabled={createProject.pending > 0}>Create project</Button>
+        <WorkButton type="submit" isWorking={createProject.pending > 0}>Create project</WorkButton>
       </DialogFooter>
     </form>
   </DialogContent>

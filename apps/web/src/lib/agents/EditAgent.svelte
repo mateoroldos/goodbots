@@ -41,12 +41,7 @@
 </hgroup>
 
 {#if opened}
-  <AgentForm
-    {form}
-    start={opened}
-    submit={() => (form.pending > 0 ? "Saving" : "Save")}
-    again="Save it again"
-  >
+  <AgentForm {form} start={opened} submit={() => "Save"} again="Save it again">
     <input {...form.fields.agentId.as("hidden", agentId)} />
     <!-- As it was sent, so a refused edit stays refused until you open the file as it is now. -->
     <input {...digest.as("hidden", digest.value() ?? opened.digest)} />
