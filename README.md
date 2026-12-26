@@ -19,16 +19,16 @@ git clone https://github.com/mateoroldos/goodbots.git
 cd goodbots
 mise trust && mise run setup   # bun, node and the dependencies
 bun run dev:agent              # copies the example agent, Randal, into data/workspace/agents/
-ANTHROPIC_API_KEY=sk-ant-... bun run dev
+bun run dev
 ```
 
 `bun` comes from mise: activate mise in your shell, or put `mise exec --` before each `bun` command.
 
-Open <http://localhost:5173>. It asks you to [sign in](#sign-in): run `bun run open` in a second terminal. Then start a thread with Randal and write to it. Randal thinks with `anthropic/claude-opus-5-5` unless you name another model.
+Open <http://localhost:5173>. It asks you to [sign in](#sign-in): run `bun run open` in a second terminal. Then write to Randal, and paste a key from Anthropic, OpenAI or OpenRouter where goodbots asks for one. It keeps the key once the provider answered. The Model page adds, replaces and removes keys later.
 
 - **Without a key:** `bun run dev:offline` builds goodbots and runs it against a stand-in model on your machine, with its files in a scratch folder. It prints its address, a link that signs you in, and how to stop it. A message `call <Tool> {json}` makes the stand-in call that tool.
 - **Your own agent:** create and edit one in the app, or write its file. An agent is a markdown file, `data/workspace/agents/<id>.md`: a `name` in its frontmatter, a `face` if you like, then its instructions. [`workspace.example/agents/randal.md`](workspace.example/agents/randal.md) is one. goodbots reads the file again on each turn.
-- **Another model:** set `model:` in `data/workspace/goodbots.yaml`, or in an agent's frontmatter, to `anthropic/<model>`, `openrouter/<model>`, `openai/<model>` or `chatgpt/<model>`. A list is tried in order when a provider fails. For a ChatGPT plan, run `bun run login:chatgpt` first.
+- **Another model:** choose a provider on the Model page, or set `model:` in `data/workspace/goodbots.yaml`, or in an agent's frontmatter, to `anthropic/<model>`, `openrouter/<model>`, `openai/<model>` or `chatgpt/<model>`. A list is tried in order when a provider fails. For a ChatGPT plan, run `bun run login:chatgpt` first. While none is named, agents think with `anthropic/claude-opus-5-5`.
 - **Thread titles:** a new thread is named by its agent's model, from your first message: one more small request per thread, to the same provider. Set `titleModel:` in `goodbots.yaml` to a cheaper model, or to `off` to keep the first message as the title.
 - **Tools from a service:** pick it on the Tools page, or name it under `connections:` in `data/workspace/goodbots.yaml`, such as `notes: { url: https://notes.example/mcp, token: NOTES_TOKEN }`, and [save the token](#environment) as `NOTES_TOKEN`. It has to speak MCP. Your agents have its tools from their next turn. One that signs you in itself needs no token: sign in on the Tools page. Google's want an app of your own: `gmail: { url: https://gmailmcp.googleapis.com/mcp/v1self, client: { id: 123.apps.googleusercontent.com, secret: GOOGLE_CLIENT_SECRET } }`, with the secret saved the same way.
 
@@ -94,10 +94,10 @@ Delete `data/workspace` to start the workspace over, or `data/` to start everyth
 
 Secrets and what is true of one machine come from the environment. Everything else is in `goodbots.yaml`.
 
-A key can also be a file named after its variable in `data/secrets/`; the environment wins. To save one that only you can read, run this in the folder that holds `data/`, paste the key, then press Enter and Ctrl D:
+A key can also be a file named after its variable in `data/secrets/`; the environment wins. The Model page writes the ones of model providers. To save another that only you can read, run this in the folder that holds `data/`, paste the key, then press Enter and Ctrl D:
 
 ```sh
-sh -c 'umask 077; mkdir -p data/secrets; rm -f data/secrets/ANTHROPIC_API_KEY; cat > data/secrets/ANTHROPIC_API_KEY'
+sh -c 'umask 077; mkdir -p data/secrets; rm -f data/secrets/EXA_API_KEY; cat > data/secrets/EXA_API_KEY'
 ```
 
 | Variable                                                           | For                                                                                                                                                                                                                                                       |
