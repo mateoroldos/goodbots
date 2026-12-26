@@ -7,6 +7,8 @@ import { Context } from "effect";
 export interface Interface {
   /** Adds a device, with its activity. A duplicate id or hash is a defect. */
   readonly add: (device: Device, tokenHash: string, by: Attribution) => Effect.Effect<void>;
+  /** Every device, whether or not it still is signed in, the last used first. */
+  readonly list: Effect.Effect<ReadonlyArray<Device>>;
   /** The device whose token has this hash, whether or not it still is signed in. */
   readonly byTokenHash: (tokenHash: string) => Effect.Effect<Option.Option<Device>>;
   /** The device with this id, whether or not it still is signed in. */

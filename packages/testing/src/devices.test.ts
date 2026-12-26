@@ -131,6 +131,32 @@ it.effect("a browser that signs in again is one device, and a link for another s
   ),
 );
 
+it.effect("signing out all others keeps this one, and cancels a link they may have made", () =>
+  onFolder(() =>
+    Effect.gen(function* () {
+      const devices = yield* Devices.Service;
+
+      yield* signedIn("Tablet");
+      yield* TestClock.adjust("31 days");
+      yield* signedIn("Phone");
+      const laptop = yield* signedIn("Laptop");
+      yield* signedIn("Work");
+      const link = yield* DeviceLinks.Service.use(({ make }) => make);
+
+      const names = Effect.map(devices.list, (all) => Array.map(all, ({ name }) => name));
+
+      // The tablet's time was up.
+      assert.sameMembers(yield* names, ["Phone", "Laptop", "Work"]);
+
+      yield* devices.signOutOthers(laptop.device.id);
+      const late = yield* Effect.flip(devices.signIn(link, "Late", Option.none()));
+
+      assert.deepStrictEqual(yield* names, ["Laptop"]);
+      assert.strictEqual(late._tag, "DeviceLinkEnded");
+    }),
+  ),
+);
+
 it.effect("signing a device out ends it alone, once, and activity names both", () =>
   onFolder(() =>
     Effect.gen(function* () {
