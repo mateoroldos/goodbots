@@ -49,6 +49,9 @@ if (!existsSync(workspace)) {
 
 const model = StandIn.serve((line) => process.stdout.write(`stand-in ${line}\n`));
 
+const origin = `http://127.0.0.1:${port}`;
+const database = join(folder, "goodbots.sqlite");
+
 const server = Bun.spawn(["bun", "./build"], {
   cwd: app,
   stdio: ["inherit", "inherit", "inherit"],
@@ -58,26 +61,50 @@ const server = Bun.spawn(["bun", "./build"], {
     NO_PROXY: "127.0.0.1,localhost",
     no_proxy: "127.0.0.1,localhost",
     GOODBOTS_OFFLINE: `http://127.0.0.1:${model.port}/v1`,
-    GOODBOTS_DATABASE: join(folder, "goodbots.sqlite"),
+    GOODBOTS_DATABASE: database,
     GOODBOTS_WORKSPACE: workspace,
     GOODBOTS_CHATGPT_AUTH: join(folder, "chatgpt.json"),
     GOODBOTS_SECRETS: join(folder, "secrets"),
     GOODBOTS_API_TOKEN: "local-test-token",
     GOODBOTS_HTTP_HOST: "127.0.0.1",
     GOODBOTS_HTTP_PORT: port,
-    GOODBOTS_HTTP_ORIGIN: `http://127.0.0.1:${port}`,
+    GOODBOTS_HTTP_ORIGIN: origin,
     GOODBOTS_HTTP_SHUTDOWN_TIMEOUT: "3",
     GOODBOTS_HTTP_CONNECTION_IDLE_TIMEOUT: "255",
   },
 });
 
 process.stdout.write(
-  `offline: goodbots on http://127.0.0.1:${port}, its files in ${folder}; stop it with kill ${process.pid}\nTo try a tool there: GOODBOTS_WORKSPACE=${workspace} GOODBOTS_SECRETS=${join(folder, "secrets")} bun run tool\n`,
+  `offline: goodbots on ${origin}, its files in ${folder}; stop it with kill ${process.pid}\nTo try a tool there: GOODBOTS_WORKSPACE=${workspace} GOODBOTS_SECRETS=${join(folder, "secrets")} bun run tool\n`,
 );
 
 process.on("SIGINT", () => server.kill("SIGINT"));
 
 process.on("SIGTERM", () => server.kill("SIGTERM"));
+
+/** Whether goodbots answers yet. */
+const answers = () =>
+  fetch(`${origin}/api/health`).then(
+    ({ ok }) => ok,
+    () => false,
+  );
+
+while (server.exitCode === null && !(await answers())) {
+  await Bun.sleep(100);
+}
+
+if (server.exitCode === null) {
+  // Its output is read, not a terminal's, so it opens no browser: this one is often for a coding agent's.
+  const open = Bun.spawn(["bun", "scripts/open.ts"], {
+    cwd: app,
+    env: { ...process.env, GOODBOTS_DATABASE: database },
+    stdout: "pipe",
+  });
+
+  process.stdout.write(
+    `${await new Response(open.stdout).text()}For another link: GOODBOTS_DATABASE=${database} bun run open\n`,
+  );
+}
 
 await server.exited;
 

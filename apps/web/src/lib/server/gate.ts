@@ -1,0 +1,50 @@
+/** What a browser that isn't signed in may ask for. `/mcp` has a token of its own. */
+const open = new Set(["GET /sign-in", "POST /sign-in/link", "GET /api/health"]);
+
+/**
+ * Whether a request needs no device. The path is the one asked for, to the letter, and never `event.url` or
+ * `event.route`: a header sets those. A query is refused too, as `?/remote=` runs a form on any page.
+ */
+export const isOpen = ({ method, url }: Request) => {
+  const { pathname, search } = new URL(url);
+
+  return search === "" && open.has(`${method} ${pathname}`);
+};
+
+/** Whether a request is for `/mcp`, which lets in agents, by their token, and no browser. */
+export const isForAgents = ({ url }: Request) => new URL(url).pathname === "/mcp";
+
+/**
+ * Whether another site is behind a request, which your browser sends with your cookie. A link there may open a page here,
+ * and nothing more. Kit checks forms and remote functions the same way, but not in dev, and not JSON sent elsewhere.
+ */
+export const isForeign = ({ method, headers }: Request, origin: string) => {
+  const site = headers.get("sec-fetch-site");
+  const isRead = method === "GET" || method === "HEAD";
+
+  if (!isRead && headers.get("origin") !== origin) {
+    return true;
+  }
+
+  // Over plain http, a browser says it only to its own computer: elsewhere goodbots is on https.
+  if (site === null || site === "same-origin" || site === "none") {
+    return false;
+  }
+
+  return !(
+    isRead &&
+    headers.get("sec-fetch-mode") === "navigate" &&
+    headers.get("sec-fetch-dest") === "document"
+  );
+};
+
+/** Sends a browser that asks for a page to sign in, and tells the code of a page that it has to. */
+export const refused = ({ headers }: Request) =>
+  headers.get("accept")?.includes("text/html")
+    ? new Response(null, { status: 303, headers: { location: "/sign-in" } })
+    : Response.json(
+        { type: "error", error: { status: 401, message: "This browser isn't signed in." } },
+        { status: 401 },
+      );
+
+export * as Gate from "./gate.ts";
