@@ -3,6 +3,7 @@
   import { Button } from "@goodbots/ui/ui/button";
   import { SheetTitle } from "@goodbots/ui/ui/sheet";
   import AgentHistory from "#lib/agents/AgentHistory.svelte";
+  import Waiting from "#lib/page/Waiting.svelte";
   import SideSheet from "#lib/page/SideSheet.svelte";
 
   interface Props {
@@ -38,7 +39,14 @@
     <GitBranchIcon aria-hidden="true" class="mt-2 size-4 shrink-0" />
     <span class="min-w-0">Versions of {name}</span>
   </SheetTitle>
-  <div class="min-h-0 overflow-y-auto overscroll-contain px-5 pt-1 pb-6 md:px-6">
-    <AgentHistory {agentId} />
+  <!-- On a phone the sheet is as tall as what it holds, so it would grow as the list comes. -->
+  <div
+    class="min-h-0 max-md:min-h-[50dvh] overflow-y-auto overscroll-contain px-5 pt-1 pb-6 md:px-6"
+  >
+    <svelte:boundary>
+      <AgentHistory {agentId} />
+
+      {#snippet pending()}<Waiting>Reading its versions</Waiting>{/snippet}
+    </svelte:boundary>
   </div>
 </SideSheet>

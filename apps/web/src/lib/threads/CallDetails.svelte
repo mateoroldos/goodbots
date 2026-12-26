@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import Waiting from "#lib/page/Waiting.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
   import CallPanel from "#lib/threads/CallPanel.svelte";
   import type { ToolLine } from "#lib/threads/lines.ts";
@@ -16,14 +17,16 @@
   let { threadId, tool, children }: Props = $props();
 
   let isRead = $state(false);
+  let isReading = $state(false);
   let hasFailed = $state(false);
 
   /** Reads the call once you open it, as its answer can be long, and before it shows. */
   async function read() {
-    if (isRead) {
+    if (isRead || isReading) {
       return;
     }
 
+    isReading = true;
     hasFailed = false;
 
     try {
@@ -35,6 +38,8 @@
       isRead = true;
     } catch {
       hasFailed = true;
+    } finally {
+      isReading = false;
     }
   }
 </script>
@@ -51,6 +56,9 @@
       <span class="block text-muted-foreground"><AgentText text={tool.why} /></span>
     {/if}
   </summary>
+  {#if isReading}
+    <div class="mt-1"><Waiting>Reading this call</Waiting></div>
+  {/if}
   {#if hasFailed}
     <p role="alert" class="mt-1 text-destructive">
       Couldn't read this call. Close it, then open it again.
