@@ -31,6 +31,7 @@
     "./channel-store": "./src/channels/channel-store.ts",
     "./channel-words": "./src/channels/channel-words.ts",
     "./channels": "./src/channels/channels.ts",
+    "./messenger": "./src/channels/messenger.ts",
     "./connections": "./src/tools/connections.ts",
     "./outside-text": "./src/tools/outside-text.ts",
     "./tool-rules": "./src/tools/tool-rules.ts",

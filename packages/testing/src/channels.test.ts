@@ -1,17 +1,31 @@
 import { assert, it } from "@effect/vitest";
 import { Approvals } from "@goodbots/core/approvals";
+import { ChannelStore } from "@goodbots/core/channel-store";
 import { Channels } from "@goodbots/core/channels";
 import { ChannelWords } from "@goodbots/core/channel-words";
 import { Memories } from "@goodbots/core/memories";
+import { Messenger } from "@goodbots/core/messenger";
 import { Projects } from "@goodbots/core/projects";
 import { Search } from "@goodbots/core/search";
 import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
+import { Actor } from "@goodbots/domain/activity";
 import { Agent, AgentId } from "@goodbots/domain/agent";
+import { Requester } from "@goodbots/domain/approval";
 import { ChannelId, PostId } from "@goodbots/domain/channel";
 import { textOf } from "@goodbots/domain/message";
-import { Array, Effect, Layer, Option, Stream } from "effect";
+import {
+  Array,
+  Deferred,
+  Effect,
+  Layer,
+  Option,
+  Queue,
+  Ref,
+  Stream,
+  SubscriptionRef,
+} from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { TestClock } from "effect/testing";
 import { agentsOnly, install, noPages, randal } from "./fixtures.ts";
@@ -20,7 +34,21 @@ import { ScriptedModel } from "./scripted-model.ts";
 const telegram = ChannelId.make("telegram");
 const nina = Agent.make({ id: AgentId.make("nina"), name: "Nina" });
 
-const words = Layer.succeed(ChannelWords.Service, ChannelWords.Service.of({ app: "goodbots" }));
+/** Words that say what they were given, so a test reads what a chat was told. */
+const words = Layer.succeed(
+  ChannelWords.Service,
+  ChannelWords.Service.of({
+    approval: ({ call }) =>
+      Effect.succeed({
+        title: call.name,
+        whole: `${call.name} ${String(Object.values(call.params ?? {}))}`,
+        approve: "Run",
+        decline: "Don't run",
+      }),
+    failure: ({ failure }) => `${failure}`,
+    app: "goodbots",
+  }),
+);
 
 const channelsWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
   Channels.layer.pipe(
@@ -44,6 +72,54 @@ const channelsWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
       ),
     ),
   );
+
+/** One thing a chat was told: a post, or an edit of the message `edits`. */
+interface Told extends Messenger.Post {
+  readonly chatId: string;
+  readonly edits?: PostId;
+}
+
+/** A chat service that keeps what it is told, and fails with the next of `failures` first. */
+const chatService = Effect.fnUntraced(function* (
+  ...failures: ReadonlyArray<Messenger.NotPosted["why"]>
+) {
+  const told = yield* Queue.unbounded<Told>();
+  const count = yield* Ref.make(0);
+  const left = yield* Ref.make(failures);
+  const tries = yield* SubscriptionRef.make(0);
+
+  const turn = Effect.gen(function* () {
+    yield* SubscriptionRef.update(tries, (count) => count + 1);
+
+    const [why] = yield* Ref.getAndUpdate(left, Array.drop(1));
+
+    if (why !== undefined) {
+      return yield* new Messenger.NotPosted({ why });
+    }
+  });
+
+  const messenger: Messenger.Interface = {
+    post: (chatId, post) =>
+      Effect.gen(function* () {
+        yield* turn;
+        yield* Queue.offer(told, { chatId, ...post });
+
+        return PostId.make(`post-${yield* Ref.updateAndGet(count, (n) => n + 1)}`);
+      }),
+    edit: (chatId, edits, post) =>
+      Effect.andThen(turn, Effect.asVoid(Queue.offer(told, { chatId, edits, ...post }))),
+    showWriting: () => Effect.void,
+  };
+
+  /** Waits until the service was asked `n` times. */
+  const tried = (n: number) =>
+    SubscriptionRef.changes(tries).pipe(
+      Stream.takeUntil((count) => count >= n),
+      Stream.runDrain,
+    );
+
+  return { messenger, told, tried };
+});
 
 /** What you write, as the nth message of a chat, from `userId`. */
 const writes = (n: number, text: string, userId = "7"): Channels.Arrived => ({
@@ -75,6 +151,16 @@ const link = Effect.gen(function* () {
 
   return yield* channels.hear(writes(0, `/start ${code}`));
 });
+
+const claudeAsks = (command: string) =>
+  Effect.flatMap(Approvals.Service, (approvals) =>
+    approvals.request({
+      requester: Requester.cases.Outside.make({ client: "claude-code" }),
+      call: { name: "Bash", params: { command } },
+    }),
+  );
+
+const you = Actor.cases.You.make({});
 
 it.effect("hears only the chat that opened a good link, once, and answers nobody else", () =>
   Effect.gen(function* () {
@@ -164,23 +250,157 @@ it.effect(
     }).pipe(Effect.provide(channelsWith(Array.makeBy(6, () => Effect.never)))),
 );
 
-it.effect("stops the agent on /stop, and says when nothing runs", () =>
+it.effect(
+  "tells what was owed while the channel was away, quoting what it answers from another thread",
+  () =>
+    Effect.gen(function* () {
+      const channels = yield* Channels.Service;
+      const { messenger, told } = yield* chatService();
+
+      yield* link;
+      yield* channels.hear(writes(1, "Any news?"));
+      yield* workDone;
+      yield* channels.hear(writes(2, "/new"));
+      yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+
+      assert.deepStrictEqual(yield* Queue.take(told), {
+        chatId: "7",
+        markdown: "None.",
+        replyTo: PostId.make("1"),
+      });
+    }).pipe(Effect.provide(channelsWith([Effect.succeed("None.")]))),
+);
+
+it.effect(
+  "asks you for an approval, takes your press alone, and shows a decision made anywhere",
+  () =>
+    Effect.gen(function* () {
+      const channels = yield* Channels.Service;
+      const approvals = yield* Approvals.Service;
+      const { messenger, told } = yield* chatService();
+
+      yield* link;
+      yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+
+      const push = yield* claudeAsks("git push");
+      const ask = yield* Queue.take(told);
+
+      const press = (userId: string, decision: "approved" | "denied") =>
+        channels.press({
+          channelId: telegram,
+          userId,
+          postId: PostId.make("post-1"),
+          approvalId: push.id,
+          decision,
+        });
+
+      yield* press("8", "approved");
+
+      const { status } = yield* approvals.get(push.id);
+
+      yield* press("7", "approved");
+
+      const pressed = yield* Queue.take(told);
+
+      // Pressed again on a screen that hadn't caught up.
+      yield* press("7", "denied");
+
+      const again = yield* Queue.take(told);
+      const clean = yield* claudeAsks("rm -rf dist");
+
+      yield* Queue.take(told);
+      yield* approvals.decide(clean.id, "denied", you);
+
+      const elsewhere = yield* Queue.take(told);
+
+      assert.deepStrictEqual(ask, {
+        chatId: "7",
+        markdown: "Bash git push",
+        decides: { approvalId: push.id, approve: "Run", decline: "Don't run" },
+      });
+      assert.strictEqual(status, "pending");
+      assert.deepStrictEqual(pressed, {
+        chatId: "7",
+        edits: PostId.make("post-1"),
+        markdown: "Bash git push\n\n✅ **You approved it.**",
+      });
+      assert.deepStrictEqual(again, pressed);
+      assert.deepStrictEqual(elsewhere, {
+        chatId: "7",
+        edits: PostId.make("post-2"),
+        markdown: "Bash rm -rf dist\n\n❌ **You declined it.**",
+      });
+    }).pipe(Effect.provide(channelsWith([]))),
+);
+
+it.effect("gives an approval too long to show no buttons", () =>
   Effect.gen(function* () {
     const channels = yield* Channels.Service;
+    const { messenger, told } = yield* chatService();
+
+    yield* link;
+    yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+    yield* claudeAsks("x".repeat(4000));
+
+    assert.deepStrictEqual(yield* Queue.take(told), {
+      chatId: "7",
+      markdown: "Bash\n\nIt can't all be shown here. Read it and decide in goodbots.",
+    });
+  }).pipe(Effect.provide(channelsWith([]))),
+);
+
+it.effect("says it again after a pause, and marks it once it may be there already", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const { messenger, told, tried } = yield* chatService("later", "unsure", "later");
+
+    yield* link;
+    yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+    yield* claudeAsks("git push");
+    yield* tried(1);
+    yield* TestClock.adjust("2 seconds");
+    yield* tried(2);
+    yield* TestClock.adjust("4 seconds");
+    yield* tried(3);
+    // Writing there has it tried at once.
+    yield* channels.hear(writes(1, "/help"));
+
+    const { markdown } = yield* Queue.take(told);
+
+    assert.strictEqual(
+      markdown,
+      "_This may be a repeat: goodbots can't tell whether you got it._\n\nBash git push",
+    );
+  }).pipe(Effect.provide(channelsWith([]))),
+);
+
+it.effect("stops the agent on /stop, with what it had written, and says when nothing runs", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const threads = yield* Threads.Service;
+    const { messenger, told } = yield* chatService();
 
     yield* link;
 
     const idle = yield* channels.hear(writes(1, "/stop"));
 
+    yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
     yield* channels.hear(writes(2, "Go"));
+    yield* threads.follow.pipe(
+      Stream.takeUntil(({ drafts }) =>
+        Array.some([...drafts.values()], ({ text }) => text === "On it"),
+      ),
+      Stream.runDrain,
+    );
 
     const stopped = yield* channels.hear(writes(3, "/stop"));
 
-    yield* workDone;
-
     assert.deepStrictEqual(idle, Option.some("Nothing runs in this thread."));
     assert.deepStrictEqual(stopped, Option.none());
-  }).pipe(Effect.provide(channelsWith([Effect.never]))),
+    assert.strictEqual((yield* Queue.take(told)).markdown, "On it\n\n_Stopped._");
+  }).pipe(
+    Effect.provide(channelsWith([Effect.succeed({ text: "On it", calls: [], cut: "hangs" })])),
+  ),
 );
 
 it.effect("leaves out what isn't your own text, and says so", () =>
@@ -220,4 +440,233 @@ it.effect("goes on with the agent of the chat's thread, whoever you talk to in t
     assert.include(Option.getOrThrow(next), "with Randal");
     assert.strictEqual(latest?.agentId, randal.id);
   }).pipe(Effect.provide(channelsWith(Array.makeBy(2, () => Effect.never)))),
+);
+
+/** What a chat was told, in short. */
+const shortOf = ({ chatId, markdown }: Told) => `${chatId}: ${markdown}`;
+
+/** A chat service whose first post hangs until `release`. */
+const slowService = Effect.gen(function* () {
+  const service = yield* chatService();
+  const begun = yield* Deferred.make<void>();
+  const release = yield* Deferred.make<void>();
+
+  const messenger: Messenger.Interface = {
+    ...service.messenger,
+    post: (chatId, post) =>
+      Effect.andThen(
+        Effect.andThen(Deferred.succeed(begun, undefined), Deferred.await(release)),
+        service.messenger.post(chatId, post),
+      ),
+  };
+
+  return { messenger, told: service.told, begun, release };
+});
+
+it.effect("tells a chat nothing more once another is linked, and that one all that waits", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const { messenger, told, begun, release } = yield* slowService;
+
+    yield* link;
+    yield* claudeAsks("one");
+    yield* claudeAsks("two");
+    yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+    yield* Deferred.await(begun);
+
+    const { code } = yield* channels.code;
+
+    yield* channels.hear(writes(1, `/start ${code}`, "8"));
+    yield* Deferred.succeed(release, undefined);
+
+    const all = Array.map(yield* Queue.takeN(told, 3), shortOf);
+
+    assert.deepStrictEqual(all, ["7: Bash one", "8: Bash one", "8: Bash two"]);
+  }).pipe(Effect.provide(channelsWith([]))),
+);
+
+it.effect(
+  "asks nothing you decided before its turn came, and answers you before it asks more",
+  () =>
+    Effect.gen(function* () {
+      const channels = yield* Channels.Service;
+      const approvals = yield* Approvals.Service;
+      const { messenger, told, begun, release } = yield* slowService;
+
+      yield* link;
+      yield* claudeAsks("one");
+
+      const two = yield* claudeAsks("two");
+
+      yield* claudeAsks("three");
+      yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+      yield* Deferred.await(begun);
+      yield* approvals.decide(two.id, "denied", you);
+      yield* channels.hear(writes(1, "Any news?"));
+      yield* workDone;
+      yield* Deferred.succeed(release, undefined);
+
+      const all = Array.map(yield* Queue.takeN(told, 3), shortOf);
+
+      assert.deepStrictEqual(all, ["7: Bash one", "7: None.", "7: Bash three"]);
+    }).pipe(Effect.provide(channelsWith([Effect.succeed("None.")]))),
+);
+
+it.effect("unlinks a chat with another bot, and tells it nothing", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const { messenger, told } = yield* chatService();
+
+    yield* link;
+    yield* claudeAsks("one");
+    yield* Effect.forkScoped(channels.tell(telegram, "other_bot", messenger));
+    yield* TestClock.adjust("1 minute");
+
+    assert.deepStrictEqual(yield* channels.link(telegram), Option.none());
+    assert.strictEqual(yield* Queue.size(told), 0);
+  }).pipe(Effect.provide(channelsWith([]))),
+);
+
+it.effect("shows a decision on a message from before the chat was linked again", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const approvals = yield* Approvals.Service;
+    const { messenger, told } = yield* chatService();
+
+    yield* link;
+    yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+
+    const { id } = yield* claudeAsks("one");
+
+    yield* Queue.take(told);
+    yield* channels.unlink(telegram, you);
+    yield* approvals.decide(id, "denied", you);
+    yield* link;
+    yield* channels.press({
+      channelId: telegram,
+      userId: "7",
+      postId: PostId.make("post-1"),
+      approvalId: id,
+      decision: "approved",
+    });
+
+    const { edits, markdown } = yield* Queue.take(told);
+
+    assert.strictEqual(edits, PostId.make("post-1"));
+    assert.include(markdown, "You declined it");
+  }).pipe(Effect.provide(channelsWith([]))),
+);
+
+/** `messenger`, refusing for `why` each text that `isOdd`. */
+const without = (
+  messenger: Messenger.Interface,
+  why: Messenger.NotPosted["why"],
+  isOdd: (markdown: string) => boolean,
+): Messenger.Interface => ({
+  ...messenger,
+  post: (chatId, post) =>
+    isOdd(post.markdown)
+      ? Effect.fail(new Messenger.NotPosted({ why }))
+      : messenger.post(chatId, post),
+  edit: (chatId, postId, post) =>
+    isOdd(post.markdown)
+      ? Effect.fail(new Messenger.NotPosted({ why }))
+      : messenger.edit(chatId, postId, post),
+});
+
+it.effect("tells the rest when one thing may never arrive", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const { messenger, told } = yield* chatService();
+    const picky = without(messenger, "unsure", (text) => text.includes("one"));
+
+    yield* link;
+    yield* claudeAsks("one");
+    yield* claudeAsks("two");
+    yield* Effect.forkScoped(channels.tell(telegram, "my_bot", picky));
+
+    assert.strictEqual((yield* Queue.take(told)).markdown, "Bash two");
+  }).pipe(Effect.provide(channelsWith([]))),
+);
+
+it.effect(
+  "asks without buttons when the service won't take it all, and still shows the decision",
+  () =>
+    Effect.gen(function* () {
+      const channels = yield* Channels.Service;
+      const approvals = yield* Approvals.Service;
+      const { messenger, told } = yield* chatService();
+      const short = without(messenger, "refused", (text) => text.includes("ls"));
+
+      yield* link;
+      yield* Effect.forkScoped(channels.tell(telegram, "my_bot", short));
+
+      const { id } = yield* claudeAsks("ls");
+      const ask = yield* Queue.take(told);
+
+      yield* approvals.decide(id, "approved", you);
+
+      const shown = yield* Queue.take(told);
+
+      assert.deepStrictEqual(ask, {
+        chatId: "7",
+        markdown: "Bash\n\nIt can't all be shown here. Read it and decide in goodbots.",
+      });
+      assert.strictEqual(shown.markdown, "Bash\n\n✅ **You approved it.**");
+    }).pipe(Effect.provide(channelsWith([]))),
+);
+
+it.effect("says where the rest of an answer is when the service takes only its start", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const { messenger, told } = yield* chatService("cut");
+
+    yield* link;
+    yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+    yield* channels.hear(writes(1, "Tell me all"));
+
+    assert.strictEqual(
+      (yield* Queue.take(told)).markdown,
+      "_The rest can't be shown here._ Read it in goodbots.",
+    );
+  }).pipe(Effect.provide(channelsWith([Effect.succeed("A long story.")]))),
+);
+
+it.effect("goes on after a bug, and says so when it was with your message", () =>
+  Effect.gen(function* () {
+    const store = yield* ChannelStore.Service;
+    const { messenger, told } = yield* chatService();
+    const broke = yield* Deferred.make<void>();
+
+    const breaksOnce = ChannelStore.Service.of({
+      ...store,
+      receive: () => Effect.die("a bug"),
+      owed: (channelId) =>
+        Effect.flatMap(Deferred.succeed(broke, undefined), (isFirst) =>
+          isFirst ? Effect.die("a bug") : store.owed(channelId),
+        ),
+    });
+
+    const channels = yield* Channels.Service.pipe(
+      Effect.provide(
+        Layer.fresh(Channels.layer).pipe(
+          Layer.provide(Layer.succeed(ChannelStore.Service, breaksOnce)),
+        ),
+      ),
+    );
+
+    const { code } = yield* channels.code;
+
+    yield* channels.hear(writes(0, `/start ${code}`));
+
+    const answer = yield* channels.hear(writes(1, "Hi"));
+
+    yield* claudeAsks("ls");
+    yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+    yield* Deferred.await(broke);
+    yield* TestClock.adjust("10 seconds");
+
+    assert.include(Option.getOrThrow(answer), "Something broke");
+    assert.strictEqual((yield* Queue.take(told)).markdown, "Bash ls");
+  }).pipe(Effect.provide(channelsWith([]))),
 );
