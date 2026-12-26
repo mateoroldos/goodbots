@@ -8,6 +8,7 @@
     "./agent": "./src/agent.ts",
     "./approval": "./src/approval.ts",
     "./connection": "./src/connection.ts",
+    "./device": "./src/device.ts",
     "./face": "./src/face.ts",
     "./face-parts": "./src/face-parts.ts",
     "./memory": "./src/memory.ts",
