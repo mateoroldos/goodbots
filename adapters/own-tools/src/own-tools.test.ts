@@ -2,6 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import type { ToolSource } from "@goodbots/core/tool-source";
 import { saveCommand, SecretName } from "@goodbots/domain/secret";
+import { agentSentenceOf } from "@goodbots/domain/tool-problem";
 import { Array, ConfigProvider, Deferred, Effect, Fiber, FileSystem, Path, Record } from "effect";
 import { TestClock } from "effect/testing";
 import { OwnTools } from "./own-tools.ts";
@@ -146,6 +147,11 @@ it.layer(BunServices.layer)((it) => {
           ],
         ],
       );
+
+      const told = Array.join(Array.map(problems, agentSentenceOf), " ");
+
+      assert.include(told, "Run `bun add stripe` in the workspace's tools folder.");
+      assert.notInclude(told, folder);
     }),
   );
 
@@ -234,8 +240,10 @@ it.layer(BunServices.layer)((it) => {
       const lacking = yield* Effect.flip(called(without.source, "a"));
 
       assert.strictEqual(yield* called(source, "a"), "Used 24");
-      // How to save it is with the tool's problem: a thread has no room for the command.
-      assert.strictEqual(lacking.note, "a didn't run. It needs KEY, and goodbots can't find it.");
+      assert.strictEqual(
+        lacking.note,
+        "a didn't run. It needs KEY, and goodbots can't find it. To save it, go to the Tools page.",
+      );
 
       yield* without.write("a.ts", returning(`"Edited."`));
       assert.strictEqual(yield* called(without.source, "a"), "Edited.");
@@ -294,9 +302,13 @@ it.layer(BunServices.layer)((it) => {
 
       assert.deepStrictEqual(tools, []);
       assert.deepStrictEqual(
-        Array.map(problems, ({ file, fix }) => [file, fix]),
-        [[undefined, `Let the user goodbots runs as read and write ${folder}.`]],
+        Array.map(problems, ({ file, fix }) => [
+          file,
+          fix?.startsWith(`Let the user goodbots runs as read and write ${folder}. It said: `),
+        ]),
+        [[undefined, true]],
       );
+      assert.notInclude(Array.join(Array.map(problems, agentSentenceOf), " "), folder);
     }),
   );
 });

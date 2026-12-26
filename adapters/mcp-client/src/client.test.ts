@@ -597,3 +597,21 @@ it("names a tool the same each time, in what every provider takes, with a mark o
     ["notes__find_note", `notes__${"a".repeat(50)}_0f45e8`, `notes__${"a".repeat(50)}_e3edc3`],
   );
 });
+
+it.each([
+  [
+    Disconnected.cases.NeedsSecret.make({
+      name: LineSecretName.make("NOTES_TOKEN"),
+      why: "missing",
+    }),
+    "It needs NOTES_TOKEN, and goodbots can't find it. To save it, go to the Tools page.",
+  ],
+  [
+    Disconnected.cases.CannotStart.make({ program: "/home/you/bin/notes-mcp" }),
+    "goodbots can't start its program. Install it where goodbots runs, or write its full path.",
+  ],
+])("tells an agent whose call didn't run no path: %o", (trouble, why) => {
+  const { note } = Client.didNotRun(notes, trouble, "/s");
+
+  assert.strictEqual(note, `notes didn't run it. ${why}`);
+});

@@ -214,8 +214,9 @@ export const problemOf = (why: Disconnected, folder: string): SourceProblem =>
       fix: "Start it with https:.",
     }),
     CannotStart: ({ program }) => ({
-      why: `goodbots can't start ${program}.`,
-      fix: "Install it where goodbots runs, or write its full path.",
+      why: "goodbots can't start its program.",
+      fix: `Install \`${program}\` where goodbots runs, or write its full path.`,
+      agentFix: "Install it where goodbots runs, or write its full path.",
     }),
     Stopped: ({ said }) =>
       said === ""
