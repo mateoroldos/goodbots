@@ -14,6 +14,8 @@ export interface ToolProblem {
   readonly why: string;
   /** What they can do about it, when there is something. */
   readonly fix?: string;
+  /** `fix` for an agent, where `fix` holds a path of this machine: goodbots tells an agent none. */
+  readonly agentFix?: string;
   /** For a key to save, `fix` in parts, so a page can give the command to copy: "Run this, then paste the key:". */
   readonly save?: { readonly first: string; readonly command: string };
   /** Set when nothing is broken: goodbots only says what it left out for a limit of its own. */
@@ -26,6 +28,14 @@ export type SourceProblem = Omit<ToolProblem, "source">;
 /** What is wrong and what to do about it: "It has a typo at line 2. Fix it." */
 export const sentenceOf = ({ why, fix }: Pick<ToolProblem, "why" | "fix">) =>
   fix === undefined ? why : `${why} ${fix}`;
+
+/** The same for an agent. */
+export const agentSentenceOf = ({
+  why,
+  fix,
+  agentFix = fix,
+}: Pick<ToolProblem, "why" | "fix" | "agentFix">) =>
+  sentenceOf(agentFix === undefined ? { why } : { why, fix: agentFix });
 
 /** `problem` on a line of its own, with what it is about. */
 export const lineOf = (problem: ToolProblem) =>

@@ -4,7 +4,7 @@ import { ToolSource } from "@goodbots/core/tool-source";
 import type { ConnectionId, Reach } from "@goodbots/domain/connection";
 import { problemOf, Disconnected } from "@goodbots/domain/connection";
 import type { ToolCallPart } from "@goodbots/domain/message";
-import { sentenceOf } from "@goodbots/domain/tool-problem";
+import { agentSentenceOf } from "@goodbots/domain/tool-problem";
 import {
   Array,
   Effect,
@@ -180,7 +180,7 @@ const quotes = Disconnected.isAnyOf(["Blocked", "Moved", "Stopped"]);
 
 /** What a call answers when `trouble`, of the connection `id`, kept it from running. */
 export const didNotRun = (id: ConnectionId, trouble: Disconnected, secretsFolder: string) => {
-  const why = sentenceOf(problemOf(trouble, secretsFolder));
+  const why = agentSentenceOf(problemOf(trouble, secretsFolder));
 
   return quotes(trouble)
     ? failed(`${id} didn't run it.`, why)

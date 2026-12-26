@@ -51,6 +51,7 @@ export const secretProblem = ({ name, why }: SecretFault, folder: string): Sourc
     missing: {
       why: `It needs ${name}, and goodbots can't find it.`,
       fix: `To save it, ${save}`,
+      agentFix: "To save it, go to the Tools page.",
       save: paste,
     },
     reserved: {
@@ -58,17 +59,20 @@ export const secretProblem = ({ name, why }: SecretFault, folder: string): Sourc
       fix: "Save the one it needs under a name of its own, such as LINEAR_TOKEN, and write that name in its place.",
     },
     unreadable: {
-      why: `It needs ${name}, and goodbots can't read ${folder}/${name}.`,
-      fix: "Let the user goodbots runs as read that file.",
+      why: `It needs ${name}, and goodbots can't read the file it is saved in.`,
+      fix: `Let the user goodbots runs as read ${folder}/${name}.`,
+      agentFix: "Let the user goodbots runs as read that file.",
     },
     malformed: {
       why: `${name} holds something no key has, such as a space or a line break.`,
       fix: `To save the key alone, ${save}`,
+      agentFix: "To save the key alone, go to the Tools page.",
       save: paste,
     },
     refused: {
       why: `It refused ${name}.`,
       fix: `Make a new one there. To save it, ${save}`,
+      agentFix: "Make a new one there. To save it, go to the Tools page.",
       save: { first: "Make a new one there, run this, then paste it:", command },
     },
   }[why];

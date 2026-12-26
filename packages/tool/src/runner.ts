@@ -65,6 +65,9 @@ const packageOf = (specifier: string) =>
 /** `file` as a person finds it from `tools/`. */
 const within = (file: string) => repeated(relative(process.cwd(), realpathSync(file)));
 
+/** `text` with the files of `tools/` it names as a person finds them there. */
+const fromHere = (text: string) => repeated(text.replaceAll(`${process.cwd()}/`, ""));
+
 const Manifest = z.object({
   dependencies: z.record(z.string(), z.string()).default({}),
   devDependencies: z.record(z.string(), z.string()).default({}),
@@ -121,10 +124,7 @@ const loadFailure = (failure: unknown) => {
   if (error instanceof BuildMessage) {
     // Without a place, it couldn't read the file: its message says which.
     return error.position === null
-      ? refused(
-          `${repeated(error.message.replace(`${process.cwd()}/`, ""))}.`,
-          "Let the user goodbots runs as read that file.",
-        )
+      ? refused(`${fromHere(error.message)}.`, "Let the user goodbots runs as read that file.")
       : refused(
           `${repeated(error.message)}, in ${within(error.position.file)} at line ${error.position.line}.`,
           "Fix it and save the file.",
@@ -133,7 +133,7 @@ const loadFailure = (failure: unknown) => {
 
   // An import of what the other file doesn't export.
   if (error instanceof SyntaxError) {
-    return refused(repeated(error.message), "Correct the import, or export that name.");
+    return refused(fromHere(error.message), "Correct the import, or export that name.");
   }
 
   return refused(
