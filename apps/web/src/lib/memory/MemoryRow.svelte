@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button } from "@goodbots/ui/ui/button";
-  import { attempt } from "#lib/attempt.ts";
+  import { action } from "#lib/action.svelte.ts";
   import type { MemoryView } from "#lib/memory/memory.remote.ts";
   import { forgetMemory, unforgetMemory } from "#lib/memory/memory.remote.ts";
   import AgentText from "#lib/text/AgentText.svelte";
@@ -20,31 +20,15 @@
 
   let { memory, showsPlace, isForgotten, onforget, onunforget }: Props = $props();
 
-  let isBusy = $state(false);
-  let failure = $state<string>();
-
-  async function press() {
-    if (isBusy) {
-      return;
-    }
-
-    isBusy = true;
-
-    if (!isForgotten) {
+  const changing = action(async () => {
+    if (isForgotten) {
+      await unforgetMemory(memory.id);
+      onunforget?.();
+    } else {
       onforget?.();
+      await forgetMemory(memory.id);
     }
-
-    failure = await attempt(async () => {
-      if (isForgotten) {
-        await unforgetMemory(memory.id);
-        onunforget?.();
-      } else {
-        await forgetMemory(memory.id);
-      }
-    }, "Try again");
-
-    isBusy = false;
-  }
+  });
 </script>
 
 <li
@@ -79,10 +63,10 @@
     size="sm"
     class="-mr-2.5 w-16 text-muted-foreground aria-disabled:opacity-50 max-sm:h-11 max-sm:self-center"
     aria-label="{isForgotten ? 'Undo, remember' : 'Forget'}: {memory.text}"
-    aria-disabled={isBusy}
-    onclick={press}>{isForgotten ? "Undo" : "Forget"}</Button
+    aria-disabled={changing.isWorking}
+    onclick={changing.run}>{isForgotten ? "Undo" : "Forget"}</Button
   >
-  {#if failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive">{failure}</p>
+  {#if changing.failure !== undefined}
+    <p role="alert" class="w-full pb-1 text-sm text-destructive">{changing.failure}</p>
   {/if}
 </li>

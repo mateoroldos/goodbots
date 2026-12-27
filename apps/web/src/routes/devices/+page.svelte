@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button } from "@goodbots/ui/ui/button";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
-  import { attempt } from "#lib/attempt.ts";
+  import { action } from "#lib/action.svelte.ts";
   import DeviceRow from "#lib/devices/DeviceRow.svelte";
   import { listDevices, signOutOthers } from "#lib/devices/devices.remote.ts";
   import { listPasskeys } from "#lib/devices/passkeys.remote.ts";
@@ -19,23 +19,11 @@
   const passkeys = $derived(await listPasskeys());
 
   let headline = $state<HTMLElement>();
-  let isBusy = $state(false);
-  let failure = $state<string>();
 
-  async function signOutAll() {
-    if (isBusy) {
-      return;
-    }
-
-    isBusy = true;
-
-    failure = await attempt(async () => {
-      await signOutOthers();
-      headline?.focus();
-    }, "Try again");
-
-    isBusy = false;
-  }
+  const signingOut = action(async () => {
+    await signOutOthers();
+    headline?.focus();
+  });
 </script>
 
 <PageTitle title="Devices" />
@@ -51,14 +39,14 @@
       <Button
         variant="outline"
         class="aria-disabled:opacity-50 max-sm:h-11"
-        aria-disabled={isBusy}
-        onclick={signOutAll}>Sign out all others</Button
+        aria-disabled={signingOut.isWorking}
+        onclick={signingOut.run}>Sign out all others</Button
       >
     {/if}
   </header>
 
-  {#if failure !== undefined}
-    <p role="alert" class="text-sm text-destructive">{failure}</p>
+  {#if signingOut.failure !== undefined}
+    <p role="alert" class="text-sm text-destructive">{signingOut.failure}</p>
   {/if}
 
   <section class="grid grid-cols-1 gap-4">

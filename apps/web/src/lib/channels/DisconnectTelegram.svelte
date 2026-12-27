@@ -10,7 +10,7 @@
     DialogTitle,
     DialogTrigger,
   } from "@goodbots/ui/ui/dialog";
-  import { attempt } from "#lib/attempt.ts";
+  import { action } from "#lib/action.svelte.ts";
   import { disconnectTelegram } from "#lib/channels/channels.remote.ts";
 
   interface Props {
@@ -21,28 +21,16 @@
   let { ondisconnected }: Props = $props();
 
   let isOpen = $state(false);
-  let isBusy = $state(false);
-  let failure = $state<string>();
 
-  async function disconnect() {
-    if (isBusy) {
-      return;
-    }
+  const disconnecting = action(async () => {
+    const { isGone } = await disconnectTelegram();
 
-    isBusy = true;
-
-    failure = await attempt(async () => {
-      const { isGone } = await disconnectTelegram();
-
-      isOpen = false;
-      ondisconnected(isGone);
-    }, "Disconnect it again");
-
-    isBusy = false;
-  }
+    isOpen = false;
+    ondisconnected(isGone);
+  }, "Disconnect it again");
 </script>
 
-<Dialog bind:open={isOpen} onOpenChange={() => (failure = undefined)}>
+<Dialog bind:open={isOpen} onOpenChange={disconnecting.clear}>
   <DialogTrigger>
     {#snippet child({ props })}
       <Button
@@ -63,8 +51,8 @@
         Telegram: its token works until you delete the bot or change the token with BotFather.
       </DialogDescription>
     </DialogHeader>
-    {#if failure !== undefined}
-      <p role="alert" class="text-sm text-destructive">{failure}</p>
+    {#if disconnecting.failure !== undefined}
+      <p role="alert" class="text-sm text-destructive">{disconnecting.failure}</p>
     {/if}
     <DialogFooter>
       <DialogClose>
@@ -75,8 +63,9 @@
       <Button
         variant="destructive"
         class="aria-disabled:opacity-50"
-        aria-disabled={isBusy}
-        onclick={disconnect}>{isBusy ? "Disconnecting" : "Disconnect"}</Button
+        aria-disabled={disconnecting.isWorking}
+        onclick={disconnecting.run}
+        >{disconnecting.isWorking ? "Disconnecting" : "Disconnect"}</Button
       >
     </DialogFooter>
   </DialogContent>

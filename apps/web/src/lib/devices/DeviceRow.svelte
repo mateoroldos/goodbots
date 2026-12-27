@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button } from "@goodbots/ui/ui/button";
-  import { attempt } from "#lib/attempt.ts";
+  import { action } from "#lib/action.svelte.ts";
   import type { DeviceView } from "#lib/devices/devices.remote.ts";
   import { signOutDevice } from "#lib/devices/devices.remote.ts";
   import Age from "#lib/time/Age.svelte";
@@ -13,28 +13,15 @@
 
   let { device, onsignout }: Props = $props();
 
-  let isBusy = $state(false);
-  let failure = $state<string>();
+  const signingOut = action(async () => {
+    await signOutDevice(device.id);
 
-  async function signOut() {
-    if (isBusy) {
-      return;
+    if (device.isThis) {
+      location.reload();
+    } else {
+      onsignout();
     }
-
-    isBusy = true;
-
-    failure = await attempt(async () => {
-      await signOutDevice(device.id);
-
-      if (device.isThis) {
-        location.reload();
-      } else {
-        onsignout();
-      }
-    }, "Try again");
-
-    isBusy = false;
-  }
+  });
 </script>
 
 <li class="flex flex-wrap items-center gap-x-3 py-1.5">
@@ -53,10 +40,10 @@
     size="sm"
     class="-mr-2.5 text-muted-foreground aria-disabled:opacity-50 max-sm:h-11"
     aria-label="Sign out {device.isThis ? 'this one' : device.name}"
-    aria-disabled={isBusy}
-    onclick={signOut}>Sign out</Button
+    aria-disabled={signingOut.isWorking}
+    onclick={signingOut.run}>Sign out</Button
   >
-  {#if failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive">{failure}</p>
+  {#if signingOut.failure !== undefined}
+    <p role="alert" class="w-full pb-1 text-sm text-destructive">{signingOut.failure}</p>
   {/if}
 </li>
