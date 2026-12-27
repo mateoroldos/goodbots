@@ -2,7 +2,7 @@
   import { resolve } from "$app/paths";
   import { Button } from "@goodbots/ui/ui/button";
   import { Predicate } from "effect";
-  import { attempt } from "#lib/attempt.ts";
+  import { action } from "#lib/action.svelte.ts";
   import { makePasskey } from "#lib/devices/passkey.ts";
   import PasskeyRow from "#lib/devices/PasskeyRow.svelte";
   import type { PasskeyView } from "#lib/devices/passkeys.remote.ts";
@@ -11,42 +11,35 @@
 
   let { passkeys }: { passkeys: ReadonlyArray<PasskeyView> } = $props();
 
-  let isBusy = $state(false);
   let isTooOld = $state(false);
-  let failure = $state<string>();
+
+  /** Why this device made none. */
+  let unmade = $state<string>();
+
   let button = $state<HTMLElement | null>(null);
 
-  async function add() {
-    if (isBusy) {
+  const adding = action(async () => {
+    isTooOld = false;
+    unmade = undefined;
+
+    const started = await startAddingPasskey();
+
+    if (!Predicate.isTagged(started, "Started")) {
+      isTooOld = true;
+
       return;
     }
 
-    isBusy = true;
-    isTooOld = false;
+    const { answer, why } = await makePasskey(started);
 
-    let unmade: string | undefined;
+    if (answer) {
+      await addPasskey(answer);
+    }
 
-    const failed = await attempt(async () => {
-      const started = await startAddingPasskey();
+    unmade = why;
+  });
 
-      if (!Predicate.isTagged(started, "Started")) {
-        isTooOld = true;
-
-        return;
-      }
-
-      const { answer, why } = await makePasskey(started);
-
-      if (answer) {
-        await addPasskey(answer);
-      }
-
-      unmade = why;
-    }, "Try again");
-
-    failure = failed ?? unmade;
-    isBusy = false;
-  }
+  const failure = $derived(adding.failure ?? unmade);
 </script>
 
 <PageSection title="Passkeys">
@@ -67,8 +60,8 @@
       bind:ref={button}
       variant="outline"
       class="justify-self-start aria-disabled:opacity-50 max-sm:h-11"
-      aria-disabled={isBusy}
-      onclick={add}>Add a passkey</Button
+      aria-disabled={adding.isWorking}
+      onclick={adding.run}>Add a passkey</Button
     >
     <div role="status" class="text-sm empty:hidden">
       {#if isTooOld}

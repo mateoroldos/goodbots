@@ -10,7 +10,7 @@
     DialogTitle,
     DialogTrigger,
   } from "@goodbots/ui/ui/dialog";
-  import { attempt } from "#lib/attempt.ts";
+  import { action } from "#lib/action.svelte.ts";
   import ChooseProvider from "#lib/models/ChooseProvider.svelte";
   import { chooseProvider, removeKey } from "#lib/models/models.remote.ts";
   import type { listProviders } from "#lib/models/models.remote.ts";
@@ -24,28 +24,18 @@
 
   let { provider: one, onchanged }: Props = $props();
 
-  let isBusy = $state(false);
   let isRemoving = $state(false);
   let isRemoved = false;
-  let failure = $state<string>();
 
-  async function remove() {
-    if (isBusy || one.provider === "chatgpt") {
+  const removing = action(async () => {
+    if (one.provider === "chatgpt") {
       return;
     }
 
-    const { provider } = one;
-
-    isBusy = true;
-
-    failure = await attempt(async () => {
-      await removeKey(provider);
-      isRemoved = true;
-      isRemoving = false;
-    }, "Try again");
-
-    isBusy = false;
-  }
+    await removeKey(one.provider);
+    isRemoved = true;
+    isRemoving = false;
+  });
 </script>
 
 <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
@@ -70,7 +60,7 @@
     >
   {/if}
   {#if one.hasSavedKey}
-    <Dialog bind:open={isRemoving} onOpenChange={() => (failure = undefined)}>
+    <Dialog bind:open={isRemoving} onOpenChange={removing.clear}>
       <DialogTrigger>
         {#snippet child({ props })}
           <Button
@@ -100,8 +90,8 @@
               : "Agents whose file names it can’t answer until you give another."}
           </DialogDescription>
         </DialogHeader>
-        {#if failure !== undefined}
-          <p role="alert" class="text-sm text-destructive">{failure}</p>
+        {#if removing.failure !== undefined}
+          <p role="alert" class="text-sm text-destructive">{removing.failure}</p>
         {/if}
         <DialogFooter>
           <DialogClose>
@@ -109,7 +99,7 @@
               <Button variant="outline" {...props}>Cancel</Button>
             {/snippet}
           </DialogClose>
-          <WorkButton variant="destructive" isWorking={isBusy} onclick={remove}
+          <WorkButton variant="destructive" isWorking={removing.isWorking} onclick={removing.run}
             >Remove key</WorkButton
           >
         </DialogFooter>

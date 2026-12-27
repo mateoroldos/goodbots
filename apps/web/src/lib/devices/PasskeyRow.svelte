@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button } from "@goodbots/ui/ui/button";
-  import { attempt } from "#lib/attempt.ts";
+  import { action } from "#lib/action.svelte.ts";
   import type { PasskeyView } from "#lib/devices/passkeys.remote.ts";
   import { removePasskey } from "#lib/devices/passkeys.remote.ts";
   import Age from "#lib/time/Age.svelte";
@@ -13,23 +13,10 @@
 
   let { passkey, onremove }: Props = $props();
 
-  let isBusy = $state(false);
-  let failure = $state<string>();
-
-  async function remove() {
-    if (isBusy) {
-      return;
-    }
-
-    isBusy = true;
-
-    failure = await attempt(async () => {
-      await removePasskey(passkey.id);
-      onremove();
-    }, "Try again");
-
-    isBusy = false;
-  }
+  const removing = action(async () => {
+    await removePasskey(passkey.id);
+    onremove();
+  });
 </script>
 
 <li class="flex flex-wrap items-center gap-x-3 py-1.5">
@@ -45,10 +32,10 @@
     size="sm"
     class="-mr-2.5 text-muted-foreground aria-disabled:opacity-50 max-sm:h-11"
     aria-label="Remove the passkey of {passkey.name}"
-    aria-disabled={isBusy}
-    onclick={remove}>Remove</Button
+    aria-disabled={removing.isWorking}
+    onclick={removing.run}>Remove</Button
   >
-  {#if failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive">{failure}</p>
+  {#if removing.failure !== undefined}
+    <p role="alert" class="w-full pb-1 text-sm text-destructive">{removing.failure}</p>
   {/if}
 </li>
