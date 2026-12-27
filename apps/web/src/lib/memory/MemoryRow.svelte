@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Button } from "@goodbots/ui/ui/button";
   import { action } from "#lib/action.svelte.ts";
   import type { MemoryView } from "#lib/memory/memory.remote.ts";
   import { forgetMemory, unforgetMemory } from "#lib/memory/memory.remote.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
   import Age from "#lib/time/Age.svelte";
 
@@ -58,13 +58,13 @@
     </p>
   </div>
   <!-- One button for both, so the keyboard stays on it. -->
-  <Button
+  <WorkButton
     variant="ghost"
     size="sm"
-    class="-mr-2.5 w-16 text-muted-foreground aria-disabled:opacity-50 max-sm:h-11 max-sm:self-center"
+    class="-mr-2.5 w-16 text-muted-foreground max-sm:h-11 max-sm:self-center"
     aria-label="{isForgotten ? 'Undo, remember' : 'Forget'}: {memory.text}"
-    aria-disabled={changing.isWorking}
-    onclick={changing.run}>{isForgotten ? "Undo" : "Forget"}</Button
+    isWorking={changing.isWorking}
+    onclick={changing.run}>{isForgotten ? "Undo" : "Forget"}</WorkButton
   >
   {#if changing.failure !== undefined}
     <p role="alert" class="w-full pb-1 text-sm text-destructive">{changing.failure}</p>

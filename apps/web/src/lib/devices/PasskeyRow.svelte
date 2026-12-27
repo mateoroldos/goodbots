@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Button } from "@goodbots/ui/ui/button";
   import { action } from "#lib/action.svelte.ts";
   import type { PasskeyView } from "#lib/devices/passkeys.remote.ts";
   import { removePasskey } from "#lib/devices/passkeys.remote.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
   import Age from "#lib/time/Age.svelte";
 
   interface Props {
@@ -27,13 +27,13 @@
       <Age at={passkey.addedAt} />
     </p>
   </div>
-  <Button
+  <WorkButton
     variant="ghost"
     size="sm"
-    class="-mr-2.5 text-muted-foreground aria-disabled:opacity-50 max-sm:h-11"
+    class="-mr-2.5 text-muted-foreground max-sm:h-11"
     aria-label="Remove the passkey of {passkey.name}"
-    aria-disabled={removing.isWorking}
-    onclick={removing.run}>Remove</Button
+    isWorking={removing.isWorking}
+    onclick={removing.run}>Remove</WorkButton
   >
   {#if removing.failure !== undefined}
     <p role="alert" class="w-full pb-1 text-sm text-destructive">{removing.failure}</p>

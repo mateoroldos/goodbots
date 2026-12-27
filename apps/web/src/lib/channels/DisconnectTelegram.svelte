@@ -12,6 +12,7 @@
   } from "@goodbots/ui/ui/dialog";
   import { action } from "#lib/action.svelte.ts";
   import { disconnectTelegram } from "#lib/channels/channels.remote.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
     /** Runs once it is disconnected, when the button that opened this is gone. `isGone` is false when the bot stays. */
@@ -60,12 +61,10 @@
           <Button variant="outline" {...props}>Cancel</Button>
         {/snippet}
       </DialogClose>
-      <Button
+      <WorkButton
         variant="destructive"
-        class="aria-disabled:opacity-50"
-        aria-disabled={disconnecting.isWorking}
-        onclick={disconnecting.run}
-        >{disconnecting.isWorking ? "Disconnecting" : "Disconnect"}</Button
+        isWorking={disconnecting.isWorking}
+        onclick={disconnecting.run}>Disconnect</WorkButton
       >
     </DialogFooter>
   </DialogContent>

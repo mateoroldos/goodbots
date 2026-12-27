@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Button } from "@goodbots/ui/ui/button";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { action } from "#lib/action.svelte.ts";
   import DeviceRow from "#lib/devices/DeviceRow.svelte";
@@ -11,6 +10,7 @@
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageSection from "#lib/page/PageSection.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   // A link can sign one in while you look.
   afterActivity(() => [listDevices(), listPasskeys()]);
@@ -36,11 +36,11 @@
         : `${devices.length} devices are signed in`}
     </Headline>
     {#if devices.length > 2}
-      <Button
+      <WorkButton
         variant="outline"
-        class="aria-disabled:opacity-50 max-sm:h-11"
-        aria-disabled={signingOut.isWorking}
-        onclick={signingOut.run}>Sign out all others</Button
+        class="max-sm:h-11"
+        isWorking={signingOut.isWorking}
+        onclick={signingOut.run}>Sign out all others</WorkButton
       >
     {/if}
   </header>

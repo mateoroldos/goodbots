@@ -6,6 +6,7 @@
   import { Label } from "@goodbots/ui/ui/label";
   import { attempt } from "#lib/attempt.ts";
   import { connectBot } from "#lib/channels/channels.remote.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
   import ProblemText from "#lib/tools/ProblemText.svelte";
 
   interface Props {
@@ -67,11 +68,12 @@
         class="font-mono max-sm:h-11"
         onpaste={({ currentTarget }) => void tick().then(() => currentTarget.form?.requestSubmit())}
       />
-      <Button
+      <WorkButton
         type="submit"
         variant="outline"
-        class="aria-disabled:opacity-50 max-sm:h-11"
-        aria-disabled={isConnecting}>Connect</Button
+        class="max-sm:h-11"
+        isWorking={isConnecting}
+        isSaid>Connect</WorkButton
       >
     </div>
     <p id="{id}-note" role="status" class="text-xs text-muted-foreground">
