@@ -4,7 +4,13 @@ import { Console, Effect, FileSystem, Layer, Path, Redacted } from "effect";
 import { Digest } from "effect/crypto";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { encode, renderUnicodeCompact } from "uqr";
+import { isThisMachine } from "../src/lib/connections/return-address.ts";
 import { SignInFolder } from "../src/lib/server/sign-in-folder.ts";
+
+const usage = `bun run open
+
+Makes a link that signs one browser in to the goodbots that runs here, and opens it. It works once, for 10 minutes.
+It takes no options. Set GOODBOTS_DATABASE where goodbots has it set, so both look in the same place.`;
 
 const qrOptions = { border: 2 };
 
@@ -36,12 +42,17 @@ const opener = () => {
 
 /** Whether a goodbots answers at `origin`. */
 const answers = (origin: string) =>
-  Effect.promise(() =>
-    fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(2000) }).then(
+  Effect.promise(() => {
+    // A proxy set in the environment can't reach this machine.
+    for (const name of ["NO_PROXY", "no_proxy"]) {
+      process.env[name] = `${process.env[name] ?? ""},127.0.0.1,localhost,[::1]`;
+    }
+
+    return fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(2000) }).then(
       ({ ok }) => ok,
       () => false,
-    ),
-  );
+    );
+  });
 
 /** Makes a link that signs one browser in, and prints it. It is written by who asked for it, never to a log. */
 const open = Effect.gen(function* () {
@@ -50,10 +61,24 @@ const open = Effect.gen(function* () {
   const folder = yield* SignInFolder.folder;
 
   const origin = yield* SignInFolder.address.pipe(
-    Effect.mapError(
-      () => `No goodbots has run on ${folder} yet. Start it first, then run this again.`,
+    Effect.catchReason("PlatformError", "NotFound", () =>
+      Effect.fail(
+        `No goodbots has run on ${path.dirname(folder)} yet. Start it, then run this again. If it runs with GOODBOTS_DATABASE set, set it here too.`,
+      ),
+    ),
+    Effect.catchTag("PlatformError", ({ reason }) =>
+      Effect.fail(`Can't read ${folder} (${reason._tag}). Run this as the user goodbots runs as.`),
     ),
   );
+
+  const isUp = yield* answers(origin);
+
+  // Any other address may answer your browser and not this machine.
+  if (!isUp && isThisMachine(new URL(origin).hostname)) {
+    return yield* Effect.fail(
+      `goodbots isn't running at ${origin}. Start it, then run this again.`,
+    );
+  }
 
   const token = yield* DeviceLinks.Service.use((links) => links.make).pipe(
     Effect.provide(SignInFolder.links.pipe(Layer.provide([Digest.layerWebCrypto, layerWebCrypto]))),
@@ -66,9 +91,9 @@ const open = Effect.gen(function* () {
     `Open this in the browser to sign in. It works once, for 10 minutes:\n\n${link}\n${qr}`,
   );
 
-  if (!(yield* answers(origin))) {
-    yield* Console.error(
-      `goodbots doesn't answer at ${origin}. Start it before you open the link.`,
+  if (!isUp) {
+    return yield* Console.error(
+      `goodbots doesn't answer this machine at ${origin}. If it doesn't run, start it before you open the link.`,
     );
   }
 
@@ -92,7 +117,20 @@ const open = Effect.gen(function* () {
   }
 });
 
-open.pipe(
+/** What was asked for: the link, or how to ask. */
+const asked = Effect.suspend(() => {
+  const [option] = process.argv.slice(2);
+
+  if (option === undefined) {
+    return open;
+  }
+
+  return option === "--help" || option === "-h"
+    ? Console.log(usage)
+    : Effect.fail(`"${option}" isn't an option of this command.\n\n${usage}`);
+});
+
+asked.pipe(
   Effect.tapError((message) => Console.error(message)),
   Effect.provide(BunServices.layer),
   BunRuntime.runMain({ disableErrorReporting: true }),

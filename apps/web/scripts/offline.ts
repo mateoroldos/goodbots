@@ -58,6 +58,10 @@ if (!existsSync(workspace)) {
 const model = StandIn.serve((line) => process.stdout.write(`stand-in ${line}\n`));
 
 const origin = `http://127.0.0.1:${port}`;
+
+// A proxy set around it would carry requests off this machine: the server's to the stand-ins, and this one's to it.
+process.env["NO_PROXY"] = process.env["no_proxy"] = "127.0.0.1,localhost";
+
 const database = join(folder, "goodbots.sqlite");
 
 const server = Bun.spawn(["bun", "./build"], {
@@ -65,9 +69,6 @@ const server = Bun.spawn(["bun", "./build"], {
   stdio: ["inherit", "inherit", "inherit"],
   env: {
     ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !secrets.has(name))),
-    // A proxy set around it would carry the stand-in's requests off this machine.
-    NO_PROXY: "127.0.0.1,localhost",
-    no_proxy: "127.0.0.1,localhost",
     GOODBOTS_OFFLINE: `http://127.0.0.1:${model.port}/v1`,
     GOODBOTS_DATABASE: database,
     GOODBOTS_WORKSPACE: workspace,
@@ -98,11 +99,14 @@ const answers = () =>
     () => false,
   );
 
-while (server.exitCode === null && !(await answers())) {
+/** Whether the server runs. One that a signal ended has no exit code. */
+const isRunning = () => server.exitCode === null && server.signalCode === null;
+
+while (isRunning() && !(await answers())) {
   await Bun.sleep(100);
 }
 
-if (server.exitCode === null) {
+if (isRunning()) {
   // Its output is read, not a terminal's, so it opens no browser: this one is often for a coding agent's.
   const open = Bun.spawn(["bun", "scripts/open.ts"], {
     cwd: app,

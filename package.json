@@ -8,6 +8,7 @@
   ],
   "type": "module",
   "scripts": {
+    "build": "bun run --filter '@goodbots/web' build",
     "check": "bun run format:check && bun run lint && bun run knip && bun run check-types && bun run test",
     "check-types": "tsrs --noEmit && bun run --filter '*' check-types",
     "dev": "bun run --filter '@goodbots/web' dev",
@@ -20,6 +21,7 @@
     "lint": "bun run --filter '@goodbots/web' prepare && oxlint . && bun run --filter '@goodbots/web' lint && bun run --filter '@goodbots/website' lint",
     "lint:fix": "bun run --filter '@goodbots/web' prepare && oxlint --fix .",
     "prepare": "effect-tsgo patch --oxlint --tsrs",
+    "start": "bun run --cwd apps/web start",
     "test": "bun run --filter '*' test",
     "open": "bun apps/web/scripts/open.ts",
     "tool": "bun apps/web/scripts/tool.ts"
