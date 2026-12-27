@@ -1,6 +1,5 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
-  import { Button } from "@goodbots/ui/ui/button";
   import { Predicate } from "effect";
   import { action } from "#lib/action.svelte.ts";
   import { makePasskey } from "#lib/devices/passkey.ts";
@@ -8,6 +7,7 @@
   import type { PasskeyView } from "#lib/devices/passkeys.remote.ts";
   import { addPasskey, startAddingPasskey } from "#lib/devices/passkeys.remote.ts";
   import PageSection from "#lib/page/PageSection.svelte";
+  import WorkButton from "#lib/page/WorkButton.svelte";
 
   let { passkeys }: { passkeys: ReadonlyArray<PasskeyView> } = $props();
 
@@ -56,12 +56,12 @@
         ? "Sign in with your face, your finger or your screen lock, without a new link."
         : "Removing one signs out the devices it signed in."}
     </p>
-    <Button
+    <WorkButton
       bind:ref={button}
       variant="outline"
-      class="justify-self-start aria-disabled:opacity-50 max-sm:h-11"
-      aria-disabled={adding.isWorking}
-      onclick={adding.run}>Add a passkey</Button
+      class="justify-self-start max-sm:h-11"
+      isWorking={adding.isWorking}
+      onclick={adding.run}>Add a passkey</WorkButton
     >
     <div role="status" class="text-sm empty:hidden">
       {#if isTooOld}

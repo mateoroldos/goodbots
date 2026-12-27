@@ -9,6 +9,7 @@
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
+  import WorkButton from "#lib/page/WorkButton.svelte";
   import Wordmark from "#lib/sidebar/Wordmark.svelte";
 
   /** `link` holds one to use; the rest say what came of the last try, or that there was none. */
@@ -179,10 +180,7 @@
 {/snippet}
 
 {#snippet button(label: string, bring: () => Promise<void>)}
-  <!-- `aria-disabled` keeps the focus, which `disabled` would drop. -->
-  <Button
-    class="aria-disabled:opacity-50 max-sm:h-12"
-    aria-disabled={isBusy}
-    onclick={() => void press(bring)}>{label}</Button
+  <WorkButton class="max-sm:h-12" isWorking={isBusy} onclick={() => void press(bring)}
+    >{label}</WorkButton
   >
 {/snippet}

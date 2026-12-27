@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Button } from "@goodbots/ui/ui/button";
   import { action } from "#lib/action.svelte.ts";
   import type { DeviceView } from "#lib/devices/devices.remote.ts";
   import { signOutDevice } from "#lib/devices/devices.remote.ts";
+  import WorkButton from "#lib/page/WorkButton.svelte";
   import Age from "#lib/time/Age.svelte";
 
   interface Props {
@@ -35,13 +35,13 @@
       {/if}
     </p>
   </div>
-  <Button
+  <WorkButton
     variant="ghost"
     size="sm"
-    class="-mr-2.5 text-muted-foreground aria-disabled:opacity-50 max-sm:h-11"
+    class="-mr-2.5 text-muted-foreground max-sm:h-11"
     aria-label="Sign out {device.isThis ? 'this one' : device.name}"
-    aria-disabled={signingOut.isWorking}
-    onclick={signingOut.run}>Sign out</Button
+    isWorking={signingOut.isWorking}
+    onclick={signingOut.run}>Sign out</WorkButton
   >
   {#if signingOut.failure !== undefined}
     <p role="alert" class="w-full pb-1 text-sm text-destructive">{signingOut.failure}</p>
