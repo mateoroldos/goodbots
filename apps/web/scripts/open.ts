@@ -48,7 +48,11 @@ const answers = (origin: string) =>
       process.env[name] = `${process.env[name] ?? ""},127.0.0.1,localhost,[::1]`;
     }
 
-    return fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(2000) }).then(
+    return fetch(`${origin}/api/health`, {
+      signal: AbortSignal.timeout(2000),
+      // Nothing secret is sent. Whether to trust a certificate made at home is for your browser to say, as you open the link.
+      tls: { rejectUnauthorized: false },
+    }).then(
       ({ ok }) => ok,
       () => false,
     );
