@@ -1,4 +1,4 @@
-import type { Once, Rhythm, Weekday, Weekly } from "@goodbots/domain/schedule";
+import type { Every, Once, Rhythm, Weekday, Weekly } from "@goodbots/domain/schedule";
 
 const names: Record<Weekday, string> = {
   monday: "Monday",
@@ -55,12 +55,37 @@ const onceWords = ({ date, time }: Once) => {
   return `Once, on ${day.format(new Date(date)).replace(",", "")} at ${time}`;
 };
 
-/** A rhythm in words: "Weekdays at 07:00", or "Once, on Monday 1 June 2026 at 07:00". */
-export const rhythmWords = (when: Rhythm) => ("date" in when ? onceWords(when) : weeklyWords(when));
+const minutesPerDay = 1440;
 
-/** When a schedule runs, by the clocks of its own zone, which is named where yours is another. */
-export const rhythmHere = ({ rhythm, zone }: { readonly rhythm: string; readonly zone: string }) =>
-  zone === new Intl.DateTimeFormat().resolvedOptions().timeZone
+/** With how many runs a day it makes, as each one costs. */
+const everyWords = ({ everyMinutes: minutes }: Every) => {
+  const [count, unit] = minutes % 60 === 0 ? [minutes / 60, "hour"] : [minutes, "minute"];
+  const said = count === 1 ? `Every ${unit}` : `Every ${count} ${unit}s`;
+  const runs = Math.round(minutesPerDay / minutes);
+
+  return runs > 1
+    ? `${said}, ${minutesPerDay % minutes === 0 ? "" : "about "}${runs} runs a day`
+    : said;
+};
+
+/** A rhythm in words: "Weekdays at 07:00", "Once, on Monday 1 June 2026 at 07:00", "Every hour, 24 runs a day". */
+export const rhythmWords = (when: Rhythm) => {
+  if ("date" in when) {
+    return onceWords(when);
+  }
+
+  return "everyMinutes" in when ? everyWords(when) : weeklyWords(when);
+};
+
+/** When a schedule runs, by the clocks of its own zone, if it goes by any, which is named where yours is another. */
+export const rhythmHere = ({
+  rhythm,
+  zone,
+}: {
+  readonly rhythm: string;
+  readonly zone: string | undefined;
+}) =>
+  zone === undefined || zone === new Intl.DateTimeFormat().resolvedOptions().timeZone
     ? rhythm
     : `${rhythm}, ${zone} time`;
 

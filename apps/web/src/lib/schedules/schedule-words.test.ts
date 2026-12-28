@@ -26,6 +26,10 @@ const rhythms: ReadonlyArray<readonly [Rhythm, string]> = [
     { days: every, times: ["12:00", "08:00", "09:00", "10:00", "11:00"] },
     "Every day, 5 times from 08:00 to 12:00",
   ],
+  [{ everyMinutes: 5 }, "Every 5 minutes, 288 runs a day"],
+  [{ everyMinutes: 60 }, "Every hour, 24 runs a day"],
+  [{ everyMinutes: 420 }, "Every 7 hours, about 3 runs a day"],
+  [{ everyMinutes: 2880 }, "Every 48 hours"],
   [{ date: "2026-06-01", time: "07:00" }, "Once, on Monday 1 June 2026 at 07:00"],
 ];
 

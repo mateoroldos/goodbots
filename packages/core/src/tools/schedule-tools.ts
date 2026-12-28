@@ -9,6 +9,8 @@ import {
   ScheduleId,
   ScheduleNotFound,
   Weekly,
+  fewestMinutes,
+  mostMinutes,
   onceAt,
   planOf,
 } from "@goodbots/domain/schedule";
@@ -29,7 +31,7 @@ export class ScheduleRefused extends Schema.TaggedError<
   ScheduleRefused,
   { readonly brand: unique symbol }
 >()("ScheduleRefused", {
-  reason: Schema.Literals(["zone", "address", "ended", "past"]),
+  reason: Schema.Literals(["zone", "address", "ended", "past", "often"]),
   /** One sentence for the model: what happened and what to do. */
   detail: Schema.String,
 }) {}
@@ -45,18 +47,27 @@ const ask = Plan.fields.ask.annotate({
 
 /** One date said as a wait, so a model needn't work it out: a week at most. */
 const InMinutes = Schema.Struct({
-  inMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_080 })),
+  inMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: mostMinutes })),
+});
+
+/** A wait between runs. One that is too short is refused in words, as a model told only the least would take it unsaid. */
+const EveryMinutes = Schema.Struct({
+  everyMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: mostMinutes })),
 });
 
 /** When, as a model gives it. */
 export const When = Schema.Union([
   Weekly.annotate({
     description:
-      "Every week, until it is ended: the days, and up to 24 times of those days, as 07:00. They hold every time the user asked for, never a part of them.",
+      "Every week at those days and times, until it is ended: the days, and up to 24 times of those days, as 07:00. They hold every time the user asked for, never a part of them.",
   }),
   Once.annotate({
     description:
       "One time only: a date as 2026-06-01 and a time as 07:00. Count a day such as tomorrow from when the user sent the message.",
+  }),
+  EveryMinutes.annotate({
+    description:
+      "Again and again, this many minutes apart, until it is ended: 60 for every hour, 120 for every 2 hours. 5 at the shortest. The first run is that many minutes from now.",
   }),
   InMinutes.annotate({
     description:
@@ -67,12 +78,20 @@ export const When = Schema.Union([
 export type When = typeof When.Type;
 
 /** `when` as a schedule holds it. */
-const rhythmOf = (when: When, zone: DateTime.TimeZone) =>
-  "inMinutes" in when
-    ? Effect.map(DateTime.now, (now) =>
-        onceAt(DateTime.add(now, { minutes: when.inMinutes }), zone),
-      )
-    : Effect.succeed(when);
+const rhythmOf = Effect.fnUntraced(function* (when: When, zone: DateTime.TimeZone) {
+  if ("inMinutes" in when) {
+    return onceAt(DateTime.add(yield* DateTime.now, { minutes: when.inMinutes }), zone);
+  }
+
+  if ("everyMinutes" in when && when.everyMinutes < fewestMinutes) {
+    return yield* new ScheduleRefused({
+      reason: "often",
+      detail: `A schedule runs every ${fewestMinutes} minutes at the shortest, so nothing was kept. Tell the user, and offer every ${fewestMinutes} minutes instead.`,
+    });
+  }
+
+  return when;
+});
 
 const zone = Schema.optionalKey(
   Schema.TimeZoneNamedFromString.pipe(
@@ -96,7 +115,7 @@ const Kept = Schema.Struct({
 
 export const AddSchedule = Tool.make("AddSchedule", {
   description:
-    "Schedules work for you to do later, once or again and again: at each time, goodbots starts a new thread with you and sends you `ask`. Use it when the user asks for a reminder, or for something at another time or regular. It repeats by the week only: when the user asks for something `when` can't hold, such as once a month, add nothing and say so. Never say a schedule is added before this tool answered. Then tell the user when it runs next.",
+    "Schedules work for you to do later, once or again and again: at each time, goodbots starts a new thread with you and sends you `ask`. Use it when the user asks for a reminder, or for something at another time or regular. It repeats by the week or by a wait only: when the user asks for something `when` can't hold, such as once a month, add nothing and say so. Never say a schedule is added before this tool answered. Then tell the user when it runs next.",
   parameters: Schema.Struct({ title, ask, when: When, zone }),
   success: Kept,
   failure: ScheduleRefused,

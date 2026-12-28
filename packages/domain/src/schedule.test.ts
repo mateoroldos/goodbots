@@ -150,6 +150,23 @@ it("runs an only date however late, once nothing is going, and has none after it
   );
 });
 
+it("runs once for all the dates a wait apart that passed, and keeps no row for the others", () => {
+  const every = scheduled({ everyMinutes: 5 }, "UTC", utc("2026-06-01T07:00:00Z"));
+
+  assert.deepStrictEqual(
+    said(every, "2026-06-01T07:00:08Z"),
+    Option.some({ runs: [["2026-06-01T07:00:00.000Z", "due"]], next: "2026-06-01T07:05:00.000Z" }),
+  );
+  assert.deepStrictEqual(
+    said(every, "2026-06-03T12:01:00Z"),
+    Option.some({ runs: [["2026-06-01T07:00:00.000Z", "due"]], next: "2026-06-03T12:06:00.000Z" }),
+  );
+  assert.deepStrictEqual(
+    said(every, "2026-06-01T07:00:08Z", { isBusy: true }),
+    Option.some({ runs: [], next: "2026-06-01T07:05:00.000Z" }),
+  );
+});
+
 it("reads an only date by its zone's clocks, whatever they do that night", () => {
   const date = (when: Once, after: string) =>
     Option.map(
