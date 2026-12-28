@@ -1,6 +1,7 @@
 import type { Attribution } from "@goodbots/domain/activity";
 import type { Memory, MemoryId, MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
 import type { MemoryVersion } from "@goodbots/domain/memory-version";
+import type { Origins } from "@goodbots/domain/origin";
 import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import type { Effect } from "effect";
 import { Context } from "effect";
@@ -16,10 +17,14 @@ export interface Interface {
     source: MemorySource | undefined,
     by: Attribution,
   ) => Effect.Effect<void, ProjectNotFound>;
-  /** Gives a memory a new text, as a new version, in the project it is in, forgotten or not. Answers the memory. */
+  /**
+   * Gives a memory a new text, as a new version, in the project it is in, forgotten or not. `origins` are the new
+   * text's: the old one's go with it. Answers the memory.
+   */
   readonly edit: (
     memoryId: MemoryId,
     text: Memory["text"],
+    origins: Origins | undefined,
     source: MemorySource | undefined,
     by: Attribution,
   ) => Effect.Effect<Memory, MemoryNotFound>;

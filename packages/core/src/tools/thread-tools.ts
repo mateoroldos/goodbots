@@ -93,11 +93,11 @@ const others = (
 ): ReadonlyArray<Kit> => [
   ...(inProject
     ? [
-        kit(ProjectTools.toolkit(policy), ({ projectId, agentId }) =>
+        kit(ProjectTools.toolkit(policy), (thread) =>
           // Only a thread in a project gets this kit.
           Layer.unwrap(
-            Effect.map(Effect.orDie(Effect.fromNullishOr(projectId)), (id) =>
-              ProjectTools.handlers(id, agentId),
+            Effect.map(Effect.orDie(Effect.fromNullishOr(thread.projectId)), (id) =>
+              ProjectTools.handlers(id, thread),
             ),
           ),
         ),

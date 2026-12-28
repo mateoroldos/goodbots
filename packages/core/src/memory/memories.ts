@@ -3,6 +3,7 @@ import type { Actor } from "@goodbots/domain/activity";
 import { Memory, MemoryId } from "@goodbots/domain/memory";
 import type { MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
 import type { MemoryVersion } from "@goodbots/domain/memory-version";
+import type { Origins } from "@goodbots/domain/origin";
 import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import { Array, Context, DateTime, Effect, Layer, Option } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
@@ -11,13 +12,15 @@ import { MemoryStore } from "./memory-store.ts";
 export interface Interface {
   /**
    * Keeps `text` for the threads of `projectId`, or for every thread without one, recorded as `actor`'s activity.
-   * `source` is the turn it was said in, when it was said in one. A text that project, or the global memories, holds
+   * `source` is the turn it was said in, when it was said in one, and `origins` the outside text that may be behind it.
+   * A text that project, or the global memories, holds
    * word for word is kept once: the memory that holds it answers, which may be a global one for a project's text.
    * A forgotten memory doesn't count: its text is kept again, as a memory of its own with this source.
    */
   readonly remember: (
     text: Memory["text"],
     projectId: ProjectId | undefined,
+    origins: Origins | undefined,
     source: MemorySource | undefined,
     actor: Actor,
   ) => Effect.Effect<Memory, ProjectNotFound>;
@@ -48,6 +51,7 @@ export const layer = Layer.effect(
     const remember = Effect.fn("Memories.remember")(function* (
       text: Memory["text"],
       projectId: ProjectId | undefined,
+      origins: Origins | undefined,
       source: MemorySource | undefined,
       actor: Actor,
     ) {
@@ -63,14 +67,14 @@ export const layer = Layer.effect(
 
       const now = yield* DateTime.now;
 
-      const global = {
+      const memory = Memory.make({
         id: MemoryId.fromUuid(yield* random.uuidV7()),
         text,
         createdAt: now,
         updatedAt: now,
-      };
-
-      const memory = Memory.make(projectId === undefined ? global : { ...global, projectId });
+        ...(projectId !== undefined && { projectId }),
+        ...(origins !== undefined && { origins }),
+      });
 
       yield* store.remember(memory, source, yield* attributed(actor));
 

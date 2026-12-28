@@ -1,4 +1,5 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
+import type { Origins } from "@goodbots/domain/origin";
 import type { CreateProject, ProjectNotFound } from "@goodbots/domain/project";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { Context, DateTime, Effect, Layer } from "effect";
@@ -10,10 +11,15 @@ export interface Interface {
   readonly create: (input: CreateProject) => Effect.Effect<Project>;
   /** Oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Project>>;
-  /** Sets the one sentence that says where it stands, recorded as `actor`'s activity. Answers the project. */
+  /**
+   * Sets the one sentence that says where it stands, recorded as `actor`'s activity. `origins` are the outside text
+   * that may be behind it. The words it has already stay as they are, as an agent that repeats them adds nothing.
+   * Answers the project.
+   */
   readonly setStatus: (
     projectId: ProjectId,
     status: string,
+    origins: Origins | undefined,
     actor: Actor,
   ) => Effect.Effect<Project, ProjectNotFound>;
 }
@@ -45,9 +51,10 @@ export const layer = Layer.effect(
     const setStatus = Effect.fn("Projects.setStatus")(function* (
       projectId: ProjectId,
       status: string,
+      origins: Origins | undefined,
       actor: Actor,
     ) {
-      return yield* store.setStatus(projectId, status, {
+      return yield* store.setStatus(projectId, status, origins, {
         activityId: ActivityId.fromUuid(yield* random.uuidV7()),
         actor,
       });
