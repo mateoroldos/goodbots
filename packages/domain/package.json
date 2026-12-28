@@ -21,6 +21,7 @@
     "./project": "./src/project.ts",
     "./provider": "./src/provider.ts",
     "./rule": "./src/rule.ts",
+    "./schedule": "./src/schedule.ts",
     "./secret": "./src/secret.ts",
     "./sign-in": "./src/sign-in.ts",
     "./settings": "./src/settings.ts",
