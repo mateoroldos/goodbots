@@ -89,9 +89,9 @@ export interface Addresses {
 }
 
 /**
- * What a thread holds: the addresses you wrote, and the ones the outside wrote in what a tool read there. Takes the
- * whole stored thread, so an address stays held after a summary, and whether or not the model was shown it. `allowed`
- * are the sites you allowed for the thread.
+ * What a thread holds: the addresses you wrote, or its schedule asks with, which its tools take only from you or a
+ * search; and the ones the outside wrote in what a tool read there. Takes the whole stored thread, so an address stays
+ * held after a summary, and whether or not the model was shown it. `allowed` are the sites you allowed for the thread.
  *
  * Nothing the model wrote counts, or it could hold any address by writing it: not its text, its calls, a summary, a
  * failure (which repeats the address asked for), a result of a tool that reads nothing outside (which repeats what
@@ -117,7 +117,9 @@ export const of = (history: ReadonlyArray<Message>, allowed: Iterable<string> = 
   const written = Array.flatMap(history, ({ author, turnId, parts }) =>
     Array.flatMap(parts, (part): ReadonlyArray<Written> => {
       if (part.type === "text") {
-        return Author.guards.You(author) ? Array.map(urlsIn(part.text), yours(false)) : [];
+        return Author.isAnyOf(["You", "Schedule"])(author)
+          ? Array.map(urlsIn(part.text), yours(false))
+          : [];
       }
 
       if (part.type === "context" && part.given !== undefined) {
@@ -360,6 +362,14 @@ export const verdict = (held: Addresses, url: WebUrl): Verdict => {
   return found === undefined || held.sites.has(site)
     ? Verdict.Held({ url: spelling })
     : Verdict.NewSite({ url: spelling, site, found });
+};
+
+/** Whether `url` is one you wrote, or a search gave on a site it makes trusted: not one only a page or the model gave. */
+export const isYours = ({ spellings, found, sites }: Addresses, url: WebUrl) => {
+  const key = keyOf(url);
+  const spelling = spellings.get(key);
+
+  return spelling !== undefined && !found.has(key) && sites.has(siteOf(spelling));
 };
 
 /** The sites you allowed for a thread: the site of each call you approved that asked for one. */
