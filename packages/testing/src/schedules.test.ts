@@ -13,7 +13,7 @@ import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Action, Actor } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
 import type { Schedule, ScheduleId } from "@goodbots/domain/schedule";
-import { Became, Plan, Run, RunId } from "@goodbots/domain/schedule";
+import { Became, DatePassed, Plan, Run, RunId, Weekly, canUndo } from "@goodbots/domain/schedule";
 import { TurnId } from "@goodbots/domain/turn";
 import { Array, DateTime, Effect, Layer, Option, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
@@ -41,17 +41,19 @@ const servicesWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
 
 const you = Actor.cases.You.make({});
 
+const daily = Weekly.make({
+  days: ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
+  times: ["07:00"],
+});
+
 const plan = Plan.make({
   title: "Morning check",
   ask: "Check my trip.",
-  when: {
-    days: ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
-    times: ["07:00"],
-  },
+  when: daily,
   zone: DateTime.zoneMakeNamedUnsafe("UTC"),
 });
 
-const evenings = Plan.make({ ...plan, when: { ...plan.when, times: ["19:00"] } });
+const evenings = Plan.make({ ...plan, when: { ...daily, times: ["19:00"] } });
 
 const turnId = TurnId.fromUuid(uuid(1));
 
@@ -60,11 +62,11 @@ const setTo = (time: string) =>
   TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(`2026-06-${time}:00Z`)));
 
 /** A daily schedule, at 07:00 unless `times` says others, made on 1 June a minute before. */
-const added = Effect.fnUntraced(function* ({ agentId = randal.id, times = plan.when.times } = {}) {
+const added = Effect.fnUntraced(function* ({ agentId = randal.id, times = daily.times } = {}) {
   yield* setTo("01T06:59");
 
   return yield* (yield* Schedules.Service).add(
-    { agentId, plan: { ...plan, when: { ...plan.when, times } } },
+    { agentId, plan: { ...plan, when: { ...daily, times } } },
     you,
     turnId,
   );
@@ -273,6 +275,39 @@ it.effect("ends a schedule when the turn that added it is undone, whatever it ch
 
     assert.isDefined((yield* schedules.undo(id, turnId, you)).endedAt);
   }).pipe(Effect.provide(servicesWith([]))),
+);
+
+it.effect("runs an only date goodbots was off at, then ends by itself for good", () =>
+  Effect.gen(function* () {
+    const schedules = yield* Schedules.Service;
+    const { id } = yield* added();
+    const later = TurnId.fromUuid(uuid(2));
+    const once = Plan.make({ ...plan, when: { date: "2026-06-01", time: "09:00" } });
+
+    assert.strictEqual(nextOf(yield* schedules.change(id, once, you, later)), "01T09:00");
+
+    yield* setTo("08T20:00");
+
+    assert.deepStrictEqual(
+      Array.map(yield* settledRuns(id, 1).pipe(Effect.provide(ScheduleClock.layer)), run),
+      [["01T09:00", "clock", "started"]],
+    );
+    assert.isDefined((yield* schedules.get(id)).endedAt);
+
+    const passed = new DatePassed();
+    const input = { agentId: randal.id, plan: once };
+
+    assert.deepStrictEqual(yield* Effect.flip(schedules.add(input, you, later)), passed);
+    assert.deepStrictEqual(yield* Effect.flip(schedules.resume(id, you)), passed);
+
+    // The weekly plan it had before still has dates.
+    assert.isTrue(canUndo(yield* schedules.get(id), yield* DateTime.now));
+    assert.strictEqual(nextOf(yield* schedules.undo(id, later, you)), "09T07:00");
+
+    // A paused one is told as well, or it could never resume.
+    yield* schedules.pause(id, you);
+    assert.deepStrictEqual(yield* Effect.flip(schedules.change(id, once, you, later)), passed);
+  }).pipe(Effect.provide(servicesWith([Effect.succeed("Fine.")]))),
 );
 
 it.effect("changes, pauses, ends and brings back, each with its next date", () =>

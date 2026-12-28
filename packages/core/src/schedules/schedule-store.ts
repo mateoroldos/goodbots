@@ -9,7 +9,7 @@ import type {
   ScheduleId,
   ScheduleNotFound,
 } from "@goodbots/domain/schedule";
-import type { DateTime, Effect } from "effect";
+import type { DateTime, Effect, Option } from "effect";
 import { Context } from "effect";
 
 /** Where schedules are kept, each with its runs. */
@@ -28,14 +28,14 @@ export interface Interface {
   /** The schedules whose next date is `now` or before it. */
   readonly due: (now: DateTime.Utc) => Effect.Effect<ReadonlyArray<Schedule>>;
   /**
-   * Stores what the dates of `schedule` came to and its next one, together: a stop in between can neither lose a date
+   * Stores what the dates of `schedule` came to and its next one, or that it ended when there is none, together: a stop in between can neither lose a date
    * nor run it twice. Stores nothing once its next date isn't the one `schedule` has: it was paused or changed since
    * it was read. A date that has a run keeps the one it has.
    */
   readonly settle: (
     schedule: Schedule,
     runs: ReadonlyArray<Run>,
-    next: DateTime.Utc,
+    next: Option.Option<DateTime.Utc>,
   ) => Effect.Effect<void>;
   /** Adds a run you asked for, which leaves the next date as it is. */
   readonly addRun: (run: Run) => Effect.Effect<void>;

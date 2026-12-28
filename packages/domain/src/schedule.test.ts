@@ -1,7 +1,18 @@
 import { assert, it } from "@effect/vitest";
 import { Array, DateTime, Option, Schema } from "effect";
 import { AgentId } from "./agent.ts";
-import { Became, Rhythm, Schedule, ScheduleId, nextDate, passed } from "./schedule.ts";
+import type { Rhythm } from "./schedule.ts";
+import {
+  Became,
+  LocalDate,
+  Once,
+  Schedule,
+  ScheduleId,
+  Weekly,
+  nextDate,
+  onceAt,
+  passed,
+} from "./schedule.ts";
 
 const utc = (text: string) => DateTime.toUtc(DateTime.makeUnsafe(text));
 
@@ -11,7 +22,7 @@ const Zone = Schema.Literals(["Europe/Madrid", "America/New_York", "Australia/Lo
 const inZone = (zone: typeof Zone.Type) => DateTime.zoneMakeNamedUnsafe(zone);
 
 const daily = (...times: Array.NonEmptyArray<string>) =>
-  Rhythm.make({
+  Weekly.make({
     days: ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
     times,
   });
@@ -33,7 +44,7 @@ const dates = (when: Rhythm, zone: typeof Zone.Type, after: string, count: numbe
   Array.map(
     Array.drop(
       Array.scan(Array.range(1, count), utc(after), (date) =>
-        nextDate({ when, zone: inZone(zone) }, date),
+        Option.getOrThrow(nextDate({ when, zone: inZone(zone) }, date)),
       ),
       1,
     ),
@@ -41,7 +52,7 @@ const dates = (when: Rhythm, zone: typeof Zone.Type, after: string, count: numbe
   );
 
 it("keeps to the days and times of its zone's clocks, whatever they do", () => {
-  const weekend = Rhythm.make({ days: ["saturday", "sunday"], times: ["18:30", "07:00"] });
+  const weekend = Weekly.make({ days: ["saturday", "sunday"], times: ["18:30", "07:00"] });
 
   // Each time runs on its own: never at 07:30 or 18:00. Madrid goes to summer time on 29 March 2026, a Sunday.
   assert.deepStrictEqual(dates(weekend, "Europe/Madrid", "2026-03-27T12:00:00Z", 5), [
@@ -82,7 +93,7 @@ const said = (
         AgentMissing: () => "agent missing",
       }),
     ]),
-    next: DateTime.formatIso(next),
+    next: Option.getOrNull(Option.map(next, DateTime.formatIso)),
   }));
 
 const atSeven = scheduled(daily("07:00"), "UTC", utc("2026-06-01T07:00:00Z"));
@@ -125,6 +136,55 @@ it("after two weeks off, runs the last date if it is nearer than the next, and s
   );
 });
 
+const flight = Once.make({ date: "2026-06-01", time: "07:00" });
+
+it("runs an only date however late, once nothing is going, and has none after it", () => {
+  const once = scheduled(flight, "UTC", utc("2026-06-01T07:00:00Z"));
+
+  assert.deepStrictEqual(said(once, "2026-06-01T06:59:59Z"), Option.none());
+  assert.deepStrictEqual(said(once, "2026-06-15T18:00:00Z", { isBusy: true }), Option.none());
+
+  assert.deepStrictEqual(
+    said(once, "2026-06-15T18:00:00Z"),
+    Option.some({ runs: [["2026-06-01T07:00:00.000Z", "due"]], next: null }),
+  );
+});
+
+it("reads an only date by its zone's clocks, whatever they do that night", () => {
+  const date = (when: Once, after: string) =>
+    Option.map(
+      nextDate({ when, zone: inZone("Europe/Madrid") }, utc(after)),
+      DateTime.formatIso,
+    ).pipe(Option.getOrNull);
+
+  assert.strictEqual(date(flight, "2026-06-01T04:59:59Z"), "2026-06-01T05:00:00.000Z");
+  assert.isNull(date(flight, "2026-06-01T05:00:00Z"));
+
+  // 02:30 isn't on the clock on 29 March: it runs at 03:30.
+  assert.strictEqual(
+    date({ date: "2026-03-29", time: "02:30" }, "2026-03-28T12:00:00Z"),
+    "2026-03-29T01:30:00.000Z",
+  );
+
+  // On 25 October it comes twice, so twenty minutes after the first one can still be asked for.
+  const again = onceAt(utc("2026-10-25T01:30:20Z"), inZone("Europe/Madrid"));
+
+  assert.deepStrictEqual(again, { date: "2026-10-25", time: "02:30" });
+  assert.strictEqual(date(again, "2026-10-24T12:00:00Z"), "2026-10-25T00:30:00.000Z");
+  assert.strictEqual(date(again, "2026-10-25T01:10:20Z"), "2026-10-25T01:30:00.000Z");
+});
+
+it("takes only days the calendar has", () => {
+  const isDate = Schema.is(LocalDate);
+
+  assert.deepStrictEqual(
+    Array.map(["2028-02-29", "2026-02-29", "2026-02-30", "2026-13-01", "1 June"], (text) =>
+      isDate(text),
+    ),
+    [true, false, false, false, false],
+  );
+});
+
 const minute = 60_000;
 
 /** A year of minutes, from the first one of 2026. */
@@ -136,15 +196,16 @@ const at = (minutes: number) => DateTime.toUtc(DateTime.makeUnsafe(start + minut
 
 it.prop(
   "whatever the rhythm and the gap, the next date is later than now, and one run at most starts, on a date that came",
-  [Rhythm, Zone, Minutes, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60_000 }))],
+  [Weekly, Zone, Minutes, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60_000 }))],
   ([when, zone, from, gap]) => {
-    const dueAt = nextDate({ when, zone: inZone(zone) }, at(from));
+    const dueAt = Option.getOrThrow(nextDate({ when, zone: inZone(zone) }, at(from)));
     const now = DateTime.toUtc(DateTime.makeUnsafe(DateTime.toEpochMillis(dueAt) + gap * minute));
 
     const { runs, next } = Option.getOrThrow(passed(scheduled(when, zone, dueAt), now, false));
+    const then = Option.getOrThrow(next);
 
     assert.isTrue(DateTime.isGreaterThan(dueAt, at(from)));
-    assert.isTrue(DateTime.isGreaterThan(next, now));
+    assert.isTrue(DateTime.isGreaterThan(then, now));
     assert.isAtMost(Array.filter(runs, ({ became }) => Became.guards.Due(became)).length, 1);
     assert.isAtLeast(runs.length, 1);
 

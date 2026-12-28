@@ -72,7 +72,9 @@
       </p>
     </hgroup>
 
-    <ScheduleActions {schedule} onchanged={() => getSchedule(asked).refresh()} />
+    {#if schedule.endedAt === undefined || schedule.canResume}
+      <ScheduleActions {schedule} onchanged={() => getSchedule(asked).refresh()} />
+    {/if}
   </div>
 
   <PageSection title="What it asks">

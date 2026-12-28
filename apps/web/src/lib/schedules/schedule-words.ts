@@ -1,4 +1,4 @@
-import type { Rhythm, Weekday } from "@goodbots/domain/schedule";
+import type { Once, Rhythm, Weekday, Weekly } from "@goodbots/domain/schedule";
 
 const names: Record<Weekday, string> = {
   monday: "Monday",
@@ -40,14 +40,23 @@ const daysOf = (days: ReadonlyArray<Weekday>) => {
     : listed.format(on.map((day) => names[day]));
 };
 
-/** A rhythm in words: "Weekdays at 07:00". More than four times are counted, as every hour would be 24. */
-export const rhythmWords = ({ days, times }: Rhythm) => {
+/** More than four times are counted, as every hour would be 24. */
+const weeklyWords = ({ days, times }: Weekly) => {
   const at = [...new Set(times)].toSorted();
 
   return at.length > 4
     ? `${daysOf(days)}, ${at.length} times from ${at[0]} to ${at.at(-1)}`
     : `${daysOf(days)} at ${listed.format(at)}`;
 };
+
+const onceWords = ({ date, time }: Once) => {
+  const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeZone: "UTC" });
+
+  return `Once, on ${day.format(new Date(date)).replace(",", "")} at ${time}`;
+};
+
+/** A rhythm in words: "Weekdays at 07:00", or "Once, on Monday 1 June 2026 at 07:00". */
+export const rhythmWords = (when: Rhythm) => ("date" in when ? onceWords(when) : weeklyWords(when));
 
 /** When a schedule runs, by the clocks of its own zone, which is named where yours is another. */
 export const rhythmHere = ({ rhythm, zone }: { readonly rhythm: string; readonly zone: string }) =>

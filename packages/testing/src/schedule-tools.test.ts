@@ -17,6 +17,7 @@ import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import { Array, DateTime, Effect, Layer, Option, Schema } from "effect";
 import { OpenAiStructuredOutput, Tool } from "effect/ai";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
+import { TestClock } from "effect/testing";
 import { noon, randal, uuid } from "./fixtures.ts";
 
 const services = Layer.mergeAll(Schedules.layer, Projects.layer).pipe(
@@ -155,8 +156,8 @@ it.effect("adds a schedule in the thread's project, changes what is given and en
     const changed = yield* only;
 
     assert.deepStrictEqual(
-      [changed.title, changed.ask, changed.when.days],
-      ["Trip check", "Check my trip.", ["friday"]],
+      [changed.title, changed.ask, changed.when],
+      ["Trip check", "Check my trip.", { days: ["friday"], times: ["09:00"] }],
     );
 
     yield* call(thread, "EndSchedule", { id: added.id });
@@ -172,6 +173,40 @@ it.effect("adds a schedule in the thread's project, changes what is given and en
       schedules: [],
       readOutside: false,
     });
+  }).pipe(Effect.provide(services)),
+);
+
+it.effect("keeps a wait as a date in your zone, and says what time it is when a date is past", () =>
+  Effect.gen(function* () {
+    const thread = yield* threadOf(1);
+
+    yield* TestClock.setTime(DateTime.toEpochMillis(noon));
+
+    const { result } = yield* call(thread, "AddSchedule", { ...trip, when: { inMinutes: 20 } });
+    const { id, when } = yield* only;
+
+    assert.deepStrictEqual(when, { date: "2026-12-11", time: "13:20" });
+    assert.deepStrictEqual(result, {
+      id,
+      zone: "Europe/Madrid",
+      isPaused: false,
+      next: "Friday, 11 December 2026 at 13:20",
+    });
+
+    const past = { date: "2026-12-11", time: "13:00" };
+
+    for (const refused of [
+      yield* call(thread, "AddSchedule", { ...trip, when: past }),
+      yield* call(thread, "ChangeSchedule", { id, when: past }),
+    ]) {
+      assert.isTrue(refused.isFailure);
+      assert.include(
+        JSON.stringify(refused.result),
+        "It is now Friday, 11 December 2026 at 13:00, in Europe/Madrid.",
+      );
+    }
+
+    assert.deepStrictEqual((yield* only).when, when);
   }).pipe(Effect.provide(services)),
 );
 
@@ -218,7 +253,7 @@ it.effect("keeps an agent to its own schedules", () =>
   }).pipe(Effect.provide(services)),
 );
 
-it("sends a strict provider plain lists, and what the zone is for", () => {
+it("sends a strict provider plain lists, and what each kind and the zone are for", () => {
   const schema = JSON.stringify(
     Tool.getJsonSchema(ScheduleTools.AddSchedule, {
       transformer: OpenAiStructuredOutput.toCodecOpenAI,
@@ -227,6 +262,8 @@ it("sends a strict provider plain lists, and what the zone is for", () => {
 
   assert.notInclude(schema, "__rest__");
   assert.include(schema, "Leave it out unless the user names one.");
+  assert.include(schema, "Every week, until it is ended");
+  assert.include(schema, "in 20 minutes");
 });
 
 it.effect("asks for your time zone when goodbots can't tell it", () =>

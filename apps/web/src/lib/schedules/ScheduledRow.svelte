@@ -20,6 +20,19 @@
 
   const did = { added: "Scheduled", changed: "Schedule changed", ended: "Schedule ended" };
 
+  // One that ran at its only date still says when that was.
+  const hasStopped = $derived(
+    schedule.endedAt !== undefined && (isUndone || schedule.change === "ended"),
+  );
+
+  const coming = $derived.by(() => {
+    if (schedule.nextAt !== undefined) {
+      return `Next: ${dateWords(schedule.nextAt, clock.now)}`;
+    }
+
+    return schedule.endedAt === undefined ? "Paused" : "";
+  });
+
   let row = $state<HTMLLIElement>();
 
   const undoing = action(async () => {
@@ -43,14 +56,11 @@
         href={resolve("/schedules/[scheduleId]", { scheduleId: schedule.id })}
         class="rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
         ><AgentText text={schedule.title} /></a
-      >{#if schedule.endedAt === undefined}<span class="text-muted-foreground"
-          >. {rhythmHere(schedule)}. {schedule.nextAt === undefined
-            ? "Paused"
-            : `Next: ${dateWords(schedule.nextAt, clock.now)}`}</span
+      >{#if !hasStopped}<span class="text-muted-foreground">. {rhythmHere(schedule)}. {coming}</span
         >{/if}
     </p>
   </div>
-  {#if !isUndone}
+  {#if !isUndone && schedule.canUndo}
     <WorkButton
       variant="ghost"
       size="sm"

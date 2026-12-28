@@ -5,7 +5,7 @@ import { Origins } from "@goodbots/domain/origin";
 import type { RunId, ScheduleChange, ScheduleId } from "@goodbots/domain/schedule";
 import { Became, Rhythm, Run, Schedule, ScheduleNotFound } from "@goodbots/domain/schedule";
 import { and, asc, desc, eq, lte } from "drizzle-orm";
-import { Array, DateTime, Effect, Layer, Schema } from "effect";
+import { Array, DateTime, Effect, Layer, Option, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
@@ -128,21 +128,28 @@ export const layer = Layer.effect(
     const settle = Effect.fn("ScheduleStore.settle")(function* (
       { id, dueAt }: Schedule,
       runs: ReadonlyArray<Run>,
-      next: DateTime.Utc,
+      next: Option.Option<DateTime.Utc>,
     ) {
       if (dueAt === undefined) {
         return;
       }
 
+      const now = DateTime.formatIso(yield* DateTime.now);
+
+      const moved = Option.match(next, {
+        onNone: () => ({ dueAt: null, endedAt: now }),
+        onSome: (date) => ({ dueAt: DateTime.formatIso(date) }),
+      });
+
       yield* database.transaction(() =>
         Effect.gen(function* () {
-          const moved = yield* database
+          const found = yield* database
             .update(table)
-            .set({ dueAt: DateTime.formatIso(next) })
+            .set(moved)
             .where(and(eq(table.id, id), eq(table.dueAt, DateTime.formatIso(dueAt))))
             .returning({ id: table.id });
 
-          if (Array.isReadonlyArrayNonEmpty(moved)) {
+          if (Array.isReadonlyArrayNonEmpty(found)) {
             yield* addRuns(runs);
           }
         }),

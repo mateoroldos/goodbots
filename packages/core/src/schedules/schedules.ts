@@ -8,9 +8,15 @@ import type {
   ScheduleId,
   ScheduleNotFound,
 } from "@goodbots/domain/schedule";
-import { Schedule, ScheduleId as Id, nextDate, planOf } from "@goodbots/domain/schedule";
+import {
+  DatePassed,
+  Schedule,
+  ScheduleId as Id,
+  nextDate,
+  planOf,
+} from "@goodbots/domain/schedule";
 import type { TurnId } from "@goodbots/domain/turn";
-import { Context, DateTime, Effect, Equal, Layer, Struct } from "effect";
+import { Context, DateTime, Effect, Equal, Layer, Option, Struct } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ScheduleStore } from "./schedule-store.ts";
 
@@ -19,31 +25,31 @@ import { ScheduleStore } from "./schedule-store.ts";
  * an agent makes names its `turnId`, for the turn to show and `undo`.
  */
 export interface Interface {
-  /** Adds a schedule, whose next date is the first of its rhythm after now. Answers it. */
+  /** Adds a schedule, whose next date is the first of its rhythm after now. Answers it. Fails when it has none. */
   readonly add: (
     input: Pick<Schedule, "agentId" | "projectId"> & { readonly plan: Plan },
     actor: Actor,
     turnId: TurnId,
-  ) => Effect.Effect<Schedule, ProjectNotFound>;
+  ) => Effect.Effect<Schedule, ProjectNotFound | DatePassed>;
   /**
    * Gives it another plan. One that is paused or ended stays so, and a date that just came still runs while its days,
-   * times and zone stay. Answers it.
+   * times and zone stay. Answers it. Fails when the only date it would have is past.
    */
   readonly change: (
     scheduleId: ScheduleId,
     plan: Plan,
     actor: Actor,
     turnId: TurnId,
-  ) => Effect.Effect<Schedule, ScheduleNotFound>;
+  ) => Effect.Effect<Schedule, ScheduleNotFound | DatePassed>;
   /**
    * Takes back all the turn `turnId` did to it: ends one it added, and makes any other what it was before the turn,
-   * paused if it was. Answers it, as it is once anything else changed it.
+   * paused if it was. Answers it, as it is once anything else changed it. Fails when the only date it had is past.
    */
   readonly undo: (
     scheduleId: ScheduleId,
     turnId: TurnId,
     actor: Actor,
-  ) => Effect.Effect<Schedule, ScheduleNotFound>;
+  ) => Effect.Effect<Schedule, ScheduleNotFound | DatePassed>;
   /** Takes its next date away until `resume`. A run that is going goes on. Answers it; an ended one stays ended. */
   readonly pause: (
     scheduleId: ScheduleId,
@@ -55,11 +61,11 @@ export interface Interface {
     actor: Actor,
     turnId?: TurnId,
   ) => Effect.Effect<Schedule, ScheduleNotFound>;
-  /** Gives one that is paused or ended its next date after now. Answers it. */
+  /** Gives one that is paused or ended its next date after now. Answers it. Fails when its only date is past. */
   readonly resume: (
     scheduleId: ScheduleId,
     actor: Actor,
-  ) => Effect.Effect<Schedule, ScheduleNotFound>;
+  ) => Effect.Effect<Schedule, ScheduleNotFound | DatePassed>;
   readonly get: (scheduleId: ScheduleId) => Effect.Effect<Schedule, ScheduleNotFound>;
   /** Every schedule, the ended ones too, oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Schedule>>;
@@ -68,6 +74,15 @@ export interface Interface {
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Schedules") {}
+
+/** The first date of `plan` after now. */
+const dateOf = (plan: Pick<Plan, "when" | "zone">) =>
+  Effect.flatMap(DateTime.now, (now) =>
+    Option.match(nextDate(plan, now), {
+      onNone: () => Effect.fail(new DatePassed()),
+      onSome: Effect.succeed,
+    }),
+  );
 
 /** What `undo` needs once the turn `turnId` changes `held`: a turn's later changes keep what its first one found. */
 const undoFrom = (held: Schedule, turnId: TurnId): NonNullable<Schedule["undo"]> =>
@@ -123,7 +138,7 @@ export const layer = Layer.effect(
         ...(projectId !== undefined && { projectId }),
         ...(endedAt !== undefined && { endedAt }),
         ...(!isPaused && {
-          dueAt: (keepsDate ? dueAt : undefined) ?? nextDate(plan, yield* DateTime.now),
+          dueAt: (keepsDate ? dueAt : undefined) ?? (yield* dateOf(plan)),
         }),
       });
     });
@@ -139,7 +154,7 @@ export const layer = Layer.effect(
         ...input,
         ...plan,
         id: Id.fromUuid(yield* random.uuidV7()),
-        dueAt: nextDate(plan, now),
+        dueAt: yield* dateOf(plan),
         createdAt: now,
         undo: { turnId },
       });
@@ -156,6 +171,11 @@ export const layer = Layer.effect(
       turnId: TurnId,
     ) {
       const held = yield* store.get(scheduleId);
+
+      // A paused one gets no date yet, but one that is past would never let it resume.
+      if (!Equal.equals(plan.when, held.when)) {
+        yield* dateOf(plan);
+      }
 
       return yield* save(
         yield* replanned(held, plan, held.dueAt === undefined),
@@ -198,7 +218,7 @@ export const layer = Layer.effect(
       return held.dueAt !== undefined
         ? held
         : yield* save(
-            { ...Struct.omit(held, ["endedAt"]), dueAt: nextDate(held, yield* DateTime.now) },
+            { ...Struct.omit(held, ["endedAt"]), dueAt: yield* dateOf(held) },
             held.endedAt === undefined ? "resumed" : "broughtBack",
             actor,
           );

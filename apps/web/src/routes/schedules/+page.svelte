@@ -13,7 +13,7 @@
   const { coming, paused, ended } = $derived(await listSchedules());
 
   const needing = $derived(
-    [...coming, ...paused].filter(({ last }) => last?.kind === "you").length,
+    [...coming, ...paused, ...ended].filter(({ last }) => last?.kind === "you").length,
   );
 
   const parts = $derived([
@@ -40,8 +40,8 @@
 
   {#if parts.every(({ schedules }) => schedules.length === 0)}
     <EmptyScreen
-      >Ask an agent for work that repeats, such as “every weekday at 7, check my trip”. What came
-      back each time shows here.</EmptyScreen
+      >Ask an agent for work to do later, such as “tomorrow at 9, remind me to call the hotel” or
+      “every weekday at 7, check my trip”. What came back shows here.</EmptyScreen
     >
   {/if}
 
