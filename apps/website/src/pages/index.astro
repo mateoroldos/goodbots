@@ -1,11 +1,16 @@
 ---
 import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
+import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
+import ClockIcon from "phosphor-svelte/lib/ClockIcon";
 import CodeIcon from "phosphor-svelte/lib/CodeIcon";
 import CpuIcon from "phosphor-svelte/lib/CpuIcon";
 import FolderIcon from "phosphor-svelte/lib/FolderIcon";
 import GitBranchIcon from "phosphor-svelte/lib/GitBranchIcon";
 import HandPalmIcon from "phosphor-svelte/lib/HandPalmIcon";
 import HardDrivesIcon from "phosphor-svelte/lib/HardDrivesIcon";
+import ImageIcon from "phosphor-svelte/lib/ImageIcon";
+import PencilSimpleIcon from "phosphor-svelte/lib/PencilSimpleIcon";
+import SquaresFourIcon from "phosphor-svelte/lib/SquaresFourIcon";
 import { getImage } from "astro:assets";
 import { Button } from "@goodbots/ui/ui/button";
 import MakeAgent from "../agent/MakeAgent.svelte";
@@ -26,7 +31,8 @@ import AppWindow from "../pictures/AppWindow.astro";
 import Memory from "../pictures/Memory.astro";
 import Rules from "../pictures/Rules.astro";
 import Status from "../pictures/Status.astro";
-import Versions from "../pictures/Versions.svelte";
+import Telegram from "../pictures/Telegram.astro";
+import Versions from "../pictures/Versions.astro";
 import { links } from "../links.ts";
 
 const title = "goodbots: agents you control";
@@ -47,16 +53,23 @@ const jsonLd = {
   url: canonical,
   image: ogImage,
   applicationCategory: "ProductivityApplication",
-  operatingSystem: "Self-hosted: macOS, Linux, Windows",
+  operatingSystem: "Linux",
   license: links.license,
   sameAs: links.github,
 };
-
 
 const facts = [
   { icon: HardDrivesIcon, title: "Your machine", text: "Agents, projects and history live in one folder. Copy it to move." },
   { icon: CpuIcon, title: "Your model", text: "Claude, GPT, OpenRouter, or a server of your own." },
   { icon: CodeIcon, title: "Your code", text: "Read all of it. Change any of it." },
+];
+
+// Nothing here is built. What is moves to the page above.
+const next = [
+  { icon: ClockIcon, title: "Schedules", text: "Work that starts on its own, such as every Monday." },
+  { icon: ImageIcon, title: "Photos and PDFs", text: "Send a receipt or a contract, and ask about it." },
+  { icon: SquaresFourIcon, title: "A project board", text: "Tables, lists and notes, kept under the status." },
+  { icon: PencilSimpleIcon, title: "Suggested changes", text: "An agent proposes an edit to its own file, and you accept it or not." },
 ];
 
 const products = ["goodbots", "OpenClaw", "Hermes Agent", "OpenAI Dots", "Claude Duet", "Grok Bot"];
@@ -65,10 +78,10 @@ const comparison: Array<{ row: string; cells: Array<string | null> }> = [
   { row: "Where work stands", cells: ["A sentence on every project", "Task boards, once you turn them on", "A task board", "A log of everything it does", "A brief each morning", null] },
   { row: "Runs on", cells: ["Your machine or server", "Your machine or server", "Your machine, a server or a sandbox", "OpenAI’s cloud", "Anthropic’s cloud", "Grok’s cloud"] },
   { row: "Model", cells: ["Any provider", "Any, including local", "Any, including local", "OpenAI’s", "Claude", null] },
-  { row: "Asks you first", cells: ["Sites it hasn’t read, and any tool you choose", "Shell commands, once you turn it on", "Shell commands it isn’t sure are safe", "Per kind of action: auto, approve or block", "Emails and purchases, not scheduled tasks", "When something needs your approval"] },
+  { row: "Asks you first", cells: ["A page’s links to new sites, and any tool you choose", "Shell commands, once you turn it on", "Shell commands it isn’t sure are safe", "Per kind of action: auto, approve or block", "Emails and purchases, not scheduled tasks", "When something needs your approval"] },
   { row: "Learns by", cells: ["Remembering each project", "Writing its own skills and memory", "Writing its own skills and memory", "Your feedback", "The memory and skills in your Claude account", "Saving routines you show it"] },
   { row: "Undo", cells: ["Restore any version of an agent, or a memory", "Undo a skill it learned", "Skill backups. File checkpoints, once you turn them on", null, null, null] },
-  { row: "Connected apps", cells: ["Not yet", "Yes", "Yes", "Yes", "Yes", "Yes"] },
+  { row: "Connected apps", cells: ["Over MCP, such as Linear and Notion", "Yes", "Yes", "Yes", "Yes", "Yes"] },
   { row: "Source", cells: ["FSL, Apache 2.0 after two years", "MIT", "MIT", "Closed", "Closed", "Closed"] },
   { row: "Price", cells: ["Free; you pay your model provider", "Free", "Free", "ChatGPT Pro and Business Premium", "Claude’s paid plans", "SuperGrok and Cursor plans"] },
 ];
@@ -172,23 +185,32 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
             <p class="text-lg text-muted-foreground">Decide what they do alone.</p>
           </div>
           <Rules />
-          <Facts facts={["Allow, ask or never, for each tool.", "A link to a new site always asks.", "Every question says why it’s asking."]} />
+          <Facts facts={["Allow, ask or never, for each tool.", "A page’s link to a new site always asks.", "Every question says why it’s asking."]} />
         </div>
       </div>
     </section>
 
-    <Statement idea="The power of self-improvement." answer="Without losing control." />
+    <section class={section} aria-labelledby="telegram-title">
+      <div class:list={[wrap, split]}>
+        <div class="flex flex-col gap-4">
+          <Tag icon={ChatCircleIcon} name="Channels" />
+          <h2 id="telegram-title" class={h2}>Approve from Telegram.</h2>
+          <p class="max-w-[40ch] text-lg text-pretty text-muted-foreground">Go out. What needs you comes to your phone, and shows everything it will do.</p>
+          <Facts class="mt-3 grid gap-2" facts={["Talk to your agents there too.", "Your own bot, and it answers only you.", "No address of yours open to the internet."]} />
+        </div>
+        <Telegram />
+      </div>
+    </section>
 
-    <section class="py-20 md:py-28" aria-labelledby="versions-title">
+    <section class={section} aria-labelledby="versions-title">
       <div class:list={[wrap, split]}>
         <div class="flex flex-col gap-4">
           <Tag icon={GitBranchIcon} name="Versions" />
           <h2 id="versions-title" class={h2}>Every change is a version.</h2>
           <p class="max-w-[40ch] text-lg text-pretty text-muted-foreground">If one gets worse, go back to when it was good.</p>
           <Facts class="mt-3 grid gap-2" facts={["See what changed, when and by whom.", "Restore any version."]} />
-          <p class="mt-2 border-t pt-4 text-[15px] text-pretty text-muted-foreground"><span class="font-medium text-brand">Coming next</span> They suggest changes and you accept them, or turn suggestions off.</p>
         </div>
-        <Versions client:load />
+        <Versions />
       </div>
     </section>
 
@@ -233,6 +255,18 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
           </table>
         </div>
         <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">Checked 23 December 2026: {sources.map((source, index) => <>{index > 0 && ", "}<a href={source.href} class="text-link">{source.name}</a></>)}. A dash means our sources don’t say. Something out of date? <a href={`${links.github}issues`} class="text-link">Open an issue</a>.</p>
+      </div>
+    </section>
+
+    <section class={section} aria-labelledby="next-title">
+      <div class:list={[wrap, "grid gap-10 md:grid-cols-[1fr_1.75fr] lg:gap-18"]}>
+        <div class="flex flex-col gap-4">
+          <h2 id="next-title" class={h2}>Coming next.</h2>
+          <p class="text-pretty text-muted-foreground">Not built yet. <a href={`${links.github}issues`} class="text-link">Say what you miss most</a>.</p>
+        </div>
+        <dl class="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+          {next.map(({ icon: Icon, title, text }) => <div class="grid grid-cols-[1.25rem_1fr] gap-x-3.5"><dt class="contents font-medium"><Icon class="mt-0.5 size-5 text-muted-foreground" /><span>{title}</span></dt><dd class="col-start-2 text-pretty text-muted-foreground">{text}</dd></div>)}
+        </dl>
       </div>
     </section>
 
