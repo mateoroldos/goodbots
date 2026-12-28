@@ -55,6 +55,6 @@ https://github.com/mateoroldos/goodbots
 
 ${agentFile(name, face, instructions)}
 
-4. Start it and open http://localhost:5173. I'll connect a model myself: never ask me for a key.
+4. Start it with "bun run dev". Once it says how to sign in, run "bun run open" in a second terminal and give me the link it prints. I'll connect a model myself: never ask me for a key.
 5. Ask me what I'd like to change in goodbots, and help me do it.`;
 };
