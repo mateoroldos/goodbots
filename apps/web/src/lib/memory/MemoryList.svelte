@@ -39,7 +39,10 @@
 
   const step = 20;
 
-  const count = $derived(page.state.shown ?? step);
+  /** How far down the memory the page was opened at stands, so it shows however old it is. */
+  const linked = $derived(rows.findIndex(({ id }) => page.url.hash === `#${id}`) + 1);
+
+  const count = $derived(Math.max(page.state.shown ?? step, linked));
 
   let list = $state<HTMLElement>();
 

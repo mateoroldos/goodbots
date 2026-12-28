@@ -24,6 +24,7 @@ const approval: WaitingApproval = {
   exactCall: "{}",
   reason: undefined,
   why: undefined,
+  memories: undefined,
   askedAt: "2026-12-22T12:00:00.000Z",
 };
 

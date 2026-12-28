@@ -24,6 +24,14 @@
 
   let { approval, standing, ondecide, titleProps, inThread }: Props = $props();
 
+  /** Where the memories `why` names are, and which one it is when there is one. */
+  const memoryPage = $derived.by(() => {
+    const { place, id } = approval.memories ?? {};
+    const page = place === undefined ? resolve("/memory") : resolve("/memory/[place]", { place });
+
+    return id === undefined ? page : `${page}#${id}`;
+  });
+
   const titleId = $props.id();
 
   const isPhone = new IsMobile();
@@ -87,7 +95,17 @@
   {/if}
 
   {#if approval.why}
-    <p class="text-sm wrap-anywhere text-muted-foreground"><AgentText text={approval.why} /></p>
+    <p class="text-sm wrap-anywhere text-muted-foreground">
+      <AgentText text={approval.why} />{#if approval.memories}
+        <!-- eslint-disable svelte/no-navigation-without-resolve -- `memoryPage` is resolved -->
+        <a
+          href={memoryPage}
+          class="ml-1 rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >{approval.memories.id === undefined ? "See the memories" : "See the memory"}</a
+        >
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
+      {/if}
+    </p>
   {:else if !approval.reason && !inThread}
     <p class="wrap-anywhere text-muted-foreground">
       <AgentText text={approval.who} /> didn't say why.

@@ -11,6 +11,7 @@ import { error } from "@sveltejs/kit";
 import type { Thread } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Match, Option, Schema, Struct } from "effect";
 import type { Known } from "#lib/approvals/approval-words.ts";
+import type { GivenMemories } from "#lib/approvals/approval-words.ts";
 import { approvalWords } from "#lib/approvals/approval-words.ts";
 import type { CallView } from "#lib/tools/call-view.ts";
 import type { RowView } from "#lib/approvals/row-view.ts";
@@ -40,6 +41,8 @@ export interface WaitingApproval {
   readonly reason: string | undefined;
   /** What made the call ask, when goodbots' rules did. */
   readonly why: string | undefined;
+  /** Where to see the memories `why` names. */
+  readonly memories: GivenMemories | undefined;
   readonly askedAt: string;
 }
 
@@ -51,33 +54,36 @@ const waitingOf = (approval: Approval, threads: ReadonlyArray<Thread>, known: Kn
     encodeCall(Struct.pick(approval.call, ["name", "params"])).pipe(Effect.orDie),
     approvalWords(approval, known),
   ]).pipe(
-    Effect.map(([exactCall, { who, asked, call, project: its, reason, why }]): WaitingApproval => {
-      const project = its && { id: its.id, title: readable(its.title) };
+    Effect.map(
+      ([exactCall, { who, asked, call, project: its, reason, why, memories }]): WaitingApproval => {
+        const project = its && { id: its.id, title: readable(its.title) };
 
-      return {
-        id: approval.id,
-        who,
-        isOutside: asked.isOutside,
-        callId: approval.call.callId,
-        call,
-        row: rowView(asked, call, { project: project?.title, who }),
-        thread: Requester.match(approval.requester, {
-          Agent: ({ threadId }) =>
-            Option.getOrUndefined(
-              Option.map(
-                Array.findFirst(threads, ({ id }) => id === threadId),
-                ({ id, title }) => ({ id, title: readable(title) }),
+        return {
+          id: approval.id,
+          who,
+          isOutside: asked.isOutside,
+          callId: approval.call.callId,
+          call,
+          row: rowView(asked, call, { project: project?.title, who }),
+          thread: Requester.match(approval.requester, {
+            Agent: ({ threadId }) =>
+              Option.getOrUndefined(
+                Option.map(
+                  Array.findFirst(threads, ({ id }) => id === threadId),
+                  ({ id, title }) => ({ id, title: readable(title) }),
+                ),
               ),
-            ),
-          Outside: () => undefined,
-        }),
-        project,
-        exactCall: exact(exactCall),
-        reason,
-        why,
-        askedAt: DateTime.formatIso(approval.createdAt),
-      };
-    }),
+            Outside: () => undefined,
+          }),
+          project,
+          exactCall: exact(exactCall),
+          reason,
+          why,
+          memories,
+          askedAt: DateTime.formatIso(approval.createdAt),
+        };
+      },
+    ),
   );
 
 /** What waits on you, oldest first. The layout reads it again after each change with activity, as every request and decision is one. */
