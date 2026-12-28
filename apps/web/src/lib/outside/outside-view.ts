@@ -1,0 +1,92 @@
+import { Origin } from "@goodbots/domain/origin";
+import type { Origins } from "@goodbots/domain/origin";
+import { Array } from "effect";
+import { readable } from "#lib/text/agent-text.ts";
+import { toolWords } from "#lib/tools/tool-words.ts";
+
+/** What the amber badge says of a text from outside goodbots: where it came from, and what that means for you. */
+export interface OutsideView {
+  readonly label: string;
+  readonly why: string;
+}
+
+/** What a tool that reaches outside gave, by the tool's name. */
+const toolOrigin = (name: string) => {
+  if (name === "WebSearch") {
+    return { label: "Web search", from: "a web search" };
+  }
+
+  // A page that was read is named by its address.
+  if (name === "WebFetch") {
+    return { label: "Page that didn’t load", from: "a page that didn’t load" };
+  }
+
+  const said = toolWords(name);
+  const label = said?.of ?? said?.words ?? readable(name);
+
+  return {
+    label,
+    from: said !== undefined && said.of === undefined ? `your tool ${label}` : label,
+  };
+};
+
+/** An origin on a badge, and in a sentence after "text from". */
+const wordsOf = Origin.match({
+  Page: ({ url }) => {
+    const { host } = new URL(url);
+
+    return { label: host, from: host };
+  },
+  Tool: ({ name }) => toolOrigin(name),
+  Client: ({ client }) => ({ label: "Outside goodbots", from: readable(client) }),
+});
+
+/** The first of `names`, and how many more there are. */
+const inShort = (names: ReadonlyArray<string>, most: number) => {
+  const all = Array.dedupe(names);
+  const rest = all.length - most;
+
+  return rest > 0
+    ? `${all.slice(0, most).join(", ")} and ${rest} more`
+    : all.join(", ").replace(/, (?=[^,]*$)/, " and ");
+};
+
+const labelOf = (origins: Origins) =>
+  inShort(
+    Array.map(origins, (origin) => wordsOf(origin).label),
+    1,
+  );
+
+const fromOf = (origins: Origins) =>
+  inShort(
+    Array.map(origins, (origin) => wordsOf(origin).from),
+    2,
+  );
+
+/** Where text came from. Who read it may have read it in a memory, so no sentence says that they read the page itself. */
+const textFrom = (origins: Origins) => `text from ${fromOf(origins)}`;
+
+const ifCorrect = "If it’s true, press “It’s correct” and new threads won’t ask you because of it.";
+
+/** For a memory `who` saved. */
+export const memoryOutside = (who: string, origins: Origins): OutsideView => ({
+  label: labelOf(origins),
+  why: `${who} saved this after reading ${textFrom(origins)}. ${ifCorrect}`,
+});
+
+/** For a project's status. */
+export const statusOutside = (origins: Origins): OutsideView => ({
+  label: labelOf(origins),
+  // An agent that read an outside agent's status may have set it since, so it doesn't say who set it.
+  why: `${
+    Array.every(origins, Origin.guards.Client)
+      ? `This may come from ${fromOf(origins)}, outside goodbots.`
+      : `An agent set this after reading ${textFrom(origins)}.`
+  } ${ifCorrect}`,
+});
+
+/** For a thread whose agent, `who`, read it there. */
+export const threadOutside = (who: string, origins: Origins): OutsideView => ({
+  label: "Has read outside text",
+  why: `${who} read ${textFrom(origins)} here, and text like that can hide orders for agents. Tools you set to “ask after outside text” ask you first.`,
+});

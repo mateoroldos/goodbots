@@ -11,6 +11,7 @@ import { ToolRules } from "@goodbots/core/tool-rules";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Memories } from "@goodbots/core/memories";
 import { MemoryStore } from "@goodbots/core/memory-store";
+import { Origin } from "@goodbots/domain/origin";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Projects } from "@goodbots/core/projects";
 // The tests below have a tool of their own named Search.
@@ -3912,10 +3913,13 @@ it.effect(
 
       yield* reached(thread.id, next.turnId, (status) => status === "waiting");
 
-      const { readOutside: marked } = yield* threads.conversation(thread.id);
+      const { origins } = yield* threads.conversation(thread.id);
 
       assert.deepStrictEqual(yield* asked, ["Book"]);
-      assert.deepStrictEqual([fresh.readOutside, marked], [false, true]);
+      assert.deepStrictEqual(
+        [fresh.origins, origins],
+        [undefined, Array.map(["Book", "Search"], (name) => Origin.cases.Tool.make({ name }))],
+      );
     }).pipe(
       Effect.provide(
         threadsAmong(
@@ -3992,13 +3996,13 @@ it.effect(
       yield* post(thread.id, "Find a flight and book Sofi");
 
       const waiting = yield* waitingOn("Book");
-      const { readOutside: marked } = yield* threads.conversation(thread.id);
+      const { origins } = yield* threads.conversation(thread.id);
 
       assert.deepStrictEqual(
         Array.map(waiting, ({ call, readOutside }) => [call.name, readOutside]),
         [["Book", undefined]],
       );
-      assert.isTrue(marked);
+      assert.deepStrictEqual(origins, [Origin.cases.Tool.make({ name: "Search" })]);
     }).pipe(
       Effect.provide(
         threadsAmong(

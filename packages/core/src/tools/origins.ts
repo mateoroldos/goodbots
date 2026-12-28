@@ -43,7 +43,7 @@ const inStep = ({ parts }: Message) =>
 const most = 20;
 
 /** The outside text a thread holds, the latest read first. None when it holds none. */
-const of = (history: ReadonlyArray<Message>): Origins | undefined => {
+export const of = (history: ReadonlyArray<Message>): Origins | undefined => {
   const latest = Array.dedupe(Array.reverse(Array.flatMap(history, inStep)));
   const kept = Array.take(latest, most);
 

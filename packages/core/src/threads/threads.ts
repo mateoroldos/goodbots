@@ -54,6 +54,7 @@ import { Approvals } from "../approvals/approvals.ts";
 import { Models } from "../models/models.ts";
 import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
+import { OutsideOrigins } from "../tools/origins.ts";
 import { ResultTools } from "../tools/result-tools.ts";
 import { ThreadTools } from "../tools/thread-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
@@ -64,6 +65,7 @@ import { Versions } from "../versions/versions.ts";
 import { CallsMade } from "./calls-made.ts";
 import { EmptyReply, Failures, TurnFailed } from "./failures.ts";
 import type { TurnError } from "./failures.ts";
+import type { Origins } from "@goodbots/domain/origin";
 import { ProjectContext } from "./project-context.ts";
 import { StepParts } from "./step-parts.ts";
 import { StepPrompt } from "./step-prompt.ts";
@@ -87,8 +89,8 @@ export interface Conversation {
   readonly thread: Thread;
   readonly messages: ReadonlyArray<Message>;
   readonly turns: ReadonlyArray<Turn>;
-  /** Whether the thread has ever read text from outside goodbots. */
-  readonly readOutside: boolean;
+  /** The text from outside goodbots the thread has ever read. None when it has read none. */
+  readonly origins: Origins | undefined;
   readonly revision: Revision;
 }
 
@@ -1442,7 +1444,7 @@ export const layer = Layer.effect(
           thread,
           messages,
           turns,
-          readOutside: readOutside(messages),
+          origins: OutsideOrigins.of(messages),
           revision: { run: thisRun, count: current.get(threadId) ?? 0 },
         };
       });
