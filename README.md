@@ -32,6 +32,19 @@ goodbots is a self-hosted personal agent. Give it a project; it moves it forward
 
 ## Run it
 
+With [Docker](https://docs.docker.com/get-started/get-docker/) and its Compose 2.24 or later:
+
+```sh
+mkdir goodbots && cd goodbots
+curl -O https://raw.githubusercontent.com/mateoroldos/goodbots/main/compose.yaml
+docker compose up -d --wait
+docker compose exec goodbots bun run open   # the link that signs you in
+```
+
+The guide says how to [update it and back it up](docs/guide.md#with-docker).
+
+### From the code
+
 You need Linux, [mise](https://mise.jdx.dev), git 2.28 or later, and about 1.8 GB.
 
 ```sh
@@ -53,7 +66,7 @@ The [guide](docs/guide.md) has the rest: your phone, other devices, models, sche
 
 **Pre-alpha.** Everything above works today. It is tested on Linux only, and an update can mean starting your database over. A tool file you write runs as you, with no sandbox.
 
-**Coming next:** photos and PDFs, a Docker image, a project board. [Say what you miss](https://github.com/mateoroldos/goodbots/issues).
+**Coming next:** photos and PDFs, a project board. [Say what you miss](https://github.com/mateoroldos/goodbots/issues).
 
 ## Contribute
 

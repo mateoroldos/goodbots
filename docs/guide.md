@@ -6,6 +6,50 @@ What you can do once goodbots [runs](../README.md#run-it).
 
 `bun run open`, where goodbots runs, prints a link that signs one browser in. It works once, for 10 minutes; for your phone, scan the code under it. There is no password to choose or to lose: whoever can run commands there can make another link. A browser stays signed in until 30 days pass without you, or 90 in all. The Devices page lists them, and signs any of them out at once. On an `https://` address it also adds a passkey: from then on your face, your finger or your screen lock signs you in, without a link.
 
+## With Docker
+
+goodbots is one container, and all it keeps is in one volume, `data`. Run these in the folder that holds `compose.yaml`:
+
+| To                | Run                                                  |
+| ----------------- | ---------------------------------------------------- |
+| Sign in           | `docker compose exec goodbots bun run open`          |
+| See its log       | `docker compose logs -f`                             |
+| Stop, start       | `docker compose stop`, `docker compose up -d --wait` |
+| Update            | `docker compose pull && docker compose up -d --wait` |
+| Delete everything | `docker compose down --volumes`                      |
+
+Put `docker compose exec goodbots` before any command this guide gives, and read `data/` as `/data/`; goodbots' own pages show theirs with it. Only `bun run tool` needs the code; the Tools page says what is wrong with a tool.
+
+**Back up before you update.** An update can mean starting your database over. This prints the version you run, to note down, and makes a copy only you can read, as it holds your keys. Copy `.env` too, if you have one:
+
+```sh
+docker image inspect ghcr.io/mateoroldos/goodbots:edge --format 'sha-{{index .Config.Labels "org.opencontainers.image.revision"}}'
+docker compose stop
+sh -c 'umask 077; docker compose run --rm --no-deps -T --entrypoint tar goodbots -C /data -cz . > backup.tgz'
+docker compose up -d --wait
+```
+
+To go back, write that version in `.env`, as `GOODBOTS_TAG=sha-…`. Then check that the copy can be read, and put it in place of what is there:
+
+```sh
+tar -tzf backup.tgz
+docker compose down --volumes
+docker compose run --rm --no-deps -T --entrypoint tar goodbots -C /data -xz < backup.tgz
+docker compose up -d --wait
+```
+
+- **Settings** go in a file named `.env` beside `compose.yaml`: `GOODBOTS_HTTP_PORT` to move it from 4321, `GOODBOTS_HTTP_ORIGIN` for [another device](#on-another-device), and any of [the others](#environment) but the paths. Run `docker compose up -d --wait` after each change: a restart doesn't read `.env` again.
+- **A version:** `edge` is the latest code that passed its checks. `GOODBOTS_TAG` keeps you on one until you remove it.
+- **A key** you'd rather not write in `.env`: run `docker compose exec goodbots sh -c 'umask 077; mkdir -p /data/secrets; cat > /data/secrets/EXA_API_KEY'`, paste it, then press Enter and Ctrl D.
+- **Your files:** `docker compose cp goodbots:/data/workspace .` copies your agents, tools and `goodbots.yaml` out. To put one in, as the user goodbots runs as:
+
+  ```sh
+  docker compose exec -T goodbots sh -c 'mkdir -p /data/workspace/tools && cat > /data/workspace/tools/add-client.ts' < add-client.ts
+  ```
+
+- **Inside, `localhost` is the container.** A model server on your computer is at `host.docker.internal`, and has to listen on more than `127.0.0.1`; on Linux, also add `extra_hosts: ["host.docker.internal:host-gateway"]` to `compose.yaml`.
+- **It isn't a sandbox:** a tool can't reach your computer's files, but it can read all that goodbots keeps, keys included.
+
 ## On your phone
 
 Open Channels and connect a Telegram bot of your own. You talk to your agents there, and approve what needs you. It answers only you, and needs no address that others can reach. Telegram's servers see what is written there.
@@ -34,7 +78,7 @@ A new thread is named by its agent's model, from your first message: one more sm
 
 Ask an agent for work to do later: once, such as "tomorrow at 9, remind me to call the hotel" or "in 20 minutes, check the oven", or again and again, such as "every weekday at 7, check my trip", "every 2 hours, check my mail" or "on the first of each month, remind me to pay rent". Each run is a thread of its own, and the Schedules page shows what came back.
 
-goodbots has to be running: a time that passes while it is off runs late if it is nearer than the next one, and shows as missed if not. A schedule for one date always runs, late if it must, and ends by itself. One that runs every few minutes or hours, 5 minutes at the shortest, just goes on from when goodbots is back; its page says how many runs a day it makes, as each one costs. A monthly one runs on the last day of a month without its day, such as the 31st in April. Times are in your machine's zone. On a server set to UTC, write yours as `timezone: Europe/Madrid` in `goodbots.yaml`.
+goodbots has to be running: a time that passes while it is off runs late if it is nearer than the next one, and shows as missed if not. A schedule for one date always runs, late if it must, and ends by itself. One that runs every few minutes or hours, 5 minutes at the shortest, just goes on from when goodbots is back; its page says how many runs a day it makes, as each one costs. A monthly one runs on the last day of a month without its day, such as the 31st in April. Times are in your machine's zone. On a server set to UTC, or in Docker, write yours as `timezone: Europe/Madrid` in `goodbots.yaml`.
 
 ## Tools from a service
 
