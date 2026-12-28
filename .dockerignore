@@ -1,0 +1,13 @@
+# What git ignores, your data and keys first among it, and what the image doesn't need.
+data
+**/.env
+**/.env.*
+**/node_modules
+**/.svelte-kit
+**/build
+**/dist
+**/coverage
+**/*.scratch.*
+.git
+.jj
+apps/website
