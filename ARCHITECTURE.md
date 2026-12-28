@@ -35,7 +35,7 @@ Domain and core never import SQL, git, a model SDK or a provider's client.
 
 ## Install
 
-goodbots runs from a clone of this repository, built on the machine it runs on. Its data folder, plus any secrets you set in the environment, is all there is to back up or move; stop goodbots before you copy it:
+goodbots runs from its Docker image, or from a clone of this repository, built on the machine it runs on. Its data folder, a volume in Docker, plus any secrets you set in the environment, is all there is to back up or move; stop goodbots before you copy it:
 
 ```text
 data/
