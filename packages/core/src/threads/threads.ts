@@ -1235,43 +1235,34 @@ export const layer = Layer.effect(
         }
       }).pipe(Effect.orDie, (effect) => control.withPermit(effect));
 
-    const post = Effect.fn("Threads.post")(function* (
-      threadId: ThreadId,
-      messageId: MessageId,
-      text: string,
-    ) {
-      const thread = yield* store.get(threadId);
-
-      yield* agents.get(thread.agentId);
-
-      const turnId = TurnId.fromUuid(yield* random.uuidV7());
-      const now = yield* DateTime.now;
-
-      // The agent reads where the project stands and what is remembered with your first message, then once
-      // either changed.
+    /** What goodbots knows for `thread` now: where its project stands, and what is remembered. */
+    const contextOf = Effect.fnUntraced(function* (thread: Thread) {
       const project =
         thread.projectId === undefined
           ? Option.none()
           : Option.some(yield* projects.get(thread.projectId).pipe(Effect.orDie));
 
-      const context = ProjectContext.next(
-        ProjectContext.latest(yield* store.history(threadId)),
-        ProjectContext.of(project, yield* memories.readableIn(thread.projectId)),
-      );
+      return ProjectContext.of(project, yield* memories.readableIn(thread.projectId));
+    });
 
-      const yours = Message.make({
-        id: messageId,
-        threadId,
-        turnId,
-        author: Author.cases.You.make({}),
-        parts: [...Option.toArray(context), { type: "text", text }],
-        createdAt: now,
-      });
+    /**
+     * Stores a message to the thread's agent and starts the turn that answers it, unless a turn that waits on you
+     * takes it. Answers the message as stored.
+     */
+    const send = Effect.fnUntraced(function* (
+      thread: Thread,
+      { trigger, ...sent }: Pick<Message, "id" | "author" | "parts"> & Pick<Turn, "trigger">,
+    ) {
+      const threadId = thread.id;
+      const turnId = TurnId.fromUuid(yield* random.uuidV7());
+      const now = yield* DateTime.now;
+
+      const message = Message.make({ ...sent, threadId, turnId, createdAt: now });
 
       const queued = Turn.make({
         id: turnId,
         threadId,
-        trigger: Trigger.cases.You.make({}),
+        trigger,
         status: "queued",
         createdAt: now,
         updatedAt: now,
@@ -1291,7 +1282,7 @@ export const layer = Layer.effect(
           if (Option.isSome(waiting)) {
             const stored = yield* store.join(
               Message.make({
-                ...yours,
+                ...message,
                 turnId: waiting.value.id,
                 // Now, as the step that asks may have been stored since `now`.
                 createdAt: yield* DateTime.now,
@@ -1303,7 +1294,7 @@ export const layer = Layer.effect(
             return stored;
           }
 
-          const stored = yield* store.queue(queued, yours);
+          const stored = yield* store.queue(queued, message);
 
           if (stored.turnId === turnId) {
             yield* changed(threadId);
@@ -1313,6 +1304,30 @@ export const layer = Layer.effect(
           return stored;
         }).pipe((effect) => control.withPermit(effect)),
       );
+    });
+
+    const post = Effect.fn("Threads.post")(function* (
+      threadId: ThreadId,
+      messageId: MessageId,
+      text: string,
+    ) {
+      const thread = yield* store.get(threadId);
+
+      yield* agents.get(thread.agentId);
+
+      // The agent reads where the project stands and what is remembered with your first message, then once
+      // either changed.
+      const context = ProjectContext.next(
+        ProjectContext.latest(yield* store.history(threadId)),
+        yield* contextOf(thread),
+      );
+
+      return yield* send(thread, {
+        id: messageId,
+        author: Author.cases.You.make({}),
+        trigger: Trigger.cases.You.make({}),
+        parts: [...Option.toArray(context), { type: "text", text }],
+      });
     });
 
     const stop = Effect.fn("Threads.stop")(function* (threadId: ThreadId) {
