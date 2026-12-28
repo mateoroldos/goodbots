@@ -400,3 +400,55 @@ it.effect(
       ]);
     }).pipe(Effect.provide(services)),
 );
+
+it.effect(
+  "what you write is yours: with no outside text behind it, also once it had, kept once, and back if it was forgotten",
+  () =>
+    Effect.gen(function* () {
+      const memories = yield* Memories.Service;
+      const store = yield* MemoryStore.Service;
+      const rio = yield* (yield* Projects.Service).create({ title: "Trip to Rio" });
+      const randal = Actor.cases.Agent.make({ agentId: AgentId.make("randal") });
+      const you = Actor.cases.You.make({});
+
+      const saved = (text: string) => memories.remember(text, rio.id, origins, undefined, randal);
+
+      const moved = yield* saved("The trip is 13–21 March.");
+      const group = yield* saved("The group is 28 people.");
+
+      yield* memories.check(group.id, true);
+      // Randal forgets it while you write.
+      yield* memories.forget(group.id, randal);
+
+      const edited = yield* memories.edit(group.id, "The group is 30 people.");
+      const repeated = yield* memories.write("The trip is 13–21 March.", rio.id);
+      const written = yield* memories.write("Ask before you book.", undefined);
+      const again = yield* memories.write("Ask before you book.", rio.id);
+
+      assert.deepStrictEqual([repeated.id, again.id], [moved.id, written.id]);
+      assert.deepStrictEqual(
+        Array.map(yield* memories.readableIn(rio.id), (memory) => [
+          memory.text,
+          memory.origins,
+          memory.checkedAt,
+        ]),
+        [
+          ["The trip is 13–21 March.", undefined, undefined],
+          ["The group is 30 people.", undefined, undefined],
+          ["Ask before you book.", undefined, undefined],
+        ],
+      );
+      // An edit moves none of them.
+      assert.deepStrictEqual(
+        Array.map(yield* memories.remembered, ({ memoryId }) => memoryId),
+        [written.id, group.id, moved.id],
+      );
+      assert.deepStrictEqual(
+        Array.map(yield* store.versions(edited.id), ({ author, text }) => [author, text]),
+        [
+          [you, "The group is 30 people."],
+          [randal, "The group is 28 people."],
+        ],
+      );
+    }).pipe(Effect.provide(services)),
+);

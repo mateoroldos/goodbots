@@ -2,6 +2,7 @@
   import { resolve } from "$app/paths";
   import { listMemories } from "#lib/memory/memory.remote.ts";
   import MemoryList from "#lib/memory/MemoryList.svelte";
+  import WriteMemory from "#lib/memory/WriteMemory.svelte";
 
   let { projectId }: { projectId: string } = $props();
 
@@ -13,12 +14,9 @@
   );
 </script>
 
-<section class="grid grid-cols-1 gap-1 empty:hidden">
-  <MemoryList {memories} {most} label="Remembered for this project">
-    {#snippet heading()}
-      <h2 class="text-xs font-medium text-muted-foreground">Remembered for this project</h2>
-    {/snippet}
-  </MemoryList>
+<section class="grid grid-cols-1 gap-1">
+  <h2 class="text-xs font-medium text-muted-foreground">Remembered for this project</h2>
+  <MemoryList {memories} {most} label="Remembered for this project" />
   {#if memories.length > most}
     <a
       href={resolve("/memory/[place]", { place: projectId })}
@@ -26,4 +24,5 @@
       >All {memories.length}</a
     >
   {/if}
+  <WriteMemory {projectId} />
 </section>
