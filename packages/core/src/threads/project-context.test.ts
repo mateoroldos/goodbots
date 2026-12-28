@@ -38,11 +38,41 @@ it("tells the newest notes that fit its cap, oldest first, and counts the older 
 const outsideOf = (n: number) =>
   Memory.make({ ...memoryOf(n), origins: [Origin.cases.Tool.make({ name: "WebSearch" })] });
 
+it("tells the agent to follow only what no outside text is behind, also once you said the rest is correct", () => {
+  const { text } = ProjectContext.of(Option.none(), [
+    memoryOf(1),
+    outsideOf(2),
+    { ...outsideOf(3), checkedAt: noon },
+    memoryOf(4),
+  ]);
+
+  assert.deepStrictEqual(
+    Array.map(text.split("\n"), (line) => line.slice(0, 45)),
+    [
+      "What the user told agents in earlier threads.",
+      "- mem_00000000-0000-7000-8000-000000000001: 1",
+      "- mem_00000000-0000-7000-8000-000000000004: 4",
+      "Notes saved after reading text from outside g",
+      "- mem_00000000-0000-7000-8000-000000000002: 2",
+      "- mem_00000000-0000-7000-8000-000000000003: 3",
+    ],
+  );
+});
+
+it("a full list of notes with outside text behind them leaves out none of the others", () => {
+  const { text } = ProjectContext.of(Option.none(), [
+    memoryOf(0),
+    ...Array.map([1, 2, 3, 4, 5, 6, 7, 8, 9], outsideOf),
+  ]);
+
+  assert.include(text, `: ${memoryOf(0).text}`);
+});
+
 it("names the notes with outside text behind them that it tells, not one it leaves out or that you said is correct", () => {
   const { given } = ProjectContext.of(Option.none(), [
     outsideOf(0),
-    ...Array.map([1, 2, 3, 4, 5], memoryOf),
-    { ...outsideOf(6), checkedAt: noon },
+    ...Array.map([1, 2, 3, 4, 5, 6], (n) => ({ ...outsideOf(n), checkedAt: noon })),
+    memoryOf(8),
     outsideOf(7),
   ]);
 
