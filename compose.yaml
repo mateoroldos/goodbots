@@ -1,0 +1,22 @@
+services:
+  goodbots:
+    image: ghcr.io/mateoroldos/goodbots:${GOODBOTS_TAG:-edge}
+    restart: unless-stopped
+    ports:
+      # Only this computer reaches it. The port is the same on both sides, as `bun run open` calls the address your browser does.
+      - "127.0.0.1:${GOODBOTS_HTTP_PORT:-4321}:${GOODBOTS_HTTP_PORT:-4321}"
+    # Keys you'd rather not save in the app, and the settings below.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      GOODBOTS_HTTP_HOST: 0.0.0.0
+      GOODBOTS_HTTP_PORT: ${GOODBOTS_HTTP_PORT:-4321}
+      GOODBOTS_HTTP_ORIGIN: ${GOODBOTS_HTTP_ORIGIN:-http://127.0.0.1:${GOODBOTS_HTTP_PORT:-4321}}
+    volumes:
+      - data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:

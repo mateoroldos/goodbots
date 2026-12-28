@@ -55,6 +55,32 @@ jobs:
           done <<< "$subjects"
           exit "$status"
 
+  # The Docker image starts and makes a sign-in link, on Intel and on ARM.
+  image:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    concurrency:
+      group: image-${{ matrix.runner }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag goodbots .
+      # Without a network, as Bun would otherwise download a package the build left out.
+      - run: docker run --detach --name goodbots --network none goodbots
+      - name: Wait until it is healthy
+        timeout-minutes: 2
+        run: until [ "$(docker inspect --format '{{.State.Health.Status}}' goodbots)" = healthy ]; do sleep 1; done
+      - run: docker exec goodbots bun run open > /dev/null
+      - if: failure()
+        run: docker logs goodbots
+
   # Every push to main that passes its checks deploys the website.
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -65,3 +91,12 @@ jobs:
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # And publishes its Docker image.
+  docker:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, image]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
