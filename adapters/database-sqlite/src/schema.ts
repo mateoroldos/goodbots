@@ -7,10 +7,12 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
+/** `status_origins` holds JSON. */
 export const project = sqliteTable("project", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   status: text("status").notNull(),
+  statusOrigins: text("status_origins"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -111,13 +113,14 @@ export const approval = sqliteTable(
   ],
 );
 
-/** What a memory says now. Without a project it is global. */
+/** What a memory says now. Without a project it is global. `origins` holds JSON. */
 export const memory = sqliteTable(
   "memory",
   {
     id: text("id").primaryKey(),
     projectId: text("project_id").references(() => project.id),
     text: text("text").notNull(),
+    origins: text("origins"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
     forgottenAt: text("forgotten_at"),
@@ -126,8 +129,8 @@ export const memory = sqliteTable(
 );
 
 /**
- * Every state a memory was in. `id` is the id of the activity that records the change; `author` and `source` hold
- * JSON. Deleting a memory deletes its rows here with it.
+ * Every state a memory was in. `id` is the id of the activity that records the change; `origins`, `author`
+ * and `source` hold JSON. Deleting a memory deletes its rows here with it.
  */
 export const memoryVersion = sqliteTable(
   "memory_version",
@@ -138,6 +141,7 @@ export const memoryVersion = sqliteTable(
       .references(() => memory.id),
     projectId: text("project_id").references(() => project.id),
     text: text("text").notNull(),
+    origins: text("origins"),
     author: text("author").notNull(),
     source: text("source"),
     createdAt: text("created_at").notNull(),

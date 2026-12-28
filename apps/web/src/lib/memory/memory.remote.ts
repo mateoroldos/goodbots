@@ -20,7 +20,7 @@ export interface MemoryView {
   /** Who made it say this, and when. */
   readonly who: string;
   readonly at: string;
-  /** The turn that wrote it held text from outside goodbots, which may have asked for it. */
+  /** The thread that wrote it had read text from outside goodbots, which may be behind it. */
   readonly isAfterOutside: boolean;
 }
 
@@ -31,7 +31,7 @@ const viewed = Effect.fnUntraced(function* (states: ReadonlyArray<MemoryVersion>
     Projects.Service.use((projects) => projects.list),
   ]);
 
-  return Array.map(states, ({ memoryId, text, projectId, author, source, createdAt }) => {
+  return Array.map(states, ({ memoryId, text, projectId, author, origins, createdAt }) => {
     const project = projects.find(({ id }) => id === projectId);
 
     return {
@@ -40,7 +40,7 @@ const viewed = Effect.fnUntraced(function* (states: ReadonlyArray<MemoryVersion>
       project: project && { id: project.id, title: readable(project.title) },
       who: readable(actorName(agents, author)),
       at: DateTime.formatIso(createdAt),
-      isAfterOutside: source?.afterOutside !== undefined,
+      isAfterOutside: origins !== undefined,
     } satisfies MemoryView;
   });
 });

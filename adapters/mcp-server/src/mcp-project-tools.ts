@@ -1,4 +1,5 @@
 import { Projects } from "@goodbots/core/projects";
+import { Origin } from "@goodbots/domain/origin";
 import { ProjectId, ProjectNotFound, ProjectStatus } from "@goodbots/domain/project";
 import { Text } from "@goodbots/domain/text";
 import { Array, Effect, Layer, Schema } from "effect";
@@ -49,7 +50,10 @@ export const layer = McpServer.toolkit(toolkit).pipe(
             projectId,
             status,
           }) {
-            return viewOf(yield* projects.setStatus(projectId, status, yield* Client.actor));
+            const actor = yield* Client.actor;
+            const origins = [Origin.cases.Client.make({ client: actor.client })] as const;
+
+            return viewOf(yield* projects.setStatus(projectId, status, origins, actor));
           }),
         });
       }),

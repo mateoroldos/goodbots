@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { PrefixedId } from "./id.ts";
+import { Origins } from "./origin.ts";
 import { Text } from "./text.ts";
 
 export const ProjectId = PrefixedId("prj", "ProjectId");
@@ -16,6 +17,8 @@ export const Project = Schema.Struct({
   id: ProjectId,
   title: Text,
   status: Text,
+  /** The outside text that may be behind its status. */
+  statusOrigins: Schema.optionalKey(Origins),
   createdAt: Schema.DateTimeUtcFromString,
 });
 

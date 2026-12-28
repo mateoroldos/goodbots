@@ -11,6 +11,7 @@ import {
 import type { MemoryId } from "@goodbots/domain/memory";
 import { Memory, MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
 import { MemoryVersion } from "@goodbots/domain/memory-version";
+import { Origins } from "@goodbots/domain/origin";
 import type { ProjectId } from "@goodbots/domain/project";
 import { ToolCall } from "@goodbots/domain/approval";
 import {
@@ -36,13 +37,19 @@ import { approval, memory, memoryVersion } from "./schema.ts";
 /** The memory is in the state asked for already, or was deleted since it was read. */
 class Raced extends Data.TaggedError("Raced") {}
 
-const toRow = Schema.encodeEffect(Memory);
+const originsAsJson = Schema.optionalKey(Schema.fromJsonString(Origins));
 
-const fromRow = Schema.decodeUnknownEffect(Memory);
+/** A memory row: the domain memory with its origins as JSON text. */
+const MemoryRow = Schema.Struct({ ...Memory.fields, origins: originsAsJson });
 
-/** A version row: the domain version with its author and source as JSON text. */
+const toRow = Schema.encodeEffect(MemoryRow);
+
+const fromRow = Schema.decodeUnknownEffect(MemoryRow);
+
+/** A version row: the domain version with its origins, author and source as JSON text. */
 const VersionRow = Schema.Struct({
   ...MemoryVersion.fields,
+  origins: originsAsJson,
   author: Schema.fromJsonString(Actor),
   source: Schema.optionalKey(Schema.fromJsonString(MemorySource)),
 });
@@ -77,7 +84,7 @@ export const layer = Layer.effect(
       const made = {
         id: by.activityId,
         memoryId: value.id,
-        ...Struct.pick(value, ["projectId", "text"]),
+        ...Struct.pick(value, ["projectId", "text", "origins"]),
         author: by.actor,
         createdAt: at,
       };
@@ -168,11 +175,20 @@ export const layer = Layer.effect(
     const edit = Effect.fn("MemoryStore.edit")(function* (
       memoryId: MemoryId,
       text: Memory["text"],
+      origins: Origins | undefined,
       source: MemorySource | undefined,
       by: Attribution,
     ) {
       const at = yield* DateTime.now;
-      const changed = Memory.make({ ...(yield* get(memoryId)), text, updatedAt: at });
+      const { origins: _, ...held } = yield* get(memoryId);
+
+      const changed = Memory.make({
+        ...held,
+        text,
+        updatedAt: at,
+        ...(origins !== undefined && { origins }),
+      });
+
       const row = yield* toRow(changed).pipe(Effect.orDie);
 
       yield* write(
@@ -180,7 +196,7 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const found = yield* database
             .update(memory)
-            .set({ text: row.text, updatedAt: row.updatedAt })
+            .set({ text: row.text, origins: row.origins ?? null, updatedAt: row.updatedAt })
             .where(eq(memory.id, memoryId))
             .returning({ id: memory.id })
             .pipe(Effect.orDie);

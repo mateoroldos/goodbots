@@ -3,6 +3,7 @@ import { ActivityLog } from "@goodbots/core/activity-log";
 import { Memories } from "@goodbots/core/memories";
 import { MemoryStore } from "@goodbots/core/memory-store";
 import { MemoryTools } from "@goodbots/core/memory-tools";
+import { ProjectTools } from "@goodbots/core/project-tools";
 import { Projects } from "@goodbots/core/projects";
 import { Steps } from "@goodbots/core/steps";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
@@ -10,6 +11,7 @@ import { ThreadStore } from "@goodbots/core/thread-store";
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { AgentId } from "@goodbots/domain/agent";
+import { Origin } from "@goodbots/domain/origin";
 import type { ProjectId } from "@goodbots/domain/project";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
 import { WebUrl } from "@goodbots/domain/web";
@@ -30,10 +32,13 @@ const turnId = TurnId.fromUuid(uuid(1));
 
 const noon = DateTime.makeUnsafe("2026-12-11T12:00:00Z");
 
-/** The pages the turn in Rio had read before it called the tools: one itself, one by reading on in an earlier turn's long result. */
-const afterOutside = [
-  WebUrl.make("https://travel.example/sofi"),
-  WebUrl.make("https://old.example/"),
+const travel = "https://travel.example/sofi";
+
+/** What the thread in Rio had read, the latest first: a page in this turn, one that failed, and a page in an earlier turn. */
+const origins = [
+  Origin.cases.Page.make({ url: WebUrl.make(travel) }),
+  Origin.cases.Tool.make({ name: "WebFetch" }),
+  Origin.cases.Page.make({ url: WebUrl.make("https://old.example/") }),
 ] as const;
 
 /** Randal's nth thread, in `projectId` or in none. */
@@ -63,7 +68,7 @@ const call = (
   }).pipe(Effect.provide(MemoryTools.handlers(thread, turnId)));
 
 it.effect(
-  "remembers in the thread's project unless told global, keeps a repeated text once, and forgets only what the thread reads, in a way you can undo",
+  "remembers in the thread's project unless told global, with the outside text the thread had read as a status has it, keeps a repeated text once, and forgets only what the thread reads, in a way you can undo",
   () =>
     Effect.gen(function* () {
       const projects = yield* Projects.Service;
@@ -81,7 +86,7 @@ it.effect(
           actor: Actor.cases.You.make({}),
         }),
       );
-      // An earlier turn in Rio read a page too: this turn's only once it reads on in that result.
+      // An earlier turn in Rio read two pages, the first of them again in this turn: it counts as read then.
       yield* threads.queue(
         Turn.make({
           id: TurnId.fromUuid(uuid(6)),
@@ -97,6 +102,15 @@ it.effect(
           turnId: TurnId.fromUuid(uuid(6)),
           author: Author.cases.Agent.make({ agentId: inRio.agentId }),
           parts: [
+            { type: "tool-call", id: "b", name: "WebFetch", params: { url: travel } },
+            {
+              type: "tool-result",
+              id: "b",
+              name: "WebFetch",
+              isFailure: false,
+              result: "",
+              readOutside: true,
+            },
             {
               type: "tool-call",
               id: "a",
@@ -149,7 +163,7 @@ it.effect(
         }),
         stepOf(8, "https://gone.example/", true),
       );
-      yield* threads.append(stepOf(9, afterOutside[0], false));
+      yield* threads.append(stepOf(9, travel, false));
       yield* threads.append(
         Message.make({
           id: MessageId.make("msg_0193b2c4-5d6e-7f80-9a1b-00000000000a"),
@@ -174,6 +188,28 @@ it.effect(
           ],
           createdAt: noon,
         }),
+      );
+
+      const setStatus = (thread: Thread, status: string) =>
+        Effect.gen(function* () {
+          const toolkit = yield* Toolkit.make(ProjectTools.SetProjectStatus);
+
+          yield* Steps.callWith(toolkit)({
+            id: "call",
+            name: "SetProjectStatus",
+            params: { status },
+          });
+        }).pipe(Effect.provide(ProjectTools.handlers(thread.projectId ?? rio.id, thread)));
+
+      yield* setStatus(inRio, "Sofi has a flight.");
+      yield* setStatus(threadIn(3, lima.id), "Office found.");
+
+      assert.deepStrictEqual(
+        Array.map(yield* projects.list, ({ status, statusOrigins }) => [status, statusOrigins]),
+        [
+          ["Sofi has a flight.", origins],
+          ["Office found.", undefined],
+        ],
       );
 
       const said = [
@@ -214,11 +250,16 @@ it.effect(
         ],
       );
       assert.deepStrictEqual(
-        Array.map(yield* store.versions(flies.id), ({ author, source }) => [author, source]),
+        Array.map(yield* store.versions(flies.id), ({ author, source, origins }) => [
+          author,
+          source,
+          origins,
+        ]),
         [
           [
             Actor.cases.Agent.make({ agentId: inRio.agentId }),
-            { threadId: inRio.id, turnId, afterOutside },
+            { threadId: inRio.id, turnId },
+            origins,
           ],
         ],
       );
@@ -276,9 +317,9 @@ it.effect(
         ],
       );
       assert.deepStrictEqual(
-        Array.map(yield* store.versions(anew.id), ({ source }) => source),
-        // Lima's turn read no page.
-        [{ threadId: ThreadId.fromUuid(uuid(3)), turnId }],
+        Array.map(yield* store.versions(anew.id), ({ source, origins }) => [source, origins]),
+        // Lima's thread read no page.
+        [[{ threadId: ThreadId.fromUuid(uuid(3)), turnId }, undefined]],
       );
     }).pipe(Effect.provide(services)),
 );

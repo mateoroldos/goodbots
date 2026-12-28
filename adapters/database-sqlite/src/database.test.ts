@@ -16,6 +16,7 @@ import {
 import { Approval, ApprovalId, CallIdTaken, Requester } from "@goodbots/domain/approval";
 import { Memory, MemoryId } from "@goodbots/domain/memory";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
+import { Origin } from "@goodbots/domain/origin";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
 import { CommitId, Thread, ThreadId } from "@goodbots/domain/thread";
@@ -177,23 +178,36 @@ it.effect(
 
       yield* projects.add(project, byYou(1));
 
-      const changed = yield* projects.setStatus(project.id, "All three booked.", byRandal);
+      const origins = [Origin.cases.Client.make({ client: "claude-code" })] as const;
+
+      const marked = yield* projects.setStatus(project.id, "Two booked.", origins, byYou(3));
+      const repeated = yield* projects.setStatus(project.id, "Two booked.", undefined, byYou(5));
+
+      const changed = yield* projects.setStatus(
+        project.id,
+        "All three booked.",
+        undefined,
+        byRandal,
+      );
 
       const missing = yield* Effect.flip(
-        projects.setStatus(ProjectId.fromUuid(uuid(9)), "Done.", byRandal),
+        projects.setStatus(ProjectId.fromUuid(uuid(9)), "Done.", undefined, byRandal),
       );
 
       const [latest] = yield* log.latest(10);
 
       assert.deepStrictEqual(yield* projects.list, [changed]);
       assert.strictEqual(changed.status, "All three booked.");
+      // An agent that repeats the words it was given clears nothing.
+      assert.deepStrictEqual(repeated, marked);
+      assert.deepStrictEqual([marked.statusOrigins, changed.statusOrigins], [origins, undefined]);
       assert.strictEqual(missing._tag, "ProjectNotFound");
       assert.deepStrictEqual(latest && [latest.actor, latest.action, latest.projectId], [
         byRandal.actor,
         Action.cases.ProjectStatusSet.make({ projectId: project.id, status: "All three booked." }),
         project.id,
       ]);
-      assert.strictEqual((yield* log.latest(10)).length, 2);
+      assert.strictEqual((yield* log.latest(10)).length, 3);
     }).pipe(Effect.provide(database)),
 );
 
@@ -780,6 +794,11 @@ it.layer(database)((it) => {
   );
 });
 
+/** A page an agent had read. */
+const origins = [
+  Origin.cases.Page.make({ url: WebUrl.make("https://travel.example/sofi") }),
+] as const;
+
 /** The nth memory of a test, in `projectId` or global. */
 const memoryOf = (n: number, text: string, projectId?: ProjectId) => {
   const global = { id: MemoryId.fromUuid(uuid(n)), text, createdAt: noon, updatedAt: noon };
@@ -796,14 +815,10 @@ it.effect(
       const log = yield* ActivityLog.Service;
       const lima = Project.make({ ...project, id: ProjectId.fromUuid(uuid(2)), title: "Lima" });
 
-      const source = {
-        threadId: older.id,
-        turnId: queued.id,
-        afterOutside: [WebUrl.make("https://travel.example/sofi")],
-      };
+      const source = { threadId: older.id, turnId: queued.id };
 
       const byRandal = { ...byYou(5), actor: Actor.cases.Agent.make({ agentId: randal.id }) };
-      const inRio = memoryOf(1, "Sofi flies from Lima.", project.id);
+      const inRio = Memory.make({ ...memoryOf(1, "Sofi flies from Lima.", project.id), origins });
 
       yield* projects.add(project, byYou(1));
       yield* projects.add(lima, byYou(2));
@@ -815,11 +830,19 @@ it.effect(
         byYou(7),
       );
 
+      const saved = yield* memories.readableIn(project.id);
+
       const nowhere = yield* Effect.flip(
         memories.remember(memoryOf(4, "Lost.", ProjectId.fromUuid(uuid(9))), undefined, byYou(8)),
       );
 
-      const edited = yield* memories.edit(inRio.id, "Sofi flies from Cusco.", undefined, byYou(9));
+      const edited = yield* memories.edit(
+        inRio.id,
+        "Sofi flies from Cusco.",
+        undefined,
+        undefined,
+        byYou(9),
+      );
 
       const texts = Effect.map(Array.map(({ text }: Memory) => text));
 
@@ -827,6 +850,14 @@ it.effect(
       assert.deepStrictEqual(
         [edited.text, edited.projectId, edited.createdAt],
         ["Sofi flies from Cusco.", project.id, noon],
+      );
+      // The text you wrote over the agent's has none of its origins.
+      assert.deepStrictEqual(
+        Array.map(
+          [...saved, ...(yield* memories.readableIn(project.id))],
+          ({ origins }) => origins,
+        ),
+        [origins, undefined, undefined, undefined],
       );
       assert.deepStrictEqual(yield* texts(memories.readableIn(project.id)), [
         "Sofi flies from Cusco.",
@@ -870,6 +901,7 @@ it.effect(
             memoryId: inRio.id,
             projectId: project.id,
             text: "Sofi flies from Lima.",
+            origins,
             author: byRandal.actor,
             source,
           },
@@ -910,8 +942,8 @@ it.effect(
       yield* memories.remember(inRio, undefined, byYou(11));
       yield* memories.forget(inRio.id, byYou(12));
       // A forgotten memory can be edited, and stays forgotten.
-      yield* memories.edit(inRio.id, "The hotel is in Ipanema.", undefined, byYou(14));
-      yield* memories.edit(flies.id, "Sofi flies from Cusco.", undefined, byYou(13));
+      yield* memories.edit(inRio.id, "The hotel is in Ipanema.", undefined, undefined, byYou(14));
+      yield* memories.edit(flies.id, "Sofi flies from Cusco.", undefined, undefined, byYou(13));
 
       const inProject = yield* memories.readableIn(project.id);
 
@@ -996,11 +1028,7 @@ it.effect(
 
           const approvals = yield* ApprovalStore.Service;
 
-          const source = {
-            threadId: older.id,
-            turnId: queued.id,
-            afterOutside: [WebUrl.make("https://travel.example/sofi")],
-          };
+          const source = { threadId: older.id, turnId: queued.id };
 
           const byRandal = { ...byYou(2), actor: Actor.cases.Agent.make({ agentId: randal.id }) };
 
@@ -1028,7 +1056,13 @@ it.effect(
           );
           yield* memories.remember(kept, undefined, byYou(1));
           yield* memories.remember(secret, source, byRandal);
-          yield* memories.edit(secret.id, "The alarm code is 9902.", undefined, byYou(3));
+          yield* memories.edit(
+            secret.id,
+            "The alarm code is 9902.",
+            undefined,
+            undefined,
+            byYou(3),
+          );
 
           // One is deleted as it is, the other once forgotten.
           yield* memories.remember(memoryOf(3, "Juli pays."), undefined, byYou(27));
@@ -1041,7 +1075,7 @@ it.effect(
           const gone = [
             yield* Effect.flip(memories.delete(secret.id, byYou(31))),
             yield* Effect.flip(
-              memories.edit(secret.id, "The alarm code is 1234.", undefined, byYou(32)),
+              memories.edit(secret.id, "The alarm code is 1234.", undefined, undefined, byYou(32)),
             ),
           ];
 

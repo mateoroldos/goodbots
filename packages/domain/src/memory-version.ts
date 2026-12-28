@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { ActivityId, Actor } from "./activity.ts";
 import { MemoryId, MemorySource, MemoryText } from "./memory.ts";
+import { Origins } from "./origin.ts";
 import { ProjectId } from "./project.ts";
 
 /**
@@ -12,6 +13,7 @@ export const MemoryVersion = Schema.Struct({
   memoryId: MemoryId,
   projectId: Schema.optionalKey(ProjectId),
   text: MemoryText,
+  origins: Schema.optionalKey(Origins),
   author: Actor,
   source: Schema.optionalKey(MemorySource),
   createdAt: Schema.DateTimeUtcFromString,

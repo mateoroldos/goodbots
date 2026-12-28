@@ -9,6 +9,7 @@ import type { Approval, Decision } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
 import { McpApprovalTools } from "@goodbots/mcp-server/mcp-approval-tools";
 import { McpProjectTools } from "@goodbots/mcp-server/mcp-project-tools";
+import { Origin } from "@goodbots/domain/origin";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { Array, Effect, Fiber, Layer, Option, Queue, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
@@ -226,6 +227,11 @@ it.effect(
       });
       assert.deepStrictEqual(yield* statusOf(set), "All three booked.");
       assert.strictEqual(missing.isError, true);
+      // goodbots can't know what an outside agent had read.
+      assert.deepStrictEqual(
+        Array.map(yield* (yield* Projects.Service).list, ({ statusOrigins }) => statusOrigins),
+        [[Origin.cases.Client.make({ client: "claude-code" })]],
+      );
       assert.deepStrictEqual(
         Array.map(statusSet, ({ actor }) => actor),
         [Actor.cases.Outside.make({ client: "claude-code" })],
