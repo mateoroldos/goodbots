@@ -38,7 +38,7 @@ export interface ApprovalWords {
 
 /** The memories an approval's thread was given with outside text behind them, on the Memory page. */
 export interface GivenMemories {
-  /** What the memory says, as a sentence, when it is the only one. */
+  /** What the memory says, when it is the only one. */
   readonly says: string | undefined;
   /** The memory, when it is the only one. */
   readonly id: MemoryId | undefined;
@@ -73,7 +73,7 @@ export const givenMemories = (
 
   return ids.length === 1
     ? {
-        says: `The memory says: “${readable(startOf(oneLine(memory.text), 200))}”`,
+        says: readable(startOf(oneLine(memory.text), 200)),
         id: memory.id,
         place,
       }
@@ -85,9 +85,6 @@ export const approvalWords = (approval: Approval, known: Known) =>
     const memory = Option.flatMap(forgets(approval), (memoryId) =>
       Array.findFirst(notes, ({ id }) => id === memoryId),
     );
-
-    const why = whyAsked(approval);
-    const memories = givenMemories(approval, notes);
 
     const asked = {
       call: approval.call,
@@ -108,7 +105,7 @@ export const approvalWords = (approval: Approval, known: Known) =>
       call: callView(asked, { project, memory: Option.getOrUndefined(memory) }),
       project,
       reason: approval.reason && readable(approval.reason),
-      why: why && [why, ...Array.fromNullishOr(memories?.says)].join(" "),
-      memories,
+      why: whyAsked(approval),
+      memories: givenMemories(approval, notes),
     };
   });

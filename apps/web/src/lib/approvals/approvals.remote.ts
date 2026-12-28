@@ -43,6 +43,8 @@ export interface WaitingApproval {
   readonly why: string | undefined;
   /** Where to see the memories `why` names. */
   readonly memories: GivenMemories | undefined;
+  /** Its thread holds outside text, which may be what asked for this. */
+  readonly isAfterOutside: boolean;
   readonly askedAt: string;
 }
 
@@ -80,6 +82,7 @@ const waitingOf = (approval: Approval, threads: ReadonlyArray<Thread>, known: Kn
           reason,
           why,
           memories,
+          isAfterOutside: asked.read !== undefined || asked.given !== undefined,
           askedAt: DateTime.formatIso(approval.createdAt),
         };
       },

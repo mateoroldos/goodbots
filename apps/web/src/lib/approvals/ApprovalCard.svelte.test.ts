@@ -25,6 +25,7 @@ const approval: WaitingApproval = {
   reason: undefined,
   why: undefined,
   memories: undefined,
+  isAfterOutside: false,
   askedAt: "2026-12-22T12:00:00.000Z",
 };
 

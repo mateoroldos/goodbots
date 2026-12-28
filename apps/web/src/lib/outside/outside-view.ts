@@ -75,7 +75,7 @@ const ifCorrect = "If it’s true, press “It’s correct” and new threads wo
 
 /** For a memory `who` saved. */
 export const memoryOutside = (who: string, origins: Origins): OutsideView => ({
-  label: labelOf(origins),
+  label: `Remembered after reading ${fromOf(origins)}`,
   why: `${who} saved this after reading ${textFrom(origins)}. ${ifCorrect}`,
 });
 

@@ -34,7 +34,8 @@ it.each<[Origins, string, string]>([
 ])("names where a memory's outside text came from: %o", (origins, label, read) => {
   const view = memoryOutside("Randal", origins);
 
-  expect(view.label).toBe(label);
+  expect(statusOutside(origins).label).toBe(label);
+  expect(view.label).toBe(`Remembered after reading ${read}`);
   expect(
     view.why.startsWith(`Randal saved this after reading text from ${read}. If it’s true`),
   ).toBe(true);

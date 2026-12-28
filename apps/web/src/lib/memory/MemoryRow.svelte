@@ -1,9 +1,10 @@
 <script lang="ts">
+  import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
   import { action } from "#lib/action.svelte.ts";
   import type { MemoryView } from "#lib/memory/memory.remote.ts";
   import { checkMemory, forgetMemory, unforgetMemory } from "#lib/memory/memory.remote.ts";
   import CorrectButton from "#lib/outside/CorrectButton.svelte";
-  import OutsideBadge from "#lib/outside/OutsideBadge.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
   import Age from "#lib/time/Age.svelte";
@@ -11,81 +12,148 @@
   interface Props {
     memory: MemoryView;
     /** Whether it says where it belongs, for a list of more than one place. */
-    showsPlace: boolean;
+    showsPlace?: boolean;
+    /** It stands under the reply that saved it, which says who and when. */
+    isInThread?: boolean;
     /** It is forgotten, and can be brought back. */
     isForgotten: boolean;
-    /** Runs before it is forgotten, for the list to keep its row. */
-    onforget?: () => void;
     /** Runs once it is back, for a list its row leaves. */
     onunforget?: () => void;
+    /** Runs as you press one of its buttons, for the list to keep its row. */
+    onpress?: () => void;
   }
 
-  let { memory, showsPlace, isForgotten, onforget, onunforget }: Props = $props();
+  let {
+    memory,
+    showsPlace = false,
+    isInThread = false,
+    isForgotten,
+    onunforget,
+    onpress,
+  }: Props = $props();
+
+  /** Outside text may be behind it, and you haven't said it is correct: it stands in amber. */
+  const isMarked = $derived(memory.outside !== undefined && !memory.isChecked && !isForgotten);
 
   const changing = action(async () => {
+    onpress?.();
+
     if (isForgotten) {
       await unforgetMemory(memory.id);
       onunforget?.();
     } else {
-      onforget?.();
       await forgetMemory(memory.id);
     }
   });
 </script>
 
+{#snippet meta()}
+  {#if showsPlace}<span class="text-foreground"
+      >{#if memory.project}<AgentText text={memory.project.title} />{:else}Everywhere{/if}</span
+    >,&nbsp;{/if}<AgentText text={memory.who} />, <Age at={memory.at} />{#if memory.isChecked},
+    checked by you{/if}
+{/snippet}
+
 <li
   id={memory.id}
   tabindex="-1"
-  class="focus:bg-muted flex flex-wrap items-baseline gap-x-3 rounded-sm py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+  data-marked={isMarked ? "" : undefined}
+  class={[
+    "group/memory flex flex-wrap gap-x-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+    isMarked
+      ? [
+          "items-center gap-y-3 bg-outside px-4",
+          // In its thread's box it reaches the borders, as in an approval's.
+          isInThread
+            ? "-mx-4 py-3 last:-mb-3"
+            : "my-2 rounded-xl border border-outside-foreground/20 py-3.5",
+        ]
+      : [
+          "items-baseline rounded-sm focus:bg-muted",
+          isInThread ? "py-1" : "py-2 not-last:border-b has-[+[data-marked]]:border-b-0",
+        ],
+  ]}
 >
-  <!-- What stands beside the words goes under them before they get narrow. -->
-  <div class="min-w-0 flex-1 gap-x-4 sm:min-w-72 gap-y-0.5 max-sm:grid sm:flex sm:items-baseline">
+  <div class={["grid min-w-0 flex-1 gap-1", (isMarked || !isInThread) && "max-sm:basis-full"]}>
     <p
       class={[
-        "min-w-0 flex-1 font-serif text-base leading-snug wrap-anywhere",
+        "font-serif leading-snug wrap-anywhere",
+        isMarked ? "text-lg" : "text-base",
         isForgotten && "text-muted-foreground line-through",
       ]}
     >
       <AgentText text={memory.text} />
     </p>
-    <p class="text-xs wrap-anywhere text-muted-foreground sm:max-w-1/2 sm:text-right">
+    {#if isMarked && memory.outside}
+      <div
+        class={[
+          "flex flex-wrap items-center gap-x-3 text-xs text-outside-foreground",
+          isInThread && "order-first",
+        ]}
+      >
+        <!-- It opens in the row, where a tooltip would cover what it says or its buttons. -->
+        <details class="group/why open:basis-full">
+          <summary
+            class="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-6 [&::-webkit-details-marker]:hidden"
+          >
+            <GlobeIcon aria-hidden="true" class="size-3 shrink-0" /><span class="wrap-anywhere"
+              >{memory.outside.label}</span
+            ><CaretDownIcon aria-hidden="true" class="size-3 shrink-0 group-open/why:rotate-180" />
+          </summary>
+          <p class="max-w-prose py-1 text-sm">{memory.outside.why}</p>
+        </details>
+        {#if !isInThread}<p class="wrap-anywhere">{@render meta()}</p>{/if}
+      </div>
+    {/if}
+  </div>
+  {#if !isMarked}
+    <p
+      class={[
+        "text-xs wrap-anywhere text-muted-foreground sm:max-w-1/2 sm:text-right",
+        !isInThread && "max-sm:flex-1",
+      ]}
+    >
       <span role="status">{isForgotten ? "Forgotten" : ""}</span>
       {#if !isForgotten}
-        {#if showsPlace}<span class="text-foreground"
-            >{#if memory.project}<AgentText
-                text={memory.project.title}
-              />{:else}Everywhere{/if}</span
-          >,&nbsp;{/if}<AgentText text={memory.who} />, <Age at={memory.at} /><span role="status"
-          >{memory.isChecked ? ", checked by you" : ""}</span
-        >
+        {#if !isInThread}{@render meta()}{:else}<span role="status"
+            >{memory.isChecked ? "Checked by you" : ""}</span
+          >{/if}
       {/if}
     </p>
-  </div>
-  {#if !isForgotten && memory.outside}
-    <!-- On a phone it has a line of its own. Elsewhere it is part of the row, so a failure takes a whole line. -->
-    <div
-      class="contents max-sm:order-last max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3"
-    >
-      {#if !memory.isChecked}<OutsideBadge outside={memory.outside} />{/if}
+  {/if}
+  <!-- They are part of the row, so a failure takes a whole line. On a phone the two of a marked one fill its width. -->
+  <div class={["contents", isMarked && "max-sm:[&>button]:flex-1"]}>
+    {#if !isForgotten && memory.outside}
       <CorrectButton
         text={memory.text}
         isChecked={memory.isChecked}
         onpress={async (isCorrect) => {
+          onpress?.();
           await checkMemory({ memoryId: memory.id, isCorrect });
         }}
       />
-    </div>
-  {/if}
-  <!-- One button for both, so the keyboard stays on it. -->
-  <WorkButton
-    variant="ghost"
-    size="sm"
-    class="-mr-2.5 ml-auto w-16 text-muted-foreground max-sm:h-11 max-sm:self-center"
-    aria-label="{isForgotten ? 'Undo, remember' : 'Forget'}: {memory.text}"
-    isWorking={changing.isWorking}
-    onclick={changing.run}>{isForgotten ? "Undo" : "Forget"}</WorkButton
-  >
+    {/if}
+    <!-- One button for both, so the keyboard stays on it. With a mouse it shows on the row you are on. -->
+    <WorkButton
+      variant="ghost"
+      size="sm"
+      class={[
+        "w-16 max-sm:h-11",
+        isMarked
+          ? "text-outside-foreground hover:bg-outside-foreground/10 hover:text-outside-foreground"
+          : "-mr-2.5 text-muted-foreground",
+        !isMarked &&
+          !isForgotten &&
+          "[@media(hover:hover)]:not-focus-visible:not-group-hover/memory:opacity-0",
+      ]}
+      aria-label="{isForgotten ? 'Undo, remember' : 'Forget'}: {memory.text}"
+      isWorking={changing.isWorking}
+      onclick={changing.run}>{isForgotten ? "Undo" : "Forget"}</WorkButton
+    >
+  </div>
   {#if changing.failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive">{changing.failure}</p>
+    <p role="alert" class="w-full pb-1 text-sm text-destructive in-data-marked:text-foreground">
+      {changing.failure}
+    </p>
   {/if}
 </li>
