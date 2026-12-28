@@ -1,9 +1,13 @@
 ---
 import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
 import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
+import BrainIcon from "phosphor-svelte/lib/BrainIcon";
 import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
+import DevicesIcon from "phosphor-svelte/lib/DevicesIcon";
 import FolderIcon from "phosphor-svelte/lib/FolderIcon";
 import HouseIcon from "phosphor-svelte/lib/HouseIcon";
+import PlugIcon from "phosphor-svelte/lib/PlugIcon";
 import PlusIcon from "phosphor-svelte/lib/PlusIcon";
 import PulseIcon from "phosphor-svelte/lib/PulseIcon";
 import RobotIcon from "phosphor-svelte/lib/RobotIcon";
@@ -16,23 +20,34 @@ import YourName from "../agent/YourName.svelte";
 const projects = ["Trip to Rio", "Kitchen repairs", "Move the blog"];
 
 const threads = [
-  { title: "Flights for March", age: "2m" },
-  { title: "Where to stay", age: "1h" },
-  { title: "Compare the quotes", age: "3h" },
+  { title: "Tell Tomi about Thursday", age: "2m", waiting: true, inProject: true },
+  { title: "Where to stay", age: "1h", inProject: true },
+  { title: "Flights for March", age: "3h", inProject: true },
   { title: "Broken links", age: "1d" },
 ];
 
-const memories = ["Sofi flies from Córdoba, not Buenos Aires", "About 900 dollars each", "Nobody wants a layover at night"];
+const pages = [
+  { icon: RobotIcon, title: "Agents" },
+  { icon: BookmarkSimpleIcon, title: "Memory" },
+  { icon: BrainIcon, title: "Model" },
+  { icon: PlugIcon, title: "Tools" },
+  { icon: ChatCircleIcon, title: "Channels" },
+  { icon: PulseIcon, title: "Activity" },
+  { icon: DevicesIcon, title: "Devices" },
+];
+
+const memories = ["Nobody wants a layover at night", "About 900 dollars each", "Sofi flies from Córdoba, not Buenos Aires"];
 
 const nav = "flex h-8 items-center gap-2 rounded-lg px-2 text-muted-foreground";
 const label = "text-xs font-medium text-muted-foreground";
+const count = "text-xs font-medium text-brand";
 ---
 
 <div
   data-nears
   role="img"
-  aria-label="A project in goodbots, Trip to Rio. Its status reads: Three flights compared. Thursday is the cheapest. You choose. One thing needs you, and three things are remembered for this project."
-  class="screen grid overflow-hidden rounded-[14px] border bg-background text-left text-sm sm:h-[42rem] md:grid-cols-[14.5rem_1fr]"
+  aria-label="A project in goodbots, Trip to Rio. Its status reads: Three flights compared. Thursday is the cheapest. You choose. One thing needs you: an email to Tomi. Below are its threads and what is remembered for it."
+  class="screen grid overflow-hidden rounded-[14px] border bg-background text-left text-sm sm:h-[50rem] md:grid-cols-[14.5rem_1fr]"
 >
   <div class="hidden flex-col gap-6 border-r bg-sidebar px-2 py-4 md:flex">
     <div class="grid gap-4">
@@ -40,25 +55,23 @@ const label = "text-xs font-medium text-muted-foreground";
       <p class="flex h-8 items-center gap-2 rounded-lg border bg-background px-2 font-medium"><PlusIcon class="size-4" />New thread<span class="ml-auto text-xs text-muted-foreground">C</span></p>
       <ul>
         <li class={nav}><HouseIcon class="size-4" />Home</li>
-        <li class={nav}><TrayIcon class="size-4" />Needs you<span class="ml-auto text-xs font-medium text-brand">1</span></li>
+        <li class={nav}><TrayIcon class="size-4" />Needs you<span class:list={[count, "ml-auto"]}>1</span></li>
       </ul>
     </div>
     <div>
       <p class:list={[label, "flex h-8 items-center justify-between px-2"]}>Projects<PlusIcon class="size-4 text-foreground" /></p>
       <ul>
-        {projects.map((title, index) => <li class:list={[nav, index === 0 && "bg-muted font-medium text-foreground"]}><FolderIcon class="size-4" />{title}</li>)}
+        {projects.map((title, index) => <li class:list={[nav, index === 0 && "bg-muted font-medium text-foreground"]}><FolderIcon class="size-4" />{title}{index === 0 && <span class:list={[count, "ml-auto"]}>1</span>}</li>)}
       </ul>
     </div>
     <div>
       <p class:list={[label, "flex h-8 items-center px-2"]}>Threads</p>
       <ul>
-        {threads.map(({ title, age }) => <li class={nav}><YourFace client:load class="size-4" />{title}<span class="ml-auto text-xs">{age}</span></li>)}
+        {threads.map(({ title, age, waiting }) => <li class={nav}><YourFace client:load class="size-4 shrink-0" /><span class="truncate">{title}</span><span class="ml-auto text-xs">{age}</span>{waiting && <span class={count}>1</span>}</li>)}
       </ul>
     </div>
     <ul class="mt-auto">
-      <li class={nav}><RobotIcon class="size-4" />Agents</li>
-      <li class={nav}><BookmarkSimpleIcon class="size-4" />Memory</li>
-      <li class={nav}><PulseIcon class="size-4" />Activity</li>
+      {pages.map(({ icon: Icon, title }) => <li class={nav}><Icon class="size-4" />{title}</li>)}
     </ul>
   </div>
 
@@ -77,18 +90,24 @@ const label = "text-xs font-medium text-muted-foreground";
         </p>
       </div>
       <div class="grid gap-1.5">
-        <p class={label}>1 thing needs you</p>
+        <p class={label}>One thing needs you</p>
         <p class="-mx-3 flex items-center gap-3 rounded-lg bg-brand/7 px-3 py-2.5">
           <span class="size-1.5 shrink-0 rounded-full bg-brand"></span>
-          <span class="min-w-0 flex-1"><span class="font-medium">Read a page on latamairlines.com</span> <span class="text-muted-foreground max-sm:hidden"><YourName client:load /></span></span>
+          <span class="min-w-0 flex-1"><span class="font-medium">Send email · your tool</span> tomi@example.com <span class="text-muted-foreground max-sm:hidden"><YourName client:load /></span></span>
           <span class="text-xs text-muted-foreground max-sm:hidden">2m</span>
           <span class="font-medium text-muted-foreground">Review</span>
         </p>
       </div>
+      <div>
+        <p class={label}>Threads</p>
+        <ul class="divide-y">
+          {threads.filter(({ inProject }) => inProject).map(({ title, age, waiting }) => <li class="flex items-baseline gap-4 py-2.5"><span class="min-w-0 flex-1 truncate"><span class="font-medium">{title}</span> <span class="ml-1 text-muted-foreground"><YourName client:load /></span></span>{waiting && <span class={count}>Needs you</span>}<span class="text-xs text-muted-foreground">{age}</span></li>)}
+        </ul>
+      </div>
       <div class="max-sm:hidden">
         <p class:list={[label, "mb-1"]}>Remembered for this project</p>
         <ul class="divide-y">
-          {memories.map((text) => <li class="flex items-baseline justify-between gap-6 py-2"><span class="font-serif text-base">{text}</span><span class="shrink-0 text-xs font-medium text-muted-foreground">Forget</span></li>)}
+          {memories.map((text) => <li class="flex items-baseline justify-between gap-6 py-2"><span class="font-serif text-base">{text}</span><span class="shrink-0 text-xs text-muted-foreground"><YourName client:load />, 3h<span class="ml-6 font-medium">Forget</span></span></li>)}
         </ul>
       </div>
     </div>
