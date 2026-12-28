@@ -1,0 +1,32 @@
+---
+import FolderIcon from "phosphor-svelte/lib/FolderIcon";
+import Mark from "@goodbots/ui/brand/mark.svg";
+import YourName from "../agent/YourName.svelte";
+
+// An approval as goodbots writes it in Telegram, and the project's status once you press Run.
+const fields = [
+  { name: "To", value: "tomi@example.com" },
+  { name: "Subject", value: "Rio: Thursday flight" },
+];
+---
+
+<div data-tells role="img" aria-label="A chat with your bot in Telegram. It shows the whole email your agent wants to send to Tomi, why it asks, and two buttons, Run and Don’t run. Once you press Run, the project’s status reads: Thursday it is. Tomi books by Friday." class="grid gap-3 text-sm">
+  <div class="overflow-hidden rounded-xl border bg-muted/60">
+    <p class="flex items-center gap-3 border-b bg-background px-5 py-3"><span class="grid size-9 place-items-center rounded-full bg-muted"><Mark class="size-5" /></span><span class="font-medium">Your bot<span class="block text-xs font-normal text-muted-foreground">Telegram</span></span></p>
+    <div class="grid max-w-104 gap-1.5 p-4 sm:p-6">
+      <div class="grid gap-2.5 rounded-xl rounded-bl-sm border bg-background px-4 py-3.5 dark:bg-accent">
+        <p><span class="block font-semibold">Send email · your tool</span><span class="font-mono text-xs text-muted-foreground">send-email</span></p>
+        <p><YourName client:load /> · Trip to Rio</p>
+        {fields.map(({ name, value }) => <p><span class="font-semibold">{name}:</span> <span class="font-mono text-[13px]">{value}</span></p>)}
+        <p class="font-semibold">Body:</p>
+        <p class="border-l-2 border-brand pl-3">Hi Tomi! We’re taking the Thursday flight: one stop, lands at noon, 780 dollars. Can you book yours by Friday?</p>
+        <p class="text-muted-foreground">Asks because goodbots.yaml says send-email: ask.</p>
+      </div>
+      <p class="grid grid-cols-2 gap-1.5 text-center font-medium"><span class="rounded-lg border bg-background py-2.5 dark:bg-accent">Run</span><span class="rounded-lg border bg-background py-2.5 dark:bg-accent">Don’t run</span></p>
+    </div>
+  </div>
+  <div data-arrive style="--after: 500ms" class="surface grid gap-1.5 px-5 py-4">
+    <p class="flex items-center gap-2 font-medium"><FolderIcon class="size-4" />Trip to Rio<span class="ml-auto text-xs font-normal text-muted-foreground">Once you press Run</span></p>
+    <p class="font-serif text-2xl leading-tight tracking-[-0.012em]">Thursday it is. Tomi books by Friday.</p>
+  </div>
+</div>

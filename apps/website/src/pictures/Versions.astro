@@ -1,0 +1,35 @@
+---
+import GitBranchIcon from "phosphor-svelte/lib/GitBranchIcon";
+import YourName from "../agent/YourName.svelte";
+
+// An agent's versions, as the app lists them, with the one that was better opened.
+const row =
+  "relative pb-6 pl-7 before:absolute before:top-2 before:-bottom-2 before:left-1 before:border-l before:border-border last:pb-0 last:before:hidden";
+
+const dot = "absolute top-1.5 left-0 z-10 size-2.25 rounded-full border";
+const past = "border-muted-foreground/50 bg-background";
+const when = "text-xs text-muted-foreground";
+---
+
+<div role="img" aria-label="The versions of your agent. The newest edit is in use. The one before it is open: it changed how long an answer may be, and a button restores it." class="surface screen p-5 sm:p-7">
+  <p class="flex items-center gap-2.5 font-serif text-2xl tracking-[-0.01em]"><GitBranchIcon class="size-5" /><span>Versions of <YourName client:load /></span></p>
+  <ul class="mt-6 text-[15px]">
+    <li class={row}>
+      <span class:list={[dot, "border-foreground bg-foreground"]}></span>
+      <p class="flex items-baseline justify-between gap-4">Edited<span class="text-xs font-medium text-success">In use</span></p>
+      <p class={when}>You, Dec 28, 2026, 10:12 AM</p>
+    </li>
+    <li class={row}>
+      <span class:list={[dot, past]}></span>
+      <p>Edited</p>
+      <p class={when}>You, Dec 22, 2026, 6:40 PM</p>
+      <p class="mt-3 rounded-lg bg-muted px-4 py-3 font-serif text-[17px] leading-relaxed">Answer in <span class="bg-destructive/15 line-through">a few sentences.</span> <span class="bg-success/15 underline decoration-success/60">one line, always.</span></p>
+      <p class="mt-3 flex h-8 w-fit items-center rounded-lg border px-3 text-sm font-medium">Restore this version</p>
+    </li>
+    <li class={row}>
+      <span class:list={[dot, past]}></span>
+      <p>Created</p>
+      <p class={when}>You, Dec 21, 2026, 9:05 AM</p>
+    </li>
+  </ul>
+</div>
