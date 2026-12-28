@@ -18,7 +18,13 @@ export default defineConfig({
 
         server.printUrls = () => {
           printUrls();
-          server.config.logger.info("  ➜  To sign in, in another terminal: bun run open");
+
+          // goodbots itself starts with the first request, and `bun run open` finds it only then.
+          void fetch(new URL("/api/health", server.resolvedUrls?.local[0])).then(
+            ({ ok }) =>
+              ok && server.config.logger.info("  ➜  To sign in, in another terminal: bun run open"),
+            () => undefined,
+          );
         };
       },
     },
