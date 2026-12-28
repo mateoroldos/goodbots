@@ -32,13 +32,11 @@ import { links } from "../links.ts";
 const title = "goodbots: agents you control";
 const description = "They work. You decide. Self-hosted, with your data and any model.";
 
-// Absolute addresses need `site` in astro.config.ts; until it is set they fall back to the address being served.
-const site = Astro.site ?? new URL(Astro.url.origin);
-const canonical = new URL(Astro.url.pathname, site).href;
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
 
 // The sharing image (1200×630) is drawn with the page's own fonts.
 const og = await getImage({ src: ogSource, width: 1200, height: 630, format: "png" });
-const ogImage = new URL(og.src, site).href;
+const ogImage = new URL(og.src, Astro.site).href;
 const ogImageAlt = "goodbots. Agents you control. They work. You decide.";
 
 const jsonLd = {
