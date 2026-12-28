@@ -93,7 +93,7 @@ it("a reply the model's limit cut says so, and one that failed says why it faile
 
   assert.deepStrictEqual(endings, [
     "Cut short: the model reached its limit for one reply.",
-    "The agent answered with nothing. Send it again.",
+    "The agent answered with nothing. Try again.",
     undefined,
   ]);
 });

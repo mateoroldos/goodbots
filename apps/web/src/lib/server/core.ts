@@ -10,6 +10,8 @@ import { Passkeys } from "@goodbots/core/passkeys";
 import { Projects } from "@goodbots/core/projects";
 import { Providers } from "@goodbots/core/providers";
 import { Threads } from "@goodbots/core/threads";
+import { ScheduleClock } from "@goodbots/core/schedule-clock";
+import { Schedules } from "@goodbots/core/schedules";
 import { SignIns } from "@goodbots/core/sign-ins";
 import { Steps } from "@goodbots/core/steps";
 import { Toolbox } from "@goodbots/core/toolbox";
@@ -71,6 +73,8 @@ const Telegram = TelegramBot.layerConfig({ secrets: Secrets.folder }).pipe(
 
 /** Every core service the web app calls, on SQLite, the workspace folder and the model. Each layer reads its own config. */
 export const layer = Telegram.pipe(
+  Layer.provideMerge(ScheduleClock.layer),
+  Layer.provideMerge(Schedules.layer),
   Layer.provideMerge(Threads.layer),
   Layer.provide(Steps.layer),
   Layer.provideMerge(Toolbox.layer),

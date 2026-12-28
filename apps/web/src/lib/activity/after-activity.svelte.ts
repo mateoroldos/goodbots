@@ -17,6 +17,10 @@ interface Followed {
   readonly tries: number;
   /** How goodbots' bot in Telegram stands. */
   readonly bot: string;
+  /** How many times the dates of schedules came to something. */
+  readonly dates: number;
+  /** The threads whose agent is at work. */
+  readonly working: ReadonlyArray<string>;
 }
 
 const changes = ({ run, activity, broken }: Followed) =>
@@ -87,4 +91,15 @@ export const afterBot = (
     const at = followed();
 
     return at && `${changes(at)}/${at.bot}`;
+  });
+
+/** `afterActivity` for what says how schedules stand: a date that starts nothing, and a run that ends, have no activity. */
+export const afterDates = (
+  reads: () => ReadonlyArray<Read>,
+  followed: () => Followed | undefined = () => followInstall().current,
+) =>
+  after(reads, () => {
+    const at = followed();
+
+    return at && `${changes(at)}/${at.dates}/${at.working.toSorted().join()}`;
   });

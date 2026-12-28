@@ -168,12 +168,12 @@ export const problemOf = ({ failure, failureDetail }: Turn) =>
     ),
     Match.when("limited", () =>
       failureDetail === undefined
-        ? "The model's provider is limiting goodbots for now. Wait, then send it again."
-        : `The model's provider is limiting goodbots. Wait, or fix what it says, then send it again. It said: ${failureDetail}`,
+        ? "The model's provider is limiting goodbots for now. Wait, then try again."
+        : `The model's provider is limiting goodbots. Wait, or fix what it says, then try again. It said: ${failureDetail}`,
     ),
     Match.when(
       "unreachable",
-      () => "The model's provider is down or isn't answering. Send it again in a moment.",
+      () => "The model's provider is down or isn't answering. Try again in a moment.",
     ),
     Match.when("agentMissing", () => "This thread's agent had no file goodbots could read."),
     Match.when(
@@ -181,10 +181,10 @@ export const problemOf = ({ failure, failureDetail }: Turn) =>
       () =>
         "This agent's model isn't one goodbots knows. Write it as provider/model, with provider anthropic, openrouter, openai or chatgpt.",
     ),
-    Match.when("emptyReply", () => "The agent answered with nothing. Send it again."),
+    Match.when("emptyReply", () => "The agent answered with nothing. Try again."),
     Match.when("refused", () =>
       failureDetail === undefined
-        ? "The model couldn't answer. Send it again."
+        ? "The model couldn't answer. Try again."
         : `The model couldn't answer: ${failureDetail}`,
     ),
     Match.when("bug", () => "Something broke in goodbots. The server log has it."),

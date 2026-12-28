@@ -6,6 +6,8 @@ import { ChannelBot } from "@goodbots/core/channel-bot";
 import { Connections } from "@goodbots/core/connections";
 import { ModelCheck } from "@goodbots/core/model-check";
 import { Projects } from "@goodbots/core/projects";
+import { ScheduleClock } from "@goodbots/core/schedule-clock";
+import { Schedules } from "@goodbots/core/schedules";
 import { Threads } from "@goodbots/core/threads";
 import { BotState } from "@goodbots/domain/channel";
 import { FirstMessage, MessageId } from "@goodbots/domain/message";
@@ -16,6 +18,7 @@ import { Array, DateTime, Effect, Match, Option, Schema, Stream, absurd } from "
 import { callDoing } from "#lib/tools/call-view.ts";
 import { threadOutside } from "#lib/outside/outside-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
+import { readable } from "#lib/text/agent-text.ts";
 import { callDetailOf } from "#lib/threads/call-detail.ts";
 import { linesOf } from "#lib/threads/lines.ts";
 import { endingWithoutModel, needsModel } from "#lib/threads/needs-model.ts";
@@ -48,7 +51,7 @@ export interface Draft {
 }
 
 /**
- * A thread's title, its project, its agent's name, or its id once no file has it, its lines, the text from outside
+ * A thread's title, its project, the schedule it is a run of, its agent's name, or its id once no file has it, its lines, the text from outside
  * goodbots it holds, whether its last message got no answer for want of a model, whether a turn is
  * unfinished, which you can stop, and the revision it was read at. A page reads it again once `followInstall` shows a
  * later revision.
@@ -78,6 +81,15 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
         })),
       );
 
+      const { scheduleId } = current.thread;
+
+      const schedule =
+        scheduleId &&
+        (yield* Schedules.Service.use((schedules) => schedules.get(scheduleId)).pipe(
+          Effect.map(({ id, title }) => ({ id, title: readable(title) })),
+          Effect.orDie,
+        ));
+
       const lines = linesOf(current, project);
 
       const isWithoutModel =
@@ -92,6 +104,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
         title: current.thread.title,
         isUnnamed: current.thread.named === "message",
         project: project && { id: project.id, title: project.title },
+        schedule,
         agent: agent.name,
         agentId: current.thread.agentId,
         agentIsGone: agent.isGone,
@@ -123,7 +136,8 @@ export const callDetail = query(
 /**
  * What changed in this run of goodbots, kept current while a page is open: every thread's revision, the reply each
  * agent is writing with what it does meanwhile, the threads whose agent is at work, how many changes with activity were
- * written, the agents' files that are broken, how many times goodbots tried a connection, and how its bot in Telegram stands. It takes no argument, so a
+ * written, the agents' files that are broken, how many times goodbots tried a connection, how its bot in Telegram stands, and how many times
+ * the dates of schedules came to something. It takes no argument, so a
  * tab holds one connection for it, opened by the layout: Kit closes a live query's connection only once the browser
  * collects it, and the browser allows six per address. Sent at most every 100ms.
  */
@@ -135,6 +149,7 @@ export const followInstall = query.live(() =>
       const agents = yield* Agents.Service;
       const connections = yield* Connections.Service;
       const bot = yield* ChannelBot.Service;
+      const clock = yield* ScheduleClock.Service;
 
       return Stream.zipLatestAll(
         threads.follow,
@@ -142,12 +157,13 @@ export const followInstall = query.live(() =>
         agents.followBroken,
         connections.follow,
         bot.follow,
+        clock.follow,
       );
     }).pipe(
       Stream.unwrap,
       Stream.buffer({ capacity: 1, strategy: "sliding" }),
       Stream.throttle({ cost: () => 1, units: 1, duration: "100 millis" }),
-      Stream.map(([{ run, revisions, drafts, working }, activity, broken, tries, bot]) => ({
+      Stream.map(([{ run, revisions, drafts, working }, activity, broken, tries, bot, dates]) => ({
         run,
         revisions: Object.fromEntries(revisions),
         // The first call running names what the agent does.
@@ -168,6 +184,7 @@ export const followInstall = query.live(() =>
         activity,
         broken,
         tries,
+        dates,
         bot: BotState.match(bot, {
           Off: () => "off",
           Connecting: () => "connecting",
@@ -206,7 +223,7 @@ export const startThread = form(
     ),
 );
 
-/** Sends your message, and shows it with the turn it starts. */
+/** Sends your message, and shows it with the turn it starts. A schedule's run joins your threads with it. */
 export const sendMessage = form(
   Schema.toStandardSchemaV1(
     Schema.Struct({ threadId: ThreadId, messageId: MessageId, text: Written }),
@@ -221,7 +238,7 @@ export const sendMessage = form(
             invalid(issue.text("This thread's agent has no file goodbots can read.")),
           MessageIdTaken: () => error(422, "This message's id belongs to another message."),
         }),
-    ).then(() => conversation(threadId).refresh()),
+    ).then(() => Promise.all([conversation(threadId).refresh(), listThreads().refresh()])),
 );
 
 /** Has the thread's agent answer your last message after all, and answers whether it does: not once it wrote something. */
