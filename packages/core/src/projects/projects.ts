@@ -1,6 +1,6 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { Origins } from "@goodbots/domain/origin";
-import type { CreateProject, ProjectNotFound } from "@goodbots/domain/project";
+import type { CreateProject, ProjectNotFound, StatusChanged } from "@goodbots/domain/project";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { Context, DateTime, Effect, Layer } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
@@ -22,6 +22,16 @@ export interface Interface {
     origins: Origins | undefined,
     actor: Actor,
   ) => Effect.Effect<Project, ProjectNotFound>;
+  /**
+   * Keeps your word that its status is correct, so the outside text behind it marks no thread it is given to, or takes
+   * that back, recorded as your activity: no tool of an agent gives it. `status` is the one you read: when an agent
+   * has set another since, it fails. Answers the project.
+   */
+  readonly checkStatus: (
+    projectId: ProjectId,
+    status: string,
+    isCorrect: boolean,
+  ) => Effect.Effect<Project, ProjectNotFound | StatusChanged>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Projects") {}
@@ -60,7 +70,18 @@ export const layer = Layer.effect(
       });
     });
 
-    return Service.of({ create, list: store.list, setStatus });
+    const checkStatus = Effect.fn("Projects.checkStatus")(function* (
+      projectId: ProjectId,
+      status: string,
+      isCorrect: boolean,
+    ) {
+      return yield* store.checkStatus(projectId, status, isCorrect, {
+        activityId: ActivityId.fromUuid(yield* random.uuidV7()),
+        actor: Actor.cases.You.make({}),
+      });
+    });
+
+    return Service.of({ create, list: store.list, setStatus, checkStatus });
   }),
 );
 

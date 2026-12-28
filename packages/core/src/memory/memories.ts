@@ -1,8 +1,7 @@
-import { ActivityId } from "@goodbots/domain/activity";
-import type { Actor } from "@goodbots/domain/activity";
+import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { Memory, MemoryId } from "@goodbots/domain/memory";
 import type { MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
-import type { MemoryVersion } from "@goodbots/domain/memory-version";
+import type { MemoryState } from "@goodbots/domain/memory-version";
 import type { Origins } from "@goodbots/domain/origin";
 import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import { Array, Context, DateTime, Effect, Layer, Option } from "effect";
@@ -28,12 +27,17 @@ export interface Interface {
   readonly forget: (memoryId: MemoryId, actor: Actor) => Effect.Effect<Memory, MemoryNotFound>;
   /** Brings a forgotten memory back, which undoes a forget, recorded as `actor`'s activity. Answers it. */
   readonly unforget: (memoryId: MemoryId, actor: Actor) => Effect.Effect<Memory, MemoryNotFound>;
+  /**
+   * Keeps your word that a memory is correct, so the outside text behind it marks no thread it is given to, or takes
+   * that back, recorded as your activity: no tool of an agent gives it. Answers it.
+   */
+  readonly check: (memoryId: MemoryId, isCorrect: boolean) => Effect.Effect<Memory, MemoryNotFound>;
   /** What a thread reads: the memories of its project, when it is in one, and the global ones, without the forgotten. Oldest first. */
   readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
   /** Everything remembered, in any project or in none, without the forgotten: as it reads, with who wrote it. Newest first. */
-  readonly remembered: Effect.Effect<ReadonlyArray<MemoryVersion>>;
+  readonly remembered: Effect.Effect<ReadonlyArray<MemoryState>>;
   /** Everything forgotten, which `unforget` brings back, as it reads. The last forgotten first. */
-  readonly forgotten: Effect.Effect<ReadonlyArray<MemoryVersion>>;
+  readonly forgotten: Effect.Effect<ReadonlyArray<MemoryState>>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Memories") {}
@@ -89,10 +93,15 @@ export const layer = Layer.effect(
       return yield* store.unforget(memoryId, yield* attributed(actor));
     });
 
+    const check = Effect.fn("Memories.check")(function* (memoryId: MemoryId, isCorrect: boolean) {
+      return yield* store.check(memoryId, isCorrect, yield* attributed(Actor.cases.You.make({})));
+    });
+
     return Service.of({
       remember,
       forget,
       unforget,
+      check,
       readableIn: store.readableIn,
       remembered: store.remembered,
       forgotten: store.forgotten,
