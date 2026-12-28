@@ -13,6 +13,7 @@ export const project = sqliteTable("project", {
   title: text("title").notNull(),
   status: text("status").notNull(),
   statusOrigins: text("status_origins"),
+  statusCheckedAt: text("status_checked_at"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -121,6 +122,7 @@ export const memory = sqliteTable(
     projectId: text("project_id").references(() => project.id),
     text: text("text").notNull(),
     origins: text("origins"),
+    checkedAt: text("checked_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
     forgottenAt: text("forgotten_at"),

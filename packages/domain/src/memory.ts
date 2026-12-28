@@ -32,6 +32,8 @@ export const Memory = Schema.Struct({
   text: MemoryText,
   /** The outside text that may be behind what it says. */
   origins: Schema.optionalKey(Origins),
+  /** When you said it is correct, while you stand by that: its origins then mark no thread it is given to. */
+  checkedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
   createdAt: Schema.DateTimeUtcFromString,
   updatedAt: Schema.DateTimeUtcFromString,
   /** When it was forgotten, while it is. */

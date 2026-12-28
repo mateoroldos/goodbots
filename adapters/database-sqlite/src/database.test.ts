@@ -923,6 +923,98 @@ it.effect(
     }).pipe(Effect.provide(database)),
 );
 
+it.effect(
+  "keeps your word that a memory is correct beside its origins, once, until you take it back or its text changes",
+  () =>
+    Effect.gen(function* () {
+      const memories = yield* MemoryStore.Service;
+      const log = yield* ActivityLog.Service;
+      const { id } = memoryOf(1, "Sofi flies from Lima.");
+
+      const checks = Effect.map(
+        memories.remembered,
+        Array.map(({ origins, checkedAt }) => [origins, checkedAt !== undefined]),
+      );
+
+      yield* memories.remember(
+        Memory.make({ ...memoryOf(1, "Sofi flies from Lima."), origins }),
+        undefined,
+        byYou(1),
+      );
+
+      const checked = yield* memories.check(id, true, byYou(2));
+      const twice = yield* memories.check(id, true, byYou(3));
+      const whileChecked = yield* checks;
+      const unchecked = yield* memories.check(id, false, byYou(4));
+      const whileUnchecked = yield* checks;
+
+      yield* memories.check(id, true, byYou(5));
+
+      const edited = yield* memories.edit(id, "Sofi drives.", origins, undefined, byYou(6));
+
+      assert.isDefined(checked.checkedAt);
+      assert.deepStrictEqual(twice, checked);
+      assert.deepStrictEqual(whileChecked, [[origins, true]]);
+      assert.deepStrictEqual([unchecked.origins, unchecked.checkedAt], [origins, undefined]);
+      assert.deepStrictEqual(whileUnchecked, [[origins, false]]);
+      assert.deepStrictEqual(
+        [edited, ...(yield* memories.list)].map(({ checkedAt }) => checkedAt),
+        [undefined, undefined],
+      );
+      assert.deepStrictEqual(
+        Array.map(yield* log.latest(10), ({ action }) => action._tag),
+        ["MemoryEdited", "MemoryChecked", "MemoryUnchecked", "MemoryChecked", "MemoryRemembered"],
+      );
+    }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "keeps your word that a status is correct for the status you read alone, once, until you take it back or another is set",
+  () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.Service;
+      const log = yield* ActivityLog.Service;
+
+      yield* projects.add(project, byYou(1));
+      yield* projects.setStatus(project.id, "Two booked.", origins, byYou(2));
+
+      const checked = yield* projects.checkStatus(project.id, "Two booked.", true, byYou(3));
+      const twice = yield* projects.checkStatus(project.id, "Two booked.", true, byYou(4));
+      const unchecked = yield* projects.checkStatus(project.id, "Two booked.", false, byYou(5));
+
+      yield* projects.checkStatus(project.id, "Two booked.", true, byYou(6));
+
+      const repeated = yield* projects.setStatus(project.id, "Two booked.", undefined, byYou(9));
+      const set = yield* projects.setStatus(project.id, "All booked.", origins, byYou(7));
+
+      const late = yield* Effect.flip(
+        projects.checkStatus(project.id, "Two booked.", true, byYou(8)),
+      );
+
+      assert.isDefined(checked.statusCheckedAt);
+      assert.deepStrictEqual(checked.statusOrigins, origins);
+      assert.deepStrictEqual(twice, checked);
+      assert.isUndefined(unchecked.statusCheckedAt);
+      // The same words set again are the ones you spoke of.
+      assert.isDefined(repeated.statusCheckedAt);
+      assert.deepStrictEqual(repeated.statusOrigins, origins);
+      assert.isUndefined(set.statusCheckedAt);
+      assert.strictEqual(late._tag, "StatusChanged");
+      assert.deepStrictEqual(yield* projects.list, [set]);
+      assert.deepStrictEqual(
+        Array.map(yield* log.latest(10), ({ action }) => action._tag),
+        [
+          "ProjectStatusSet",
+          "ProjectStatusChecked",
+          "ProjectStatusUnchecked",
+          "ProjectStatusChecked",
+          "ProjectStatusSet",
+          "ProjectCreated",
+        ],
+      );
+    }).pipe(Effect.provide(database)),
+);
+
 /** What a memory says. */
 const textOf = ({ text }: Memory) => text;
 

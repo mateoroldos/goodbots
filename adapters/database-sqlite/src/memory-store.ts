@@ -2,15 +2,17 @@ import { MemoryStore } from "@goodbots/core/memory-store";
 import type { Attribution } from "@goodbots/domain/activity";
 import {
   Actor,
+  memoryChecked,
   memoryDeleted,
   memoryEdited,
   memoryForgotten,
   memoryRemembered,
+  memoryUnchecked,
   memoryUnforgotten,
 } from "@goodbots/domain/activity";
 import type { MemoryId } from "@goodbots/domain/memory";
 import { Memory, MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
-import { MemoryVersion } from "@goodbots/domain/memory-version";
+import { MemoryState, MemoryVersion } from "@goodbots/domain/memory-version";
 import { Origins } from "@goodbots/domain/origin";
 import type { ProjectId } from "@goodbots/domain/project";
 import { ToolCall } from "@goodbots/domain/approval";
@@ -57,6 +59,11 @@ const VersionRow = Schema.Struct({
 const versionToRow = Schema.encodeEffect(VersionRow);
 
 const versionFromRow = Schema.decodeUnknownEffect(VersionRow);
+
+/** The state a memory is in: its newest version's row, with the memory's mark. */
+const stateFromRow = Schema.decodeUnknownEffect(
+  Schema.Struct({ ...VersionRow.fields, checkedAt: MemoryState.fields.checkedAt }),
+);
 
 const callToText = Schema.encodeEffect(Schema.fromJsonString(ToolCall));
 
@@ -180,7 +187,7 @@ export const layer = Layer.effect(
       by: Attribution,
     ) {
       const at = yield* DateTime.now;
-      const { origins: _, ...held } = yield* get(memoryId);
+      const { origins: _, checkedAt: __, ...held } = yield* get(memoryId);
 
       const changed = Memory.make({
         ...held,
@@ -196,7 +203,12 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const found = yield* database
             .update(memory)
-            .set({ text: row.text, origins: row.origins ?? null, updatedAt: row.updatedAt })
+            .set({
+              text: row.text,
+              origins: row.origins ?? null,
+              checkedAt: null,
+              updatedAt: row.updatedAt,
+            })
             .where(eq(memory.id, memoryId))
             .returning({ id: memory.id })
             .pipe(Effect.orDie);
@@ -214,31 +226,29 @@ export const layer = Layer.effect(
     });
 
     /**
-     * Sets whether a memory is forgotten. The write itself finds one in that state already, so it answers as it is
-     * with nothing recorded, also when two requests arrive at once.
+     * Sets or clears one of a memory's marks, and records `changed`. The write itself finds one in that state already,
+     * so it answers as it is with nothing recorded, also when two requests arrive at once.
      */
     const mark = Effect.fnUntraced(function* (
       memoryId: MemoryId,
-      forgotten: boolean,
+      field: "forgottenAt" | "checkedAt",
+      isSet: boolean,
+      changed: typeof memoryForgotten,
       by: Attribution,
     ) {
       const at = yield* DateTime.now;
       const held = yield* get(memoryId);
 
-      const { forgottenAt: _, ...kept } = held;
-      const marked = Memory.make(forgotten ? { ...kept, forgottenAt: at } : kept);
-      const row = yield* toRow(marked).pipe(Effect.orDie);
-
       yield* write(
-        (forgotten ? memoryForgotten : memoryUnforgotten)(marked, at, by),
+        changed(held, at, by),
         Effect.gen(function* () {
           const found = yield* database
             .update(memory)
-            .set({ forgottenAt: row.forgottenAt ?? null })
+            .set({ [field]: isSet ? DateTime.formatIso(at) : null })
             .where(
               and(
                 eq(memory.id, memoryId),
-                forgotten ? isNull(memory.forgottenAt) : isNotNull(memory.forgottenAt),
+                isSet ? isNull(memory[field]) : isNotNull(memory[field]),
               ),
             )
             .returning({ id: memory.id })
@@ -254,11 +264,16 @@ export const layer = Layer.effect(
     });
 
     const forget = Effect.fn("MemoryStore.forget")((memoryId: MemoryId, by: Attribution) =>
-      mark(memoryId, true, by),
+      mark(memoryId, "forgottenAt", true, memoryForgotten, by),
     );
 
     const unforget = Effect.fn("MemoryStore.unforget")((memoryId: MemoryId, by: Attribution) =>
-      mark(memoryId, false, by),
+      mark(memoryId, "forgottenAt", false, memoryUnforgotten, by),
+    );
+
+    const check = Effect.fn("MemoryStore.check")(
+      (memoryId: MemoryId, isCorrect: boolean, by: Attribution) =>
+        mark(memoryId, "checkedAt", isCorrect, isCorrect ? memoryChecked : memoryUnchecked, by),
     );
 
     const remove = Effect.fn("MemoryStore.delete")(function* (memoryId: MemoryId, by: Attribution) {
@@ -333,13 +348,13 @@ export const layer = Layer.effect(
         .groupBy(memoryVersion.memoryId);
 
       const rows = yield* database
-        .select(getTableColumns(memoryVersion))
+        .select({ ...getTableColumns(memoryVersion), checkedAt: memory.checkedAt })
         .from(memoryVersion)
         .innerJoin(memory, eq(memory.id, memoryVersion.memoryId))
         .where(and(among, inArray(memoryVersion.id, newest)))
         .orderBy(...order, desc(memoryVersion.id));
 
-      return yield* Effect.forEach(rows, (row) => versionFromRow(withoutNulls(row)));
+      return yield* Effect.forEach(rows, (row) => stateFromRow(withoutNulls(row)));
     }, Effect.orDie);
 
     const remembered = current(isNull(memory.forgottenAt)).pipe(
@@ -370,6 +385,7 @@ export const layer = Layer.effect(
       edit,
       forget,
       unforget,
+      check,
       delete: remove,
       readableIn,
       list,

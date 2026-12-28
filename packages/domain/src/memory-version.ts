@@ -20,3 +20,11 @@ export const MemoryVersion = Schema.Struct({
 });
 
 export type MemoryVersion = typeof MemoryVersion.Type;
+
+/** The state a memory is in: its newest version, and when you said it is correct, while you stand by that. */
+export const MemoryState = Schema.Struct({
+  ...MemoryVersion.fields,
+  checkedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
+});
+
+export type MemoryState = typeof MemoryState.Type;

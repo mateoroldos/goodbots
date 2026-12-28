@@ -1,6 +1,6 @@
 import type { Attribution } from "@goodbots/domain/activity";
 import type { Memory, MemoryId, MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
-import type { MemoryVersion } from "@goodbots/domain/memory-version";
+import type { MemoryState, MemoryVersion } from "@goodbots/domain/memory-version";
 import type { Origins } from "@goodbots/domain/origin";
 import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import type { Effect } from "effect";
@@ -19,7 +19,7 @@ export interface Interface {
   ) => Effect.Effect<void, ProjectNotFound>;
   /**
    * Gives a memory a new text, as a new version, in the project it is in, forgotten or not. `origins` are the new
-   * text's: the old one's go with it. Answers the memory.
+   * text's: the old one's go with it, and so does your word that it was correct. Answers the memory.
    */
   readonly edit: (
     memoryId: MemoryId,
@@ -36,6 +36,15 @@ export interface Interface {
   /** Brings a forgotten memory back. Answers the memory. One that isn't forgotten answers as it is, with nothing recorded. */
   readonly unforget: (memoryId: MemoryId, by: Attribution) => Effect.Effect<Memory, MemoryNotFound>;
   /**
+   * Marks a memory correct, by your word, or takes that back. Its text, origins and versions stay. Answers the memory.
+   * One that stands so already answers as it is, with nothing recorded.
+   */
+  readonly check: (
+    memoryId: MemoryId,
+    isCorrect: boolean,
+    by: Attribution,
+  ) => Effect.Effect<Memory, MemoryNotFound>;
+  /**
    * Deletes a memory and all its versions for good, forgotten or not, and blanks its text in each approval that
    * asked before a Remember call, which keeps who decided it and when: what it said is in no memory or approval row
    * after. Answers the memory as it was.
@@ -49,9 +58,9 @@ export interface Interface {
   /** Every memory, the forgotten too, oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Memory>>;
   /** The state each memory is in, but the forgotten ones, newest first: what it says, and who made it say so and when. */
-  readonly remembered: Effect.Effect<ReadonlyArray<MemoryVersion>>;
+  readonly remembered: Effect.Effect<ReadonlyArray<MemoryState>>;
   /** The state each forgotten memory is in, the last forgotten first. */
-  readonly forgotten: Effect.Effect<ReadonlyArray<MemoryVersion>>;
+  readonly forgotten: Effect.Effect<ReadonlyArray<MemoryState>>;
   /** The states a memory was in, newest first. */
   readonly versions: (
     memoryId: MemoryId,

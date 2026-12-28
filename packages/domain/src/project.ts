@@ -19,6 +19,8 @@ export const Project = Schema.Struct({
   status: Text,
   /** The outside text that may be behind its status. */
   statusOrigins: Schema.optionalKey(Origins),
+  /** When you said its status is correct, while you stand by that: its origins then mark no thread it is given to. */
+  statusCheckedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
   createdAt: Schema.DateTimeUtcFromString,
 });
 
@@ -35,3 +37,9 @@ export class ProjectNotFound extends Schema.TaggedError<
   ProjectNotFound,
   { readonly brand: unique symbol }
 >()("ProjectNotFound", { projectId: ProjectId }, { httpApiStatus: 404 }) {}
+
+/** Its status isn't the one you read any more, so what you said of that one doesn't count for it. */
+export class StatusChanged extends Schema.TaggedError<
+  StatusChanged,
+  { readonly brand: unique symbol }
+>()("StatusChanged", { projectId: ProjectId }, { httpApiStatus: 409 }) {}

@@ -43,6 +43,9 @@ export type Actor = typeof Actor.Type;
 export const Action = Schema.TaggedUnion({
   ProjectCreated: { projectId: ProjectId },
   ProjectStatusSet: { projectId: ProjectId, status: Text },
+  /** You said a project's status, which outside text may be behind, is correct, or took that back. */
+  ProjectStatusChecked: { projectId: ProjectId, status: Text },
+  ProjectStatusUnchecked: { projectId: ProjectId, status: Text },
   ApprovalRequested: { approvalId: ApprovalId },
   ApprovalDecided: { approvalId: ApprovalId, decision: Decision },
   ThreadStarted: { threadId: ThreadId },
@@ -82,7 +85,7 @@ export const Action = Schema.TaggedUnion({
   /** A chat in a channel linked to you, whom its service calls `name`: you talk to your agents and approve there. */
   ChannelLinked: { channelId: ChannelId, name: Text },
   ChannelUnlinked: { channelId: ChannelId },
-  /** Names the memory and never what it says, as the four below: deleting one leaves its words nowhere. */
+  /** Names the memory and never what it says, as the six below: deleting one leaves its words nowhere. */
   MemoryRemembered: { memoryId: MemoryId },
   /** A memory given a new text. */
   MemoryEdited: { memoryId: MemoryId },
@@ -90,6 +93,9 @@ export const Action = Schema.TaggedUnion({
   MemoryForgotten: { memoryId: MemoryId },
   /** A forgotten memory brought back, so threads read it again. */
   MemoryUnforgotten: { memoryId: MemoryId },
+  /** You said a memory, which outside text may be behind, is correct, or took that back. */
+  MemoryChecked: { memoryId: MemoryId },
+  MemoryUnchecked: { memoryId: MemoryId },
   /** A memory deleted with every state it was in. */
   MemoryDeleted: { memoryId: MemoryId },
 });
@@ -124,15 +130,26 @@ export const projectCreated = (project: Project, by: Attribution) =>
     createdAt: project.createdAt,
   });
 
-/** The entry for a project's new status, written at `at`. */
-export const projectStatusSet = (project: Project, at: DateTime.Utc, by: Attribution) =>
-  Activity.make({
-    id: by.activityId,
-    actor: by.actor,
-    action: Action.cases.ProjectStatusSet.make({ projectId: project.id, status: project.status }),
-    projectId: project.id,
-    createdAt: at,
-  });
+/** The entry for a change to a project's status, written at `at`. */
+const projectStatusChanged =
+  (kind: "ProjectStatusSet" | "ProjectStatusChecked" | "ProjectStatusUnchecked") =>
+  (project: Project, at: DateTime.Utc, by: Attribution) =>
+    Activity.make({
+      id: by.activityId,
+      actor: by.actor,
+      action: Action.cases[kind].make({ projectId: project.id, status: project.status }),
+      projectId: project.id,
+      createdAt: at,
+    });
+
+/** The entry for a project's new status. */
+export const projectStatusSet = projectStatusChanged("ProjectStatusSet");
+
+/** The entry for a status you said is correct. */
+export const projectStatusChecked = projectStatusChanged("ProjectStatusChecked");
+
+/** The entry for a status you no longer say is correct. */
+export const projectStatusUnchecked = projectStatusChanged("ProjectStatusUnchecked");
 
 /** Who asked for an approval, as the activity names them. */
 const actorOf = (requester: Requester) =>
@@ -303,6 +320,8 @@ const memoryChanged =
       | "MemoryEdited"
       | "MemoryForgotten"
       | "MemoryUnforgotten"
+      | "MemoryChecked"
+      | "MemoryUnchecked"
       | "MemoryDeleted",
   ) =>
   (memory: Memory, at: DateTime.Utc, by: Attribution) =>
@@ -325,6 +344,12 @@ export const memoryForgotten = memoryChanged("MemoryForgotten");
 
 /** The entry for a forgotten memory brought back. */
 export const memoryUnforgotten = memoryChanged("MemoryUnforgotten");
+
+/** The entry for a memory you said is correct. */
+export const memoryChecked = memoryChanged("MemoryChecked");
+
+/** The entry for a memory you no longer say is correct. */
+export const memoryUnchecked = memoryChanged("MemoryUnchecked");
 
 /** The entry for a memory deleted with all its versions. */
 export const memoryDeleted = memoryChanged("MemoryDeleted");

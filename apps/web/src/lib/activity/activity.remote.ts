@@ -104,6 +104,10 @@ export const activity = query(
                 Effect.succeed({ did: `created ${titleOf(projects, projectId)}` }),
               ProjectStatusSet: ({ status }) =>
                 Effect.succeed({ did: `set the status: ${status}` }),
+              ProjectStatusChecked: ({ status }) =>
+                Effect.succeed({ did: `said the status is correct: ${status}` }),
+              ProjectStatusUnchecked: ({ status }) =>
+                Effect.succeed({ did: `took back “It’s correct” for the status: ${status}` }),
               ApprovalRequested: ({ approvalId }) =>
                 Effect.map(callOf(approvalId), ({ call, why, needsYou, thread }) => ({
                   did: "asked you first",
@@ -164,6 +168,9 @@ export const activity = query(
               MemoryEdited: () => Effect.succeed({ did: "changed a memory" }),
               MemoryForgotten: () => Effect.succeed({ did: "forgot a memory" }),
               MemoryUnforgotten: () => Effect.succeed({ did: "brought back a forgotten memory" }),
+              MemoryChecked: () => Effect.succeed({ did: "said a memory is correct" }),
+              MemoryUnchecked: () =>
+                Effect.succeed({ did: "took back “It’s correct” for a memory" }),
               MemoryDeleted: () => Effect.succeed({ did: "deleted a memory for good" }),
             });
 

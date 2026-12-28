@@ -1,6 +1,6 @@
 import type { Attribution } from "@goodbots/domain/activity";
 import type { Origins } from "@goodbots/domain/origin";
-import type { Project, ProjectId, ProjectNotFound } from "@goodbots/domain/project";
+import type { Project, ProjectId, ProjectNotFound, StatusChanged } from "@goodbots/domain/project";
 import type { Effect } from "effect";
 import { Context } from "effect";
 
@@ -15,6 +15,17 @@ export interface Interface {
     origins: Origins | undefined,
     by: Attribution,
   ) => Effect.Effect<Project, ProjectNotFound>;
+  /**
+   * Marks its status correct, by your word, or takes that back, and records it in the activity log, in the same write.
+   * It counts for `status` alone: another one fails. Setting a status drops the mark. Answers the project. One that
+   * stands so already answers as it is, with nothing recorded.
+   */
+  readonly checkStatus: (
+    projectId: ProjectId,
+    status: string,
+    isCorrect: boolean,
+    by: Attribution,
+  ) => Effect.Effect<Project, ProjectNotFound | StatusChanged>;
   readonly get: (projectId: ProjectId) => Effect.Effect<Project, ProjectNotFound>;
   /** Oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Project>>;
