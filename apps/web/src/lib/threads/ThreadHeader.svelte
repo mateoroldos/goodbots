@@ -3,15 +3,15 @@
   import { tick } from "svelte";
   import CaretLeftIcon from "phosphor-svelte/lib/CaretLeftIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
-  import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
   import { Button } from "@goodbots/ui/ui/button";
   import { listAgents } from "#lib/agents/agents.remote.ts";
+  import OutsideBadge from "#lib/outside/OutsideBadge.svelte";
   import RenameThread from "#lib/threads/RenameThread.svelte";
   import { conversation } from "#lib/threads/threads.remote.ts";
 
   let { threadId }: { threadId: string } = $props();
 
-  const { title, isUnnamed, project, agentId, agent, readOutside } = $derived(
+  const { title, isUnnamed, project, agentId, agent, outside } = $derived(
     await conversation(threadId),
   );
 
@@ -59,7 +59,7 @@
           onclick={() => (renaming = true)}>{title}</button
         >
       </h1>
-      {#if project || readOutside}
+      {#if project || outside}
         <!-- Beside a long title, the title and the project give way and the mark keeps its width. -->
         <div class="contents max-md:flex max-md:min-w-0 max-md:flex-wrap max-md:gap-x-2.5">
           {#if project}
@@ -71,10 +71,8 @@
               <span class="truncate">{project.title}</span>
             </a>
           {/if}
-          {#if readOutside}
-            <p class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <GlobeIcon aria-hidden="true" class="shrink-0" />Has read outside text
-            </p>
+          {#if outside}
+            <div class="flex shrink-0"><OutsideBadge {outside} /></div>
           {/if}
         </div>
       {/if}

@@ -14,6 +14,7 @@ import { ThreadId } from "@goodbots/domain/thread";
 import { error, invalid, redirect } from "@sveltejs/kit";
 import { Array, DateTime, Effect, Match, Option, Schema, Stream, absurd } from "effect";
 import { callDoing } from "#lib/tools/call-view.ts";
+import { threadOutside } from "#lib/outside/outside-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { callDetailOf } from "#lib/threads/call-detail.ts";
 import { linesOf } from "#lib/threads/lines.ts";
@@ -47,8 +48,8 @@ export interface Draft {
 }
 
 /**
- * A thread's title, its project, its agent's name, or its id once no file has it, its lines, whether it has
- * read text from outside goodbots, whether its last message got no answer for want of a model, whether a turn is
+ * A thread's title, its project, its agent's name, or its id once no file has it, its lines, the text from outside
+ * goodbots it has read, whether its last message got no answer for want of a model, whether a turn is
  * unfinished, which you can stop, and the revision it was read at. A page reads it again once `followInstall` shows a
  * later revision.
  */
@@ -95,7 +96,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
         agentId: current.thread.agentId,
         agentIsGone: agent.isGone,
         lines: isWithoutModel ? endingWithoutModel(lines, agent.name) : lines,
-        readOutside: current.readOutside,
+        outside: current.origins && threadOutside(agent.name, current.origins),
         needsModel: isWithoutModel,
         working: Array.some(current.turns, ({ status }) =>
           Array.contains(unfinishedStatuses, status),

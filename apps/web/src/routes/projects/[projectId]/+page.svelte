@@ -5,12 +5,14 @@
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
   import { listMemories } from "#lib/memory/memory.remote.ts";
   import ProjectMemories from "#lib/memory/ProjectMemories.svelte";
+  import CorrectButton from "#lib/outside/CorrectButton.svelte";
+  import OutsideBadge from "#lib/outside/OutsideBadge.svelte";
   import Dock from "#lib/page/Dock.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import ProjectThreads from "#lib/projects/ProjectThreads.svelte";
-  import { getProject } from "#lib/projects/projects.remote.ts";
+  import { checkStatus, getProject } from "#lib/projects/projects.remote.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
 
@@ -35,6 +37,20 @@
         >
       </p>
       <Headline bind:ref={headline}><AgentText text={project.status} /></Headline>
+      {#if project.outside}
+        <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span role="status" class="empty:hidden">{project.isChecked ? "Checked by you" : ""}</span
+          >
+          {#if !project.isChecked}<OutsideBadge outside={project.outside} />{/if}
+          <CorrectButton
+            text={project.status}
+            isChecked={project.isChecked}
+            onpress={async (isCorrect) => {
+              await checkStatus({ projectId: project.id, status: project.storedStatus, isCorrect });
+            }}
+          />
+        </div>
+      {/if}
     </hgroup>
 
     <Dock><NewThreadBox projectId={project.id} /></Dock>

@@ -39,7 +39,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
     It opens on its tools, ten at first, and then what you can do about it. It keeps its place whatever happens to it, and the headline counts: "2 connections need you".
 17. **Weight and colour before size.** Two weights, two text colours, and at most three sizes besides the title.
 18. **Three voices.** Geist is the interface. Newsreader is the headline and what an agent or a person wrote. Geist Mono is files, commands and exact calls, never a label.
-19. **Colour is a signal.** Blue waits on you, green is working or done, red failed or destroys. Everything else is neutral, and a word or icon always says it too.
+19. **Colour is a signal.** Blue waits on you, green is working or done, red failed or destroys, amber may have outside text behind it (`OutsideBadge` says where from and why it matters). Everything else is neutral, and a word or icon always says it too.
 
 ## Fast and reachable
 
@@ -58,6 +58,7 @@ Sentence case and the vision's nouns. A button names its result, and the result 
 | Don't send, Don't run  | declining an approval: the action's own verb         |
 | Keep going, Stop here  | answering the 10th change with one tool in a turn    |
 | Undo                   | taking back an inside change                         |
+| It’s correct           | your word that a memory or a status is true          |
 | Forget, Delete forever | hiding a memory, wiping it                           |
 
 ## Before a screen is done
