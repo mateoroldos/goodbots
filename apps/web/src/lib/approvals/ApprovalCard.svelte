@@ -8,6 +8,7 @@
   import ParamValue from "#lib/tools/ParamValue.svelte";
   import type { Standing } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
+  import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
 
   interface Props {
     approval: WaitingApproval;
@@ -42,6 +43,11 @@
   class={["grid grid-cols-1 text-sm", inThread ? "gap-3 max-md:text-[0.9375rem]" : "gap-4"]}
 >
   <div class="grid gap-1">
+    {#if inThread}
+      <p class="flex items-center gap-2 text-xs font-medium text-brand">
+        <span aria-hidden="true" class="size-1.5 rounded-full bg-current"></span>Waiting on you
+      </p>
+    {/if}
     <h2
       id={titleId}
       {...titleProps}
@@ -94,18 +100,35 @@
     </div>
   {/if}
 
-  {#if approval.why}
-    <p class="text-sm wrap-anywhere text-muted-foreground">
-      <AgentText text={approval.why} />{#if approval.memories}
-        <!-- eslint-disable svelte/no-navigation-without-resolve -- `memoryPage` is resolved -->
-        <a
-          href={memoryPage}
-          class="ml-1 rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          >{approval.memories.id === undefined ? "See the memories" : "See the memory"}</a
-        >
-        <!-- eslint-enable svelte/no-navigation-without-resolve -->
-      {/if}
-    </p>
+  {#if approval.why && approval.isAfterOutside}
+    <!-- Amber, as what outside text may be behind is everywhere. In its thread's box it reaches the borders. -->
+    <div
+      class={[
+        "flex gap-2.5 bg-outside py-3 text-outside-foreground",
+        inThread ? "-mx-4 px-4 max-md:-mx-4.5 max-md:px-4.5" : "rounded-lg px-3.5",
+      ]}
+    >
+      <GlobeIcon aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
+      <div class="grid min-w-0 justify-items-start gap-1">
+        <p class="wrap-anywhere"><AgentText text={approval.why} /></p>
+        {#if approval.memories}
+          {#if approval.memories.says !== undefined}
+            <p class="font-serif text-base leading-snug wrap-anywhere text-foreground">
+              “<AgentText text={approval.memories.says} />”
+            </p>
+          {/if}
+          <!-- eslint-disable svelte/no-navigation-without-resolve -- `memoryPage` is resolved -->
+          <a
+            href={memoryPage}
+            class="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-2"
+            >{approval.memories.id === undefined ? "See the memories" : "See the memory"}</a
+          >
+          <!-- eslint-enable svelte/no-navigation-without-resolve -->
+        {/if}
+      </div>
+    </div>
+  {:else if approval.why}
+    <p class="text-sm wrap-anywhere text-muted-foreground"><AgentText text={approval.why} /></p>
   {:else if !approval.reason && !inThread}
     <p class="wrap-anywhere text-muted-foreground">
       <AgentText text={approval.who} /> didn't say why.

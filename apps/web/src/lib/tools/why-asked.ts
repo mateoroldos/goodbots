@@ -13,9 +13,15 @@ const lineIn = (file: string, { key, rule }: { readonly key: string; readonly ru
 const until = (rule: Rule) =>
   rule === "ask-after-outside" ? ", and this thread had read no outside text" : "";
 
-/** What a line that asks after outside text adds: it asks only then. */
-const after = (rule: Rule, held: string | undefined) =>
-  rule === "ask-after-outside" && held !== undefined ? `, and this thread ${held}` : "";
+/** Why a line of a file made a call ask. One that asks after outside text says what this thread holds of it. */
+const lineAsks = (
+  file: string,
+  line: { readonly key: string; readonly rule: Rule },
+  held: string | undefined,
+) =>
+  line.rule === "ask-after-outside" && held !== undefined
+    ? `Your rule for ${line.key} asks after outside text, and this thread ${held}.`
+    : `Asks because ${lineIn(file, line)}.`;
 
 /** Why a link a page gave is one to look at. */
 const tells = "Following it can tell that site what the agent read.";
@@ -24,10 +30,8 @@ const tells = "Following it can tell that site what the agent read.";
 const reasonOf = (ruledBy: RuledBy, held: string | undefined) =>
   RuledBy.match(ruledBy, {
     Default: () => "Asks by default.",
-    AgentFile: (line) =>
-      `Asks because ${lineIn("the agent's file", line)}${after(line.rule, held)}.`,
-    InstallFile: (line) =>
-      `Asks because ${lineIn("goodbots.yaml", line)}${after(line.rule, held)}.`,
+    AgentFile: (line) => lineAsks("the agent's file", line, held),
+    InstallFile: (line) => lineAsks("goodbots.yaml", line, held),
     InstallUnreadable: () => "Asks because goodbots.yaml's rules can't be read.",
     ManyCalls: ({ count }) =>
       `Asks because this is the ${count}th time in this turn that the agent uses this tool. It asks at every 10th. If you stop here, this call doesn't run and the agent stops.`,

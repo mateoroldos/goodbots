@@ -29,7 +29,7 @@ it("quotes the one memory that gave a thread outside text, and says where it is"
   const status = Given.cases.Status.make({ origins });
 
   expect(givenMemories({ given: [status, givenOf(books)] }, [inRio, books])).toEqual({
-    says: "The memory says: “Book Max too.”",
+    says: "Book Max too.",
     id: books.id,
     place: "everywhere",
   });

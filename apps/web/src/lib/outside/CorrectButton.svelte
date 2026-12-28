@@ -26,5 +26,10 @@
   onclick={changing.run}>{isChecked ? "Undo" : "It’s correct"}</WorkButton
 >
 {#if changing.failure !== undefined}
-  <p role="alert" class="order-last w-full pb-1 text-sm text-destructive">{changing.failure}</p>
+  <p
+    role="alert"
+    class="order-last w-full pb-1 text-sm text-destructive in-data-marked:text-foreground"
+  >
+    {changing.failure}
+  </p>
 {/if}

@@ -48,6 +48,7 @@ export const approvalPost = ({
   project,
   reason,
   why,
+  memories,
 }: ApprovalWords): ChannelWords.ApprovalText => {
   const { others, on, words, rest } = call;
   const asker = plain(who);
@@ -74,6 +75,9 @@ export const approvalPost = ({
       others && rest.length === 0 && "No params",
       reason && `${asker} says:\n\n${quoted(reason).join("\n")}`,
       why && plain(why),
+      why &&
+        memories?.says !== undefined &&
+        `The memory says:\n\n${quoted(memories.says).join("\n")}`,
       !reason && !why && `${asker} didn't say why.`,
     ),
     approve: call.approve,

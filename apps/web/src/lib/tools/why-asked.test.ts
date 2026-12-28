@@ -40,7 +40,7 @@ it.each([
 it.each([
   {
     ruledBy: AgentFile.make({ key: "Remember", rule: "ask-after-outside" }),
-    said: "Asks because the agent's file says Remember: ask-after-outside, and this thread has read text from a web search.",
+    said: "Your rule for Remember asks after outside text, and this thread has read text from a web search.",
   },
   {
     ruledBy: NewSite.make({ site: "news.example", foundOn: "docs.example" }),
@@ -86,10 +86,10 @@ it.each<{ given: AllGiven; said: string }>([
     const afterOutside = AgentFile.make({ key: "Book", rule: "ask-after-outside" });
 
     expect(whyAsked({ ruledBy: afterOutside, given })).toBe(
-      `Asks because the agent's file says Book: ask-after-outside, and this thread was given ${said}.`,
+      `Your rule for Book asks after outside text, and this thread was given ${said}.`,
     );
     expect(whyAsked({ ruledBy: afterOutside, read, given })).toBe(
-      `Asks because the agent's file says Book: ask-after-outside, and this thread has read text from a web search, and was given ${said}.`,
+      `Your rule for Book asks after outside text, and this thread has read text from a web search, and was given ${said}.`,
     );
     expect(whyAsked({ ruledBy: InstallFile.make({ key: "Book", rule: "ask" }), given })).toBe(
       `Asks because goodbots.yaml says Book: ask. This thread was given ${said}, which may be what asked for this.`,
