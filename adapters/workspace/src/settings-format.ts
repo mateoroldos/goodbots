@@ -4,7 +4,14 @@ import { Schema } from "effect";
 export const version = 1;
 
 /** The settings a file can have. */
-const Name = Schema.Literals(["version", "model", "titleModel", "rules", "connections"]);
+const Name = Schema.Literals([
+  "version",
+  "model",
+  "titleModel",
+  "timezone",
+  "rules",
+  "connections",
+]);
 
 export type Name = typeof Name.Type;
 
