@@ -8,6 +8,7 @@ import type { Activity } from "@goodbots/domain/activity";
 import { Action } from "@goodbots/domain/activity";
 import type { ApprovalId } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
+import type { Project, ProjectId } from "@goodbots/domain/project";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Number, Option, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
@@ -38,11 +39,14 @@ export interface ActivityLine {
   readonly at: string;
 }
 
-/** The title of the project or thread with this id, or a stand-in once it is gone. */
-const titleOf = (all: ReadonlyArray<{ id: string; title: string }>, id: string) =>
+/** What stands for the title of a project or thread once it is gone. */
+const gone = "one that's gone";
+
+/** The title of the project with this id, or a stand-in once it is gone. */
+const titleOf = (projects: ReadonlyArray<Project>, id: ProjectId) =>
   Option.match(
-    Array.findFirst(all, (item) => item.id === id),
-    { onNone: () => "one that's gone", onSome: ({ title }) => title },
+    Array.findFirst(projects, (project) => project.id === id),
+    { onNone: () => gone, onSome: ({ title }) => title },
   );
 
 /**
@@ -61,19 +65,32 @@ export const activity = query(
       Effect.gen(function* () {
         const log = yield* ActivityLog.Service;
         const approvals = yield* Approvals.Service;
+        const threads = yield* Threads.Service;
 
-        const [entries, agents, projects, threads] = yield* Effect.all([
+        const [entries, agents, projects] = yield* Effect.all([
           log.latest(count + 1, unasked ? "ChangeStartedUnasked" : undefined),
           Agents.Service.use((agents) => agents.list),
           Projects.Service.use((projects) => projects.list),
-          Threads.Service.use((threads) => threads.list),
         ]);
 
-        const threadOf = (id: ThreadId) => ({ id, title: readable(titleOf(threads, id)) });
+        const threadTitle = (id: ThreadId) =>
+          threads.get(id).pipe(
+            Effect.map(({ title }) => title),
+            Effect.orElseSucceed(() => gone),
+          );
+
+        const threadOf = (id: ThreadId) =>
+          Effect.map(threadTitle(id), (title) => ({ id, title: readable(title) }));
 
         const callOf = (approvalId: ApprovalId) =>
           approvals.get(approvalId).pipe(
-            Effect.map((approval) => ({
+            Effect.bindTo("approval"),
+            Effect.bind("thread", ({ approval: { requester } }) =>
+              Requester.guards.Agent(requester)
+                ? threadOf(requester.threadId)
+                : Effect.succeed(undefined),
+            ),
+            Effect.map(({ approval, thread }) => ({
               call: callLine(
                 { ...approval, isOutside: Requester.guards.Outside(approval.requester) },
                 {
@@ -84,9 +101,7 @@ export const activity = query(
               why: whyAsked(approval),
               needsYou: approval.status === "pending",
               isStop: Threads.isStop(approval),
-              thread: Requester.guards.Agent(approval.requester)
-                ? threadOf(approval.requester.threadId)
-                : undefined,
+              thread,
             })),
             Effect.orElseSucceed(() => ({
               call: undefined,
@@ -123,17 +138,17 @@ export const activity = query(
                   thread,
                 })),
               ThreadStarted: ({ threadId }) =>
-                Effect.succeed({ did: `started ${titleOf(threads, threadId)}` }),
+                Effect.map(threadTitle(threadId), (title) => ({ did: `started ${title}` })),
               ChangeStartedUnasked: ({ threadId, call, by }) =>
-                Effect.succeed({
+                Effect.map(threadOf(threadId), (thread) => ({
                   did: "went ahead without asking",
                   call: callLine(
                     { call, isOutside: false },
                     { project: undefined, memory: undefined },
                   ),
                   why: whyUnasked(by),
-                  thread: threadOf(threadId),
-                }),
+                  thread,
+                })),
               ThreadNamed: ({ title }) => Effect.succeed({ did: `named a thread "${title}"` }),
               AgentRestored: ({ agentId, restored }) =>
                 Effect.succeed({
