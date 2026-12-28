@@ -1,6 +1,6 @@
 import { Author, contextOf, textOf } from "@goodbots/domain/message";
 import type { Message } from "@goodbots/domain/message";
-import { Array, Option, Result } from "effect";
+import { Array, DateTime, Option, Result } from "effect";
 import { Prompt } from "effect/ai";
 import { ProjectContext } from "./project-context.ts";
 import { Summary } from "./summary.ts";
@@ -24,10 +24,23 @@ const told = (entry: Message, ...before: ReadonlyArray<string>) =>
     "\n\n",
   );
 
+/** When you sent a message, by your clocks. It is the same in every prompt, so it costs the provider's cache nothing. */
+const sentAt = ({ createdAt }: Message, zone: DateTime.TimeZone) =>
+  `[Sent ${DateTime.format(DateTime.setZone(createdAt, zone), {
+    locale: "en-GB",
+    dateStyle: "full",
+    timeStyle: "short",
+  })}, ${DateTime.zoneToString(zone)} time]`;
+
 /** A message as the model reads it. Each step of the agent's goes back as the model wrote it, its tool results after it. */
-const messagesOf = (entry: Message): ReadonlyArray<Prompt.MessageEncoded> =>
+const messagesOf = (
+  entry: Message,
+  zone: DateTime.TimeZone,
+): ReadonlyArray<Prompt.MessageEncoded> =>
   Author.match(entry.author, {
-    You: (): ReadonlyArray<Prompt.MessageEncoded> => [{ role: "user", content: told(entry) }],
+    You: (): ReadonlyArray<Prompt.MessageEncoded> => [
+      { role: "user", content: told(entry, sentAt(entry, zone)) },
+    ],
     Schedule: (): ReadonlyArray<Prompt.MessageEncoded> => [
       { role: "user", content: told(entry, scheduled) },
     ],
@@ -66,15 +79,20 @@ const messagesOf = (entry: Message): ReadonlyArray<Prompt.MessageEncoded> =>
 
 /**
  * The prompt for a turn's next step: the agent's instructions, then the thread. With a summary, the latest one
- * stands in for every message before the one it keeps from, and carries the latest context they came with.
+ * stands in for every message before the one it keeps from, and carries the latest context they came with and when
+ * you sent the last of them. `zone` is yours.
  */
-const promptOf = (instructions: string, history: ReadonlyArray<Message>) => {
+const promptOf = (
+  instructions: string,
+  history: ReadonlyArray<Message>,
+  zone: DateTime.TimeZone,
+) => {
   const { previous, rest } = Summary.unsummarised(history);
   const kept = Array.head(rest);
 
-  const context = ProjectContext.latest(
-    Array.takeWhile(history, ({ id }) => Option.isNone(kept) || id !== kept.value.id),
-  );
+  const before = Array.takeWhile(history, ({ id }) => Option.isNone(kept) || id !== kept.value.id);
+  const context = ProjectContext.latest(before);
+  const lastOfYours = Array.findLast(before, ({ author }) => Author.guards.You(author));
 
   return Prompt.make([
     { role: "system", content: instructions },
@@ -87,13 +105,14 @@ const promptOf = (instructions: string, history: ReadonlyArray<Message>) => {
             [
               `${Summary.lead}\n\n${text}`,
               ...Array.map(Option.toArray(context), ProjectContext.block),
+              ...Array.map(Option.toArray(lastOfYours), (message) => sentAt(message, zone)),
             ],
             "\n\n",
           ),
         },
       ],
     }),
-    ...Array.flatMap(rest, messagesOf),
+    ...Array.flatMap(rest, (entry) => messagesOf(entry, zone)),
   ]);
 };
 
@@ -105,8 +124,13 @@ const lastStep =
   "This is the last step this turn allows. Answer now without calling tools: say what you did, and what is left to do.";
 
 /** The prompt for a turn's step: `promptOf`, and on the turn's last step the ask to answer without tools. */
-export const of = (instructions: string, history: ReadonlyArray<Message>, last: boolean) => {
-  const prompt = promptOf(instructions, history);
+export const of = (
+  instructions: string,
+  history: ReadonlyArray<Message>,
+  zone: DateTime.TimeZone,
+  last: boolean,
+) => {
+  const prompt = promptOf(instructions, history, zone);
 
   return last ? Prompt.concat(prompt, Prompt.make(lastStep)) : prompt;
 };

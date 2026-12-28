@@ -284,11 +284,14 @@ const textIn = (parts: ReadonlyArray<Prompt.Part>) =>
     "",
   );
 
-/** Each prompt message's role and text, the system prompt's left out. */
+/** When a message was sent, as the prompt says it: before its text, or after a summary. */
+const sent = /\[Sent [^\]]*\]\n\n|\n\n\[Sent [^\]]*\]$/g;
+
+/** Each prompt message's role and text, the system prompt's and when each was sent left out. */
 const said = (prompt: Prompt.Prompt | undefined) =>
   Array.map(prompt?.content ?? [], (message) => [
     message.role,
-    message.role === "system" ? "" : textIn(message.content),
+    message.role === "system" ? "" : textIn(message.content).replaceAll(sent, ""),
   ]);
 
 const lead = "The earlier part of this thread, summarised to save room:\n\n";
@@ -333,20 +336,13 @@ it.effect(
 
       const [, , third] = yield* (yield* ScriptedModel.Service).prompts;
 
-      assert.isDefined(third);
-      assert.deepStrictEqual(
-        Array.map(third.content, (message) => [
-          message.role,
-          message.role === "system" ? "" : textIn(message.content),
-        ]),
-        [
-          ["system", ""],
-          ["user", "The earlier part of this thread, summarised to save room:\n\nSofi is booked."],
-          ["user", "And Juli?"],
-          ["assistant", "Not yet."],
-          ["user", "Thanks."],
-        ],
-      );
+      assert.deepStrictEqual(said(third), [
+        ["system", ""],
+        ["user", `${lead}Sofi is booked.`],
+        ["user", "And Juli?"],
+        ["assistant", "Not yet."],
+        ["user", "Thanks."],
+      ]);
       assert.strictEqual((yield* threads.history(thread.id)).length, 8);
     }).pipe(
       Effect.provide(

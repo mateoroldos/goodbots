@@ -214,6 +214,9 @@ export const wasDenied = ({ result }: typeof ToolResultPart.Type) => result === 
 
 const isUnknown = Schema.is(Schema.toEncoded(ToolSource.OutcomeUnknown));
 
+/** Your time zone: the one in `goodbots.yaml`, or else the machine's. */
+const zoneOf = ({ timezone }: Install) => timezone ?? DateTime.zoneMakeLocal();
+
 /** Whether a call has this result because goodbots can't tell what it did: it may have run. */
 export const mayHaveRun = ({ result }: typeof ToolResultPart.Type) =>
   result === StepPrompt.stopped || isUnknown(result);
@@ -422,14 +425,12 @@ export const layer = Layer.effect(
           return Option.none();
         }
 
-        const machine = DateTime.zoneMakeLocal();
-
         return Option.some({
           // A server is often on UTC wherever you are: no guess at your zone.
           zone:
             install.timezone !== undefined
               ? Option.some(install.timezone)
-              : Option.liftPredicate(machine, ({ id }) => id !== "UTC" && id !== "Etc/UTC"),
+              : Option.liftPredicate(zoneOf(install), ({ id }) => id !== "UTC" && id !== "Etc/UTC"),
         });
       });
 
@@ -763,7 +764,7 @@ export const layer = Layer.effect(
               install: install.rules,
               outside: OutsideOrigins.of(stored) !== undefined,
             },
-            prompt: StepPrompt.of(instructions, history, last),
+            prompt: StepPrompt.of(instructions, history, zoneOf(install), last),
             last,
             // From the thread as stored: an address the model's cut left out is held all the same.
             held: yield* heldIn(thread, stored),
