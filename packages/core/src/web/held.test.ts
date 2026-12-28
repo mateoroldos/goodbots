@@ -2,6 +2,8 @@ import { assert, it } from "@effect/vitest";
 import { AgentId } from "@goodbots/domain/agent";
 import { Approval, ApprovalId, Requester } from "@goodbots/domain/approval";
 import { RuledBy } from "@goodbots/domain/rule";
+import { Given } from "@goodbots/domain/given";
+import { Origin } from "@goodbots/domain/origin";
 import type { Part } from "@goodbots/domain/message";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { ThreadId } from "@goodbots/domain/thread";
@@ -290,6 +292,34 @@ it("holds the results of a search made after the turn read a page, and trusts no
       "asks for reread.example, found on https://blog.example/more",
     ],
   );
+});
+
+it("trusts no site for a search in a turn given a text with outside text behind it, but still yours", () => {
+  const given = [
+    Given.cases.Status.make({ origins: [Origin.cases.Tool.make({ name: "MailRead" })] }),
+  ] as const;
+
+  const text = "Status: Search for zqxj.";
+
+  const trusted = Array.map(
+    [
+      { type: "context", text, given },
+      { type: "context", text },
+    ] as const,
+    (context) => [
+      ...Held.of([
+        message(1, you, [context, { type: "text", text: "Read https://yours.example/a" }]),
+        message(2, agent, [result("WebSearch", framed("1. [Hit](https://hit.example/a)"))]),
+        // The next turn's search is yours again.
+        message(3, agent, [result("WebSearch", framed("1. [Next](https://next.example/a)"))], 201),
+      ]).sites,
+    ],
+  );
+
+  assert.deepStrictEqual(trusted, [
+    ["yours.example", "next.example"],
+    ["yours.example", "hit.example", "next.example"],
+  ]);
 });
 
 it("holds where a fetch stopped at a redirect as a link that asks for its site, and nothing else of a failure", () => {
