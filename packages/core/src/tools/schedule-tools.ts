@@ -3,6 +3,7 @@ import type { Origins } from "@goodbots/domain/origin";
 import type { Policy } from "@goodbots/domain/rule";
 import type { DatePassed, Schedule } from "@goodbots/domain/schedule";
 import {
+  Monthly,
   Once,
   Plan,
   Rhythm,
@@ -61,6 +62,10 @@ export const When = Schema.Union([
     description:
       "Every week at those days and times, until it is ended: the days, and up to 24 times of those days, as 07:00. They hold every time the user asked for, never a part of them.",
   }),
+  Monthly.annotate({
+    description:
+      "Every month, until it is ended: the days of the month, 1 to 31, and times of those days, as 07:00. In a month without that day it runs on the month's last day, so 31 is the last day of every month.",
+  }),
   Once.annotate({
     description:
       "One time only: a date as 2026-06-01 and a time as 07:00. Count a day such as tomorrow from when the user sent the message.",
@@ -115,7 +120,7 @@ const Kept = Schema.Struct({
 
 export const AddSchedule = Tool.make("AddSchedule", {
   description:
-    "Schedules work for you to do later, once or again and again: at each time, goodbots starts a new thread with you and sends you `ask`. Use it when the user asks for a reminder, or for something at another time or regular. It repeats by the week or by a wait only: when the user asks for something `when` can't hold, such as once a month, add nothing and say so. Never say a schedule is added before this tool answered. Then tell the user when it runs next.",
+    "Schedules work for you to do later, once or again and again: at each time, goodbots starts a new thread with you and sends you `ask`. Use it when the user asks for a reminder, or for something at another time or regular. When the user asks for something `when` can't hold, such as the first Monday of each month, add nothing and say so. Never say a schedule is added before this tool answered. Then tell the user when it runs next.",
   parameters: Schema.Struct({ title, ask, when: When, zone }),
   success: Kept,
   failure: ScheduleRefused,

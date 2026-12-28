@@ -32,9 +32,9 @@ A new thread is named by its agent's model, from your first message: one more sm
 
 ## Schedules
 
-Ask an agent for work to do later: once, such as "tomorrow at 9, remind me to call the hotel" or "in 20 minutes, check the oven", or again and again, such as "every weekday at 7, check my trip" or "every 2 hours, check my mail". Each run is a thread of its own, and the Schedules page shows what came back.
+Ask an agent for work to do later: once, such as "tomorrow at 9, remind me to call the hotel" or "in 20 minutes, check the oven", or again and again, such as "every weekday at 7, check my trip", "every 2 hours, check my mail" or "on the first of each month, remind me to pay rent". Each run is a thread of its own, and the Schedules page shows what came back.
 
-goodbots has to be running: a time that passes while it is off runs late if it is nearer than the next one, and shows as missed if not. A schedule for one date always runs, late if it must, and ends by itself. One that runs every few minutes or hours, 5 minutes at the shortest, just goes on from when goodbots is back; its page says how many runs a day it makes, as each one costs. Times are in your machine's zone. On a server set to UTC, write yours as `timezone: Europe/Madrid` in `goodbots.yaml`.
+goodbots has to be running: a time that passes while it is off runs late if it is nearer than the next one, and shows as missed if not. A schedule for one date always runs, late if it must, and ends by itself. One that runs every few minutes or hours, 5 minutes at the shortest, just goes on from when goodbots is back; its page says how many runs a day it makes, as each one costs. A monthly one runs on the last day of a month without its day, such as the 31st in April. Times are in your machine's zone. On a server set to UTC, write yours as `timezone: Europe/Madrid` in `goodbots.yaml`.
 
 ## Tools from a service
 

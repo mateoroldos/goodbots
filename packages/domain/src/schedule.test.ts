@@ -5,6 +5,7 @@ import type { Rhythm } from "./schedule.ts";
 import {
   Became,
   LocalDate,
+  Monthly,
   Once,
   Schedule,
   ScheduleId,
@@ -74,6 +75,30 @@ it("keeps to the days and times of its zone's clocks, whatever they do", () => {
     "2026-10-25T00:30:00.000Z",
     "2026-10-26T01:30:00.000Z",
   ]);
+});
+
+it("runs on the last day of a month without its day, once if several of its days fall there", () => {
+  const ends = Monthly.make({ monthDays: [30, 31, 1], times: ["09:00"] });
+
+  assert.deepStrictEqual(dates(ends, "Europe/Madrid", "2027-01-31T07:00:00Z", 6), [
+    "2027-01-31T08:00:00.000Z",
+    "2027-02-01T08:00:00.000Z",
+    "2027-02-28T08:00:00.000Z",
+    "2027-03-01T08:00:00.000Z",
+    "2027-03-30T07:00:00.000Z",
+    "2027-03-31T07:00:00.000Z",
+  ]);
+
+  // In Madrid it is 1 January already.
+  assert.deepStrictEqual(
+    dates(
+      Monthly.make({ monthDays: [1], times: ["00:15"] }),
+      "Europe/Madrid",
+      "2026-12-31T23:10:00Z",
+      2,
+    ),
+    ["2026-12-31T23:15:00.000Z", "2027-01-31T23:15:00.000Z"],
+  );
 });
 
 /** What `passed` gives, as text. */
@@ -212,8 +237,13 @@ const start = DateTime.toEpochMillis(utc("2026-01-01T00:00:00Z"));
 const at = (minutes: number) => DateTime.toUtc(DateTime.makeUnsafe(start + minutes * minute));
 
 it.prop(
-  "whatever the rhythm and the gap, the next date is later than now, and one run at most starts, on a date that came",
-  [Weekly, Zone, Minutes, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60_000 }))],
+  "whatever the days, the times and the gap, the next date is later than now, and one run at most starts, on a date that came",
+  [
+    Schema.Union([Weekly, Monthly]),
+    Zone,
+    Minutes,
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60_000 })),
+  ],
   ([when, zone, from, gap]) => {
     const dueAt = Option.getOrThrow(nextDate({ when, zone: inZone(zone) }, at(from)));
     const now = DateTime.toUtc(DateTime.makeUnsafe(DateTime.toEpochMillis(dueAt) + gap * minute));
