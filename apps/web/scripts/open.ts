@@ -1,6 +1,6 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { DeviceLinks } from "@goodbots/core/device-links";
-import { Console, Effect, FileSystem, Layer, Path, Redacted } from "effect";
+import { Console, Effect, FileSystem, Layer, Option, Path, Redacted } from "effect";
 import { Digest } from "effect/crypto";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { encode, renderUnicodeCompact } from "uqr";
@@ -40,16 +40,16 @@ const opener = () => {
   return DISPLAY || WAYLAND_DISPLAY ? "xdg-open" : undefined;
 };
 
-/** Whether a goodbots answers at `origin`. */
+/** Whether a goodbots answers at `origin`. Where something listens, it waits for the answer, however late. */
 const answers = (origin: string) =>
-  Effect.promise(() => {
+  Effect.promise((signal) => {
     // A proxy set in the environment can't reach this machine.
     for (const name of ["NO_PROXY", "no_proxy"]) {
       process.env[name] = `${process.env[name] ?? ""},127.0.0.1,localhost,[::1]`;
     }
 
     return fetch(`${origin}/api/health`, {
-      signal: AbortSignal.timeout(2000),
+      signal,
       // Nothing secret is sent. Whether to trust a certificate made at home is for your browser to say, as you open the link.
       tls: { rejectUnauthorized: false },
     }).then(
@@ -67,7 +67,7 @@ const open = Effect.gen(function* () {
   const origin = yield* SignInFolder.address.pipe(
     Effect.catchReason("PlatformError", "NotFound", () =>
       Effect.fail(
-        `No goodbots has run on ${path.dirname(folder)} yet. Start it, then run this again. If it runs with GOODBOTS_DATABASE set, set it here too.`,
+        `No goodbots has run on ${path.dirname(folder)} yet. Start it, wait until it answers, then run this again. If it runs with GOODBOTS_DATABASE set, set it here too.`,
       ),
     ),
     Effect.catchTag("PlatformError", ({ reason }) =>
@@ -75,12 +75,26 @@ const open = Effect.gen(function* () {
     ),
   );
 
-  const isUp = yield* answers(origin);
+  const isHere = isThisMachine(new URL(origin).hostname);
+
+  const saysItStarts = Console.error(
+    `goodbots is starting at ${origin}. Waiting for it to answer.`,
+  ).pipe(Effect.delay("2 seconds"), Effect.andThen(Effect.never));
+
+  // `bun run dev` takes a connection long before its first answer, as it compiles for it.
+  const answer = yield* answers(origin).pipe(
+    Effect.raceFirst(isHere ? saysItStarts : Effect.never),
+    Effect.timeoutOption(isHere ? "2 minutes" : "2 seconds"),
+  );
+
+  const isUp = Option.getOrElse(answer, () => false);
 
   // Any other address may answer your browser and not this machine.
-  if (!isUp && isThisMachine(new URL(origin).hostname)) {
+  if (!isUp && isHere) {
     return yield* Effect.fail(
-      `goodbots isn't running at ${origin}. Start it, then run this again.`,
+      Option.isSome(answer)
+        ? `goodbots isn't running at ${origin}. Start it, then run this again.`
+        : `goodbots didn't answer at ${origin} in 2 minutes. Look at what it says where you started it.`,
     );
   }
 
