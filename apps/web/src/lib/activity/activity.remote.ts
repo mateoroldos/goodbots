@@ -9,6 +9,7 @@ import { Action } from "@goodbots/domain/activity";
 import type { ApprovalId } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
 import type { Project, ProjectId } from "@goodbots/domain/project";
+import type { ScheduleChange } from "@goodbots/domain/schedule";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Number, Option, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
@@ -38,6 +39,16 @@ export interface ActivityLine {
   readonly project: string | undefined;
   readonly at: string;
 }
+
+const scheduleWords: Record<ScheduleChange, string> = {
+  added: "added",
+  changed: "changed",
+  undone: "undid a change to",
+  paused: "paused",
+  resumed: "resumed",
+  ended: "ended",
+  broughtBack: "brought back",
+};
 
 /** What stands for the title of a project or thread once it is gone. */
 const gone = "one that's gone";
@@ -187,6 +198,8 @@ export const activity = query(
               MemoryUnchecked: () =>
                 Effect.succeed({ did: "took back “It’s correct” for a memory" }),
               MemoryDeleted: () => Effect.succeed({ did: "deleted a memory for good" }),
+              ScheduleChanged: ({ change, title }) =>
+                Effect.succeed({ did: `${scheduleWords[change]} the schedule ${title}` }),
             });
 
             // A project's own entry names it already.

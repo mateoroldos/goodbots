@@ -17,6 +17,8 @@ import type { Project } from "./project.ts";
 import { ProjectId } from "./project.ts";
 import { KeyedProvider } from "./provider.ts";
 import { RuledBy } from "./rule.ts";
+import type { Schedule } from "./schedule.ts";
+import { ScheduleChange, ScheduleId } from "./schedule.ts";
 import { ModelName } from "./settings.ts";
 import { Text } from "./text.ts";
 import type { Thread } from "./thread.ts";
@@ -98,6 +100,8 @@ export const Action = Schema.TaggedUnion({
   MemoryUnchecked: { memoryId: MemoryId },
   /** A memory deleted with every state it was in. */
   MemoryDeleted: { memoryId: MemoryId },
+  /** A schedule, under the title it has after the change. Its runs are threads, which say so themselves. */
+  ScheduleChanged: { scheduleId: ScheduleId, change: ScheduleChange, title: Text },
 });
 
 export type Action = typeof Action.Type;
@@ -353,3 +357,22 @@ export const memoryUnchecked = memoryChanged("MemoryUnchecked");
 
 /** The entry for a memory deleted with all its versions. */
 export const memoryDeleted = memoryChanged("MemoryDeleted");
+
+/** The entry for a schedule after `change`, in its project when it has one, written at `at`. */
+export const scheduleChanged = (
+  schedule: Schedule,
+  change: ScheduleChange,
+  at: DateTime.Utc,
+  by: Attribution,
+) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.ScheduleChanged.make({
+      scheduleId: schedule.id,
+      change,
+      title: schedule.title,
+    }),
+    ...Struct.pick(schedule, ["projectId"]),
+    createdAt: at,
+  });
