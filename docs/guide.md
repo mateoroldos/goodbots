@@ -30,6 +30,12 @@ The Model page adds, replaces and removes keys. It keeps a key once the provider
 
 A new thread is named by its agent's model, from your first message: one more small request per thread, to the same provider. Set `titleModel:` in `goodbots.yaml` to a cheaper model, or to `off` to keep the first message as the title.
 
+## Schedules
+
+Ask an agent for work that repeats, such as "every weekday at 7, check my trip". Each run is a thread of its own, and the Schedules page shows what came back.
+
+goodbots has to be running: a time that passes while it is off runs late if it is nearer than the next one, and shows as missed if not. Times are in your machine's zone. On a server set to UTC, write yours as `timezone: Europe/Madrid` in `goodbots.yaml`.
+
 ## Tools from a service
 
 Pick a service on the Tools page, or name it under `connections:` in `data/workspace/goodbots.yaml`, such as `notes: { url: https://notes.example/mcp, token: NOTES_TOKEN }`, and [save the token](#environment) as `NOTES_TOKEN`. It has to speak MCP. Your agents have its tools from their next turn. One that signs you in itself needs no token: sign in on the Tools page. Google's want an app of your own: `gmail: { url: https://gmailmcp.googleapis.com/mcp/v1self, client: { id: 123.apps.googleusercontent.com, secret: GOOGLE_CLIENT_SECRET } }`, with the secret saved the same way.
