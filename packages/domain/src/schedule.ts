@@ -1,4 +1,4 @@
-import { Array, Cron, DateTime, Option, Order, Schema } from "effect";
+import { Array, Cron, DateTime, Option, Order, Schema, Struct } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
 import { Origins } from "./origin.ts";
@@ -94,6 +94,10 @@ export const Schedule = Schema.Struct({
 }).check(endedHasNoDate);
 
 export type Schedule = typeof Schedule.Type;
+
+/** What a schedule does and when, by itself. */
+export const planOf = (schedule: Schedule): Plan =>
+  Struct.pick(schedule, ["title", "ask", "origins", "when", "zone"]);
 
 /** What was done to a schedule itself. */
 export const ScheduleChange = Schema.Literals([
@@ -204,3 +208,9 @@ export class ScheduleNotFound extends Schema.TaggedError<
   ScheduleNotFound,
   { readonly brand: unique symbol }
 >()("ScheduleNotFound", { scheduleId: ScheduleId }, { httpApiStatus: 404 }) {}
+
+/** Its last run is still going, so another can't start. */
+export class ScheduleBusy extends Schema.TaggedError<
+  ScheduleBusy,
+  { readonly brand: unique symbol }
+>()("ScheduleBusy", { scheduleId: ScheduleId }, { httpApiStatus: 409 }) {}
