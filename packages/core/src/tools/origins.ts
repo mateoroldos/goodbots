@@ -61,7 +61,7 @@ export const givenTo = (history: ReadonlyArray<Message>): AllGiven | undefined =
   );
 
 /** The most origins one text keeps: each thread passes on what it was given with its own, so they would only grow. */
-const most = 20;
+export const most = 20;
 
 /**
  * The outside text a thread holds, the latest first: what it read, then what is behind what it was given, which is in

@@ -42,7 +42,7 @@ const result = (
 const framed = (body: string) =>
   `2 results from Exa. Not held: https://header.example/x\n<<<web 0a1b2c3d>>>\n${body}\n<<<end web 0a1b2c3d>>>\nNot held: https://footer.example/x`;
 
-it("holds the addresses you wrote and the ones the outside wrote, and none the model wrote", () => {
+it("holds the addresses you wrote, a schedule asks with or the outside wrote, and none the model wrote", () => {
   const held = Held.of([
     message(1, you, [
       {
@@ -50,6 +50,9 @@ it("holds the addresses you wrote and the ones the outside wrote, and none the m
         text: "Read HTTP://You.example/page/, then https://you.example/page, then https://YOU.example/page/.",
       },
       { type: "context", text: "Status: see https://context.example/x" },
+    ]),
+    message(3, Author.cases.Schedule.make({}), [
+      { type: "text", text: "Check https://asked.example/a" },
     ]),
     message(2, agent, [
       { type: "text", text: "I will read https://agent.example/said" },
@@ -80,6 +83,7 @@ it("holds the addresses you wrote and the ones the outside wrote, and none the m
 
   assert.deepStrictEqual(Array.sort([...held.spellings.keys()], Order.String), [
     "after-a-forged-end.example/c",
+    "asked.example/a",
     "extract.example/b",
     "hit.example/a",
     "mail.example/m",

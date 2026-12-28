@@ -10,7 +10,7 @@ import { Search } from "../web/search.ts";
 /** A piece of a step's answer as the model streams it, tool results included. */
 export type Part = Response.StreamPart<Record<string, Tool.Any>> & ReadMark & Ruled;
 
-/** Set on a tool's result when the tool reaches outside goodbots. */
+/** Set on a tool's result when outside text may be in it. */
 interface ReadMark {
   readonly readOutside?: true;
 }
@@ -89,12 +89,13 @@ export interface Answer extends ReadMark {
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Steps") {}
 
-/** The mark for the results of the tool named `name`. */
+/** The mark for what the tool named `name` answered. */
 const markOf = (
   { tools }: { readonly tools: Readonly<Record<string, Tool.Any>> },
   name: string,
+  answered: Pick<Answer, "result">,
 ): ReadMark => {
-  return Option.exists(Record.get(tools, name), ToolRules.reachesOutside)
+  return Option.exists(Record.get(tools, name), (tool) => ToolRules.holdsOutside(tool, answered))
     ? { readOutside: true }
     : {};
 };
@@ -300,7 +301,9 @@ export const streamWith =
           });
         }
 
-        return part.type === "tool-result" ? { ...part, ...markOf(toolkit, part.name) } : part;
+        return part.type === "tool-result"
+          ? { ...part, ...markOf(toolkit, part.name, { result: part.encodedResult }) }
+          : part;
       }),
       Stream.map(distinct()),
       Stream.flattenIterable,
@@ -325,7 +328,7 @@ export const callWith =
       Effect.map(({ isFailure, encodedResult }) => ({
         isFailure,
         result: encodedResult,
-        ...markOf(toolkit, name),
+        ...markOf(toolkit, name, { result: encodedResult }),
       })),
       Effect.catchTag("NoSuchElementError", () => Effect.die("The tool gave no final result")),
     );

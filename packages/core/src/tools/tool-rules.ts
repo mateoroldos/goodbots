@@ -1,8 +1,7 @@
 import type { ToolResultPart } from "@goodbots/domain/message";
 import type { Policy, Ruling, Subject } from "@goodbots/domain/rule";
 import { decide, ruleFor, toolRuleOf } from "@goodbots/domain/rule";
-import type { Schema } from "effect";
-import { Array, Context, Predicate, Record, Result } from "effect";
+import { Array, Context, Predicate, Record, Result, Schema } from "effect";
 import { Tool } from "effect/ai";
 
 interface Annotated {
@@ -22,6 +21,19 @@ export const changesOutside = ({ annotations }: Annotated) =>
 export const ServesOthers = Context.Reference<boolean>("@goodbots/core/ToolRules/ServesOthers", {
   defaultValue: () => false,
 });
+
+/**
+ * Set on a tool that stays inside goodbots but can give back a text with outside text behind it: which of its results
+ * do, as the model reads them.
+ */
+export const RepeatsOutside = Context.Reference<Schema.Top>(
+  "@goodbots/core/ToolRules/RepeatsOutside",
+  { defaultValue: () => Schema.Never },
+);
+
+/** Whether what `tool` answered can hold text anyone wrote. */
+export const holdsOutside = (tool: Annotated, { result }: Pick<ToolResultPart, "result">) =>
+  reachesOutside(tool) || Schema.is(Context.get(tool.annotations, RepeatsOutside))(result);
 
 /** `tool` as a rule sees it. */
 const subjectOf = (tool: Annotated): Subject => ({
