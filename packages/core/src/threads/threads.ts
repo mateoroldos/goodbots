@@ -286,6 +286,12 @@ export const isStop = ({ status, ruledBy }: Approval) =>
 const requesterOf = (thread: Thread, turnId: TurnId) =>
   Requester.cases.Agent.make({ agentId: thread.agentId, threadId: thread.id, turnId });
 
+/** Logs what broke a turn. Runs after the turn's status is stored, so a defect in storing it is logged too. */
+const logBug = (turnId: TurnId) => (cause: Cause.Cause<TurnError>) =>
+  Failures.isBug(cause)
+    ? Effect.logError("A turn broke", cause).pipe(Effect.annotateLogs({ turnId }))
+    : Effect.void;
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -940,7 +946,7 @@ export const layer = Layer.effect(
         const { thread, ...agentRead } = yield* read;
 
         return yield* reply(yield* snapshotOf(thread, turnId, agentRead));
-      }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
+      }).pipe(Effect.onExit(end(turnId)), Effect.tapCause(logBug(turnId)), Effect.scoped);
 
     /**
      * The turn's next steps, from those stored, with the agent's models in turn. When the last one fails too, for a
@@ -1079,7 +1085,7 @@ export const layer = Layer.effect(
         });
 
         return yield* Effect.ensuring(resuming, forget(thread.id));
-      }).pipe(Effect.onExit(end(turnId)), Effect.scoped);
+      }).pipe(Effect.onExit(end(turnId)), Effect.tapCause(logBug(turnId)), Effect.scoped);
 
     /**
      * Interrupts the turn's fiber, if it has one, then cancels the turn if it is still unfinished: a fiber already

@@ -43,6 +43,11 @@ export const of = (cause: Cause.Cause<TurnError>) =>
     }),
   });
 
+/** Whether goodbots itself broke: a defect, or a thread gone mid-turn. */
+export const isBug = (cause: Cause.Cause<TurnError>) =>
+  Cause.hasDies(cause) ||
+  Option.exists(Cause.findErrorOption(cause), ({ _tag }) => _tag === "ThreadNotFound");
+
 /** A tool's own failure, which the next model would meet again. */
 const toolReasons: ReadonlySet<string> = new Set([
   "ToolNotFoundError",

@@ -27,6 +27,7 @@ import { CommitId, Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import {
   Array,
+  Cause,
   Clock,
   DateTime,
   Duration,
@@ -39,6 +40,7 @@ import {
   Option,
   Predicate,
   Ref,
+  References,
   Result,
   Schema,
   Stream,
@@ -4515,6 +4517,61 @@ it.effect.each([
     ),
   ),
 );
+
+const bookSofi = Effect.succeed({ tool: "Book", params: { name: "Sofi" } });
+
+it.effect.each([
+  {
+    case: "answers",
+    replies: [Effect.die("The model broke.")],
+    broken: Effect.gen(function* () {
+      const thread = yield* (yield* Threads.Service).start({
+        agentId: careful.id,
+        title: "Flights",
+      });
+
+      return yield* settled(thread.id, "Book Sofi");
+    }),
+  },
+  {
+    case: "goes on after you decided",
+    replies: [bookSofi, Effect.die("The model broke.")],
+    broken: Effect.gen(function* () {
+      const { thread, turnId } = yield* parked("Book Sofi");
+      const approvals = yield* Approvals.Service;
+      const [sofi] = yield* approvals.pending;
+
+      assert.isDefined(sofi);
+
+      yield* approvals.decide(sofi.id, "denied", Actor.cases.You.make({}));
+
+      return yield* ended(thread.id, turnId);
+    }),
+  },
+])("logs why a turn broke, with its id, when it breaks as it $case", ({ replies, broken }) => {
+  const logged: Array<readonly [unknown, string]> = [];
+
+  const logger = Logger.make(({ cause, fiber }) => {
+    logged.push([fiber.getRef(References.CurrentLogAnnotations)["turnId"], Cause.pretty(cause)]);
+  });
+
+  return Effect.gen(function* () {
+    const turn = yield* broken;
+
+    assert.strictEqual(outcome(turn), "failed bug");
+
+    // The log comes just after the turn's status.
+    yield* Effect.yieldNow.pipe(Effect.repeat({ until: () => logged.length > 0 }));
+
+    const [[turnId, cause] = []] = logged;
+
+    assert.deepStrictEqual([logged.length, turnId], [1, turn.id]);
+    assert.include(cause, "The model broke.");
+  }).pipe(
+    Effect.provide(Threads.layer.pipe(Layer.provideMerge(carefulWith(replies)))),
+    Effect.provide(Logger.layer([logger])),
+  );
+});
 
 it.effect(
   "fails the turn when the model calls a tool that isn't there, keeping what it wrote, without asking the agent's next model",
