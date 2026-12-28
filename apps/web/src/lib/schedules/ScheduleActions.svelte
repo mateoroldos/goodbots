@@ -47,20 +47,24 @@
         isWorking={running.isWorking}
         onclick={running.run}>Run now</WorkButton
       >
+      {#if isLive || schedule.canResume}
+        <WorkButton
+          variant="outline"
+          class="max-sm:h-11"
+          isWorking={pausing.isWorking}
+          onclick={pausing.run}>{isLive ? "Pause" : "Resume"}</WorkButton
+        >
+      {/if}
+    {/if}
+    {#if !hasEnded || schedule.canResume}
+      <!-- One button for both, so the keyboard stays on it. -->
       <WorkButton
         variant="outline"
         class="max-sm:h-11"
-        isWorking={pausing.isWorking}
-        onclick={pausing.run}>{isLive ? "Pause" : "Resume"}</WorkButton
+        isWorking={ending.isWorking}
+        onclick={ending.run}>{hasEnded ? "Bring back" : "End"}</WorkButton
       >
     {/if}
-    <!-- One button for both, so the keyboard stays on it. -->
-    <WorkButton
-      variant="outline"
-      class="max-sm:h-11"
-      isWorking={ending.isWorking}
-      onclick={ending.run}>{hasEnded ? "Bring back" : "End"}</WorkButton
-    >
   </div>
   {#if failure !== undefined}
     <p role="alert" class="text-sm text-destructive">{failure}</p>

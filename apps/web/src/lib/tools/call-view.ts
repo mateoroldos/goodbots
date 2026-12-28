@@ -18,6 +18,12 @@ import type { Field } from "#lib/tools/params.ts";
 import { jsonOf, restOf } from "#lib/tools/params.ts";
 import { toolWords } from "#lib/tools/tool-words.ts";
 
+/** What an agent gave for when a schedule runs, in words. */
+const whenWords = (when: ScheduleTools.When) =>
+  "inMinutes" in when
+    ? `Once, ${when.inMinutes === 1 ? "a minute" : `${when.inMinutes} minutes`} from now`
+    : rhythmWords(when);
+
 /** A call in words. Every param is in `on`, `words` or `rest`. */
 export interface CallView {
   readonly title: string;
@@ -196,7 +202,7 @@ const own = (
         ({ title, ask, when }): CallView => ({
           title: "Add a schedule",
           doing: "Adding a schedule",
-          on: `${readable(title)}. ${rhythmWords(when)}`,
+          on: `${readable(title)}. ${whenWords(when)}`,
           words: readable(ask),
           rest: restOf(params, ["title", "ask", "when"]),
           approve: "Add schedule",
@@ -211,7 +217,7 @@ const own = (
           title: "Change a schedule",
           doing: "Changing a schedule",
           on:
-            [schedule && readable(schedule.title), when && rhythmWords(when)]
+            [schedule && readable(schedule.title), when && whenWords(when)]
               .filter(Boolean)
               .join(". ") || undefined,
           words: ask && readable(ask),

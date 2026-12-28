@@ -5,7 +5,8 @@ import { Origin } from "@goodbots/domain/origin";
 import { Became, Run, RunId, Schedule, ScheduleId } from "@goodbots/domain/schedule";
 import { ThreadId } from "@goodbots/domain/thread";
 import { TurnId } from "@goodbots/domain/turn";
-import { DateTime, Effect } from "effect";
+import { DateTime, Effect, Option } from "effect";
+import { TestClock } from "effect/testing";
 import { SqliteDatabase } from "./database.ts";
 import { noon, randal, uuid } from "./test-fixtures.ts";
 
@@ -54,10 +55,10 @@ it.effect(
 
       assert.deepStrictEqual(yield* store.due(noon), [schedule]);
 
-      yield* store.settle(schedule, [run(1)], tomorrow);
+      yield* store.settle(schedule, [run(1)], Option.some(tomorrow));
       // Its next date put back, as a change read before the first settle does.
       yield* store.save(schedule, "changed", byYou(2));
-      yield* store.settle(schedule, [run(2)], tomorrow);
+      yield* store.settle(schedule, [run(2)], Option.some(tomorrow));
 
       assert.deepStrictEqual(yield* store.runs(schedule.id, 10), [run(1)]);
       assert.deepStrictEqual(yield* store.starting, [run(1)]);
@@ -73,6 +74,19 @@ it.effect(
     }).pipe(Effect.provide(database)),
 );
 
+it.effect("ends a schedule with its last run, when it has no next date", () =>
+  Effect.gen(function* () {
+    const store = yield* ScheduleStore.Service;
+
+    yield* TestClock.setTime(DateTime.toEpochMillis(tomorrow));
+    yield* store.add(schedule, byYou(1));
+    yield* store.settle(schedule, [run(1)], Option.none());
+
+    assert.deepStrictEqual(yield* store.get(schedule.id), { ...undated, endedAt: tomorrow });
+    assert.deepStrictEqual(yield* store.starting, [run(1)]);
+  }).pipe(Effect.provide(database)),
+);
+
 it.effect("settles nothing for a schedule paused since it was read", () =>
   Effect.gen(function* () {
     const store = yield* ScheduleStore.Service;
@@ -80,7 +94,7 @@ it.effect("settles nothing for a schedule paused since it was read", () =>
 
     yield* store.add(schedule, byYou(1));
     yield* store.save(paused, "paused", byYou(2));
-    yield* store.settle(schedule, [run(1)], tomorrow);
+    yield* store.settle(schedule, [run(1)], Option.some(tomorrow));
 
     assert.deepStrictEqual(yield* store.get(schedule.id), paused);
     assert.deepStrictEqual(yield* store.runs(schedule.id, 10), []);

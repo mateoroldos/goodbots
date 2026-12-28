@@ -1,8 +1,17 @@
 import { Actor } from "@goodbots/domain/activity";
 import type { Origins } from "@goodbots/domain/origin";
 import type { Policy } from "@goodbots/domain/rule";
-import type { Schedule } from "@goodbots/domain/schedule";
-import { Plan, Rhythm, ScheduleId, ScheduleNotFound, planOf } from "@goodbots/domain/schedule";
+import type { DatePassed, Schedule } from "@goodbots/domain/schedule";
+import {
+  Once,
+  Plan,
+  Rhythm,
+  ScheduleId,
+  ScheduleNotFound,
+  Weekly,
+  onceAt,
+  planOf,
+} from "@goodbots/domain/schedule";
 import type { Thread } from "@goodbots/domain/thread";
 import type { TurnId } from "@goodbots/domain/turn";
 import { keyOf, urlsIn } from "@goodbots/domain/web";
@@ -20,7 +29,7 @@ export class ScheduleRefused extends Schema.TaggedError<
   ScheduleRefused,
   { readonly brand: unique symbol }
 >()("ScheduleRefused", {
-  reason: Schema.Literals(["zone", "address", "ended"]),
+  reason: Schema.Literals(["zone", "address", "ended", "past"]),
   /** One sentence for the model: what happened and what to do. */
   detail: Schema.String,
 }) {}
@@ -34,9 +43,36 @@ const ask = Plan.fields.ask.annotate({
     "What you are asked at each run, in the user's words where you can. A run knows nothing of this thread, so it must read alone. It can hold a web address only when the user wrote it in this thread or a search gave it.",
 });
 
-const when = Rhythm.annotate({
-  description: "The days, and up to 24 times of those days, as 07:00.",
+/** One date said as a wait, so a model needn't work it out: a week at most. */
+const InMinutes = Schema.Struct({
+  inMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_080 })),
 });
+
+/** When, as a model gives it. */
+export const When = Schema.Union([
+  Weekly.annotate({
+    description:
+      "Every week, until it is ended: the days, and up to 24 times of those days, as 07:00. They hold every time the user asked for, never a part of them.",
+  }),
+  Once.annotate({
+    description:
+      "One time only: a date as 2026-06-01 and a time as 07:00. Count a day such as tomorrow from when the user sent the message.",
+  }),
+  InMinutes.annotate({
+    description:
+      "One time only, this many minutes from now: for a wait such as in 20 minutes or in 2 hours.",
+  }),
+]);
+
+export type When = typeof When.Type;
+
+/** `when` as a schedule holds it. */
+const rhythmOf = (when: When, zone: DateTime.TimeZone) =>
+  "inMinutes" in when
+    ? Effect.map(DateTime.now, (now) =>
+        onceAt(DateTime.add(now, { minutes: when.inMinutes }), zone),
+      )
+    : Effect.succeed(when);
 
 const zone = Schema.optionalKey(
   Schema.TimeZoneNamedFromString.pipe(
@@ -60,8 +96,8 @@ const Kept = Schema.Struct({
 
 export const AddSchedule = Tool.make("AddSchedule", {
   description:
-    "Schedules work for you to do again and again: at each time, goodbots starts a new thread with you and sends you `ask`. Use it when the user asks for something regular. It repeats every week on the days you give until it is ended: it can't run only once, or by the month, so say so when the user asks for that. Tell the user when it runs next.",
-  parameters: Schema.Struct({ title, ask, when, zone }),
+    "Schedules work for you to do later, once or again and again: at each time, goodbots starts a new thread with you and sends you `ask`. Use it when the user asks for a reminder, or for something at another time or regular. It repeats by the week only: when the user asks for something `when` can't hold, such as once a month, add nothing and say so. Never say a schedule is added before this tool answered. Then tell the user when it runs next.",
+  parameters: Schema.Struct({ title, ask, when: When, zone }),
   success: Kept,
   failure: ScheduleRefused,
   failureMode: "return",
@@ -70,12 +106,12 @@ export const AddSchedule = Tool.make("AddSchedule", {
 
 export const ChangeSchedule = Tool.make("ChangeSchedule", {
   description:
-    "Changes one of your schedules, by its id: give only what changes. Use it, not a second schedule, when the user wants the same work at another time or done another way.",
+    "Changes one of your schedules, by its id: give only what changes. Use it, not a second schedule, when the user wants the same work at another time or done another way. Never say one is changed before this tool answered.",
   parameters: Schema.Struct({
     id: ScheduleId,
     title: Schema.optionalKey(title),
     ask: Schema.optionalKey(ask),
-    when: Schema.optionalKey(when),
+    when: Schema.optionalKey(When),
     zone,
   }),
   success: Kept,
@@ -85,7 +121,7 @@ export const ChangeSchedule = Tool.make("ChangeSchedule", {
 
 export const EndSchedule = Tool.make("EndSchedule", {
   description:
-    "Ends one of your schedules, by its id, when the user asks for it. It doesn't run again, and the user can bring it back.",
+    "Ends one of your schedules, by its id, when the user asks for it. It doesn't run again, and the user can bring it back. Never say one is ended or removed before this tool answered.",
   parameters: Schema.Struct({ id: ScheduleId }),
   success: Kept,
   failure: ScheduleNotFound,
@@ -124,23 +160,19 @@ export const toolkit = (policy: Policy) =>
     ToolRules.apply(ListSchedules, policy),
   );
 
-/** `schedule`'s next date, by its zone's clocks. */
-const nextIn = ({ dueAt, zone }: Schedule) =>
-  dueAt === undefined
-    ? {}
-    : {
-        next: DateTime.format(DateTime.setZone(dueAt, zone), {
-          locale: "en-GB",
-          dateStyle: "full",
-          timeStyle: "short",
-        }),
-      };
+/** A time by the clocks of `zone`. */
+const timeIn = (time: DateTime.Utc, zone: DateTime.TimeZone) =>
+  DateTime.format(DateTime.setZone(time, zone), {
+    locale: "en-GB",
+    dateStyle: "full",
+    timeStyle: "short",
+  });
 
 const kept = (schedule: Schedule) => ({
   id: schedule.id,
   zone: DateTime.zoneToString(schedule.zone),
   isPaused: schedule.dueAt === undefined && schedule.endedAt === undefined,
-  ...nextIn(schedule),
+  ...(schedule.dueAt !== undefined && { next: timeIn(schedule.dueAt, schedule.zone) }),
 });
 
 /** What a thread's schedules are made with. */
@@ -160,6 +192,17 @@ const zoneFrom = (given: DateTime.TimeZone.Named | undefined, usual: Scheduling[
             "goodbots doesn't know the user's time zone. Ask which one they are in, then try again with it. A line such as `timezone: Europe/Madrid` in goodbots.yaml sets it for good.",
         }),
     ),
+  );
+
+/** Tells the model that the date it gave is past, and what the time is. */
+const past = (zone: DateTime.TimeZone) => (_: DatePassed) =>
+  Effect.flatMap(
+    DateTime.now,
+    (now) =>
+      new ScheduleRefused({
+        reason: "past",
+        detail: `That date has passed, so nothing was kept. It is now ${timeIn(now, zone)}, in ${DateTime.zoneToString(zone)}. Try again with a later date, or ask the user which one they mean.`,
+      }),
   );
 
 /**
@@ -222,11 +265,13 @@ export const handlers = (
           Effect.gen(function* () {
             yield* checked(ask, "");
 
+            const zoned = yield* zoneFrom(zone, usual);
+
             const plan = Plan.make({
               title,
               ask,
-              when,
-              zone: yield* zoneFrom(zone, usual),
+              when: yield* rhythmOf(when, zoned),
+              zone: zoned,
               ...(yield* originsWith(undefined)),
             });
 
@@ -241,11 +286,11 @@ export const handlers = (
                     turnId,
                   )
                   // The thread's own project is there.
-                  .pipe(Effect.catchTag("ProjectNotFound", Effect.die))
+                  .pipe(Effect.catchTags({ ProjectNotFound: Effect.die, DatePassed: past(zoned) }))
               ),
             );
           }),
-        ChangeSchedule: ({ id, ...given }) =>
+        ChangeSchedule: ({ id, when, ...given }) =>
           Effect.gen(function* () {
             const schedule = yield* own(id);
 
@@ -264,15 +309,22 @@ export const handlers = (
             const writes = given.title !== undefined || given.ask !== undefined;
             const isWhole = given.title !== undefined && given.ask !== undefined;
 
+            const zoned = given.zone ?? schedule.zone;
+
             const plan = Plan.make({
               ...Struct.omit(planOf(schedule), ["origins"]),
               ...given,
+              ...(when !== undefined && { when: yield* rhythmOf(when, zoned) }),
               ...(writes
                 ? yield* originsWith(isWhole ? undefined : schedule.origins)
                 : Struct.pick(schedule, ["origins"])),
             });
 
-            return kept(yield* schedules.change(id, plan, actor, turnId));
+            return kept(
+              yield* schedules
+                .change(id, plan, actor, turnId)
+                .pipe(Effect.catchTag("DatePassed", past(zoned))),
+            );
           }),
         EndSchedule: ({ id }) =>
           Effect.gen(function* () {

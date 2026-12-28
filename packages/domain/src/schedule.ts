@@ -42,10 +42,31 @@ const listOf = <Item extends Schema.Constraint>(item: Item, most: number) =>
     .pipe(Schema.refine(Array.isReadonlyArrayNonEmpty));
 
 /** The days of the week and the times of those days a schedule runs at: 24 at most, as each run costs. */
-export const Rhythm = Schema.Struct({
+export const Weekly = Schema.Struct({
   days: listOf(Weekday, 7),
   times: listOf(LocalTime, 24),
 });
+
+export type Weekly = typeof Weekly.Type;
+
+/** A day as `2026-06-01`, in the schedule's zone. */
+export const LocalDate = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { expected: "a date as 2026-06-01" }),
+  Schema.makeFilter((text) =>
+    // A date no calendar has, such as 30 February, is another one or none once read.
+    Option.exists(DateTime.make(text), (date) => DateTime.formatIsoDateUtc(date) === text)
+      ? undefined
+      : "a day the calendar has",
+  ),
+);
+
+/** One date. The schedule ends by itself once it ran. */
+export const Once = Schema.Struct({ date: LocalDate, time: LocalTime });
+
+export type Once = typeof Once.Type;
+
+/** When a schedule runs. */
+export const Rhythm = Schema.Union([Weekly, Once]);
 
 export type Rhythm = typeof Rhythm.Type;
 
@@ -141,8 +162,20 @@ export type Run = typeof Run.Type;
 
 const byTime: Order.Order<DateTime.Utc> = DateTime.Order;
 
+/** The minute `date` falls in, by the clocks of `zone`. */
+export const onceAt = (date: DateTime.Utc, zone: DateTime.TimeZone): Once => {
+  const text = DateTime.formatIsoOffset(DateTime.setZone(date, zone));
+
+  return Once.make({ date: text.slice(0, 10), time: text.slice(11, 16) });
+};
+
+/** A weekly plan, whose dates never end. */
+interface Repeating extends Pick<Plan, "zone"> {
+  readonly when: Weekly;
+}
+
 /** A rhythm as crons, one for each time: a cron of several times would also run at one's hour and another's minute. */
-const cronsOf = ({ when, zone }: Pick<Plan, "when" | "zone">) =>
+const cronsOf = ({ when, zone }: Repeating) =>
   Array.map(when.times, (time) =>
     Cron.make({
       minutes: [Number(time.slice(3))],
@@ -154,27 +187,60 @@ const cronsOf = ({ when, zone }: Pick<Plan, "when" | "zone">) =>
     }),
   );
 
-/**
- * The first date of `plan` after `after`. Across a clock change a time stays what its zone's clocks say: one that is
- * skipped runs right after the gap, and one that comes twice runs the first time.
- */
-export const nextDate = (plan: Pick<Plan, "when" | "zone">, after: DateTime.Utc): DateTime.Utc =>
+const nextRepeat = (plan: Repeating, after: DateTime.Utc): DateTime.Utc =>
   Array.min(
     Array.map(cronsOf(plan), (cron) => DateTime.fromDateUnsafe(Cron.next(cron, after))),
     byTime,
   );
 
+/** The one date of `when` in `zone`, if it is after `after`. */
+const onceAfter = ({ date, time }: Once, zone: DateTime.TimeZone, after: DateTime.Utc) =>
+  Array.findFirst(
+    // A time that comes twice that night can still come once the first is past.
+    Array.map(["compatible", "later"] as const, (disambiguation) =>
+      DateTime.toUtc(
+        DateTime.makeZonedUnsafe(`${date}T${time}:00Z`, {
+          timeZone: zone,
+          adjustForTimeZone: true,
+          disambiguation,
+        }),
+      ),
+    ),
+    DateTime.isGreaterThan(after),
+  );
+
+/**
+ * The first date of `plan` after `after`: none once its only date is past. Across a clock change a time stays what
+ * its zone's clocks say: one that is skipped runs right after the gap, and one that comes twice runs the first time.
+ */
+export const nextDate = (
+  { when, zone }: Pick<Plan, "when" | "zone">,
+  after: DateTime.Utc,
+): Option.Option<DateTime.Utc> =>
+  "date" in when ? onceAfter(when, zone, after) : Option.some(nextRepeat({ when, zone }, after));
+
+/** Whether it ended with no date left, rather than by your hand or an agent's. */
+export const hasRunOut = (schedule: Schedule) =>
+  schedule.endedAt !== undefined && Option.isNone(nextDate(schedule, schedule.endedAt));
+
+/** Whether what a turn did to it can still be taken back: not once the date that would give back is past. */
+export const canUndo = ({ undo, endedAt }: Schedule, now: DateTime.Utc) =>
+  undo?.to === undefined
+    ? undo !== undefined && endedAt === undefined
+    : undo.to.isPaused || Option.isSome(nextDate(undo.to.plan, now));
+
 /** The last date of `plan` before `before`. */
-const lastDate = (plan: Pick<Plan, "when" | "zone">, before: DateTime.Utc): DateTime.Utc =>
+const lastRepeat = (plan: Repeating, before: DateTime.Utc): DateTime.Utc =>
   Array.max(
     Array.map(cronsOf(plan), (cron) => DateTime.fromDateUnsafe(Cron.prev(cron, before))),
     byTime,
   );
 
 /**
- * What the dates of `schedule` up to `now` come to, and its next one: none while no date has come. Of several dates
- * passed while goodbots was off, the last one still runs, if now is nearer to it than to the next; the others are
- * one missed run. `isBusy` is whether the run before is still going.
+ * What the dates of `schedule` up to `now` come to, and its next one, if there is one: nothing while no date has come.
+ * Of several dates passed while goodbots was off, the last one still runs, if now is nearer to it than to the next;
+ * the others are one missed run. `isBusy` is whether the run before is still going. An only date is never missed or
+ * skipped: it runs however late, once nothing is going.
  */
 export const passed = (schedule: Schedule, now: DateTime.Utc, isBusy: boolean) => {
   const first = schedule.dueAt;
@@ -183,15 +249,27 @@ export const passed = (schedule: Schedule, now: DateTime.Utc, isBusy: boolean) =
     return Option.none();
   }
 
-  const next = nextDate(schedule, now);
+  const { when, zone } = schedule;
+
+  if ("date" in when) {
+    return isBusy
+      ? Option.none()
+      : Option.some({
+          runs: [{ dueAt: first, became: Became.cases.Due.make({}) }],
+          next: Option.none<DateTime.Utc>(),
+        });
+  }
+
+  const plan = { when, zone };
+  const next = nextRepeat(plan, now);
   // Never before the first: near a clock change, a date counted back can differ from the same one counted forward.
-  const last = Order.max(byTime)(first, lastDate(schedule, next));
+  const last = Order.max(byTime)(first, lastRepeat(plan, next));
 
   const isLate =
     DateTime.toEpochMillis(now) - DateTime.toEpochMillis(last) >
     DateTime.toEpochMillis(next) - DateTime.toEpochMillis(now);
 
-  const until = isLate ? last : lastDate(schedule, last);
+  const until = isLate ? last : lastRepeat(plan, last);
 
   const missed = DateTime.isLessThan(until, first)
     ? []
@@ -201,13 +279,20 @@ export const passed = (schedule: Schedule, now: DateTime.Utc, isBusy: boolean) =
     ? []
     : [{ dueAt: last, became: isBusy ? Became.cases.Skipped.make({}) : Became.cases.Due.make({}) }];
 
-  return Option.some({ runs: [...missed, ...latest], next });
+  return Option.some({ runs: [...missed, ...latest], next: Option.some(next) });
 };
 
 export class ScheduleNotFound extends Schema.TaggedError<
   ScheduleNotFound,
   { readonly brand: unique symbol }
 >()("ScheduleNotFound", { scheduleId: ScheduleId }, { httpApiStatus: 404 }) {}
+
+/** The only date a schedule would have is past, so it would never run. */
+export class DatePassed extends Schema.TaggedError<DatePassed, { readonly brand: unique symbol }>()(
+  "DatePassed",
+  {},
+  { httpApiStatus: 409 },
+) {}
 
 /** Its last run is still going, so another can't start. */
 export class ScheduleBusy extends Schema.TaggedError<

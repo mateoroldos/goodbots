@@ -5,12 +5,12 @@ import { ScheduleClock } from "@goodbots/core/schedule-clock";
 import { Schedules } from "@goodbots/core/schedules";
 import { Threads } from "@goodbots/core/threads";
 import { Actor } from "@goodbots/domain/activity";
-import type { Run, Schedule, ScheduleNotFound } from "@goodbots/domain/schedule";
-import { Became, ScheduleId } from "@goodbots/domain/schedule";
+import type { DatePassed, Run, Schedule, ScheduleNotFound } from "@goodbots/domain/schedule";
+import { Became, ScheduleId, canUndo, hasRunOut, nextDate } from "@goodbots/domain/schedule";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { TurnId } from "@goodbots/domain/turn";
 import { error } from "@sveltejs/kit";
-import { Array, DateTime, Effect, Match, Schema } from "effect";
+import { Array, DateTime, Effect, Match, Option, Schema } from "effect";
 import { agentName } from "#lib/agents/agent-name.ts";
 import { scheduleOutside } from "#lib/outside/outside-view.ts";
 import type { Outcome } from "#lib/schedules/run-outcome.ts";
@@ -40,6 +40,8 @@ export interface ScheduleView {
   /** Its next date: none while it is paused, and once it ended. */
   readonly nextAt: string | undefined;
   readonly endedAt: string | undefined;
+  /** Whether it has a date left to resume for, once it is paused or ended. */
+  readonly canResume: boolean;
 }
 
 const runView = (run: Run) =>
@@ -66,6 +68,7 @@ const runView = (run: Run) =>
 const viewing = Effect.gen(function* () {
   const agents = yield* Agents.Service.use((agents) => agents.list);
   const projects = yield* Projects.Service.use((projects) => projects.list);
+  const now = yield* DateTime.now;
 
   return ({ id, title, agentId, projectId, when, zone, dueAt, endedAt }: Schedule) => {
     const project = projects.find((one) => one.id === projectId);
@@ -79,6 +82,7 @@ const viewing = Effect.gen(function* () {
       zone: DateTime.zoneToString(zone),
       nextAt: dueAt && DateTime.formatIso(dueAt),
       endedAt: endedAt && DateTime.formatIso(endedAt),
+      canResume: Option.isSome(nextDate({ when, zone }, now)),
     } satisfies ScheduleView;
   };
 });
@@ -117,24 +121,37 @@ export const listSchedules = query(() =>
 export interface ChangedView extends ScheduleView {
   readonly turnId: TurnId;
   readonly change: "added" | "changed" | "ended";
+  readonly canUndo: boolean;
 }
 
-/** What the turn in a schedule's `undo` did to it, all in all. */
-const changeOf = ({ undo, endedAt }: Schedule): ChangedView["change"] =>
-  endedAt !== undefined ? "ended" : undo?.to === undefined ? "added" : "changed";
+/** What the turn in a schedule's `undo` did to it, all in all. One that ran at its only date ended by itself. */
+const changeOf = (schedule: Schedule): ChangedView["change"] =>
+  schedule.endedAt !== undefined && !hasRunOut(schedule)
+    ? "ended"
+    : schedule.undo?.to === undefined
+      ? "added"
+      : "changed";
 
 /** The schedules a turn changed last, each with that turn and what it did. */
 export const listChanged = query(() =>
   CoreRuntime.run(
     Effect.gen(function* () {
       const view = yield* viewing;
+      const now = yield* DateTime.now;
 
       return Array.flatMap(
         yield* (yield* Schedules.Service).list,
         (schedule): ReadonlyArray<ChangedView> =>
           schedule.undo === undefined
             ? []
-            : [{ ...view(schedule), turnId: schedule.undo.turnId, change: changeOf(schedule) }],
+            : [
+                {
+                  ...view(schedule),
+                  turnId: schedule.undo.turnId,
+                  change: changeOf(schedule),
+                  canUndo: canUndo(schedule, now),
+                },
+              ],
       );
     }),
   ),
@@ -172,6 +189,12 @@ export const getSchedule = query(
 
 const gone = (_: ScheduleNotFound) => error(404, "This schedule doesn't exist any more.");
 
+const undated = (failure: ScheduleNotFound | DatePassed) =>
+  Match.valueTags(failure, {
+    ScheduleNotFound: gone,
+    DatePassed: () => error(409, "Its date has passed. Ask its agent for another one."),
+  });
+
 const you = Actor.cases.You.make({});
 
 /** Takes its next date away until you resume it. */
@@ -186,7 +209,7 @@ export const pauseSchedule = command(Schema.toStandardSchemaV1(ScheduleId), (sch
 export const resumeSchedule = command(Schema.toStandardSchemaV1(ScheduleId), (scheduleId) =>
   CoreRuntime.run(
     Schedules.Service.use((schedules) => Effect.asVoid(schedules.resume(scheduleId, you))),
-    gone,
+    undated,
   ),
 );
 
@@ -208,7 +231,7 @@ export const undoSchedule = command(
 
         return (yield* viewing)(schedule);
       }),
-      gone,
+      undated,
     ).then(async (undone) => {
       await listChanged().refresh();
 
