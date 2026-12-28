@@ -153,6 +153,8 @@ export interface Interface {
   readonly tryAgain: (threadId: ThreadId) => Effect.Effect<boolean, ThreadNotFound>;
   /** Gives the thread the title you wrote. */
   readonly rename: (threadId: ThreadId, title: string) => Effect.Effect<Thread, ThreadNotFound>;
+  /** The thread by its id. */
+  readonly get: (threadId: ThreadId) => Effect.Effect<Thread, ThreadNotFound>;
   /** Newest first. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   /**
@@ -1508,6 +1510,7 @@ export const layer = Layer.effect(
 
         return renamed;
       }),
+      get: store.get,
       list: store.list,
       tools: Effect.fn("Threads.tools")(function* (agentId: AgentId) {
         const { agent } = yield* agents.get(agentId);

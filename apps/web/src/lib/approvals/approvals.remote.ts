@@ -8,8 +8,7 @@ import { Actor } from "@goodbots/domain/activity";
 import type { Approval } from "@goodbots/domain/approval";
 import { ApprovalId, Decision, Requester } from "@goodbots/domain/approval";
 import { error } from "@sveltejs/kit";
-import type { Thread } from "@goodbots/domain/thread";
-import { Array, DateTime, Effect, Match, Option, Schema, Struct } from "effect";
+import { DateTime, Effect, Match, Schema, Struct } from "effect";
 import type { Known } from "#lib/approvals/approval-words.ts";
 import type { GivenMemories } from "#lib/approvals/approval-words.ts";
 import { approvalWords } from "#lib/approvals/approval-words.ts";
@@ -51,13 +50,29 @@ export interface WaitingApproval {
 /** Indented, for reading. Params arrived as JSON, so they encode back; a failure is a defect. */
 const encodeCall = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
 
-const waitingOf = (approval: Approval, threads: ReadonlyArray<Thread>, known: Known) =>
+/** The thread `approval` waits in: none for an outside agent's, or once it is gone. */
+const threadOf = ({ requester }: Approval) =>
+  Requester.match(requester, {
+    Agent: ({ threadId }) =>
+      Threads.Service.use((threads) => threads.get(threadId)).pipe(
+        Effect.map(({ id, title }) => ({ id, title: readable(title) })),
+        Effect.orElseSucceed(() => undefined),
+      ),
+    Outside: () => Effect.succeed(undefined),
+  });
+
+const waitingOf = (approval: Approval, known: Known) =>
   Effect.all([
     encodeCall(Struct.pick(approval.call, ["name", "params"])).pipe(Effect.orDie),
     approvalWords(approval, known),
+    threadOf(approval),
   ]).pipe(
     Effect.map(
-      ([exactCall, { who, asked, call, project: its, reason, why, memories }]): WaitingApproval => {
+      ([
+        exactCall,
+        { who, asked, call, project: its, reason, why, memories },
+        thread,
+      ]): WaitingApproval => {
         const project = its && { id: its.id, title: readable(its.title) };
 
         return {
@@ -67,16 +82,7 @@ const waitingOf = (approval: Approval, threads: ReadonlyArray<Thread>, known: Kn
           callId: approval.call.callId,
           call,
           row: rowView(asked, call, { project: project?.title, who }),
-          thread: Requester.match(approval.requester, {
-            Agent: ({ threadId }) =>
-              Option.getOrUndefined(
-                Option.map(
-                  Array.findFirst(threads, ({ id }) => id === threadId),
-                  ({ id, title }) => ({ id, title: readable(title) }),
-                ),
-              ),
-            Outside: () => undefined,
-          }),
+          thread,
           project,
           exactCall: exact(exactCall),
           reason,
@@ -95,15 +101,14 @@ export const waitingOnYou = query(() =>
     Effect.gen(function* () {
       const memories = yield* Memories.Service;
 
-      const [pending, agents, threads, projects] = yield* Effect.all([
+      const [pending, agents, projects] = yield* Effect.all([
         Approvals.Service.use((approvals) => approvals.pending),
         Agents.Service.use((agents) => agents.list),
-        Threads.Service.use((threads) => threads.list),
         Projects.Service.use((projects) => projects.list),
       ]);
 
       return yield* Effect.forEach(pending, (approval) =>
-        waitingOf(approval, threads, { agents, projects, memories }),
+        waitingOf(approval, { agents, projects, memories }),
       );
     }),
   ),
