@@ -836,13 +836,7 @@ it.effect(
         memories.remember(memoryOf(4, "Lost.", ProjectId.fromUuid(uuid(9))), undefined, byYou(8)),
       );
 
-      const edited = yield* memories.edit(
-        inRio.id,
-        "Sofi flies from Cusco.",
-        undefined,
-        undefined,
-        byYou(9),
-      );
+      const edited = yield* memories.edit(inRio.id, "Sofi flies from Cusco.", byYou(9));
 
       const texts = Effect.map(Array.map(({ text }: Memory) => text));
 
@@ -873,7 +867,7 @@ it.effect(
         "Sofi is vegetarian.",
         "The office closes at five.",
       ]);
-      // As each reads now, with who wrote that: the one you edited is yours, and newest.
+      // As each reads now, with who wrote that: the one you edited is yours, and keeps its place.
       assert.deepStrictEqual(
         Array.map(yield* memories.remembered, ({ text, projectId, author }) => [
           text,
@@ -881,9 +875,9 @@ it.effect(
           author._tag,
         ]),
         [
-          ["Sofi flies from Cusco.", project.id, "You"],
           ["The office closes at five.", lima.id, "You"],
           ["Sofi is vegetarian.", undefined, "You"],
+          ["Sofi flies from Cusco.", project.id, "You"],
         ],
       );
       assert.deepStrictEqual(
@@ -950,7 +944,7 @@ it.effect(
 
       yield* memories.check(id, true, byYou(5));
 
-      const edited = yield* memories.edit(id, "Sofi drives.", origins, undefined, byYou(6));
+      const edited = yield* memories.edit(id, "Sofi drives.", byYou(6));
 
       assert.isDefined(checked.checkedAt);
       assert.deepStrictEqual(twice, checked);
@@ -1034,8 +1028,8 @@ it.effect(
       yield* memories.remember(inRio, undefined, byYou(11));
       yield* memories.forget(inRio.id, byYou(12));
       // A forgotten memory can be edited, and stays forgotten.
-      yield* memories.edit(inRio.id, "The hotel is in Ipanema.", undefined, undefined, byYou(14));
-      yield* memories.edit(flies.id, "Sofi flies from Cusco.", undefined, undefined, byYou(13));
+      yield* memories.edit(inRio.id, "The hotel is in Ipanema.", byYou(14));
+      yield* memories.edit(flies.id, "Sofi flies from Cusco.", byYou(13));
 
       const inProject = yield* memories.readableIn(project.id);
 
@@ -1148,13 +1142,7 @@ it.effect(
           );
           yield* memories.remember(kept, undefined, byYou(1));
           yield* memories.remember(secret, source, byRandal);
-          yield* memories.edit(
-            secret.id,
-            "The alarm code is 9902.",
-            undefined,
-            undefined,
-            byYou(3),
-          );
+          yield* memories.edit(secret.id, "The alarm code is 9902.", byYou(3));
 
           // One is deleted as it is, the other once forgotten.
           yield* memories.remember(memoryOf(3, "Juli pays."), undefined, byYou(27));
@@ -1166,9 +1154,7 @@ it.effect(
           // Deleted once: a second delete and an edit find nothing, and record nothing.
           const gone = [
             yield* Effect.flip(memories.delete(secret.id, byYou(31))),
-            yield* Effect.flip(
-              memories.edit(secret.id, "The alarm code is 1234.", undefined, undefined, byYou(32)),
-            ),
+            yield* Effect.flip(memories.edit(secret.id, "The alarm code is 1234.", byYou(32))),
           ];
 
           // Read while the database is open, so the file beside it that holds the latest writes counts too.

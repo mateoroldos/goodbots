@@ -34,7 +34,8 @@
     empty,
   }: Props = $props();
 
-  // Those you pressed, as they were then. Each keeps its place until you leave the page, whatever becomes of it, to undo.
+  // Those you pressed, as they were then. Each keeps its place until you leave the page, whatever becomes of it: to undo,
+  // or to go on writing.
   let kept = $state.raw<ReadonlyArray<MemoryView>>([]);
 
   const all = $derived(await listMemories());

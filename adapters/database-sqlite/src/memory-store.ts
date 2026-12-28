@@ -182,21 +182,12 @@ export const layer = Layer.effect(
     const edit = Effect.fn("MemoryStore.edit")(function* (
       memoryId: MemoryId,
       text: Memory["text"],
-      origins: Origins | undefined,
-      source: MemorySource | undefined,
       by: Attribution,
     ) {
       const at = yield* DateTime.now;
       const { origins: _, checkedAt: __, ...held } = yield* get(memoryId);
 
-      const changed = Memory.make({
-        ...held,
-        text,
-        updatedAt: at,
-        ...(origins !== undefined && { origins }),
-      });
-
-      const row = yield* toRow(changed).pipe(Effect.orDie);
+      const changed = Memory.make({ ...held, text, updatedAt: at });
 
       yield* write(
         memoryEdited(changed, at, by),
@@ -204,10 +195,10 @@ export const layer = Layer.effect(
           const found = yield* database
             .update(memory)
             .set({
-              text: row.text,
-              origins: row.origins ?? null,
+              text,
+              origins: null,
               checkedAt: null,
-              updatedAt: row.updatedAt,
+              updatedAt: DateTime.formatIso(at),
             })
             .where(eq(memory.id, memoryId))
             .returning({ id: memory.id })
@@ -218,7 +209,7 @@ export const layer = Layer.effect(
             return yield* new MemoryNotFound({ memoryId });
           }
 
-          yield* addVersion(changed, source, by, at);
+          yield* addVersion(changed, undefined, by, at);
         }),
       );
 
@@ -352,7 +343,7 @@ export const layer = Layer.effect(
         .from(memoryVersion)
         .innerJoin(memory, eq(memory.id, memoryVersion.memoryId))
         .where(and(among, inArray(memoryVersion.id, newest)))
-        .orderBy(...order, desc(memoryVersion.id));
+        .orderBy(...order, desc(memory.id));
 
       return yield* Effect.forEach(rows, (row) => stateFromRow(withoutNulls(row)));
     }, Effect.orDie);

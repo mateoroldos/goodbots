@@ -23,6 +23,22 @@ export interface Interface {
     source: MemorySource | undefined,
     actor: Actor,
   ) => Effect.Effect<Memory, ProjectNotFound>;
+  /**
+   * Keeps what you wrote for the threads of `projectId`, or for every thread without one, recorded as your activity. No
+   * outside text is behind it. One kept already with the same words becomes yours, and so loses its outside text.
+   */
+  readonly write: (
+    text: Memory["text"],
+    projectId: ProjectId | undefined,
+  ) => Effect.Effect<Memory, ProjectNotFound>;
+  /**
+   * Gives a memory the text you wrote, which makes it yours: the outside text behind the old one goes, as a new version
+   * recorded as your activity. One forgotten meanwhile is back. Answers it.
+   */
+  readonly edit: (
+    memoryId: MemoryId,
+    text: Memory["text"],
+  ) => Effect.Effect<Memory, MemoryNotFound>;
   /** Marks a memory forgotten, so no thread reads it, recorded as `actor`'s activity. Answers it. */
   readonly forget: (memoryId: MemoryId, actor: Actor) => Effect.Effect<Memory, MemoryNotFound>;
   /** Brings a forgotten memory back, which undoes a forget, recorded as `actor`'s activity. Answers it. */
@@ -34,7 +50,7 @@ export interface Interface {
   readonly check: (memoryId: MemoryId, isCorrect: boolean) => Effect.Effect<Memory, MemoryNotFound>;
   /** What a thread reads: the memories of its project, when it is in one, and the global ones, without the forgotten. Oldest first. */
   readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
-  /** Everything remembered, in any project or in none, without the forgotten: as it reads, with who wrote it. Newest first. */
+  /** Everything remembered, in any project or in none, without the forgotten: as it reads, with who wrote it. The last remembered first. */
   readonly remembered: Effect.Effect<ReadonlyArray<MemoryState>>;
   /** Everything forgotten, which `unforget` brings back, as it reads. The last forgotten first. */
   readonly forgotten: Effect.Effect<ReadonlyArray<MemoryState>>;
@@ -52,6 +68,13 @@ export const layer = Layer.effect(
       return { activityId: ActivityId.fromUuid(yield* random.uuidV7()), actor };
     });
 
+    /** The memory that holds `text` word for word among those a thread of `projectId` reads. */
+    const holding = (text: Memory["text"], projectId: ProjectId | undefined) =>
+      Effect.map(
+        store.readableIn(projectId),
+        Array.findFirst((memory) => memory.text === text),
+      );
+
     const remember = Effect.fn("Memories.remember")(function* (
       text: Memory["text"],
       projectId: ProjectId | undefined,
@@ -60,10 +83,7 @@ export const layer = Layer.effect(
       actor: Actor,
     ) {
       // A global memory with this text already serves the project's threads.
-      const held = Array.findFirst(
-        yield* store.readableIn(projectId),
-        (memory) => memory.text === text,
-      );
+      const held = yield* holding(text, projectId);
 
       if (Option.isSome(held)) {
         return held.value;
@@ -85,6 +105,35 @@ export const layer = Layer.effect(
       return memory;
     });
 
+    const you = Actor.cases.You.make({});
+
+    const edit = Effect.fn("Memories.edit")(function* (memoryId: MemoryId, text: Memory["text"]) {
+      const edited = yield* store.edit(memoryId, text, yield* attributed(you));
+
+      // Forgotten while you wrote: what you just wrote is for agents to read.
+      return edited.forgottenAt === undefined
+        ? edited
+        : yield* store.unforget(memoryId, yield* attributed(you));
+    });
+
+    const write = Effect.fn("Memories.write")(function* (
+      text: Memory["text"],
+      projectId: ProjectId | undefined,
+    ) {
+      const held = yield* holding(text, projectId);
+
+      if (Option.isSome(held) && held.value.origins !== undefined) {
+        // Deleted since it was read: what you wrote is kept as a memory of its own.
+        return yield* edit(held.value.id, text).pipe(
+          Effect.catchTag("MemoryNotFound", () =>
+            remember(text, projectId, undefined, undefined, you),
+          ),
+        );
+      }
+
+      return yield* remember(text, projectId, undefined, undefined, you);
+    });
+
     const forget = Effect.fn("Memories.forget")(function* (memoryId: MemoryId, actor: Actor) {
       return yield* store.forget(memoryId, yield* attributed(actor));
     });
@@ -94,11 +143,13 @@ export const layer = Layer.effect(
     });
 
     const check = Effect.fn("Memories.check")(function* (memoryId: MemoryId, isCorrect: boolean) {
-      return yield* store.check(memoryId, isCorrect, yield* attributed(Actor.cases.You.make({})));
+      return yield* store.check(memoryId, isCorrect, yield* attributed(you));
     });
 
     return Service.of({
       remember,
+      write,
+      edit,
       forget,
       unforget,
       check,

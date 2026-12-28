@@ -6,6 +6,7 @@
   import { listMemories } from "#lib/memory/memory.remote.ts";
   import MemoryFinder from "#lib/memory/MemoryFinder.svelte";
   import MemoryList from "#lib/memory/MemoryList.svelte";
+  import WriteMemory from "#lib/memory/WriteMemory.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
@@ -48,7 +49,10 @@
         </a>
       {/snippet}
 
-      <section class="grid grid-cols-1"><MemoryList {memories} label={title} /></section>
+      <section class="grid grid-cols-1">
+        <MemoryList {memories} label={title} />
+        <WriteMemory projectId={project?.id} />
+      </section>
     </MemoryFinder>
   </PageColumn>
 {/key}

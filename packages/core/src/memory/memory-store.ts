@@ -1,7 +1,6 @@
 import type { Attribution } from "@goodbots/domain/activity";
 import type { Memory, MemoryId, MemoryNotFound, MemorySource } from "@goodbots/domain/memory";
 import type { MemoryState, MemoryVersion } from "@goodbots/domain/memory-version";
-import type { Origins } from "@goodbots/domain/origin";
 import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import type { Effect } from "effect";
 import { Context } from "effect";
@@ -18,14 +17,12 @@ export interface Interface {
     by: Attribution,
   ) => Effect.Effect<void, ProjectNotFound>;
   /**
-   * Gives a memory a new text, as a new version, in the project it is in, forgotten or not. `origins` are the new
-   * text's: the old one's go with it, and so does your word that it was correct. Answers the memory.
+   * Gives a memory a new text, as a new version, in the project it is in, forgotten or not. The old text's origins go
+   * with it, and so does your word that it was correct. Answers the memory.
    */
   readonly edit: (
     memoryId: MemoryId,
     text: Memory["text"],
-    origins: Origins | undefined,
-    source: MemorySource | undefined,
     by: Attribution,
   ) => Effect.Effect<Memory, MemoryNotFound>;
   /**
@@ -57,7 +54,7 @@ export interface Interface {
   readonly readableIn: (projectId: ProjectId | undefined) => Effect.Effect<ReadonlyArray<Memory>>;
   /** Every memory, the forgotten too, oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Memory>>;
-  /** The state each memory is in, but the forgotten ones, newest first: what it says, and who made it say so and when. */
+  /** The state each memory is in, but the forgotten ones, the last remembered first: what it says, and who made it say so and when. */
   readonly remembered: Effect.Effect<ReadonlyArray<MemoryState>>;
   /** The state each forgotten memory is in, the last forgotten first. */
   readonly forgotten: Effect.Effect<ReadonlyArray<MemoryState>>;

@@ -1,7 +1,9 @@
 <script lang="ts">
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
+  import { tick } from "svelte";
   import { action } from "#lib/action.svelte.ts";
+  import EditMemory from "#lib/memory/EditMemory.svelte";
   import type { MemoryView } from "#lib/memory/memory.remote.ts";
   import { checkMemory, forgetMemory, unforgetMemory } from "#lib/memory/memory.remote.ts";
   import CorrectButton from "#lib/outside/CorrectButton.svelte";
@@ -19,7 +21,7 @@
     isForgotten: boolean;
     /** Runs once it is back, for a list its row leaves. */
     onunforget?: () => void;
-    /** Runs as you press one of its buttons, for the list to keep its row. */
+    /** Runs as you press any of it, for the list to keep its row. */
     onpress?: () => void;
   }
 
@@ -45,6 +47,25 @@
       await forgetMemory(memory.id);
     }
   });
+
+  let isEditing = $state(false);
+
+  let words = $state<HTMLElement>();
+  let forget = $state<HTMLElement | null>(null);
+
+  /** The form goes with the focus, so it goes on to `next`, if the row is still there. */
+  async function close(next: () => HTMLElement | null | undefined) {
+    isEditing = false;
+    await tick();
+    next()?.focus({ preventScroll: true });
+  }
+
+  const canEdit = $derived(!isInThread && !isForgotten);
+
+  const reading = $derived([
+    "font-serif leading-snug wrap-anywhere",
+    isMarked ? "text-lg" : "text-base max-sm:text-lg",
+  ]);
 </script>
 
 {#snippet meta()}
@@ -74,16 +95,50 @@
         ],
   ]}
 >
-  <div class={["grid min-w-0 flex-1 gap-1", (isMarked || !isInThread) && "max-sm:basis-full"]}>
-    <p
-      class={[
-        "font-serif leading-snug wrap-anywhere",
-        isMarked ? "text-lg" : "text-base",
-        isForgotten && "text-muted-foreground line-through",
-      ]}
-    >
-      <AgentText text={memory.text} />
+  {#if isEditing}
+    <EditMemory
+      {memory}
+      {isForgotten}
+      onforget={() => {
+        void close(() => forget);
+        void changing.run();
+      }}
+      onclose={() => {
+        // One that isn't back yet has no words to press: its row takes the focus, never Forget.
+        void close(() => words ?? forget?.closest("li"));
+      }}
+    />
+  {:else}
+    {@render row()}
+  {/if}
+  {#if changing.failure !== undefined}
+    <p role="alert" class="w-full pb-1 text-sm text-destructive in-data-marked:text-foreground">
+      {changing.failure}
     </p>
+  {/if}
+</li>
+
+{#snippet row()}
+  <div class={["grid min-w-0 flex-1 gap-1", (isMarked || !isInThread) && "max-sm:basis-full"]}>
+    {#if canEdit}
+      <button
+        bind:this={words}
+        type="button"
+        title="Edit"
+        class={[
+          ...reading,
+          "w-fit cursor-text rounded-sm text-left decoration-1 underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
+        ]}
+        onclick={() => {
+          onpress?.();
+          isEditing = true;
+        }}><AgentText text={memory.text} /></button
+      >
+    {:else}
+      <p class={[...reading, isForgotten && "text-muted-foreground line-through"]}>
+        <AgentText text={memory.text} />
+      </p>
+    {/if}
     {#if isMarked && memory.outside}
       <div
         class={[
@@ -137,11 +192,14 @@
     <WorkButton
       variant="ghost"
       size="sm"
+      bind:ref={forget}
       class={[
         "w-16 max-sm:h-11",
         isMarked
           ? "text-outside-foreground hover:bg-outside-foreground/10 hover:text-outside-foreground"
           : "-mr-2.5 text-muted-foreground",
+        // On a phone it is where you edit it, so a list there is only what it says.
+        !isMarked && canEdit && "max-sm:hidden",
         !isMarked &&
           !isForgotten &&
           "[@media(hover:hover)]:not-focus-visible:not-group-hover/memory:opacity-0",
@@ -151,9 +209,4 @@
       onclick={changing.run}>{isForgotten ? "Undo" : "Forget"}</WorkButton
     >
   </div>
-  {#if changing.failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive in-data-marked:text-foreground">
-      {changing.failure}
-    </p>
-  {/if}
-</li>
+{/snippet}

@@ -13,11 +13,12 @@
   const countIn = (projectId: string | undefined) =>
     memories.filter(({ project }) => project?.id === projectId).length;
 
+  // Everywhere stays without one: it is where you write what every thread should know.
   const places = $derived(
     [
       { id: "everywhere", title: "Everywhere", count: countIn(undefined) },
       ...projects.map(({ id, title }) => ({ id, title, count: countIn(id) })),
-    ].filter(({ count }) => count > 0),
+    ].filter(({ id, count }) => count > 0 || id === "everywhere"),
   );
 </script>
 

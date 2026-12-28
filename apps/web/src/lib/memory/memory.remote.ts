@@ -1,12 +1,13 @@
-import { error } from "@sveltejs/kit";
-import { command, query } from "$app/server";
+import { error, invalid } from "@sveltejs/kit";
+import { command, form, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Actor } from "@goodbots/domain/activity";
-import { MemoryId } from "@goodbots/domain/memory";
+import { MemoryId, MemoryText } from "@goodbots/domain/memory";
 import type { MemoryState } from "@goodbots/domain/memory-version";
-import { Array, DateTime, Effect, Schema } from "effect";
+import { ProjectId } from "@goodbots/domain/project";
+import { Array, DateTime, Effect, Option, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
 import { memoryOutside } from "#lib/outside/outside-view.ts";
 import type { OutsideView } from "#lib/outside/outside-view.ts";
@@ -74,6 +75,48 @@ export const listForgotten = query(() =>
 const refreshed = () => Promise.all([listMemories().refresh(), listForgotten().refresh()]);
 
 const gone = () => error(404, "This memory was deleted.");
+
+/** What you typed as a memory's text, when it can be one. As typed, spaces around it and all: a memory has none. */
+const textOf = (typed: string) =>
+  Option.getOrUndefined(Schema.decodeOption(MemoryText)(typed.trim()));
+
+const badText = "Write what agents should know, in at most 500 characters.";
+
+/** Keeps what you wrote, for one project's threads or for every thread. */
+export const writeMemory = form(
+  Schema.toStandardSchemaV1(
+    Schema.Struct({ projectId: Schema.optionalKey(ProjectId), text: Schema.String }),
+  ),
+  ({ projectId, text: typed }, issue) => {
+    const text = textOf(typed);
+
+    if (text === undefined) {
+      invalid(issue.text(badText));
+    }
+
+    return CoreRuntime.run(
+      Memories.Service.use((memories) => memories.write(text, projectId)),
+      () => error(404, "This project doesn't exist."),
+    ).then(refreshed);
+  },
+);
+
+/** Gives a memory the text you wrote, which makes it yours. */
+export const editMemory = form(
+  Schema.toStandardSchemaV1(Schema.Struct({ memoryId: MemoryId, text: Schema.String })),
+  ({ memoryId, text: typed }, issue) => {
+    const text = textOf(typed);
+
+    if (text === undefined) {
+      invalid(issue.text(badText));
+    }
+
+    return CoreRuntime.run(
+      Memories.Service.use((memories) => memories.edit(memoryId, text)),
+      gone,
+    ).then(refreshed);
+  },
+);
 
 /** Hides a memory from every thread, as you. */
 export const forgetMemory = command(Schema.toStandardSchemaV1(MemoryId), (memoryId) =>
