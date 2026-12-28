@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { Settings } from "@goodbots/core/settings";
+import { ScheduleStore } from "@goodbots/core/schedule-store";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { Threads } from "@goodbots/core/threads";
 import type { Web } from "@goodbots/core/web";
@@ -26,6 +27,7 @@ import { Memory, MemoryId } from "@goodbots/domain/memory";
 import { Author, Message, MessageId, textOf } from "@goodbots/domain/message";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
+import { Became, Run, RunId, Schedule, ScheduleId } from "@goodbots/domain/schedule";
 import { CommitId, Thread, ThreadId } from "@goodbots/domain/thread";
 import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import {
@@ -726,6 +728,68 @@ it.effect(
         ),
       ),
     ),
+);
+
+it.effect("starts a run of a schedule once, off your list until you write in it", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const origins = [Origin.cases.Tool.make({ name: "WebSearch" })] as const;
+
+    const schedule = Schedule.make({
+      id: ScheduleId.fromUuid(uuid(1)),
+      agentId: randal.id,
+      title: "Morning check",
+      ask: "Check my trip.",
+      origins,
+      when: { days: ["friday"], times: ["07:00"] },
+      zone: DateTime.zoneMakeNamedUnsafe("Europe/Madrid"),
+      dueAt: noon,
+      createdAt: noon,
+    });
+
+    const run = Run.make({
+      id: RunId.fromUuid(yield* (yield* SecureRandom).uuidV7()),
+      scheduleId: schedule.id,
+      dueAt: DateTime.makeUnsafe("2026-12-11T06:00:00Z"),
+      by: "clock",
+      became: Became.cases.Due.make({}),
+    });
+
+    yield* (yield* ScheduleStore.Service).add(schedule, {
+      activityId: ActivityId.fromUuid(uuid(1)),
+      actor: Actor.cases.You.make({}),
+    });
+
+    const thread = yield* threads.startRun(schedule, run);
+    // Its words changed since: the run that started keeps its own.
+    const again = yield* threads.startRun({ ...schedule, ask: "Check the weather." }, run);
+
+    assert.deepStrictEqual(again, thread);
+    assert.deepStrictEqual(yield* allEnded(thread.id), ["done "]);
+    assert.deepStrictEqual(transcript(yield* threads.history(thread.id)), [
+      ["Schedule", "Check my trip."],
+      ["Agent", "All fine."],
+    ]);
+
+    const [asked] = yield* (yield* ScriptedModel.Service).prompts;
+    const [, [, text] = []] = said(asked);
+
+    assert.include(text, "This run is for: Friday, 11 December 2026 at 07:00");
+    assert.include(text, "Check my trip.");
+
+    // What was read before the schedule was written marks each of its runs.
+    assert.deepStrictEqual((yield* threads.conversation(thread.id)).given, [
+      Given.cases.Schedule.make({ origins }),
+    ]);
+
+    assert.deepStrictEqual(yield* threads.list, []);
+
+    yield* settled(thread.id, "And the hotel?");
+
+    assert.deepStrictEqual(yield* threads.list, [thread]);
+  }).pipe(
+    Effect.provide(threadsWith([Effect.succeed("All fine."), Effect.succeed("Booked too.")])),
+  ),
 );
 
 /** Starts a thread with Randal by the message `text`, and waits for its first turn to end. */

@@ -133,8 +133,9 @@ const cutOf = (rest: ReadonlyArray<Message>, budget: number) => {
 
   const from = Option.getOrElse(fits, () => rest.length - 1);
 
-  const yours = Array.findFirstIndex(Array.drop(rest, from), ({ author }) =>
-    Author.guards.You(author),
+  const yours = Array.findFirstIndex(
+    Array.drop(rest, from),
+    ({ author }) => !Author.guards.Agent(author),
   );
 
   const at = from + Option.getOrElse(yours, () => 0);
@@ -149,7 +150,7 @@ const transcriptOf = (messages: ReadonlyArray<Message>) =>
       Array.filterMap(message.parts, (part) =>
         Match.value(part).pipe(
           Match.when({ type: "text" }, ({ text }) =>
-            Result.succeed(`[${Author.guards.You(message.author) ? "Person" : "Agent"}] ${text}`),
+            Result.succeed(`[${Author.guards.Agent(message.author) ? "Agent" : "Person"}] ${text}`),
           ),
           Match.when({ type: "tool-call" }, ({ name, params }) =>
             Result.succeed(`[Tool call: ${name}] ${JSON.stringify(params)}`),

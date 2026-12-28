@@ -101,6 +101,7 @@ const givenWords = (given: AllGiven) => {
     statuses.filter((origins) => !isFromClients(origins)).flat(),
   ];
 
+  const asked = given.flatMap((one) => (Given.guards.Schedule(one) ? one.origins : []));
   const many = memories.length === 1 ? "a memory" : `${memories.length} memories`;
 
   return [
@@ -112,6 +113,9 @@ const givenWords = (given: AllGiven) => {
       : []),
     ...(Array.isReadonlyArrayNonEmpty(fromAgents)
       ? [`a status set after reading ${textFrom(fromAgents)}`]
+      : []),
+    ...(Array.isReadonlyArrayNonEmpty(asked)
+      ? [`a schedule written after reading ${textFrom(asked)}`]
       : []),
   ].join(", and ");
 };

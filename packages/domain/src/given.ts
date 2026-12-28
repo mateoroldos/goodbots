@@ -8,6 +8,8 @@ export const Given = Schema.TaggedUnion({
   Memory: { memoryId: MemoryId, origins: Origins },
   /** The status of the thread's project. */
   Status: { origins: Origins },
+  /** What the thread's schedule asks. */
+  Schedule: { origins: Origins },
 });
 
 export type Given = typeof Given.Type;

@@ -37,6 +37,8 @@ export const Actor = Schema.TaggedUnion({
   Agent: { agentId: AgentId },
   /** An agent goodbots doesn't run, through goodbots' API: Claude Code asks for an approval. */
   Outside: { client: Text },
+  /** A schedule, at one of its dates. */
+  Schedule: {},
 });
 
 export type Actor = typeof Actor.Type;

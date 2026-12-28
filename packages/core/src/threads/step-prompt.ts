@@ -9,17 +9,27 @@ import { Summary } from "./summary.ts";
 export const stopped =
   "The turn stopped before this call had a result: it may not have run, or it may have. Check before you repeat it.";
 
+/** Before what a schedule asks, in goodbots' own words. */
+const scheduled =
+  "goodbots started this thread for a schedule, and nobody is watching it. Do what it asks without waiting for an answer. End with what you found or did, short enough to read at a glance.";
+
+/** A message's text as the model reads it, after what goodbots told the agent with it. */
+const told = (entry: Message, ...before: ReadonlyArray<string>) =>
+  Array.join(
+    [
+      ...Array.map(Option.toArray(contextOf(entry)), ProjectContext.block),
+      ...before,
+      textOf(entry),
+    ],
+    "\n\n",
+  );
+
 /** A message as the model reads it. Each step of the agent's goes back as the model wrote it, its tool results after it. */
 const messagesOf = (entry: Message): ReadonlyArray<Prompt.MessageEncoded> =>
   Author.match(entry.author, {
-    You: (): ReadonlyArray<Prompt.MessageEncoded> => [
-      {
-        role: "user",
-        content: Option.match(contextOf(entry), {
-          onNone: () => textOf(entry),
-          onSome: (context) => `${ProjectContext.block(context)}\n\n${textOf(entry)}`,
-        }),
-      },
+    You: (): ReadonlyArray<Prompt.MessageEncoded> => [{ role: "user", content: told(entry) }],
+    Schedule: (): ReadonlyArray<Prompt.MessageEncoded> => [
+      { role: "user", content: told(entry, scheduled) },
     ],
     Agent: (): ReadonlyArray<Prompt.MessageEncoded> => {
       const answered = Array.filter(entry.parts, (part) => part.type === "tool-result");

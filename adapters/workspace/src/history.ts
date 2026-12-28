@@ -635,6 +635,7 @@ const nameOf = (name: string) => String.trim(name.replaceAll(/[<>\n\r]/g, " ")) 
 const authorOf = Actor.match({
   You: () => "You <you@goodbots.invalid>",
   Agent: ({ agentId }) => `${agentId} <agent@goodbots.invalid>`,
+  Schedule: () => "Schedule <schedule@goodbots.invalid>",
   Outside: ({ client }) => `${nameOf(client)} <client@goodbots.invalid>`,
 });
 

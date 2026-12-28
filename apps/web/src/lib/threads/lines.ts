@@ -298,7 +298,8 @@ const withSummaries = (rows: ReadonlyArray<Row>, messages: ReadonlyArray<Message
     }),
   );
 
-const isYours = ({ author }: Message) => Author.guards.You(author);
+/** Yours, or what a schedule asks in your name. */
+const isYours = ({ author }: Message) => !Author.guards.Agent(author);
 
 /** Your message as a row, after what the agent was told about the project with it, word for word. */
 const yoursOf = (message: Message): ReadonlyArray<Row> => [

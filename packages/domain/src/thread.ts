@@ -2,6 +2,7 @@ import { Array, Schema } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
 import { ProjectId } from "./project.ts";
+import { ScheduleId } from "./schedule-id.ts";
 import { Text } from "./text.ts";
 
 export const ThreadId = PrefixedId("thr", "ThreadId");
@@ -29,6 +30,8 @@ export const Thread = Schema.Struct({
   id: ThreadId,
   agentId: AgentId,
   projectId: Schema.optionalKey(ProjectId),
+  /** The schedule it is a run of. */
+  scheduleId: Schema.optionalKey(ScheduleId),
   title: Text,
   named: Named,
   createdAt: Schema.DateTimeUtcFromString,
