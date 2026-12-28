@@ -210,6 +210,22 @@ it.effect("keeps a wait as a date in your zone, and says what time it is when a 
   }).pipe(Effect.provide(services)),
 );
 
+it.effect("keeps nothing that runs more often than every 5 minutes, and says so", () =>
+  Effect.gen(function* () {
+    const thread = yield* threadOf(1);
+
+    const every = (everyMinutes: number) =>
+      call(thread, "AddSchedule", { ...trip, when: { everyMinutes } });
+
+    const { isFailure, result } = yield* every(1);
+
+    assert.isTrue(isFailure);
+    assert.include(JSON.stringify(result), "offer every 5 minutes instead");
+    assert.isFalse((yield* every(5)).isFailure);
+    assert.deepStrictEqual((yield* only).when, { everyMinutes: 5 });
+  }).pipe(Effect.provide(services)),
+);
+
 it.effect("tells the agent that a schedule it changes is paused", () =>
   Effect.gen(function* () {
     const thread = yield* threadOf(1);
@@ -262,7 +278,8 @@ it("sends a strict provider plain lists, and what each kind and the zone are for
 
   assert.notInclude(schema, "__rest__");
   assert.include(schema, "Leave it out unless the user names one.");
-  assert.include(schema, "Every week, until it is ended");
+  assert.include(schema, "Every week at those days");
+  assert.include(schema, "60 for every hour");
   assert.include(schema, "in 20 minutes");
 });
 

@@ -65,8 +65,23 @@ export const Once = Schema.Struct({ date: LocalDate, time: LocalTime });
 
 export type Once = typeof Once.Type;
 
+/** The fewest minutes between two runs, as each one costs. */
+export const fewestMinutes = 5;
+
+/** The most minutes between two runs: a week. */
+export const mostMinutes = 10_080;
+
+/** Again and again, a wait apart. */
+export const Every = Schema.Struct({
+  everyMinutes: Schema.Int.check(
+    Schema.isBetween({ minimum: fewestMinutes, maximum: mostMinutes }),
+  ),
+});
+
+export type Every = typeof Every.Type;
+
 /** When a schedule runs. */
-export const Rhythm = Schema.Union([Weekly, Once]);
+export const Rhythm = Schema.Union([Weekly, Once, Every]);
 
 export type Rhythm = typeof Rhythm.Type;
 
@@ -216,8 +231,17 @@ const onceAfter = ({ date, time }: Once, zone: DateTime.TimeZone, after: DateTim
 export const nextDate = (
   { when, zone }: Pick<Plan, "when" | "zone">,
   after: DateTime.Utc,
-): Option.Option<DateTime.Utc> =>
-  "date" in when ? onceAfter(when, zone, after) : Option.some(nextRepeat({ when, zone }, after));
+): Option.Option<DateTime.Utc> => {
+  if ("date" in when) {
+    return onceAfter(when, zone, after);
+  }
+
+  return Option.some(
+    "everyMinutes" in when
+      ? DateTime.add(after, { minutes: when.everyMinutes })
+      : nextRepeat({ when, zone }, after),
+  );
+};
 
 /** Whether it ended with no date left, rather than by your hand or an agent's. */
 export const hasRunOut = (schedule: Schedule) =>
@@ -240,7 +264,8 @@ const lastRepeat = (plan: Repeating, before: DateTime.Utc): DateTime.Utc =>
  * What the dates of `schedule` up to `now` come to, and its next one, if there is one: nothing while no date has come.
  * Of several dates passed while goodbots was off, the last one still runs, if now is nearer to it than to the next;
  * the others are one missed run. `isBusy` is whether the run before is still going. An only date is never missed or
- * skipped: it runs however late, once nothing is going.
+ * skipped: it runs however late, once nothing is going. Dates a wait apart are neither, as they would bury what came
+ * back: one run starts, or none while another is going, and the next is a wait away.
  */
 export const passed = (schedule: Schedule, now: DateTime.Utc, isBusy: boolean) => {
   const first = schedule.dueAt;
@@ -258,6 +283,17 @@ export const passed = (schedule: Schedule, now: DateTime.Utc, isBusy: boolean) =
           runs: [{ dueAt: first, became: Became.cases.Due.make({}) }],
           next: Option.none<DateTime.Utc>(),
         });
+  }
+
+  if ("everyMinutes" in when) {
+    const wait = { minutes: when.everyMinutes };
+    // From the date, not from now, so the seconds each look at the clock is late don't add up.
+    const onTime = DateTime.add(first, wait);
+
+    return Option.some({
+      runs: isBusy ? [] : [{ dueAt: first, became: Became.cases.Due.make({}) }],
+      next: Option.some(DateTime.isGreaterThan(onTime, now) ? onTime : DateTime.add(now, wait)),
+    });
   }
 
   const plan = { when, zone };

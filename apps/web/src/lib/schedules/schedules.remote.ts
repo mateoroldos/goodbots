@@ -36,7 +36,8 @@ export interface ScheduleView {
   readonly project: { readonly id: string; readonly title: string } | undefined;
   /** When it runs, in words. */
   readonly rhythm: string;
-  readonly zone: string;
+  /** The zone whose clocks it goes by: none when it runs a wait apart. */
+  readonly zone: string | undefined;
   /** Its next date: none while it is paused, and once it ended. */
   readonly nextAt: string | undefined;
   readonly endedAt: string | undefined;
@@ -79,7 +80,7 @@ const viewing = Effect.gen(function* () {
       agent: { id: agentId, name: agentName(agents, agentId) },
       project: project && { id: project.id, title: readable(project.title) },
       rhythm: rhythmWords(when),
-      zone: DateTime.zoneToString(zone),
+      zone: "everyMinutes" in when ? undefined : DateTime.zoneToString(zone),
       nextAt: dueAt && DateTime.formatIso(dueAt),
       endedAt: endedAt && DateTime.formatIso(endedAt),
       canResume: Option.isSome(nextDate({ when, zone }, now)),
