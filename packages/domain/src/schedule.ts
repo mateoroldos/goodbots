@@ -49,6 +49,17 @@ export const Weekly = Schema.Struct({
 
 export type Weekly = typeof Weekly.Type;
 
+/**
+ * The days of the month and the times of those days a schedule runs at. In a month without one of its days it runs on
+ * the last, so 31 is the last day of any month.
+ */
+export const Monthly = Schema.Struct({
+  monthDays: listOf(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 31 })), 31),
+  times: listOf(LocalTime, 24),
+});
+
+export type Monthly = typeof Monthly.Type;
+
 /** A day as `2026-06-01`, in the schedule's zone. */
 export const LocalDate = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { expected: "a date as 2026-06-01" }),
@@ -81,7 +92,7 @@ export const Every = Schema.Struct({
 export type Every = typeof Every.Type;
 
 /** When a schedule runs. */
-export const Rhythm = Schema.Union([Weekly, Once, Every]);
+export const Rhythm = Schema.Union([Weekly, Monthly, Once, Every]);
 
 export type Rhythm = typeof Rhythm.Type;
 
@@ -184,13 +195,54 @@ export const onceAt = (date: DateTime.Utc, zone: DateTime.TimeZone): Once => {
   return Once.make({ date: text.slice(0, 10), time: text.slice(11, 16) });
 };
 
-/** A weekly plan, whose dates never end. */
+/** When the clocks of `zone` say `time` on `date`: right after the gap when that night skips it. */
+const localTime = (
+  date: string,
+  time: string,
+  zone: DateTime.TimeZone,
+  disambiguation: DateTime.Disambiguation = "compatible",
+) =>
+  DateTime.toUtc(
+    DateTime.makeZonedUnsafe(`${date}T${time}:00Z`, {
+      timeZone: zone,
+      adjustForTimeZone: true,
+      disambiguation,
+    }),
+  );
+
+/** The one date of `when` in `zone`, if it is after `after`. */
+const onceAfter = ({ date, time }: Once, zone: DateTime.TimeZone, after: DateTime.Utc) =>
+  Array.findFirst(
+    // A time that comes twice that night can still come once the first is past.
+    Array.map(["compatible", "later"] as const, (which) => localTime(date, time, zone, which)),
+    DateTime.isGreaterThan(after),
+  );
+
+/** The dates of `when` in the month `date` is in by the clocks of `zone`, or in one `months` away. */
+const datesInMonth = (
+  when: Monthly,
+  zone: DateTime.TimeZone,
+  date: DateTime.Utc,
+  months: number,
+) => {
+  const today = DateTime.makeUnsafe(onceAt(date, zone).date);
+  const first = DateTime.add(DateTime.startOf(today, "month"), { months });
+  const last = DateTime.getPartUtc(DateTime.endOf(first, "month"), "day");
+
+  return Array.flatMap(when.monthDays, (day) => {
+    const on = DateTime.formatIsoDateUtc(DateTime.add(first, { days: Math.min(day, last) - 1 }));
+
+    return Array.map(when.times, (time) => localTime(on, time, zone));
+  });
+};
+
+/** A plan by days and times, whose dates never end. */
 interface Repeating extends Pick<Plan, "zone"> {
-  readonly when: Weekly;
+  readonly when: Weekly | Monthly;
 }
 
 /** A rhythm as crons, one for each time: a cron of several times would also run at one's hour and another's minute. */
-const cronsOf = ({ when, zone }: Repeating) =>
+const cronsOf = (when: Weekly, zone: Plan["zone"]) =>
   Array.map(when.times, (time) =>
     Cron.make({
       minutes: [Number(time.slice(3))],
@@ -202,26 +254,15 @@ const cronsOf = ({ when, zone }: Repeating) =>
     }),
   );
 
-const nextRepeat = (plan: Repeating, after: DateTime.Utc): DateTime.Utc =>
+const nextRepeat = ({ when, zone }: Repeating, after: DateTime.Utc): DateTime.Utc =>
   Array.min(
-    Array.map(cronsOf(plan), (cron) => DateTime.fromDateUnsafe(Cron.next(cron, after))),
+    "monthDays" in when
+      ? Array.appendAll(
+          datesInMonth(when, zone, after, 1),
+          Array.filter(datesInMonth(when, zone, after, 0), DateTime.isGreaterThan(after)),
+        )
+      : Array.map(cronsOf(when, zone), (cron) => DateTime.fromDateUnsafe(Cron.next(cron, after))),
     byTime,
-  );
-
-/** The one date of `when` in `zone`, if it is after `after`. */
-const onceAfter = ({ date, time }: Once, zone: DateTime.TimeZone, after: DateTime.Utc) =>
-  Array.findFirst(
-    // A time that comes twice that night can still come once the first is past.
-    Array.map(["compatible", "later"] as const, (disambiguation) =>
-      DateTime.toUtc(
-        DateTime.makeZonedUnsafe(`${date}T${time}:00Z`, {
-          timeZone: zone,
-          adjustForTimeZone: true,
-          disambiguation,
-        }),
-      ),
-    ),
-    DateTime.isGreaterThan(after),
   );
 
 /**
@@ -254,9 +295,14 @@ export const canUndo = ({ undo, endedAt }: Schedule, now: DateTime.Utc) =>
     : undo.to.isPaused || Option.isSome(nextDate(undo.to.plan, now));
 
 /** The last date of `plan` before `before`. */
-const lastRepeat = (plan: Repeating, before: DateTime.Utc): DateTime.Utc =>
+const lastRepeat = ({ when, zone }: Repeating, before: DateTime.Utc): DateTime.Utc =>
   Array.max(
-    Array.map(cronsOf(plan), (cron) => DateTime.fromDateUnsafe(Cron.prev(cron, before))),
+    "monthDays" in when
+      ? Array.appendAll(
+          datesInMonth(when, zone, before, -1),
+          Array.filter(datesInMonth(when, zone, before, 0), DateTime.isLessThan(before)),
+        )
+      : Array.map(cronsOf(when, zone), (cron) => DateTime.fromDateUnsafe(Cron.prev(cron, before))),
     byTime,
   );
 

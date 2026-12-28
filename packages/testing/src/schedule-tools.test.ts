@@ -280,6 +280,7 @@ it("sends a strict provider plain lists, and what each kind and the zone are for
   assert.include(schema, "Leave it out unless the user names one.");
   assert.include(schema, "Every week at those days");
   assert.include(schema, "60 for every hour");
+  assert.include(schema, "on the month's last day");
   assert.include(schema, "in 20 minutes");
 });
 

@@ -1,4 +1,4 @@
-import type { Every, Once, Rhythm, Weekday, Weekly } from "@goodbots/domain/schedule";
+import type { Every, Monthly, Once, Rhythm, Weekday, Weekly } from "@goodbots/domain/schedule";
 
 const names: Record<Weekday, string> = {
   monday: "Monday",
@@ -41,12 +41,28 @@ const daysOf = (days: ReadonlyArray<Weekday>) => {
 };
 
 /** More than four times are counted, as every hour would be 24. */
-const weeklyWords = ({ days, times }: Weekly) => {
+const timesOn = (days: string, times: Weekly["times"]) => {
   const at = [...new Set(times)].toSorted();
 
   return at.length > 4
-    ? `${daysOf(days)}, ${at.length} times from ${at[0]} to ${at.at(-1)}`
-    : `${daysOf(days)} at ${listed.format(at)}`;
+    ? `${days}, ${at.length} times from ${at[0]} to ${at.at(-1)}`
+    : `${days} at ${listed.format(at)}`;
+};
+
+const ordinals = new Intl.PluralRules("en-GB", { type: "ordinal" });
+const endings = { one: "st", two: "nd", few: "rd", other: "th", zero: "th", many: "th" };
+
+/** Says what a month without one of the days does, as February has no 30th. */
+const monthDaysOf = (monthDays: Monthly["monthDays"]) => {
+  const on = [...new Set(monthDays)].toSorted((one, other) => one - other);
+
+  if (on.join() === "31") {
+    return "On the last day of every month";
+  }
+
+  const said = listed.format(on.map((day) => `${day}${endings[ordinals.select(day)]}`));
+
+  return `Every month on the ${said}${on.some((day) => day > 28) ? " or its last day," : ""}`;
 };
 
 const onceWords = ({ date, time }: Once) => {
@@ -74,7 +90,11 @@ export const rhythmWords = (when: Rhythm) => {
     return onceWords(when);
   }
 
-  return "everyMinutes" in when ? everyWords(when) : weeklyWords(when);
+  if ("everyMinutes" in when) {
+    return everyWords(when);
+  }
+
+  return timesOn("monthDays" in when ? monthDaysOf(when.monthDays) : daysOf(when.days), when.times);
 };
 
 /** When a schedule runs, by the clocks of its own zone, if it goes by any, which is named where yours is another. */
