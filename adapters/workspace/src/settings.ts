@@ -46,12 +46,14 @@ export interface Options {
 export const file = "goodbots.yaml";
 
 /** The settings that take a word, so one that is also a rule, as in `titleModel: never`, is no lost rule. */
-const takesWord = new Set(["version", "model", "titleModel"]);
+const takesWord = new Set(["version", "model", "titleModel", "timezone"]);
 
 const decodeModel = Schema.decodeUnknownOption(Model);
 
 /** `off`, or models as `model` names them. */
 const decodeTitleModel = Schema.decodeUnknownOption(Schema.Union([Schema.Literal("off"), Model]));
+
+const decodeZone = Schema.decodeUnknownOption(Schema.TimeZoneNamedFromString);
 
 const decodeRule = Schema.decodeUnknownOption(Rule);
 
@@ -383,6 +385,10 @@ export const parse = (text: string, ownTools: ReadonlySet<string> = new Set()) =
         Option.isNone(decodeTitleModel(value.value))
           ? "it must be off, provider/model, or a list of them, so a thread's agent's own models name it"
           : undefined,
+      timezone: () =>
+        Option.isNone(decodeZone(value.value))
+          ? "it must be a time zone's name, such as Europe/Madrid, so new schedules take this machine's"
+          : undefined,
       // `hiddenIn` says what is wrong with a block of rules.
       rules: () => undefined,
       connections: () => undefined,
@@ -430,7 +436,12 @@ export const parse = (text: string, ownTools: ReadonlySet<string> = new Set()) =
     Option.flatMap(value, decodeTitleModel),
   );
 
+  const timezone = Option.flatMap(firstOf("timezone"), ({ value }) =>
+    Option.flatMap(value, decodeZone),
+  );
+
   return {
+    ...Option.match(timezone, { onNone: () => ({}), onSome: (zone) => ({ timezone: zone }) }),
     ...Option.match(titleModel, {
       onNone: () => ({}),
       onSome: (written): Pick<Install, "titleModel"> => ({

@@ -35,6 +35,8 @@ export const Settings = Schema.Struct({
    * the thread's agent's own models name it.
    */
   titleModel: Schema.optionalKey(Schema.Union([Schema.Literal("off"), Schema.NonEmptyArray(Text)])),
+  /** The zone a new schedule's times are in. Unset, the machine's. */
+  timezone: Schema.optionalKey(Schema.TimeZoneNamedFromString),
   /** The install's rule per tool, for every agent whose file has no line for that tool. */
   rules: InstallRules,
   /** The services agents get tools from, in the order written. */

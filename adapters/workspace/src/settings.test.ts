@@ -157,6 +157,21 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
   );
 
   it.effect.each([
+    { case: "nothing as unset", text: "version: 1\n", zone: undefined, warned: false },
+    { case: "a zone", text: "timezone: Europe/Madrid\n", zone: "Europe/Madrid", warned: false },
+    { case: "no zone's name as unset", text: "timezone: Madrid\n", zone: undefined, warned: true },
+  ])("reads the zone of new schedules: $case", ({ text, zone, warned }) =>
+    Effect.gen(function* () {
+      const settings = yield* settingsOf(yield* folderWith(text));
+
+      assert.deepStrictEqual(
+        [settings.timezone?.id, settings.warnings.map(({ field }) => field)],
+        [zone, warned ? ["timezone"] : []],
+      );
+    }),
+  );
+
+  it.effect.each([
     {
       case: "a rule per tool",
       text: "rules:\n  WebFetch: never\n  Remember: allow\n",
