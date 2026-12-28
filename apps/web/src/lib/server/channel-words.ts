@@ -2,6 +2,7 @@ import { Agents } from "@goodbots/core/agents";
 import { ChannelWords } from "@goodbots/core/channel-words";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
+import { Schedules } from "@goodbots/core/schedules";
 import { Config, Effect, Layer, Option } from "effect";
 import { approvalWords } from "#lib/approvals/approval-words.ts";
 import { approvalPost } from "#lib/channels/approval-post.ts";
@@ -17,11 +18,17 @@ export const layer = Layer.effect(
     const agents = yield* Agents.Service;
     const projects = yield* Projects.Service;
     const memories = yield* Memories.Service;
+    const schedules = yield* Schedules.Service;
     const origin = yield* Config.option(Config.URL("GOODBOTS_HTTP_ORIGIN"));
 
     return ChannelWords.Service.of({
       approval: Effect.fnUntraced(function* (approval) {
-        const known = { agents: yield* agents.list, projects: yield* projects.list, memories };
+        const known = {
+          agents: yield* agents.list,
+          projects: yield* projects.list,
+          memories,
+          schedules,
+        };
 
         return approvalPost(yield* approvalWords(approval, known));
       }),

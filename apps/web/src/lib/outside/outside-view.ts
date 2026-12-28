@@ -23,6 +23,10 @@ const toolOrigin = (name: string) => {
     return { label: "Page that didn’t load", from: "a page that didn’t load" };
   }
 
+  if (name === "ListSchedules") {
+    return { label: "Schedules", from: "its schedules" };
+  }
+
   const said = toolWords(name);
   const label = said?.of ?? said?.words ?? readable(name);
 

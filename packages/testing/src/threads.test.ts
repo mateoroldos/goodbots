@@ -6,6 +6,7 @@ import { Threads } from "@goodbots/core/threads";
 import type { Web } from "@goodbots/core/web";
 import { Agents } from "@goodbots/core/agents";
 import { Versions } from "@goodbots/core/versions";
+import { Schedules } from "@goodbots/core/schedules";
 import { Steps } from "@goodbots/core/steps";
 import { Approvals } from "@goodbots/core/approvals";
 import { ToolRules } from "@goodbots/core/tool-rules";
@@ -58,9 +59,11 @@ import {
   agentsOnly,
   install,
   noon,
+  noScheduling,
   noPages,
   randal,
   randalOnly,
+  scheduleTools,
   uuid,
   waitingLists,
 } from "./fixtures.ts";
@@ -72,6 +75,7 @@ type StepsLayer = Layer.Layer<
   never,
   | Projects.Service
   | Memories.Service
+  | Schedules.Service
   | ThreadStore.Service
   | WebSearch.Service
   | Web.Service
@@ -85,7 +89,7 @@ const servicesWith = (
   model?: Parameters<typeof ScriptedModel.layer>[1],
 ) =>
   Layer.mergeAll(
-    steps.pipe(Layer.provide(Layer.merge(Projects.layer, Memories.layer))),
+    steps.pipe(Layer.provide(Layer.mergeAll(Projects.layer, Memories.layer, Schedules.layer))),
     Approvals.layer,
   ).pipe(
     Layer.provideMerge(
@@ -730,7 +734,7 @@ it.effect(
     ),
 );
 
-it.effect("starts a run of a schedule once, off your list until you write in it", () =>
+it.effect("starts a run once, off your list and unable to schedule until you write in it", () =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;
     const origins = [Origin.cases.Tool.make({ name: "WebSearch" })] as const;
@@ -787,6 +791,10 @@ it.effect("starts a run of a schedule once, off your list until you write in it"
     yield* settled(thread.id, "And the hotel?");
 
     assert.deepStrictEqual(yield* threads.list, [thread]);
+    assert.deepStrictEqual(
+      Array.map(yield* (yield* ScriptedModel.Service).offered, Array.contains("AddSchedule")),
+      [false, true],
+    );
   }).pipe(
     Effect.provide(threadsWith([Effect.succeed("All fine."), Effect.succeed("Booked too.")])),
   ),
@@ -1370,7 +1378,7 @@ const threadsAmong = (
   Threads.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        steps.pipe(Layer.provide(Layer.merge(Projects.layer, Memories.layer))),
+        steps.pipe(Layer.provide(Layer.mergeAll(Projects.layer, Memories.layer, Schedules.layer))),
         Approvals.layer,
       ),
     ),
@@ -1423,19 +1431,29 @@ it.effect(
           ),
       );
 
+      const scheduling = Array.map(scheduleTools, (name) => `${name} allow`);
+
       assert.deepStrictEqual(listed, [
         [
           "SetProjectStatus allow",
           "Remember allow",
           "Forget allow",
+          ...scheduling,
           "WebSearch allow with Exa",
           "WebFetch allow",
         ],
-        ["SetProjectStatus allow", "Remember allow", "Forget allow", "WebFetch allow"],
+        [
+          "SetProjectStatus allow",
+          "Remember allow",
+          "Forget allow",
+          ...scheduling,
+          "WebFetch allow",
+        ],
         [
           "SetProjectStatus allow",
           "Remember ask-after-outside own ask-after-outside else allow",
           "Forget ask own ask else allow",
+          ...scheduling,
           "WebSearch never own never else allow with Exa",
           "WebFetch allow",
         ],
@@ -1443,6 +1461,7 @@ it.effect(
           "SetProjectStatus allow",
           "Remember ask-after-outside own ask-after-outside else allow",
           "Forget never own ask else never",
+          ...scheduling,
           "WebFetch allow",
         ],
       ]);
@@ -2069,8 +2088,8 @@ it.effect(
         ),
       );
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
       ]);
     }).pipe(
       Effect.provide(
@@ -2691,11 +2710,11 @@ it.effect(
         [true, true, false],
       );
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebFetch"],
-        ["ReadResult", "Remember", "Forget", "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
+        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
+        ["ReadResult", "Remember", "Forget", ...scheduleTools, "WebFetch"],
       ]);
     }).pipe(
       Effect.provide(
@@ -2743,6 +2762,7 @@ it.effect(
                 SetProjectStatus: "never",
                 Remember: "never",
                 Forget: "never",
+                ...noScheduling,
                 WebFetch: "never",
               },
             }),
@@ -2788,7 +2808,7 @@ it.effect(
           [
             Agent.make({
               ...randal,
-              rules: { Remember: "never", Forget: "never", WebFetch: "never" },
+              rules: { Remember: "never", Forget: "never", ...noScheduling, WebFetch: "never" },
             }),
           ],
           [

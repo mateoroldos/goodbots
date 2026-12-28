@@ -74,7 +74,6 @@ const Telegram = TelegramBot.layerConfig({ secrets: Secrets.folder }).pipe(
 /** Every core service the web app calls, on SQLite, the workspace folder and the model. Each layer reads its own config. */
 export const layer = Telegram.pipe(
   Layer.provideMerge(ScheduleClock.layer),
-  Layer.provideMerge(Schedules.layer),
   Layer.provideMerge(Threads.layer),
   Layer.provide(Steps.layer),
   Layer.provideMerge(Toolbox.layer),
@@ -83,6 +82,7 @@ export const layer = Telegram.pipe(
   Layer.provideMerge(Approvals.layer),
   Layer.provideMerge(Projects.layer),
   Layer.provideMerge(Memories.layer),
+  Layer.provideMerge(Schedules.layer),
   Layer.provideMerge(Providers.layer),
   Layer.provideMerge(History.layer),
   Layer.provideMerge(Sources),

@@ -3,6 +3,7 @@ import { Approvals } from "@goodbots/core/approvals";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
+import { Schedules } from "@goodbots/core/schedules";
 import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
 import { Search } from "@goodbots/core/search";
@@ -17,7 +18,7 @@ import type { ThreadId } from "@goodbots/domain/thread";
 import { FetchFailed, SearchHit, WebUrl } from "@goodbots/domain/web";
 import { Array, Effect, Layer, Option, Result, Stream } from "effect";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { agentsOnly, noon, randal, uuid } from "./fixtures.ts";
+import { agentsOnly, noon, randal, scheduleTools, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** An agent that may never search. */
@@ -77,7 +78,9 @@ const threadsWith = (
   Threads.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        Steps.layer.pipe(Layer.provide(Layer.merge(Projects.layer, Memories.layer))),
+        Steps.layer.pipe(
+          Layer.provide(Layer.mergeAll(Projects.layer, Memories.layer, Schedules.layer)),
+        ),
         Approvals.layer,
       ),
     ),
@@ -187,12 +190,44 @@ it.effect(
       );
 
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebSearch", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebSearch", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebSearch", "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", "WebSearch", "WebFetch"],
-        ["ReadResult", "Remember", "Forget", "WebSearch", "WebFetch"],
-        ["ReadResult", "Remember", "Forget", "WebFetch"],
+        [
+          "ReadResult",
+          "SetProjectStatus",
+          "Remember",
+          "Forget",
+          ...scheduleTools,
+          "WebSearch",
+          "WebFetch",
+        ],
+        [
+          "ReadResult",
+          "SetProjectStatus",
+          "Remember",
+          "Forget",
+          ...scheduleTools,
+          "WebSearch",
+          "WebFetch",
+        ],
+        [
+          "ReadResult",
+          "SetProjectStatus",
+          "Remember",
+          "Forget",
+          ...scheduleTools,
+          "WebSearch",
+          "WebFetch",
+        ],
+        [
+          "ReadResult",
+          "SetProjectStatus",
+          "Remember",
+          "Forget",
+          ...scheduleTools,
+          "WebSearch",
+          "WebFetch",
+        ],
+        ["ReadResult", "Remember", "Forget", ...scheduleTools, "WebSearch", "WebFetch"],
+        ["ReadResult", "Remember", "Forget", ...scheduleTools, "WebFetch"],
         // A page can be long, so what reads on in it stays, whatever the default says.
         ["ReadResult", "WebFetch"],
       ]);

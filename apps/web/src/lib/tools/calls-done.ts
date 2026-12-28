@@ -1,6 +1,7 @@
 import { MemoryTools } from "@goodbots/core/memory-tools";
 import { ProjectTools } from "@goodbots/core/project-tools";
 import { ResultTools } from "@goodbots/core/result-tools";
+import { ScheduleTools } from "@goodbots/core/schedule-tools";
 import { WebTools } from "@goodbots/core/web-tools";
 import { Array, Record } from "effect";
 import { toolWords } from "#lib/tools/tool-words.ts";
@@ -26,6 +27,19 @@ const own = new Map<string, (count: number) => string>([
     MemoryTools.Forget.name,
     (count) => (count === 1 ? "forgot a memory" : `forgot ${count} memories`),
   ],
+  [
+    ScheduleTools.AddSchedule.name,
+    (count) => (count === 1 ? "added a schedule" : `added ${count} schedules`),
+  ],
+  [
+    ScheduleTools.ChangeSchedule.name,
+    (count) => (count === 1 ? "changed a schedule" : `changed schedules ${count} times`),
+  ],
+  [
+    ScheduleTools.EndSchedule.name,
+    (count) => (count === 1 ? "ended a schedule" : `ended ${count} schedules`),
+  ],
+  [ScheduleTools.ListSchedules.name, () => "looked at its schedules"],
 ]);
 
 /** What calls of the tools `names` did, which goodbots didn't write: named when they are all of one. */

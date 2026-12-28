@@ -4,6 +4,7 @@ import { Approvals } from "@goodbots/core/approvals";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Search } from "@goodbots/core/search";
+import { Schedules } from "@goodbots/core/schedules";
 import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
 import { ThreadStore } from "@goodbots/core/thread-store";
@@ -22,7 +23,7 @@ import { Array, DateTime, Effect, Layer, Option, Result, Schema, Stream } from "
 import { TestClock } from "effect/testing";
 import { AiError } from "effect/ai";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { agentsOnly, noon, noPages, randal, uuid } from "./fixtures.ts";
+import { agentsOnly, noon, noPages, randal, scheduleTools, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** An agent that asks before it sends a mail. */
@@ -122,7 +123,9 @@ const servicesWith = (
   sources: (log: ActivityLog.Interface) => ReadonlyArray<ToolSource.Interface>,
 ) =>
   Layer.mergeAll(
-    Steps.layer.pipe(Layer.provide(Layer.merge(Projects.layer, Memories.layer))),
+    Steps.layer.pipe(
+      Layer.provide(Layer.mergeAll(Projects.layer, Memories.layer, Schedules.layer)),
+    ),
     Approvals.layer,
     Layer.effect(
       ToolSource.Sources,
@@ -234,6 +237,7 @@ it.effect(
         "ReadResult",
         "Remember",
         "Forget",
+        ...scheduleTools,
         "WebFetch",
         "find-mail",
         "send-mail",

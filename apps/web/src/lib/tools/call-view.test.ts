@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { ThreadTools } from "@goodbots/core/thread-tools";
 import { MemoryId } from "@goodbots/domain/memory";
 import { RuledBy } from "@goodbots/domain/rule";
+import { ScheduleId } from "@goodbots/domain/schedule";
 import { Schema } from "effect";
 import type { Around } from "./call-view.ts";
 import { callView } from "./call-view.ts";
@@ -9,7 +10,7 @@ import type { Shown } from "./params.ts";
 
 const uuid = "019b0000-0000-7000-8000-000000000000";
 
-const alone = { project: undefined, memory: undefined };
+const alone = { project: undefined, memory: undefined, schedule: undefined };
 
 const readersOf = (params: Schema.JsonObject, around: Around) =>
   callView({ isOutside: false, call: { name: "Remember", params } }, around).on;
@@ -22,6 +23,12 @@ const calls = new Map<string, Schema.JsonObject>([
   ["SetProjectStatus", { status: "Booked" }],
   ["Remember", { text: "Sofi flies at noon" }],
   ["Forget", { id: MemoryId.fromUuid(uuid) }],
+  [
+    "AddSchedule",
+    { title: "Trip", ask: "Check it.", when: { days: ["monday"], times: ["07:00"] } },
+  ],
+  ["ChangeSchedule", { id: ScheduleId.fromUuid(uuid), ask: "Check it." }],
+  ["EndSchedule", { id: ScheduleId.fromUuid(uuid) }],
   ["WebSearch", { query: "flights" }],
   ["WebFetch", { url: "https://docs.example.org/a" }],
 ]);

@@ -7,6 +7,7 @@ import { Memories } from "@goodbots/core/memories";
 import { Messenger } from "@goodbots/core/messenger";
 import { Projects } from "@goodbots/core/projects";
 import { Search } from "@goodbots/core/search";
+import { Schedules } from "@goodbots/core/schedules";
 import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
@@ -56,7 +57,9 @@ const channelsWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
     Layer.provideMerge(Threads.layer),
     Layer.provideMerge(
       Layer.merge(
-        Steps.layer.pipe(Layer.provide(Layer.merge(Projects.layer, Memories.layer))),
+        Steps.layer.pipe(
+          Layer.provide(Layer.mergeAll(Projects.layer, Memories.layer, Schedules.layer)),
+        ),
         Approvals.layer,
       ),
     ),

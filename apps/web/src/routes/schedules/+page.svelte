@@ -40,7 +40,8 @@
 
   {#if parts.every(({ schedules }) => schedules.length === 0)}
     <EmptyScreen
-      >Work an agent picks up again at a date shows here, with what came back each time.</EmptyScreen
+      >Ask an agent for work that repeats, such as “every weekday at 7, check my trip”. What came
+      back each time shows here.</EmptyScreen
     >
   {/if}
 

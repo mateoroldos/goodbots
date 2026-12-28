@@ -5,6 +5,7 @@
   import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
   import BrainIcon from "phosphor-svelte/lib/BrainIcon";
   import DevicesIcon from "phosphor-svelte/lib/DevicesIcon";
+  import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
   import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import HouseIcon from "phosphor-svelte/lib/HouseIcon";
@@ -95,6 +96,12 @@
           waiting={waiting.length}
         >
           <TrayIcon aria-hidden="true" />Needs you
+        </SidebarLink>
+        <SidebarLink
+          href={resolve("/schedules")}
+          isActive={page.url.pathname.startsWith("/schedules")}
+        >
+          <CalendarBlankIcon aria-hidden="true" />Schedules
         </SidebarLink>
       </SidebarMenu>
     </SidebarGroup>

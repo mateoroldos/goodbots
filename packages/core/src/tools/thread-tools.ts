@@ -9,6 +9,7 @@ import { Toolkit } from "effect/ai";
 import type { SecureRandom } from "effect/crypto/SecureRandom";
 import type { Memories } from "../memory/memories.ts";
 import type { Projects } from "../projects/projects.ts";
+import type { Schedules } from "../schedules/schedules.ts";
 import type { ThreadStore } from "../threads/thread-store.ts";
 import { Held } from "../web/held.ts";
 import type { Search } from "../web/search.ts";
@@ -16,6 +17,7 @@ import type { Web } from "../web/web.ts";
 import { MemoryTools } from "./memory-tools.ts";
 import { ProjectTools } from "./project-tools.ts";
 import { ResultTools } from "./result-tools.ts";
+import { ScheduleTools } from "./schedule-tools.ts";
 import { ToolRules } from "./tool-rules.ts";
 import { ToolSource } from "./tool-source.ts";
 import { WebTools } from "./web-tools.ts";
@@ -42,12 +44,15 @@ export interface On {
   readonly held: Held.Addresses;
   /** The tools from outside goodbots, as the turn read them. */
   readonly listed: ReadonlyArray<ToolSource.Listed>;
+  /** What the turn makes schedules with. None in a run of one, so no schedule makes another with nobody watching. */
+  readonly scheduling: Option.Option<ScheduleTools.Scheduling>;
 }
 
 /** What the tools' handlers need. */
 export type Services =
   | Projects.Service
   | Memories.Service
+  | Schedules.Service
   | ThreadStore.Service
   | Web.Service
   | SecureRandom;
@@ -79,17 +84,16 @@ const kit = <T extends Record<string, Own>>(
 ): Kit => ({ toolkit, handlers, service, rulings });
 
 /**
- * A thread's tools besides the reader: its project's when it is in one, the memory tools, the page tool, the
- * search when one is set up, and those `listed` from outside goodbots. The page tool reads the addresses the thread
- * holds, `held`.
+ * A thread's tools besides the reader: its project's when it is in one, the memory tools, those for schedules in a
+ * turn that has `scheduling`, the page tool, the search when one is set up, and those `listed` from outside goodbots.
+ * The page tool reads the addresses the thread holds, `held`.
  */
 const others = (
   inProject: boolean,
   policy: Policy,
   searcher: Option.Option<Search.Interface>,
   year: number,
-  held: Held.Addresses,
-  listed: ReadonlyArray<ToolSource.Listed>,
+  { held, listed, scheduling }: Pick<On, "held" | "listed" | "scheduling">,
 ): ReadonlyArray<Kit> => [
   ...(inProject
     ? [
@@ -104,6 +108,11 @@ const others = (
       ]
     : []),
   kit(MemoryTools.toolkit(policy), MemoryTools.handlers),
+  ...Array.map(Option.toArray(scheduling), (given) =>
+    kit(ScheduleTools.toolkit(policy), (thread, turnId) =>
+      ScheduleTools.handlers(given, held, thread, turnId),
+    ),
+  ),
   ...Array.map(Option.toArray(searcher), (service) =>
     kit(WebTools.toolkit(policy, year), () => WebTools.handlers(service, year), {
       service: service.name,
@@ -120,20 +129,26 @@ const others = (
 /** Offers the search without running one. */
 const anySearch: Search.Interface = { name: "", search: () => Effect.succeed([]) };
 
+/** Every tool there can be, for telling you: nothing runs on it. */
+const anyTurn = {
+  held: Held.nothing,
+  listed: [],
+  scheduling: Option.some({ zone: Option.none() }),
+} satisfies Pick<On, "held" | "listed" | "scheduling">;
+
 const noRules: Policy = { rules: undefined, install: {}, outside: false };
 
 /** The name of every tool of goodbots' own, whatever this install sets up. */
 export const allNames: ReadonlySet<string> = new Set([
   ResultTools.ReadResult.name,
-  ...Array.flatMap(
-    others(true, noRules, Option.some(anySearch), 1970, Held.nothing, []),
-    ({ toolkit }) => Record.keys(toolkit.tools),
+  ...Array.flatMap(others(true, noRules, Option.some(anySearch), 1970, anyTurn), ({ toolkit }) =>
+    Record.keys(toolkit.tools),
   ),
 ]);
 
 /**
  * A thread's tools, run with `services` and searching with `searcher`. Every thread's tools come from one list:
- * goodbots' project tools when the thread is in a project, the memory tools, the web tools that are set up, those the
+ * goodbots' project tools when the thread is in a project, the memory tools, those for schedules, the web tools that are set up, those the
  * turn listed from outside goodbots, and with any tool at all, the one that reads long results again, from the first step, as a tool added later would cost the provider's cache.
  * A thread whose list is empty sends no tools, so a model that takes no tools still holds it.
  */
@@ -149,9 +164,9 @@ export const make = (
     inProject: boolean,
     policy: Policy,
     year: number,
-    { held, listed }: Pick<On, "held" | "listed">,
+    on: Pick<On, "held" | "listed" | "scheduling">,
   ) => {
-    const list = others(inProject, policy, searcher, year, held, listed);
+    const list = others(inProject, policy, searcher, year, on);
 
     const allowed = reading(
       policy,
@@ -219,7 +234,7 @@ export const make = (
         );
 
         return Array.flatMap(
-          others(true, policy, searcher, year, Held.nothing, listed),
+          others(true, policy, searcher, year, { ...anyTurn, listed }),
           ({ toolkit, service }) =>
             Array.map(ToolRules.ruled(toolkit.tools, policy), (tool) => ({
               ...tool,

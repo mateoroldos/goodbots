@@ -16,7 +16,11 @@ import { readable } from "#lib/text/agent-text.ts";
 
 const id = MemoryId.fromUuid("019b0000-0000-7000-8000-000000000000");
 
-const inRio = { project: { title: "Trip to Rio" }, memory: { text: "Sofi flies at noon" } };
+const inRio = {
+  project: { title: "Trip to Rio" },
+  memory: { text: "Sofi flies at noon" },
+  schedule: undefined,
+};
 
 const byRule = RuledBy.cases.InstallFile.make({ key: "any", rule: "ask" });
 
