@@ -16,6 +16,7 @@
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { Decisions } from "#lib/approvals/decisions.svelte.ts";
   import { isUndecided, placeUnder } from "#lib/approvals/standing.ts";
+  import { listMemories } from "#lib/memory/memory.remote.ts";
   import type { ToolLine } from "#lib/threads/lines.ts";
   import { conversation, followInstall } from "#lib/threads/threads.remote.ts";
   import { afterRevision } from "#lib/threads/after-revision.svelte.ts";
@@ -44,6 +45,9 @@
 
   // Until its agent's file is one goodbots can read again.
   afterActivity(() => (isGone ? [conversation(threadId)] : []));
+
+  // What its agent remembers shows under the turn that did.
+  afterActivity(() => [listMemories()]);
 
   // The draft can go before the stored reply shows. A turn's row keeps its last draft until then, instead of falling
   // back to "thinking".

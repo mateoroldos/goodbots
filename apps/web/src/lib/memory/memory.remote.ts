@@ -24,6 +24,8 @@ export interface MemoryView {
   readonly at: string;
   /** The outside text that may be behind it, when its thread held any. */
   readonly outside: OutsideView | undefined;
+  /** The turn it was said in, when it was said in one. */
+  readonly turnId: string | undefined;
   /** You said it is correct. */
   readonly isChecked: boolean;
 }
@@ -37,7 +39,7 @@ const viewed = Effect.fnUntraced(function* (states: ReadonlyArray<MemoryState>) 
 
   return Array.map(
     states,
-    ({ memoryId, text, projectId, author, origins, checkedAt, createdAt }) => {
+    ({ memoryId, text, projectId, author, origins, source, checkedAt, createdAt }) => {
       const project = projects.find(({ id }) => id === projectId);
       const who = readable(actorName(agents, author));
 
@@ -48,6 +50,7 @@ const viewed = Effect.fnUntraced(function* (states: ReadonlyArray<MemoryState>) 
         who,
         at: DateTime.formatIso(createdAt),
         outside: origins && memoryOutside(who, origins),
+        turnId: source?.turnId,
         isChecked: checkedAt !== undefined,
       } satisfies MemoryView;
     },
