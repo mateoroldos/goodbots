@@ -6,10 +6,12 @@ export const TurnId = PrefixedId("trn", "TurnId");
 
 export type TurnId = typeof TurnId.Type;
 
-/** What started a turn. Schedules and channels join as new cases. */
+/** What started a turn. */
 export const Trigger = Schema.TaggedUnion({
   /** Your message, which carries this turn's id. */
   You: {},
+  /** A date of the schedule its thread is a run of, or your Run now. */
+  Schedule: {},
 });
 
 export type Trigger = typeof Trigger.Type;

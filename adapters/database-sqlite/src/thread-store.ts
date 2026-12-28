@@ -16,7 +16,7 @@ import {
   next,
   unfinishedStatuses,
 } from "@goodbots/domain/turn";
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { Array, DateTime, Effect, Equal, Layer, Option, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
@@ -54,7 +54,7 @@ export const layer = Layer.effect(
     const database = yield* Drizzle.Service;
     const { write } = yield* SqliteActivityLog.Writer;
 
-    const exists = (threadId: ThreadId) =>
+    const isStored = (threadId: ThreadId) =>
       database
         .select({ id: thread.id })
         .from(thread)
@@ -62,7 +62,7 @@ export const layer = Layer.effect(
         .pipe(Effect.orDie, Effect.map(Array.isReadonlyArrayNonEmpty));
 
     const requireThread = (threadId: ThreadId) =>
-      Effect.flatMap(exists(threadId), (found) =>
+      Effect.flatMap(isStored(threadId), (found) =>
         found ? Effect.void : Effect.fail(new ThreadNotFound({ threadId })),
       );
 
@@ -151,6 +151,22 @@ export const layer = Layer.effect(
       const rows = yield* database
         .select()
         .from(thread)
+        .where(
+          or(
+            isNull(thread.scheduleId),
+            exists(
+              database
+                .select({ id: message.id })
+                .from(message)
+                .where(
+                  and(
+                    eq(message.threadId, thread.id),
+                    eq(sql`json_extract(${message.author}, '$._tag')`, "You"),
+                  ),
+                ),
+            ),
+          ),
+        )
         .orderBy(desc(thread.createdAt), desc(thread.id));
 
       return yield* Effect.forEach(rows, (row) => threadFromRow(withoutNulls(row)));

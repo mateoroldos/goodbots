@@ -4,7 +4,8 @@ import { contextOf } from "@goodbots/domain/message";
 import type { Memory } from "@goodbots/domain/memory";
 import { marking } from "@goodbots/domain/origin";
 import type { Project } from "@goodbots/domain/project";
-import { Array, Equal, Option, Result } from "effect";
+import type { Schedule } from "@goodbots/domain/schedule";
+import { Array, DateTime, Equal, Option, Result } from "effect";
 import { OutsideText } from "../tools/outside-text.ts";
 
 /**
@@ -105,6 +106,35 @@ export const of = (project: Option.Option<Project>, memories: ReadonlyArray<Memo
   });
 
   return partOf(Array.join(lines, "\n"), givenOf(project, weighed.kept));
+};
+
+/**
+ * What a run of `schedule` is told: `known`, what any thread there is told, and which schedule it is of, which date of
+ * it, and what time it is, in the schedule's zone.
+ */
+export const forRun = (
+  known: ContextPart,
+  { title, zone, origins }: Pick<Schedule, "title" | "zone" | "origins">,
+  { dueAt, now }: { readonly dueAt: DateTime.Utc; readonly now: DateTime.Utc },
+) => {
+  const at = (time: DateTime.Utc) =>
+    DateTime.format(DateTime.setZone(time, zone), {
+      locale: "en-GB",
+      dateStyle: "full",
+      timeStyle: "short",
+    });
+
+  const lines = [
+    ...(known.text === "" ? [] : [known.text]),
+    `Schedule: ${plain(title)}`,
+    `This run is for: ${at(dueAt)}`,
+    `It is now: ${at(now)}, in ${DateTime.zoneToString(zone)}`,
+  ];
+
+  return partOf(Array.join(lines, "\n"), [
+    ...(known.given ?? []),
+    ...(origins === undefined ? [] : [Given.cases.Schedule.make({ origins })]),
+  ]);
 };
 
 /**

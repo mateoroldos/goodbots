@@ -14,6 +14,7 @@ import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Settings as Install } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId, titleFrom } from "@goodbots/domain/thread";
+import type { Run, RunId, Schedule } from "@goodbots/domain/schedule";
 import { Requester } from "@goodbots/domain/approval";
 import { RuledBy, ruleFor } from "@goodbots/domain/rule";
 import type { Approval } from "@goodbots/domain/approval";
@@ -141,6 +142,11 @@ export interface Interface {
     text: string,
   ) => Effect.Effect<Message, ThreadNotFound | AgentNotFound | MessageIdTaken>;
   /**
+   * Starts a run of a schedule: a thread named after the run, whose first message is what the schedule asks. Started
+   * again, it answers with the thread it started, and asks nothing twice. The threads of runs stay out of `list` until you write in one.
+   */
+  readonly startRun: (schedule: Schedule, run: Run) => Effect.Effect<Thread, AgentNotFound>;
+  /**
    * Stops the thread's unfinished turns: the one running, and those queued or waiting. Each ends interrupted, and what
    * it still asks you is denied in your name.
    */
@@ -155,7 +161,7 @@ export interface Interface {
   readonly rename: (threadId: ThreadId, title: string) => Effect.Effect<Thread, ThreadNotFound>;
   /** The thread by its id. */
   readonly get: (threadId: ThreadId) => Effect.Effect<Thread, ThreadNotFound>;
-  /** Newest first. */
+  /** Newest first, without the runs of schedules you haven't written in. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
   /**
    * The tools a thread in a project has for this agent now, each with its rule: also those it never allows. With the
@@ -220,6 +226,9 @@ export const whyNotRun = ({ result }: typeof ToolResultPart.Type) => {
 
   return result === gone ? ("gone" as const) : undefined;
 };
+
+/** The UUID in an id, for the id of another thing that goes by the same one. */
+const uuidOf = (id: MessageId | RunId) => id.slice(id.indexOf("_") + 1);
 
 /** The field that records `version`, left out when there is none. */
 const startedOn = Option.match({
@@ -430,11 +439,12 @@ export const layer = Layer.effect(
         };
       });
 
-    /** Stores the thread `input` describes under `id`. */
+    /** Stores the thread `input` describes under `id`, started by `actor`. */
     const started = Effect.fnUntraced(function* (
-      input: StartThread,
+      input: StartThread & Pick<Thread, "scheduleId">,
       id: ThreadId,
       named: Thread["named"],
+      actor: Actor = Actor.cases.You.make({}),
     ) {
       const { found, install, version } = yield* readAgent(input.agentId);
       const { agent } = yield* Effect.fromResult(found);
@@ -449,7 +459,7 @@ export const layer = Layer.effect(
 
       yield* store.add(thread, {
         activityId: ActivityId.fromUuid(yield* random.uuidV7()),
-        actor: Actor.cases.You.make({}),
+        actor,
       });
 
       return { thread, agent, install };
@@ -1469,7 +1479,7 @@ export const layer = Layer.effect(
       ...input
     }: FirstMessage) {
       // The thread takes its first message's id, so the message sent again finds the thread it started.
-      const threadId = ThreadId.fromUuid(messageId.slice(messageId.indexOf("_") + 1));
+      const threadId = ThreadId.fromUuid(uuidOf(messageId));
 
       // Uninterruptible, so a request that ends early leaves no thread without its message.
       return yield* Effect.uninterruptible(
@@ -1509,9 +1519,57 @@ export const layer = Layer.effect(
       );
     });
 
+    const startRun = Effect.fn("Threads.startRun")(function* (schedule: Schedule, run: Run) {
+      const { agentId, projectId, title } = schedule;
+      const uuid = uuidOf(run.id);
+      const threadId = ThreadId.fromUuid(uuid);
+
+      // Uninterruptible, so a stop leaves no thread without its message; a crash can, and the next start sends it.
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const stored = yield* Effect.option(store.get(threadId));
+
+          const thread = Option.isSome(stored)
+            ? stored.value
+            : (yield* started(
+                {
+                  agentId,
+                  title,
+                  scheduleId: schedule.id,
+                  ...(projectId !== undefined && { projectId }),
+                },
+                threadId,
+                "you",
+                run.by === "you" ? Actor.cases.You.make({}) : Actor.cases.Schedule.make({}),
+              )).thread;
+
+          const isAsked = Array.isReadonlyArrayNonEmpty(
+            yield* store.history(threadId).pipe(Effect.orDie),
+          );
+
+          if (!isAsked) {
+            const context = ProjectContext.forRun(yield* contextOf(thread), schedule, {
+              dueAt: run.dueAt,
+              now: yield* DateTime.now,
+            });
+
+            yield* send(thread, {
+              id: MessageId.fromUuid(uuid),
+              author: Author.cases.Schedule.make({}),
+              trigger: Trigger.cases.Schedule.make({}),
+              parts: [context, { type: "text", text: schedule.ask }],
+            }).pipe(Effect.orDie);
+          }
+
+          return thread;
+        }),
+      ).pipe(Effect.catchTag("ProjectNotFound", Effect.die));
+    });
+
     return Service.of({
       start,
       startWith,
+      startRun,
       post,
       stop,
       tryAgain,

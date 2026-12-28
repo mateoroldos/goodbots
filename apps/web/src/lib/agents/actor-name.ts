@@ -7,5 +7,6 @@ export const actorName = (agents: ReadonlyArray<Pick<Agent, "id" | "name">>, act
   Actor.match(actor, {
     You: () => "You",
     Agent: ({ agentId }) => agentName(agents, agentId),
+    Schedule: () => "A schedule",
     Outside: ({ client }) => client,
   });

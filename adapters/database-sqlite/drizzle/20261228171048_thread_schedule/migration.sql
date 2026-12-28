@@ -1,0 +1,1 @@
+ALTER TABLE `thread` ADD `schedule_id` text REFERENCES schedule(id);
