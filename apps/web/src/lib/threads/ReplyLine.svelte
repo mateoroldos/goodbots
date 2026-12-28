@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import RememberedHere from "#lib/memory/RememberedHere.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
   import AgentMarkdown from "#lib/text/AgentMarkdown.svelte";
   import CallDetails from "#lib/threads/CallDetails.svelte";
@@ -110,6 +111,8 @@
       <AgentMarkdown {text} />
     </div>
   {/if}
+
+  {#if reply.isLastOfTurn}<RememberedHere turnId={reply.turnId} />{/if}
 
   <!-- After what the agent said, which says what it asks for. -->
   {#each reply.tools as tool (tool.id)}

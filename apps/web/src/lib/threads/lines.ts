@@ -79,6 +79,8 @@ export interface Reply {
   readonly tools: ReadonlyArray<ToolLine>;
   /** What its finished tools did, in one line. */
   readonly done: string;
+  /** The last reply of its turn so far. */
+  readonly isLastOfTurn: boolean;
   /** When the turn started or, after waiting on you, went on. */
   readonly since: string;
 }
@@ -205,12 +207,13 @@ interface Stretch {
   readonly before: ReadonlyArray<Message>;
   /** The turn's own for its last stretch; one before it is done. */
   readonly status: Turn["status"];
+  readonly isLast: boolean;
 }
 
 /** Where a stretch's reply goes: the reply, how the turn ended without one, or that it is running. */
 const replyOf = (
   turn: Turn,
-  { id, steps, before, status }: Stretch,
+  { id, steps, before, status, isLast }: Stretch,
   project: Project | undefined,
 ): Option.Option<Reply> => {
   const tools = toolsOf(turn, steps, project);
@@ -228,6 +231,7 @@ const replyOf = (
         state === "done" ? Result.succeed(name) : Result.failVoid,
       ),
     ),
+    isLastOfTurn: isLast,
     since: DateTime.formatIso(turn.updatedAt),
   };
 
@@ -340,6 +344,7 @@ export const linesOf = (
                   steps: part,
                   before: Array.flatten(Array.take(runs, i)),
                   status: i === parts.length - 1 ? turn.status : "done",
+                  isLast: i === parts.length - 1,
                 },
                 project,
               ),

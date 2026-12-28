@@ -116,6 +116,11 @@ it("a reply the limit cut says so above the message you sent meanwhile, and the 
       ["Friday.", undefined],
     ],
   );
+  // What the turn remembered shows under its last reply alone.
+  assert.deepStrictEqual(
+    rows.map((row) => "tools" in row && row.isLastOfTurn),
+    [false, false, true],
+  );
 });
 
 it("a summary stands before the first message the agent still reads", () => {
