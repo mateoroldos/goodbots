@@ -90,6 +90,12 @@ export const statusOutside = (origins: Origins): OutsideView => ({
   } ${ifCorrect}`,
 });
 
+/** For what a schedule asks, which `who` wrote. */
+export const scheduleOutside = (who: string, origins: Origins): OutsideView => ({
+  label: labelOf(origins),
+  why: `${who} wrote this after reading ${textFrom(origins)}. Tools you set to “ask after outside text” ask you in each of its runs.`,
+});
+
 /** What a thread was given that has outside text behind it, a phrase for each kind. */
 const givenWords = (given: AllGiven) => {
   const memories = given.flatMap((one) => (Given.guards.Memory(one) ? [one] : []));

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushSync, settled } from "svelte";
 import { assert, it } from "vitest";
-import { afterActivity, afterBot, afterTries } from "./after-activity.svelte.ts";
+import { afterActivity, afterBot, afterDates, afterTries } from "./after-activity.svelte.ts";
 
 /** Follows a count that starts at 1, over a read that is `ready` when the page still has it, and gives how often it refreshed. */
 const following = (ready = false, after = afterActivity) => {
@@ -11,6 +11,8 @@ const following = (ready = false, after = afterActivity) => {
     broken: new Array<string>(),
     tries: 0,
     bot: "off",
+    dates: 0,
+    working: new Array<string>(),
   });
 
   let refreshes = 0;
@@ -69,6 +71,19 @@ it("reads how a connection stands again after each try", () => {
   stop();
 });
 
+it("reads how schedules stand again after each date, and once a run starts or ends", () => {
+  const { install, stop, refreshes } = following(false, afterDates);
+
+  flushSync();
+  flushSync(() => (install.dates = 1));
+  assert.strictEqual(refreshes(), 1);
+
+  flushSync(() => (install.working = ["thr_1"]));
+  assert.strictEqual(refreshes(), 2);
+
+  stop();
+});
+
 it("reads again after a change that lands while the page still loads", () => {
   const { install, stop, refreshes } = following();
 
@@ -102,7 +117,7 @@ it("reads again what is left of an earlier visit when the page turns to it", asy
 
         return [{ ready: project === "lima", refresh: async () => void refreshed.push(project) }];
       },
-      () => ({ run: "one", activity: 1, broken: [], tries: 0, bot: "off" }),
+      () => ({ run: "one", activity: 1, broken: [], tries: 0, bot: "off", dates: 0, working: [] }),
     ),
   );
 

@@ -2,6 +2,7 @@
   import { resolve } from "$app/paths";
   import { tick } from "svelte";
   import CaretLeftIcon from "phosphor-svelte/lib/CaretLeftIcon";
+  import ClockIcon from "phosphor-svelte/lib/ClockIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import { Button } from "@goodbots/ui/ui/button";
   import { listAgents } from "#lib/agents/agents.remote.ts";
@@ -11,7 +12,7 @@
 
   let { threadId }: { threadId: string } = $props();
 
-  const { title, isUnnamed, project, agentId, agent, outside } = $derived(
+  const { title, isUnnamed, project, schedule, agentId, agent, outside } = $derived(
     await conversation(threadId),
   );
 
@@ -59,7 +60,7 @@
           onclick={() => (renaming = true)}>{title}</button
         >
       </h1>
-      {#if project || outside}
+      {#if project || schedule || outside}
         <!-- Beside a long title, the title and the project give way and the mark keeps its width. -->
         <div class="contents max-md:flex max-md:min-w-0 max-md:flex-wrap max-md:gap-x-2.5">
           {#if project}
@@ -69,6 +70,15 @@
             >
               <FolderIcon aria-hidden="true" class="shrink-0 max-md:hidden" />
               <span class="truncate">{project.title}</span>
+            </a>
+          {/if}
+          {#if schedule}
+            <a
+              href={resolve("/schedules/[scheduleId]", { scheduleId: schedule.id })}
+              title="A run of {schedule.title}"
+              class={["flex shrink-0 items-center gap-1.5", quiet]}
+            >
+              <ClockIcon aria-hidden="true" class="shrink-0 max-md:hidden" />Schedule
             </a>
           {/if}
           {#if outside}
