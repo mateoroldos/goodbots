@@ -100,3 +100,19 @@ export const noConnections: Connections.Interface = {
   tryNow: () => Effect.void,
   follow: Stream.never,
 };
+
+/** The schedule tools, in the order a turn you started is offered them. */
+export const scheduleTools = [
+  "AddSchedule",
+  "ChangeSchedule",
+  "EndSchedule",
+  "ListSchedules",
+] as const;
+
+/** Rules that leave an agent no schedule tool. */
+export const noScheduling = {
+  AddSchedule: "never",
+  ChangeSchedule: "never",
+  EndSchedule: "never",
+  ListSchedules: "never",
+} as const;

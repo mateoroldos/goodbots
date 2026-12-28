@@ -20,7 +20,7 @@ export interface Tool {
 
 /** Tools that touch the same thing. */
 export interface ToolGroup<T extends Tool = Tool> {
-  readonly kind: "web" | "memory" | "projects" | "other";
+  readonly kind: "web" | "memory" | "schedules" | "projects" | "other";
   readonly title: string;
   readonly tools: ReadonlyArray<
     T & {
@@ -37,6 +37,16 @@ export interface ToolGroup<T extends Tool = Tool> {
 const groups = [
   { kind: "web", title: "Web", words: { WebSearch: "Search", WebFetch: "Read a page" } },
   { kind: "memory", title: "Memory", words: { Remember: "Remember", Forget: "Forget" } },
+  {
+    kind: "schedules",
+    title: "Schedules",
+    words: {
+      AddSchedule: "Add",
+      ChangeSchedule: "Change",
+      EndSchedule: "End",
+      ListSchedules: "Look at its own",
+    },
+  },
   { kind: "projects", title: "Projects", words: { SetProjectStatus: "Set the status" } },
 ] as const;
 

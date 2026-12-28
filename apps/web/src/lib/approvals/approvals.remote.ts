@@ -3,6 +3,7 @@ import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
+import { Schedules } from "@goodbots/core/schedules";
 import { Threads } from "@goodbots/core/threads";
 import { Actor } from "@goodbots/domain/activity";
 import type { Approval } from "@goodbots/domain/approval";
@@ -100,6 +101,7 @@ export const waitingOnYou = query(() =>
   CoreRuntime.run(
     Effect.gen(function* () {
       const memories = yield* Memories.Service;
+      const schedules = yield* Schedules.Service;
 
       const [pending, agents, projects] = yield* Effect.all([
         Approvals.Service.use((approvals) => approvals.pending),
@@ -108,7 +110,7 @@ export const waitingOnYou = query(() =>
       ]);
 
       return yield* Effect.forEach(pending, (approval) =>
-        waitingOf(approval, { agents, projects, memories }),
+        waitingOf(approval, { agents, projects, memories, schedules }),
       );
     }),
   ),

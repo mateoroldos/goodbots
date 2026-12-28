@@ -3,12 +3,15 @@ import type { AllGiven } from "@goodbots/domain/given";
 import { MemoryTools } from "@goodbots/core/memory-tools";
 import { ProjectTools } from "@goodbots/core/project-tools";
 import { ResultTools } from "@goodbots/core/result-tools";
+import { ScheduleTools } from "@goodbots/core/schedule-tools";
 import { WebTools } from "@goodbots/core/web-tools";
 import type { Approval, ToolCall } from "@goodbots/domain/approval";
 import type { Memory } from "@goodbots/domain/memory";
 import type { Project } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
+import type { Schedule } from "@goodbots/domain/schedule";
 import { Match, Option, Schema } from "effect";
+import { rhythmWords } from "#lib/schedules/schedule-words.ts";
 import { exact, readable } from "#lib/text/agent-text.ts";
 import { paramsInLine } from "#lib/tools/about.ts";
 import type { Field } from "#lib/tools/params.ts";
@@ -48,10 +51,11 @@ export interface Asked {
   readonly given?: AllGiven | undefined;
 }
 
-/** What the words need besides the call: its project, and the memory a Forget names. */
+/** What the words need besides the call: its project, and the memory or the schedule it names. */
 export interface Around {
   readonly project: Pick<Project, "title"> | undefined;
   readonly memory: Pick<Memory, "text"> | undefined;
+  readonly schedule: Pick<Schedule, "title"> | undefined;
 }
 
 /** The memory `call` forgets, when that is what it does. */
@@ -61,6 +65,14 @@ export const forgets = ({ call }: Pick<Approval, "call">) =>
         Schema.decodeUnknownOption(MemoryTools.Forget.parametersSchema)(call.params),
         ({ id }) => id,
       )
+    : Option.none();
+
+const naming = Schema.decodeUnknownOption(ScheduleTools.EndSchedule.parametersSchema);
+
+/** The schedule `call` changes or ends, when that is what it does. */
+export const changesSchedule = ({ call }: Pick<Approval, "call">) =>
+  call.name === ScheduleTools.ChangeSchedule.name || call.name === ScheduleTools.EndSchedule.name
+    ? Option.map(naming(call.params), ({ id }) => id)
     : Option.none();
 
 /**
@@ -102,7 +114,7 @@ const own = (
   name: string,
   params: Schema.Json,
   ruledBy: RuledBy | undefined,
-  { project, memory }: Around,
+  { project, memory, schedule }: Around,
 ): Option.Option<CallView> => {
   const theProject = project === undefined ? "the project" : readable(project.title);
 
@@ -178,6 +190,56 @@ const own = (
         decline: "Keep it",
       }),
     ),
+    Match.when(ScheduleTools.AddSchedule.name, () =>
+      Option.map(
+        Schema.decodeUnknownOption(ScheduleTools.AddSchedule.parametersSchema)(params),
+        ({ title, ask, when }): CallView => ({
+          title: "Add a schedule",
+          doing: "Adding a schedule",
+          on: `${readable(title)}. ${rhythmWords(when)}`,
+          words: readable(ask),
+          rest: restOf(params, ["title", "ask", "when"]),
+          approve: "Add schedule",
+          decline: "Don't add",
+        }),
+      ),
+    ),
+    Match.when(ScheduleTools.ChangeSchedule.name, () =>
+      Option.map(
+        Schema.decodeUnknownOption(ScheduleTools.ChangeSchedule.parametersSchema)(params),
+        ({ ask, when }): CallView => ({
+          title: "Change a schedule",
+          doing: "Changing a schedule",
+          on:
+            [schedule && readable(schedule.title), when && rhythmWords(when)]
+              .filter(Boolean)
+              .join(". ") || undefined,
+          words: ask && readable(ask),
+          rest: restOf(params, ["ask", "when", ...(schedule === undefined ? [] : ["id"])]),
+          approve: "Change schedule",
+          decline: "Don't change",
+        }),
+      ),
+    ),
+    Match.when(ScheduleTools.EndSchedule.name, () =>
+      Option.some<CallView>({
+        title: "End a schedule",
+        doing: "Ending a schedule",
+        on: schedule && readable(schedule.title),
+        rest: restOf(params, schedule === undefined ? [] : ["id"]),
+        approve: "End schedule",
+        decline: "Keep it",
+      }),
+    ),
+    Match.when(ScheduleTools.ListSchedules.name, () =>
+      Option.some<CallView>({
+        title: "Look at its schedules",
+        doing: "Looking at its schedules",
+        rest: restOf(params),
+        approve: "Look",
+        decline: "Don't look",
+      }),
+    ),
     Match.orElse(() => Option.none()),
   );
 };
@@ -197,9 +259,12 @@ export const callView = ({ call, isOutside, ruledBy }: Asked, around: Around): C
     : view;
 };
 
-/** What an agent goodbots runs is doing while `call` runs. It knows no project and no memory. */
+/** What an agent goodbots runs is doing while `call` runs. It knows nothing around it. */
 export const callDoing = (call: Asked["call"]) =>
-  callView({ call, isOutside: false }, { project: undefined, memory: undefined }).doing;
+  callView(
+    { call, isOutside: false },
+    { project: undefined, memory: undefined, schedule: undefined },
+  ).doing;
 
 /** A call in one line, for a list of what happened. */
 export interface CallLine extends Pick<CallView, "title" | "others"> {

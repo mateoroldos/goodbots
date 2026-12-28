@@ -8,6 +8,7 @@ import { Actor } from "@goodbots/domain/activity";
 import type { Run, Schedule, ScheduleNotFound } from "@goodbots/domain/schedule";
 import { Became, ScheduleId } from "@goodbots/domain/schedule";
 import type { ThreadId } from "@goodbots/domain/thread";
+import { TurnId } from "@goodbots/domain/turn";
 import { error } from "@sveltejs/kit";
 import { Array, DateTime, Effect, Match, Schema } from "effect";
 import { agentName } from "#lib/agents/agent-name.ts";
@@ -112,6 +113,33 @@ export const listSchedules = query(() =>
   ),
 );
 
+/** A schedule a turn changed last, for that turn to show. */
+export interface ChangedView extends ScheduleView {
+  readonly turnId: TurnId;
+  readonly change: "added" | "changed" | "ended";
+}
+
+/** What the turn in a schedule's `undo` did to it, all in all. */
+const changeOf = ({ undo, endedAt }: Schedule): ChangedView["change"] =>
+  endedAt !== undefined ? "ended" : undo?.to === undefined ? "added" : "changed";
+
+/** The schedules a turn changed last, each with that turn and what it did. */
+export const listChanged = query(() =>
+  CoreRuntime.run(
+    Effect.gen(function* () {
+      const view = yield* viewing;
+
+      return Array.flatMap(
+        yield* (yield* Schedules.Service).list,
+        (schedule): ReadonlyArray<ChangedView> =>
+          schedule.undo === undefined
+            ? []
+            : [{ ...view(schedule), turnId: schedule.undo.turnId, change: changeOf(schedule) }],
+      );
+    }),
+  ),
+);
+
 /** One schedule, whole, with its latest `count` runs, newest first, and whether there are older ones. */
 export const getSchedule = query(
   Schema.toStandardSchemaV1(
@@ -168,6 +196,24 @@ export const endSchedule = command(Schema.toStandardSchemaV1(ScheduleId), (sched
     Schedules.Service.use((schedules) => Effect.asVoid(schedules.end(scheduleId, you))),
     gone,
   ),
+);
+
+/** Takes back what a turn did to it, unless it changed since. Answers it, as it is then. */
+export const undoSchedule = command(
+  Schema.toStandardSchemaV1(Schema.Struct({ scheduleId: ScheduleId, turnId: TurnId })),
+  ({ scheduleId, turnId }) =>
+    CoreRuntime.run(
+      Effect.gen(function* () {
+        const schedule = yield* (yield* Schedules.Service).undo(scheduleId, turnId, you);
+
+        return (yield* viewing)(schedule);
+      }),
+      gone,
+    ).then(async (undone) => {
+      await listChanged().refresh();
+
+      return undone;
+    }),
 );
 
 /** Runs it now, beside its dates. */

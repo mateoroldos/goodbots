@@ -61,6 +61,14 @@
         {#if isWaiting && schedule.nextAt !== undefined}
           <span>Next: {dateWords(schedule.nextAt, clock.now)}.</span>
         {/if}
+        {#if schedule.endedAt === undefined}
+          <span
+            >To change it, ask <a
+              href={resolve("/agents/[agentId]", { agentId: schedule.agent.id })}
+              class={[link, "underline"]}>{schedule.agent.name}</a
+            >.</span
+          >
+        {/if}
       </p>
     </hgroup>
 

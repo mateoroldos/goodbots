@@ -1,4 +1,5 @@
 import type { Memories } from "@goodbots/core/memories";
+import type { Schedules } from "@goodbots/core/schedules";
 import type { Agent } from "@goodbots/domain/agent";
 import type { Approval } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
@@ -9,7 +10,7 @@ import { Array, Effect, Option } from "effect";
 import { agentName } from "#lib/agents/agent-name.ts";
 import { oneLine, readable, startOf } from "#lib/text/agent-text.ts";
 import type { Asked, CallView } from "#lib/tools/call-view.ts";
-import { callView, forgets } from "#lib/tools/call-view.ts";
+import { callView, changesSchedule, forgets } from "#lib/tools/call-view.ts";
 import { whyAsked } from "#lib/tools/why-asked.ts";
 
 /** What an approval's words are read from. */
@@ -17,6 +18,7 @@ export interface Known {
   readonly agents: ReadonlyArray<Agent>;
   readonly projects: ReadonlyArray<Project>;
   readonly memories: Memories.Interface;
+  readonly schedules: Schedules.Interface;
 }
 
 /** An approval in words, for whatever shows it. */
@@ -81,7 +83,14 @@ export const givenMemories = (
 };
 
 export const approvalWords = (approval: Approval, known: Known) =>
-  Effect.map(known.memories.readableIn(approval.projectId), (notes): ApprovalWords => {
+  Effect.gen(function* () {
+    const notes = yield* known.memories.readableIn(approval.projectId);
+
+    const schedule = yield* Option.match(changesSchedule(approval), {
+      onNone: () => Effect.succeed(undefined),
+      onSome: (id) => Effect.orElseSucceed(known.schedules.get(id), () => undefined),
+    });
+
     const memory = Option.flatMap(forgets(approval), (memoryId) =>
       Array.findFirst(notes, ({ id }) => id === memoryId),
     );
@@ -102,10 +111,10 @@ export const approvalWords = (approval: Approval, known: Known) =>
         Outside: ({ client }) => readable(client),
       }),
       asked,
-      call: callView(asked, { project, memory: Option.getOrUndefined(memory) }),
+      call: callView(asked, { project, memory: Option.getOrUndefined(memory), schedule }),
       project,
       reason: approval.reason && readable(approval.reason),
       why: whyAsked(approval),
       memories: givenMemories(approval, notes),
-    };
+    } satisfies ApprovalWords;
   });

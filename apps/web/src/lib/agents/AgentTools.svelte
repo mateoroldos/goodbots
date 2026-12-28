@@ -1,5 +1,6 @@
 <script lang="ts">
   import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
+  import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
   import WrenchIcon from "phosphor-svelte/lib/WrenchIcon";
@@ -55,6 +56,7 @@
   const icons = {
     web: GlobeIcon,
     memory: BookmarkSimpleIcon,
+    schedules: CalendarBlankIcon,
     projects: FolderIcon,
     other: WrenchIcon,
   };

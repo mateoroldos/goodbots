@@ -142,7 +142,11 @@ const toolsOf = (
         (other): other is ToolResultPart => other.type === "tool-result" && other.id === part.id,
       );
 
-      const call = callLine({ call: part, isOutside: false }, { project, memory: undefined });
+      const call = callLine(
+        { call: part, isOutside: false },
+        { project, memory: undefined, schedule: undefined },
+      );
+
       const state = stateOf(turn, result);
 
       return Result.succeed({

@@ -264,6 +264,7 @@ interface Snapshot {
   readonly instructions: string;
   readonly install: Install;
   readonly listed: ReadonlyArray<ToolSource.Listed>;
+  readonly scheduling: ThreadTools.On["scheduling"];
   /** What a model cut short had written, until a step is stored: the next model may write its own reply instead. */
   readonly unkept: Ref.Ref<string>;
   /** When the models were first asked for the step the turn is on, in milliseconds, and how often again. */
@@ -411,6 +412,27 @@ export const layer = Layer.effect(
         ToolSource.listed(all, ThreadTools.allNames, install.rules, awaited),
       );
 
+    /** What a turn you started makes schedules with. One a schedule started makes none. */
+    const schedulingIn = (thread: Thread, turnId: TurnId, install: Install) =>
+      Effect.gen(function* () {
+        const turns = yield* Effect.orDie(store.turns(thread.id));
+        const turn = Array.findFirst(turns, ({ id }) => id === turnId);
+
+        if (Option.exists(turn, ({ trigger }) => Trigger.guards.Schedule(trigger))) {
+          return Option.none();
+        }
+
+        const machine = DateTime.zoneMakeLocal();
+
+        return Option.some({
+          // A server is often on UTC wherever you are: no guess at your zone.
+          zone:
+            install.timezone !== undefined
+              ? Option.some(install.timezone)
+              : Option.liftPredicate(machine, ({ id }) => id !== "UTC" && id !== "Etc/UTC"),
+        });
+      });
+
     /** What the turn runs on, which fails when the agent's file is gone. */
     const snapshotOf = (
       thread: Thread,
@@ -434,6 +456,7 @@ export const layer = Layer.effect(
             ),
           install,
           listed,
+          scheduling: yield* schedulingIn(thread, turnId, install),
           unkept: yield* Ref.make(""),
           asked: yield* Ref.make({ at: 0, waited: 0 }),
         };
@@ -715,7 +738,7 @@ export const layer = Layer.effect(
       ThreadNotFound | TurnFailed | EmptyReply,
       LanguageModel.LanguageModel
     > = Effect.fnUntraced(function* (snapshot: Snapshot, n: number) {
-      const { thread, agent, instructions, turnId, install, listed } = snapshot;
+      const { thread, agent, instructions, turnId, install, listed, scheduling } = snapshot;
       const last = agent.steps !== undefined && n >= agent.steps;
 
       // On the last step, a message waits for a turn of its own, which can use tools.
@@ -745,6 +768,7 @@ export const layer = Layer.effect(
             // From the thread as stored: an address the model's cut left out is held all the same.
             held: yield* heldIn(thread, stored),
             listed,
+            scheduling,
             made: CallsMade.inSteps(
               stepsIn(stored, turnId),
               yield* approvals.requestedBy(requesterOf(thread, turnId)),
@@ -1051,7 +1075,7 @@ export const layer = Layer.effect(
           const awaited = Array.map(Array.filter(asked, isApproved), ({ name }) => name);
 
           const snapshot = yield* snapshotOf(thread, turnId, agentRead, awaited);
-          const { agent, install, listed } = snapshot;
+          const { agent, install, listed, scheduling } = snapshot;
 
           yield* startOver(snapshot, stored);
 
@@ -1076,7 +1100,13 @@ export const layer = Layer.effect(
                   : yield* starts(snapshot, call).pipe(
                       Effect.andThen(
                         steps.call(
-                          { thread, turnId, listed, held: yield* heldIn(thread, stored) },
+                          {
+                            thread,
+                            turnId,
+                            listed,
+                            scheduling,
+                            held: yield* heldIn(thread, stored),
+                          },
                           call,
                         ),
                       ),

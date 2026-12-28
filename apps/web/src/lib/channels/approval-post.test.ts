@@ -10,7 +10,7 @@ const wordsOf = (name: string, params: Schema.Json, isOutside = false): Approval
   return {
     who: isOutside ? "claude-code" : "Nina",
     asked,
-    call: callView(asked, { project: undefined, memory: undefined }),
+    call: callView(asked, { project: undefined, memory: undefined, schedule: undefined }),
     project: undefined,
     reason: undefined,
     why: isOutside ? undefined : "Asks by default.",

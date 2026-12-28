@@ -107,6 +107,7 @@ export const activity = query(
                 {
                   project: projects.find(({ id }) => id === approval.projectId),
                   memory: undefined,
+                  schedule: undefined,
                 },
               ),
               why: whyAsked(approval),
@@ -155,7 +156,7 @@ export const activity = query(
                   did: "went ahead without asking",
                   call: callLine(
                     { call, isOutside: false },
-                    { project: undefined, memory: undefined },
+                    { project: undefined, memory: undefined, schedule: undefined },
                   ),
                   why: whyUnasked(by),
                   thread,
