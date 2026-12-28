@@ -48,7 +48,8 @@ export const approvalWords = (approval: Approval, { agents, projects, memories }
       call: approval.call,
       isOutside: Requester.guards.Outside(approval.requester),
       ruledBy: approval.ruledBy,
-      readOutside: approval.readOutside,
+      read: approval.read,
+      given: approval.given,
     };
 
     const project = projects.find(({ id }) => id === approval.projectId);

@@ -1,3 +1,4 @@
+import type { DateTime } from "effect";
 import { Schema } from "effect";
 import { Text } from "./text.ts";
 import { WebUrl } from "./web.ts";
@@ -21,3 +22,7 @@ export type Origin = typeof Origin.Type;
 export const Origins = Schema.NonEmptyArray(Origin);
 
 export type Origins = typeof Origins.Type;
+
+/** The origins that mark a thread given a text: none once you said at `checkedAt` that the text is correct. */
+export const marking = (origins: Origins | undefined, checkedAt: DateTime.Utc | undefined) =>
+  checkedAt === undefined ? origins : undefined;

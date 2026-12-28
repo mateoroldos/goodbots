@@ -11,6 +11,8 @@ import { ThreadStore } from "@goodbots/core/thread-store";
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { AgentId } from "@goodbots/domain/agent";
+import { Given } from "@goodbots/domain/given";
+import type { Origins } from "@goodbots/domain/origin";
 import { Origin } from "@goodbots/domain/origin";
 import type { ProjectId } from "@goodbots/domain/project";
 import { Thread, ThreadId } from "@goodbots/domain/thread";
@@ -92,7 +94,7 @@ it.effect(
           id: TurnId.fromUuid(uuid(6)),
           threadId: inRio.id,
           trigger: Trigger.cases.You.make({}),
-          status: "queued",
+          status: "done",
           createdAt: noon,
           updatedAt: noon,
         }),
@@ -157,7 +159,7 @@ it.effect(
           id: turnId,
           threadId: inRio.id,
           trigger: Trigger.cases.You.make({}),
-          status: "queued",
+          status: "running",
           createdAt: noon,
           updatedAt: noon,
         }),
@@ -321,5 +323,80 @@ it.effect(
         // Lima's thread read no page.
         [[{ threadId: ThreadId.fromUuid(uuid(3)), turnId }, undefined]],
       );
+    }).pipe(Effect.provide(services)),
+);
+
+const tool = (name: string) => Origin.cases.Tool.make({ name });
+
+it.effect(
+  "keeps the outside text a thread read and was given with what it remembers, the latest 20 first, and none of a message its agent hasn't read",
+  () =>
+    Effect.gen(function* () {
+      const threads = yield* ThreadStore.Service;
+      const thread = threadIn(1);
+
+      // As another thread stored them: the latest first, and as many as one text keeps.
+      const passedOn = Array.makeBy(20, (n) => tool(`Tool${20 - n}`));
+
+      /** Your message, given a status with `origins` behind it. */
+      const given = (n: number, status: "running" | "queued", origins: Origins) =>
+        threads.queue(
+          Turn.make({
+            id: TurnId.fromUuid(uuid(n)),
+            threadId: thread.id,
+            trigger: Trigger.cases.You.make({}),
+            status,
+            createdAt: noon,
+            updatedAt: noon,
+          }),
+          Message.make({
+            id: MessageId.fromUuid(uuid(n)),
+            threadId: thread.id,
+            turnId: TurnId.fromUuid(uuid(n)),
+            author: Author.cases.You.make({}),
+            parts: [
+              {
+                type: "context",
+                text: "Status: Booked.",
+                given: [Given.cases.Status.make({ origins })],
+              },
+              { type: "text", text: "Go" },
+            ],
+            createdAt: noon,
+          }),
+        );
+
+      yield* threads.add(thread, {
+        activityId: ActivityId.fromUuid(uuid(1)),
+        actor: Actor.cases.You.make({}),
+      });
+      yield* given(7, "running", passedOn);
+      yield* given(8, "queued", [tool("Queued")]);
+      yield* threads.append(
+        Message.make({
+          id: MessageId.fromUuid(uuid(9)),
+          threadId: thread.id,
+          turnId: TurnId.fromUuid(uuid(7)),
+          author: Author.cases.Agent.make({ agentId: thread.agentId }),
+          parts: Array.map(["MailRead", "WebSearch"], (name) => ({
+            type: "tool-result",
+            id: name,
+            name,
+            isFailure: false,
+            result: "",
+            readOutside: true,
+          })),
+          createdAt: noon,
+        }),
+      );
+      yield* call(thread, "Remember", { text: "Sofi flies from Lima." });
+
+      const [memory] = yield* (yield* Memories.Service).readableIn(undefined);
+
+      assert.deepStrictEqual(memory?.origins, [
+        tool("WebSearch"),
+        tool("MailRead"),
+        ...passedOn.slice(0, 18),
+      ]);
     }).pipe(Effect.provide(services)),
 );

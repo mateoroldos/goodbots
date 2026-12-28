@@ -1,6 +1,8 @@
 import { Predicate, Schema } from "effect";
 import { AgentId } from "./agent.ts";
+import { AllGiven } from "./given.ts";
 import { PrefixedId } from "./id.ts";
+import { Origins } from "./origin.ts";
 import { ProjectId } from "./project.ts";
 import { RuledBy } from "./rule.ts";
 import { ThreadId } from "./thread.ts";
@@ -97,8 +99,10 @@ export const Approval = Schema.Struct({
   reason: Schema.optionalKey(Text),
   /** What made the call ask, as it was then: your agent's file or `goodbots.yaml` may say otherwise since. An outside agent's has none. */
   ruledBy: Schema.optionalKey(RuledBy),
-  /** Present when its thread had read text from outside goodbots before the call, as that may be what asked for it. */
-  readOutside: Schema.optionalKey(Schema.Literal(true)),
+  /** The text from outside goodbots its thread had read before the call, as that may be what asked for it. */
+  read: Schema.optionalKey(Origins),
+  /** What its thread had been given with outside text behind it, as that may be too. */
+  given: Schema.optionalKey(AllGiven),
   status: ApprovalStatus,
   createdAt: Schema.DateTimeUtcFromString,
   decidedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),

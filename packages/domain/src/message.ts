@@ -1,5 +1,6 @@
-import { Array, Option, Result, Schema } from "effect";
+import { Array, Result, Schema } from "effect";
 import { AgentId } from "./agent.ts";
+import { AllGiven } from "./given.ts";
 import { PrefixedId } from "./id.ts";
 import { ProjectId } from "./project.ts";
 import { Text } from "./text.ts";
@@ -71,6 +72,8 @@ export type SummaryPart = typeof SummaryPart.Type;
 export const ContextPart = Schema.Struct({
   type: Schema.Literal("context"),
   text: Schema.String,
+  /** What of it has outside text behind it, unless you said it is correct. */
+  given: Schema.optionalKey(AllGiven),
 });
 
 export type ContextPart = typeof ContextPart.Type;
@@ -128,15 +131,6 @@ export class MessageIdTaken extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("MessageIdTaken", { messageId: MessageId }, { httpApiStatus: 422 }) {}
 
-/**
- * Whether a thread has read text from outside goodbots, which can carry someone else's instructions. Takes its whole
- * history as stored: a thread never loses this mark, as a summary carries on what the text said.
- */
-export const readOutside = (history: ReadonlyArray<Message>) =>
-  Array.some(history, ({ parts }) =>
-    Array.some(parts, (part) => part.type === "tool-result" && part.readOutside === true),
-  );
-
 /** A message's text parts, joined. */
 export const textOf = (message: Message) =>
   Array.join(
@@ -148,6 +142,4 @@ export const textOf = (message: Message) =>
 
 /** The context a message came with, if any. */
 export const contextOf = (message: Message) =>
-  Array.findFirst(message.parts, (part): part is ContextPart => part.type === "context").pipe(
-    Option.map(({ text }) => text),
-  );
+  Array.findFirst(message.parts, (part): part is ContextPart => part.type === "context");

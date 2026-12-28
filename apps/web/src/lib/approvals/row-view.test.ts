@@ -5,8 +5,11 @@ import { MemoryTools } from "@goodbots/core/memory-tools";
 import { ToolRules } from "@goodbots/core/tool-rules";
 import { WebTools } from "@goodbots/core/web-tools";
 import type { Policy } from "@goodbots/domain/rule";
+import { Given } from "@goodbots/domain/given";
+import { Origin } from "@goodbots/domain/origin";
 import { RuledBy } from "@goodbots/domain/rule";
 import { Schema } from "effect";
+import type { Asked } from "#lib/tools/call-view.ts";
 import { callView } from "#lib/tools/call-view.ts";
 import { rowView } from "./row-view.ts";
 import { readable } from "#lib/text/agent-text.ts";
@@ -25,9 +28,9 @@ const rowOf = (
   name: string,
   params: Schema.JsonObject,
   ruledBy: RuledBy = byRule,
-  readOutside?: true,
+  held: Pick<Asked, "read" | "given"> = {},
 ) => {
-  const asked = { isOutside: false, call: { name, params }, ruledBy, readOutside };
+  const asked = { isOutside: false, call: { name, params }, ruledBy, ...held };
 
   return rowView(asked, callView(asked, inRio), besideIt);
 };
@@ -155,7 +158,17 @@ it.each([
   ],
   [
     "a call outside text may have asked for, under a rule that asks",
-    rowOf("Remember", { text: "Sofi flies" }, ruledBy(asking), true),
+    rowOf("Remember", { text: "Sofi flies" }, ruledBy(asking), {
+      read: [Origin.cases.Tool.make({ name: "WebSearch" })],
+    }),
+  ],
+  [
+    "a call a status with outside text behind it may have asked for, under a rule that asks",
+    rowOf("Remember", { text: "Sofi flies" }, ruledBy(asking), {
+      given: [
+        Given.cases.Status.make({ origins: [Origin.cases.Tool.make({ name: "WebSearch" })] }),
+      ],
+    }),
   ],
   [
     "a call while goodbots.yaml's rules can't be read, under an agent's rule that asks",

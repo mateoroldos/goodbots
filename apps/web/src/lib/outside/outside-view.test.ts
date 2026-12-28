@@ -1,8 +1,10 @@
+import { Given } from "@goodbots/domain/given";
+import { MemoryId } from "@goodbots/domain/memory";
 import { Origin } from "@goodbots/domain/origin";
 import type { Origins } from "@goodbots/domain/origin";
 import { WebUrl } from "@goodbots/domain/web";
 import { expect, it } from "vitest";
-import { memoryOutside, statusOutside } from "./outside-view.ts";
+import { memoryOutside, statusOutside, threadOutside } from "./outside-view.ts";
 
 const page = (url: string) => Origin.cases.Page.make({ url: WebUrl.make(url) });
 
@@ -49,4 +51,26 @@ it("names every origin of a status that an agent set after reading a page and an
   expect(statusOutside([page("https://a.example/"), client]).why).toContain(
     "An agent set this after reading text from a.example and claude-code.",
   );
+});
+
+it("says what a thread read apart from what it was given, and each status apart", () => {
+  const given = [
+    Given.cases.Status.make({ origins: [client] }),
+    Given.cases.Memory.make({
+      memoryId: MemoryId.make("mem_00000000-0000-7000-8000-000000000001"),
+      origins: [tool("notes__find_note")],
+    }),
+    Given.cases.Status.make({ origins: [page("https://a.example/")] }),
+  ] as const;
+
+  const both = threadOutside("Randal", { read: [tool("WebSearch")], given });
+  const only = threadOutside("Randal", { given });
+
+  const was =
+    "was given a memory saved after reading text from Notes, and a status that may come from claude-code, outside goodbots, and a status set after reading text from a.example.";
+
+  expect(threadOutside("Randal", {})).toBeUndefined();
+  expect([both?.label, only?.label]).toEqual(["Has read outside text", "Was given outside text"]);
+  expect(both?.why).toContain(`Randal has read text from a web search, and ${was}`);
+  expect(only?.why).toContain(`Randal ${was}`);
 });
