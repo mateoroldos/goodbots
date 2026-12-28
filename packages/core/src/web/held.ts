@@ -99,7 +99,8 @@ export interface Addresses {
  *
  * A search made in a turn after that turn read a page holds its results, and trusts no site for them: the page may
  * have asked for the search, with words only its author's site answers. Where a fetch stopped at a redirect, the
- * address it leads to is held as a page's link is.
+ * address it leads to is held as a page's link is. A memory or a status given with your message, with outside text
+ * behind it, counts as a page read in that turn: it can ask for a search as well as a page can.
  *
  * An address you wrote or a search gave as a result makes its site trusted. One that only a page gave doesn't, nor
  * one a result's title or extract names: a page can list a link for each letter, and have the model spell your notes
@@ -110,13 +111,17 @@ export interface Addresses {
  * a reader, but a site can read which was sent.
  */
 export const of = (history: ReadonlyArray<Message>, allowed: Iterable<string> = []): Addresses => {
-  // The turns that read a page so far: a search a page may have asked for trusts no site.
+  // The turns that read a page so far, or were given what may repeat one: a search a page may have asked for trusts no site.
   const read = new Set<string>();
 
   const written = Array.flatMap(history, ({ author, turnId, parts }) =>
     Array.flatMap(parts, (part): ReadonlyArray<Written> => {
       if (part.type === "text") {
         return Author.guards.You(author) ? Array.map(urlsIn(part.text), yours(false)) : [];
+      }
+
+      if (part.type === "context" && part.given !== undefined) {
+        read.add(turnId);
       }
 
       if (part.type !== "tool-result" || part.readOutside !== true) {
