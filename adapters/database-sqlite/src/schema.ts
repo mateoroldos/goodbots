@@ -220,3 +220,42 @@ export const channelTold = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.channelId, table.topic] })],
 );
+
+/** `when`, `origins` and `undo` hold JSON. Without `due_at` it is paused, or ended at `ended_at`. */
+export const schedule = sqliteTable(
+  "schedule",
+  {
+    id: text("id").primaryKey(),
+    agentId: text("agent_id").notNull(),
+    projectId: text("project_id").references(() => project.id),
+    title: text("title").notNull(),
+    ask: text("ask").notNull(),
+    origins: text("origins"),
+    when: text("when").notNull(),
+    zone: text("zone").notNull(),
+    undo: text("undo"),
+    dueAt: text("due_at"),
+    endedAt: text("ended_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("schedule_due").on(table.dueAt)],
+);
+
+/** One row for each date a schedule had. `became` holds JSON; `kind`, its tag, copies what queries filter on out of it. */
+export const scheduleRun = sqliteTable(
+  "schedule_run",
+  {
+    id: text("id").primaryKey(),
+    scheduleId: text("schedule_id")
+      .notNull()
+      .references(() => schedule.id),
+    dueAt: text("due_at").notNull(),
+    by: text("by").notNull(),
+    kind: text("kind").notNull(),
+    became: text("became").notNull(),
+  },
+  (table) => [
+    uniqueIndex("schedule_run_date").on(table.scheduleId, table.dueAt),
+    index("schedule_run_kind").on(table.kind),
+  ],
+);

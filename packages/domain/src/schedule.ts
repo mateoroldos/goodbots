@@ -95,6 +95,20 @@ export const Schedule = Schema.Struct({
 
 export type Schedule = typeof Schedule.Type;
 
+/** What was done to a schedule itself. */
+export const ScheduleChange = Schema.Literals([
+  "added",
+  "changed",
+  /** Given back what it was before a turn changed it. */
+  "undone",
+  "paused",
+  "resumed",
+  "ended",
+  "broughtBack",
+]);
+
+export type ScheduleChange = typeof ScheduleChange.Type;
+
 /** What became of a date. How a started run went is in its thread, and stored nowhere else. */
 export const Became = Schema.TaggedUnion({
   /** It is about to start. */
@@ -185,3 +199,8 @@ export const passed = (schedule: Schedule, now: DateTime.Utc, isBusy: boolean) =
 
   return Option.some({ runs: [...missed, ...latest], next });
 };
+
+export class ScheduleNotFound extends Schema.TaggedError<
+  ScheduleNotFound,
+  { readonly brand: unique symbol }
+>()("ScheduleNotFound", { scheduleId: ScheduleId }, { httpApiStatus: 404 }) {}

@@ -10,6 +10,7 @@ import { SqliteChannelStore } from "./channel-store.ts";
 import { Drizzle } from "./drizzle.ts";
 import { SqliteMemoryStore } from "./memory-store.ts";
 import { SqliteProjectStore } from "./project-store.ts";
+import { SqliteScheduleStore } from "./schedule-store.ts";
 import { SqliteThreadStore } from "./thread-store.ts";
 
 export interface Options {
@@ -69,6 +70,7 @@ export const layer = (options: Options) =>
     SqliteDeviceStore.layer,
     SqlitePasskeyStore.layer,
     SqliteChannelStore.layer,
+    SqliteScheduleStore.layer,
     SqliteActivityLog.layer,
   ).pipe(
     Layer.provide(SqliteActivityLog.Writer.layer),

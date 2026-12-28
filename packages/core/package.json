@@ -21,6 +21,7 @@
     "./passkey-checker": "./src/passkeys/passkey-checker.ts",
     "./passkey-store": "./src/passkeys/passkey-store.ts",
     "./passkeys": "./src/passkeys/passkeys.ts",
+    "./schedule-store": "./src/schedules/schedule-store.ts",
     "./project-store": "./src/projects/project-store.ts",
     "./projects": "./src/projects/projects.ts",
     "./thread-store": "./src/threads/thread-store.ts",
