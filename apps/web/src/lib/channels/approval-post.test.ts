@@ -14,6 +14,7 @@ const wordsOf = (name: string, params: Schema.Json, isOutside = false): Approval
     project: undefined,
     reason: undefined,
     why: isOutside ? undefined : "Asks by default.",
+    memories: undefined,
   };
 };
 

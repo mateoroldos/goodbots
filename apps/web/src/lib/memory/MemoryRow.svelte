@@ -34,8 +34,9 @@
 </script>
 
 <li
+  id={memory.id}
   tabindex="-1"
-  class="flex flex-wrap items-baseline gap-x-3 rounded-sm py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+  class="focus:bg-muted flex flex-wrap items-baseline gap-x-3 rounded-sm py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 >
   <!-- What stands beside the words goes under them before they get narrow. -->
   <div class="min-w-0 flex-1 gap-x-4 sm:min-w-72 gap-y-0.5 max-sm:grid sm:flex sm:items-baseline">

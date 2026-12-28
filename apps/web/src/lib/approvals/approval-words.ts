@@ -2,10 +2,12 @@ import type { Memories } from "@goodbots/core/memories";
 import type { Agent } from "@goodbots/domain/agent";
 import type { Approval } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
+import { Given } from "@goodbots/domain/given";
+import type { Memory, MemoryId } from "@goodbots/domain/memory";
 import type { Project } from "@goodbots/domain/project";
 import { Array, Effect, Option } from "effect";
 import { agentName } from "#lib/agents/agent-name.ts";
-import { readable } from "#lib/text/agent-text.ts";
+import { oneLine, readable, startOf } from "#lib/text/agent-text.ts";
 import type { Asked, CallView } from "#lib/tools/call-view.ts";
 import { callView, forgets } from "#lib/tools/call-view.ts";
 import { whyAsked } from "#lib/tools/why-asked.ts";
@@ -30,20 +32,63 @@ export interface ApprovalWords {
   readonly reason: string | undefined;
   /** What made the call ask, when goodbots' rules did. */
   readonly why: string | undefined;
+  /** Where to see the memories `why` names. */
+  readonly memories: GivenMemories | undefined;
 }
 
-/** The memory a Forget names, while its thread can still read it. */
-const memoryOf = (memories: Memories.Interface, approval: Approval) =>
-  Option.match(forgets(approval), {
-    onNone: () => Effect.succeedNone,
-    onSome: (memoryId) =>
-      Effect.map(memories.readableIn(approval.projectId), (all) =>
-        Array.findFirst(all, ({ id }) => id === memoryId),
-      ),
-  });
+/** The memories an approval's thread was given with outside text behind them, on the Memory page. */
+export interface GivenMemories {
+  /** What the memory says, as a sentence, when it is the only one. */
+  readonly says: string | undefined;
+  /** The memory, when it is the only one. */
+  readonly id: MemoryId | undefined;
+  /** The place all of them are in. None when they are in more than one. */
+  readonly place: string | undefined;
+}
 
-export const approvalWords = (approval: Approval, { agents, projects, memories }: Known) =>
-  Effect.map(memoryOf(memories, approval), (memory): ApprovalWords => {
+/** Where a memory is on the Memory page. */
+const placeOf = ({ projectId }: Memory) => projectId ?? "everywhere";
+
+/**
+ * None when `notes`, what the thread can read now, hold none of them: a forgotten one's words don't come back, and one
+ * with no outside text behind it any more holds yours, which aren't quoted as outside text.
+ */
+export const givenMemories = (
+  { given }: Pick<Approval, "given">,
+  notes: ReadonlyArray<Memory>,
+): GivenMemories | undefined => {
+  const ids = (given ?? []).flatMap((one) => (Given.guards.Memory(one) ? [one.memoryId] : []));
+
+  const [memory, ...others] = notes.filter(
+    ({ id, origins }) => origins !== undefined && ids.includes(id),
+  );
+
+  if (memory === undefined) {
+    return undefined;
+  }
+
+  const place = others.every((other) => placeOf(other) === placeOf(memory))
+    ? placeOf(memory)
+    : undefined;
+
+  return ids.length === 1
+    ? {
+        says: `The memory says: “${readable(startOf(oneLine(memory.text), 200))}”`,
+        id: memory.id,
+        place,
+      }
+    : { says: undefined, id: undefined, place };
+};
+
+export const approvalWords = (approval: Approval, known: Known) =>
+  Effect.map(known.memories.readableIn(approval.projectId), (notes): ApprovalWords => {
+    const memory = Option.flatMap(forgets(approval), (memoryId) =>
+      Array.findFirst(notes, ({ id }) => id === memoryId),
+    );
+
+    const why = whyAsked(approval);
+    const memories = givenMemories(approval, notes);
+
     const asked = {
       call: approval.call,
       isOutside: Requester.guards.Outside(approval.requester),
@@ -52,17 +97,18 @@ export const approvalWords = (approval: Approval, { agents, projects, memories }
       given: approval.given,
     };
 
-    const project = projects.find(({ id }) => id === approval.projectId);
+    const project = known.projects.find(({ id }) => id === approval.projectId);
 
     return {
       who: Requester.match(approval.requester, {
-        Agent: ({ agentId }) => agentName(agents, agentId),
+        Agent: ({ agentId }) => agentName(known.agents, agentId),
         Outside: ({ client }) => readable(client),
       }),
       asked,
       call: callView(asked, { project, memory: Option.getOrUndefined(memory) }),
       project,
       reason: approval.reason && readable(approval.reason),
-      why: whyAsked(approval),
+      why: why && [why, ...Array.fromNullishOr(memories?.says)].join(" "),
+      memories,
     };
   });
