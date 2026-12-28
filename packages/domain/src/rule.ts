@@ -2,7 +2,7 @@ import { Option, Record, Schema } from "effect";
 import { ConnectionId, partsOf, toolPrefix } from "./connection.ts";
 
 /**
- * What an agent may do with a tool: run it without asking, ask you once the thread has read text from outside goodbots,
+ * What an agent may do with a tool: run it without asking, ask you once the thread holds text from outside goodbots,
  * ask you every time, or never run it. From the loosest to the strictest.
  */
 export const Rule = Schema.Literals(["allow", "ask-after-outside", "ask", "never"]);
@@ -60,7 +60,7 @@ export interface Subject {
 export interface Policy {
   readonly rules: Rules | undefined;
   readonly install: InstallRules;
-  /** Whether the thread has read text from outside goodbots, which can carry someone else's instructions. */
+  /** Whether the thread holds text from outside goodbots, read there or behind what it was given, which can carry someone else's instructions. */
   readonly outside: boolean;
 }
 
@@ -180,7 +180,7 @@ export const toolRuleOf = (
 export const askEvery = 10;
 
 /**
- * What the `nth` call of `tool` in its turn does. `ask-after-outside` asks in a thread that has read outside text, and
+ * What the `nth` call of `tool` in its turn does. `ask-after-outside` asks in a thread that holds outside text, and
  * runs in any other. Of the calls that would run and change something outside, every 10th asks, so an agent that
  * repeats itself stops for you.
  */

@@ -298,7 +298,7 @@ const isYours = ({ author }: Message) => Author.guards.You(author);
 
 /** Your message as a row, after what the agent was told about the project with it, word for word. */
 const yoursOf = (message: Message): ReadonlyArray<Row> => [
-  ...Array.map(Option.toArray(contextOf(message)), (text) => ({
+  ...Array.map(Option.toArray(contextOf(message)), ({ text }) => ({
     line: { id: `${message.id}/sees`, kind: "sees" as const, text },
     shows: [message],
   })),

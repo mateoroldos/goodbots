@@ -49,7 +49,7 @@ export interface Draft {
 
 /**
  * A thread's title, its project, its agent's name, or its id once no file has it, its lines, the text from outside
- * goodbots it has read, whether its last message got no answer for want of a model, whether a turn is
+ * goodbots it holds, whether its last message got no answer for want of a model, whether a turn is
  * unfinished, which you can stop, and the revision it was read at. A page reads it again once `followInstall` shows a
  * later revision.
  */
@@ -96,7 +96,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
         agentId: current.thread.agentId,
         agentIsGone: agent.isGone,
         lines: isWithoutModel ? endingWithoutModel(lines, agent.name) : lines,
-        outside: current.origins && threadOutside(agent.name, current.origins),
+        outside: threadOutside(agent.name, current),
         needsModel: isWithoutModel,
         working: Array.some(current.turns, ({ status }) =>
           Array.contains(unfinishedStatuses, status),

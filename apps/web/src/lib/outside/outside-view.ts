@@ -1,3 +1,5 @@
+import type { AllGiven } from "@goodbots/domain/given";
+import { Given } from "@goodbots/domain/given";
 import { Origin } from "@goodbots/domain/origin";
 import type { Origins } from "@goodbots/domain/origin";
 import { Array } from "effect";
@@ -66,6 +68,9 @@ const fromOf = (origins: Origins) =>
 /** Where text came from. Who read it may have read it in a memory, so no sentence says that they read the page itself. */
 const textFrom = (origins: Origins) => `text from ${fromOf(origins)}`;
 
+/** Only agents goodbots doesn't run are behind it. */
+const isFromClients = (origins: Origins) => Array.every(origins, Origin.guards.Client);
+
 const ifCorrect = "If it’s true, press “It’s correct” and new threads won’t ask you because of it.";
 
 /** For a memory `who` saved. */
@@ -79,14 +84,59 @@ export const statusOutside = (origins: Origins): OutsideView => ({
   label: labelOf(origins),
   // An agent that read an outside agent's status may have set it since, so it doesn't say who set it.
   why: `${
-    Array.every(origins, Origin.guards.Client)
+    isFromClients(origins)
       ? `This may come from ${fromOf(origins)}, outside goodbots.`
       : `An agent set this after reading ${textFrom(origins)}.`
   } ${ifCorrect}`,
 });
 
-/** For a thread whose agent, `who`, read it there. */
-export const threadOutside = (who: string, origins: Origins): OutsideView => ({
-  label: "Has read outside text",
-  why: `${who} read ${textFrom(origins)} here, and text like that can hide orders for agents. Tools you set to “ask after outside text” ask you first.`,
-});
+/** What a thread was given that has outside text behind it, a phrase for each kind. */
+const givenWords = (given: AllGiven) => {
+  const memories = given.flatMap((one) => (Given.guards.Memory(one) ? [one] : []));
+  const saved = memories.flatMap(({ origins }) => origins);
+  const statuses = given.flatMap((one) => (Given.guards.Status(one) ? [one.origins] : []));
+
+  const [fromClients, fromAgents] = [
+    statuses.filter(isFromClients).flat(),
+    statuses.filter((origins) => !isFromClients(origins)).flat(),
+  ];
+
+  const many = memories.length === 1 ? "a memory" : `${memories.length} memories`;
+
+  return [
+    ...(Array.isReadonlyArrayNonEmpty(saved)
+      ? [`${many} saved after reading ${textFrom(saved)}`]
+      : []),
+    ...(Array.isReadonlyArrayNonEmpty(fromClients)
+      ? [`a status that may come from ${fromOf(fromClients)}, outside goodbots`]
+      : []),
+    ...(Array.isReadonlyArrayNonEmpty(fromAgents)
+      ? [`a status set after reading ${textFrom(fromAgents)}`]
+      : []),
+  ].join(", and ");
+};
+
+/** The outside text a thread holds: what its agent read there, and what it was given. */
+export interface HeldOutside {
+  readonly read?: Origins | undefined;
+  readonly given?: AllGiven | undefined;
+}
+
+/** How a thread, or its agent, came to hold outside text, after its name. None when it holds none. */
+export const heldWords = ({ read, given }: HeldOutside) =>
+  [
+    ...(read === undefined ? [] : [`has read ${textFrom(read)}`]),
+    ...(given === undefined ? [] : [`was given ${givenWords(given)}`]),
+  ].join(", and ") || undefined;
+
+/** For a thread, whose agent is `who`. */
+export const threadOutside = (who: string, held: HeldOutside): OutsideView | undefined => {
+  const words = heldWords(held);
+
+  return words === undefined
+    ? undefined
+    : {
+        label: held.read === undefined ? "Was given outside text" : "Has read outside text",
+        why: `${who} ${words}. Text like that can hide orders for agents, so tools you set to “ask after outside text” ask you first.`,
+      };
+};

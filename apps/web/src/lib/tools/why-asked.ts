@@ -1,6 +1,8 @@
 import type { Approval } from "@goodbots/domain/approval";
 import type { Rule } from "@goodbots/domain/rule";
 import { RuledBy } from "@goodbots/domain/rule";
+import { heldWords } from "#lib/outside/outside-view.ts";
+import type { HeldOutside } from "#lib/outside/outside-view.ts";
 import { readable } from "#lib/text/agent-text.ts";
 
 /** The line of a file that decided: "goodbots.yaml says Forget: ask". */
@@ -12,18 +14,20 @@ const until = (rule: Rule) =>
   rule === "ask-after-outside" ? ", and this thread had read no outside text" : "";
 
 /** What a line that asks after outside text adds: it asks only then. */
-const after = (rule: Rule) =>
-  rule === "ask-after-outside" ? ", and this thread has read outside text" : "";
+const after = (rule: Rule, held: string | undefined) =>
+  rule === "ask-after-outside" && held !== undefined ? `, and this thread ${held}` : "";
 
 /** Why a link a page gave is one to look at. */
 const tells = "Following it can tell that site what the agent read.";
 
 /** What made a call ask you first, as a sentence. */
-const reasonOf = (ruledBy: RuledBy) =>
+const reasonOf = (ruledBy: RuledBy, held: string | undefined) =>
   RuledBy.match(ruledBy, {
     Default: () => "Asks by default.",
-    AgentFile: (line) => `Asks because ${lineIn("the agent's file", line)}${after(line.rule)}.`,
-    InstallFile: (line) => `Asks because ${lineIn("goodbots.yaml", line)}${after(line.rule)}.`,
+    AgentFile: (line) =>
+      `Asks because ${lineIn("the agent's file", line)}${after(line.rule, held)}.`,
+    InstallFile: (line) =>
+      `Asks because ${lineIn("goodbots.yaml", line)}${after(line.rule, held)}.`,
     InstallUnreadable: () => "Asks because goodbots.yaml's rules can't be read.",
     ManyCalls: ({ count }) =>
       `Asks because this is the ${count}th time in this turn that the agent uses this tool. It asks at every 10th. If you stop here, this call doesn't run and the agent stops.`,
@@ -50,22 +54,33 @@ export const whyUnasked = (ruledBy: RuledBy) => {
   return said && readable(said);
 };
 
-/** Whether the reason itself says that the thread has read outside text. */
-const saysOutside = (ruledBy: RuledBy) =>
-  (RuledBy.guards.NewSite(ruledBy) && ruledBy.redirectedFrom === undefined) ||
-  ("rule" in ruledBy && ruledBy.rule === "ask-after-outside");
+/** What the thread holds that the reason itself doesn't say: a line that asks after outside text says it all, a link where it was read. */
+const unsaid = (ruledBy: RuledBy, held: HeldOutside): HeldOutside => {
+  if ("rule" in ruledBy && ruledBy.rule === "ask-after-outside") {
+    return {};
+  }
 
-/** Why a call asks you first, and whether outside text may be what asked for it. None when no rule of goodbots' did. */
-export const whyAsked = ({ ruledBy, readOutside }: Pick<Approval, "ruledBy" | "readOutside">) => {
+  return RuledBy.guards.NewSite(ruledBy) && ruledBy.redirectedFrom === undefined
+    ? { given: held.given }
+    : held;
+};
+
+/** Why a call asks you first, and what outside text may be what asked for it. None when no rule of goodbots' did. */
+export const whyAsked = ({
+  ruledBy,
+  read,
+  given,
+}: Pick<Approval, "ruledBy" | "read" | "given">) => {
   if (ruledBy === undefined) {
     return undefined;
   }
 
-  const reason = reasonOf(ruledBy);
+  const reason = reasonOf(ruledBy, heldWords({ read, given }));
+  const more = heldWords(unsaid(ruledBy, { read, given }));
 
   return readable(
-    readOutside === true && !saysOutside(ruledBy)
-      ? `${reason} This thread has read outside text, which may be what asked for this.`
-      : reason,
+    more === undefined
+      ? reason
+      : `${reason} This thread ${more}, which may be what asked for this.`,
   );
 };

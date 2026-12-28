@@ -1,3 +1,5 @@
+import type { Origins } from "@goodbots/domain/origin";
+import type { AllGiven } from "@goodbots/domain/given";
 import { MemoryTools } from "@goodbots/core/memory-tools";
 import { ProjectTools } from "@goodbots/core/project-tools";
 import { ResultTools } from "@goodbots/core/result-tools";
@@ -40,8 +42,10 @@ export interface Asked {
   readonly isOutside: boolean;
   /** What made it ask, when it did. */
   readonly ruledBy?: RuledBy | undefined;
-  /** Whether its thread had read outside text before the call. */
-  readonly readOutside?: true | undefined;
+  /** The outside text its thread had read before the call. */
+  readonly read?: Origins | undefined;
+  /** What its thread had been given with outside text behind it. */
+  readonly given?: AllGiven | undefined;
 }
 
 /** What the words need besides the call: its project, and the memory a Forget names. */

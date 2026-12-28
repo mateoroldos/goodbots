@@ -6,7 +6,6 @@ import {
   Message,
   MessageId,
   MessageIdTaken,
-  readOutside,
   textOf,
   callIdIn,
 } from "@goodbots/domain/message";
@@ -62,9 +61,11 @@ import { ToolSource } from "../tools/tool-source.ts";
 import { Held } from "../web/held.ts";
 import { Results } from "./results.ts";
 import { Versions } from "../versions/versions.ts";
+import { Begun } from "./begun.ts";
 import { CallsMade } from "./calls-made.ts";
 import { EmptyReply, Failures, TurnFailed } from "./failures.ts";
 import type { TurnError } from "./failures.ts";
+import type { AllGiven } from "@goodbots/domain/given";
 import type { Origins } from "@goodbots/domain/origin";
 import { ProjectContext } from "./project-context.ts";
 import { StepParts } from "./step-parts.ts";
@@ -89,8 +90,9 @@ export interface Conversation {
   readonly thread: Thread;
   readonly messages: ReadonlyArray<Message>;
   readonly turns: ReadonlyArray<Turn>;
-  /** The text from outside goodbots the thread has ever read. None when it has read none. */
-  readonly origins: Origins | undefined;
+  /** The text from outside goodbots the thread read, and what it was given with such text behind it. */
+  readonly read: Origins | undefined;
+  readonly given: AllGiven | undefined;
   readonly revision: Revision;
 }
 
@@ -584,15 +586,7 @@ export const layer = Layer.effect(
       Effect.gen(function* () {
         const window = yield* models.window(modelsOf(agent, install));
 
-        const all = yield* store.history(thread.id);
-        // Read after the messages, so each one's turn is here.
-        const turns = yield* store.turns(thread.id);
-
-        const stored = Array.filter(
-          all,
-          ({ turnId }) =>
-            !Array.some(turns, ({ id, status }) => id === turnId && status === "queued"),
-        );
+        const stored = yield* Begun.messages(store, thread.id);
 
         return { history: Results.bounded(stored, window), window, stored };
       });
@@ -732,7 +726,7 @@ export const layer = Layer.effect(
             policy: {
               rules: agent.rules,
               install: install.rules,
-              outside: readOutside(stored),
+              outside: OutsideOrigins.of(stored) !== undefined,
             },
             prompt: StepPrompt.of(instructions, history, last),
             last,
@@ -815,8 +809,12 @@ export const layer = Layer.effect(
       }
 
       // Read before the step is stored: its own results came after the model wrote the calls that ask.
-      const marked =
-        Array.isReadonlyArrayNonEmpty(asked) && readOutside(yield* store.history(thread.id));
+      const before = Array.isReadonlyArrayNonEmpty(asked)
+        ? yield* Begun.messages(store, thread.id)
+        : [];
+
+      const read = OutsideOrigins.readBy(before);
+      const given = OutsideOrigins.givenTo(before);
 
       const stored = yield* agentStep(
         thread,
@@ -853,8 +851,12 @@ export const layer = Layer.effect(
           request.ruledBy = ruling.by;
         }
 
-        if (marked) {
-          request.readOutside = true;
+        if (read !== undefined) {
+          request.read = read;
+        }
+
+        if (given !== undefined) {
+          request.given = given;
         }
 
         return approvals.request(request).pipe(Effect.orDie);
@@ -1260,13 +1262,7 @@ export const layer = Layer.effect(
         threadId,
         turnId,
         author: Author.cases.You.make({}),
-        parts: [
-          ...Array.map(Option.toArray(context), (told) => ({
-            type: "context" as const,
-            text: told,
-          })),
-          { type: "text", text },
-        ],
+        parts: [...Option.toArray(context), { type: "text", text }],
         createdAt: now,
       });
 
@@ -1444,7 +1440,8 @@ export const layer = Layer.effect(
           thread,
           messages,
           turns,
-          origins: OutsideOrigins.of(messages),
+          read: OutsideOrigins.readBy(messages),
+          given: OutsideOrigins.givenTo(messages),
           revision: { run: thisRun, count: current.get(threadId) ?? 0 },
         };
       });

@@ -1,8 +1,10 @@
+import type { AllGiven } from "@goodbots/domain/given";
 import type { Message } from "@goodbots/domain/message";
 import type { Origins } from "@goodbots/domain/origin";
 import { Origin } from "@goodbots/domain/origin";
 import type { Thread } from "@goodbots/domain/thread";
 import { Array, Effect, Option, Result, Schema } from "effect";
+import { Begun } from "../threads/begun.ts";
 import type { ThreadStore } from "../threads/thread-store.ts";
 import { ResultTools } from "./result-tools.ts";
 import { WebTools } from "./web-tools.ts";
@@ -39,15 +41,40 @@ const inStep = ({ parts }: Message) =>
     );
   });
 
+/** The items, each once, the first first. None when there are none. */
+const each = <Item>(items: ReadonlyArray<Item>) => {
+  const all = Array.dedupe(items);
+
+  return Array.isReadonlyArrayNonEmpty(all) ? all : undefined;
+};
+
+/** The outside text a thread's own steps read. */
+export const readBy = (history: ReadonlyArray<Message>): Origins | undefined =>
+  each(Array.flatMap(history, inStep));
+
+/** The memories and statuses a thread was given with outside text behind them. */
+export const givenTo = (history: ReadonlyArray<Message>): AllGiven | undefined =>
+  each(
+    Array.flatMap(history, ({ parts }) =>
+      Array.flatMap(parts, (part) => (part.type === "context" ? (part.given ?? []) : [])),
+    ),
+  );
+
 /** The most origins one text keeps: each thread passes on what it was given with its own, so they would only grow. */
 const most = 20;
 
-/** The outside text a thread holds, the latest read first. None when it holds none. */
+/**
+ * The outside text a thread holds, the latest first: what it read, then what is behind what it was given, which is in
+ * that order already. It can carry someone else's instructions, so a thread that holds any is marked. Takes the whole
+ * history as stored: a thread never loses this mark, as a summary carries on what the text said.
+ */
 export const of = (history: ReadonlyArray<Message>): Origins | undefined => {
-  const latest = Array.dedupe(Array.reverse(Array.flatMap(history, inStep)));
-  const kept = Array.take(latest, most);
+  const latest = Array.dedupe([
+    ...Array.reverse(Array.flatMap(history, inStep)),
+    ...Array.flatMap(Array.reverse(givenTo(history) ?? []), ({ origins }) => origins),
+  ]);
 
-  return Array.isReadonlyArrayNonEmpty(kept) ? kept : undefined;
+  return each(Array.take(latest, most));
 };
 
 /**
@@ -55,6 +82,6 @@ export const of = (history: ReadonlyArray<Message>): Origins | undefined => {
  * threads stores this with it.
  */
 export const ofThread = (store: ThreadStore.Interface, { id }: Thread) =>
-  store.history(id).pipe(Effect.orDie, Effect.map(of));
+  Begun.messages(store, id).pipe(Effect.orDie, Effect.map(of));
 
 export * as OutsideOrigins from "./origins.ts";
