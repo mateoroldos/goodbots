@@ -1,32 +1,66 @@
-# goodbots
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/wordmark-on-dark.svg">
+    <img src=".github/readme/wordmark-on-light.svg" alt="goodbots" width="320">
+  </picture>
+</h1>
 
 A self-hosted personal agent. Give it a project; it moves it forward and asks you only when it needs to.
 
 You see what is waiting on you, what your agents are doing, and where each project stands. An agent's tools run on their own; a rule you write makes one ask you first, or never run.
 
+![A project in goodbots: its status, one thing waiting on you, its threads, and what its agent remembers](.github/readme/project.png)
+
 ## Status
 
-Pre-alpha. It runs on your machine: threads with your agents, projects, and approvals that outside agents such as Claude Code ask for over MCP. What it stores may still change.
+Pre-alpha, and source-available. What it stores may still change, so an update can mean starting your database over.
+
+**Works today**
+
+- Projects, each with a status its agent keeps, and threads with your agents.
+- Models from Anthropic, OpenAI, OpenRouter or a ChatGPT plan.
+- Reading and searching the web, services that speak MCP such as Linear and Notion, and [tools you write](#your-own-tools).
+- Rules for what runs on its own, what asks you first and what never runs.
+- Approvals in the app and in Telegram, for your agents and for others, such as Claude Code, over MCP.
+- Memory you can read and forget, and versions of each agent you can restore.
+
+**Know before you run it**
+
+- A tool file you write runs as you, with no sandbox.
+- It is tested on Linux only.
+- An install takes about 1.8 GB.
+
+**Coming next**
+
+- Schedules: work that starts on its own.
+- Photos and PDFs in a thread.
+- A Docker image.
+- A project board.
 
 Why it exists and what it will and won't be: [VISION.md](VISION.md).
 
+![An agent asks before it sends an email: who it goes to, what it says, and the rule that made it ask](.github/readme/approval.png)
+
+Both pictures are the real app. The project is made up, and the agent's answers are scripted.
+
 ## Run it
 
-You need [mise](https://mise.jdx.dev), which installs the bun and node this repository pins, and git 2.28 or later, which keeps your agents' history.
+You need Linux, [mise](https://mise.jdx.dev), which installs the bun and node this repository pins, and git 2.28 or later, which keeps your agents' history.
 
 ```sh
 git clone https://github.com/mateoroldos/goodbots.git
 cd goodbots
 mise trust && mise run setup   # bun, node and the dependencies
 bun run dev:agent              # copies the example agent, Randal, into data/workspace/agents/
-bun run dev
+bun run build
+bun run start
 ```
 
 `bun` comes from mise: activate mise in your shell, or put `mise exec --` before each `bun` command.
 
-Open <http://localhost:5173>. It asks you to [sign in](#sign-in): run `bun run open` in a second terminal. Then write to Randal, and paste a key from Anthropic, OpenAI or OpenRouter where goodbots asks for one. It keeps the key once the provider answered. The Model page adds, replaces and removes keys later.
+goodbots answers at <http://127.0.0.1:4321>, and asks you to [sign in](#sign-in): run `bun run open` in a second terminal, in the same folder. Then write to Randal, and paste a key from Anthropic, OpenAI or OpenRouter where goodbots asks for one. It keeps the key once the provider answered. The Model page adds, replaces and removes keys later.
 
-- **Without a key:** `bun run dev:offline` builds goodbots and runs it against a stand-in model on your machine, with its files in a scratch folder. It prints its address, a link that signs you in, and how to stop it. A message `call <Tool> {json}` makes the stand-in call that tool, and a stand-in Telegram takes what you write with `curl`.
+- **Without a key:** `bun run dev:offline` only shows the interface. Its stand-in model repeats what you write, and its files go in a scratch folder. It prints its address, a link that signs you in, and how to stop it.
 - **Your own agent:** create and edit one in the app, or write its file. An agent is a markdown file, `data/workspace/agents/<id>.md`: a `name` in its frontmatter, a `face` if you like, then its instructions. [`workspace.example/agents/randal.md`](workspace.example/agents/randal.md) is one. goodbots reads the file again on each turn.
 - **Another model:** choose a provider on the Model page, or set `model:` in `data/workspace/goodbots.yaml`, or in an agent's frontmatter, to `anthropic/<model>`, `openrouter/<model>`, `openai/<model>` or `chatgpt/<model>`. A list is tried in order when a provider fails. For a ChatGPT plan, run `bun run login:chatgpt` first. While none is named, agents think with `anthropic/claude-opus-5-5`.
 - **Thread titles:** a new thread is named by its agent's model, from your first message: one more small request per thread, to the same provider. Set `titleModel:` in `goodbots.yaml` to a cheaper model, or to `off` to keep the first message as the title.
@@ -36,8 +70,6 @@ Open <http://localhost:5173>. It asks you to [sign in](#sign-in): run `bun run o
 ## Sign in
 
 `bun run open`, where goodbots runs, prints a link that signs one browser in. It works once, for 10 minutes; for your phone, scan the code under it. There is no password to choose or to lose: whoever can run commands there can make another link. A browser stays signed in until 30 days pass without you, or 90 in all. The Devices page lists them, and signs any of them out at once. On an `https://` address it also adds a passkey: from then on your face, your finger or your screen lock signs you in, without a link.
-
-`bun run dev` is for changing goodbots. To run it day to day, build it once with `bun run build`, then start it with `bun run start`. It answers at <http://127.0.0.1:4321>, with the same files in `data/`, so only one of the two runs at a time.
 
 To open goodbots from another device, give it an `https://` address: goodbots refuses to start on plain `http://`, except on the computer it runs on. With [Tailscale](https://tailscale.com), `tailscale serve --bg 4321` gives the built server one; start it with `GOODBOTS_HTTP_ORIGIN` set to that address, such as `https://<computer>.<tailnet>.ts.net`.
 
@@ -78,11 +110,11 @@ export default tool({
 - **Problems:** a file goodbots can't load costs no other. `bun run tool` lists your tools and says what is wrong, and what to do.
 - **Everything else**, packages and other languages included: [the guide](packages/tool/src/guide.md), which goodbots also puts beside your tools for your coding agent.
 
-A tool runs as you: it can read what goodbots can. Write it, or read it, before you add it.
+A tool runs as you, with no sandbox: it can read, change and send whatever you can. Write it, or read it, before you add it.
 
 ## Your data
 
-`bun run dev` keeps everything in `data/`, which git ignores:
+goodbots keeps everything in `data/`, which git ignores:
 
 | Path                   | Holds                                                                                 |
 | ---------------------- | ------------------------------------------------------------------------------------- |
@@ -121,8 +153,16 @@ sh -c 'umask 077; mkdir -p data/secrets; rm -f data/secrets/EXA_API_KEY; cat > d
 
 ## Develop
 
+`bun run dev` is for changing goodbots: it answers at <http://localhost:5173> and shows your edits as you save. It uses the same `data/`, so stop `bun run start` first.
+
+In `bun run dev:offline`, a message `call <Tool> {json}` makes the stand-in model call that tool, and a stand-in Telegram takes what you write with `curl`.
+
 `bun run check` formats, lints, type-checks and tests; run it before a pull request. [AGENTS.md](AGENTS.md) has the patterns the code follows, [ARCHITECTURE.md](ARCHITECTURE.md) the boundaries.
+
+## Security
+
+Report a vulnerability [in private](SECURITY.md), never in an issue.
 
 ## License
 
-[FSL-1.1-ALv2](LICENSE): use, modify and self-host it freely; don't sell it as a competing service. Each release becomes Apache 2.0 two years after it ships.
+Source-available under [FSL-1.1-ALv2](LICENSE): use, modify and self-host it freely; don't sell it as a competing service. Each release becomes Apache 2.0 two years after it ships.

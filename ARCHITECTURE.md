@@ -13,7 +13,7 @@ goodbots is one process per install that owns one data folder. You reach it thro
 | `packages/net`    | Which addresses goodbots may reach, and a request that goes to the address that was checked and no other                              | None                    |
 | `packages/tool`   | What goodbots writes in `tools/`: `goodbots/tool`, which your tools import, and the program that runs one                             | None                    |
 | `adapters/*`      | One technology each (SQLite, git, a model provider, a connection), translated into core's ports, or a protocol that drives core (MCP) | Core, domain, net, tool |
-| `apps/web`        | The process: picks adapters, runs agents and schedules, serves the interface, `/api` and `/mcp`                                       | Any                     |
+| `apps/web`        | The process: picks adapters, runs agents, serves the interface, `/api` and `/mcp`                                                     | Any                     |
 | `apps/website`    | The public landing page: static Astro, served from Cloudflare                                                                         | Domain, face, ui        |
 
 ```text
@@ -28,12 +28,11 @@ Domain and core never import SQL, git, a model SDK or a provider's client.
 - Each thread runs one turn at a time. A message that arrives during a turn joins it at the agent's next step, or once you decide when it waits on you. One that arrives as the turn takes its last step starts the next turn.
 - A turn runs on when the page that sent it closes; it ends interrupted only when you stop it or goodbots stops, and keeps what the agent had written.
 - When the last model in an agent's list fails for a reason that may pass, the turn waits a little and asks them all again, from the steps stored: goodbots itself never runs a call twice.
-- Schedules live in the database and run inside the server.
 - Connections sit behind ports, so one that needs its own process can move out without changing core.
 
 ## Install
 
-goodbots runs as a versioned image, or with `bunx goodbots` on a laptop. Its data folder, plus any secrets you set in the environment, is all there is to back up or move; stop goodbots before you copy it:
+goodbots runs from a clone of this repository, built on the machine it runs on. Its data folder, plus any secrets you set in the environment, is all there is to back up or move; stop goodbots before you copy it:
 
 ```text
 data/
@@ -79,10 +78,10 @@ goodbots is one person's, so there are no accounts and one level of access: a br
 
 Two stores, each holding what it is good at:
 
-| Store             | Holds                                                                               | Why                                          |
-| ----------------- | ----------------------------------------------------------------------------------- | -------------------------------------------- |
-| Workspace (git)   | What you write and would want in a diff: agents, skills, tools, settings            | Diffs, review, restore, opt-in GitHub backup |
-| Database (SQLite) | What happens: projects, threads, messages, approvals, activity, memories, schedules | Queries, transactions, one file to back up   |
+| Store             | Holds                                                                    | Why                                          |
+| ----------------- | ------------------------------------------------------------------------ | -------------------------------------------- |
+| Workspace (git)   | What you write and would want in a diff: agents, skills, tools, settings | Diffs, review, restore, opt-in GitHub backup |
+| Database (SQLite) | What happens: projects, threads, messages, approvals, activity, memories | Queries, transactions, one file to back up   |
 
 - Every write that changes the install beyond the conversation (a project created, a thread started, an approval decided) appends to the activity log in the same transaction: who, what, why, and under which rule. A workspace change can't share that transaction: it makes its activity id, commits, then writes the activity with the commit id. Messages are their own record. A call that changes something outside goodbots without asking you is written there before it runs, with its params and the rule that let it. A step is stored only when it ends, so if goodbots stops in between, the next start puts such a call back in its thread as one that may have run.
 - What an agent remembers lives in the database, never in the workspace: a version in git is for good, and deleting a memory deletes it with every state it was in. Forgetting one only hides it from threads, so it can come back; deleting is yours alone, never a tool. The activity log names a memory by id and never holds its words. A memory belongs to one project, whose threads read it, or to none, and then every thread reads it.
@@ -104,7 +103,7 @@ A version is a commit in the workspace. The interface says version, History and 
 - A save is refused if the file changed since you opened it.
 - Backup to GitHub is opt-in and pushes every version. On a conflict it pauses and asks you; it never merges silently.
 
-One adapter runs the git CLI, which the image ships. On a laptop without git 2.28 or later, goodbots runs with History off: edits save without a version, and History says what it needs.
+One adapter runs the git CLI. On a machine without git 2.28 or later, goodbots runs with History off: edits save without a version, and History says what it needs.
 
 - goodbots' own git calls take turns. It waits for a lock another program holds, then names it; it never removes one.
 - Git runs with goodbots' own config, never yours: `safe.directory` set, hooks off, the author and committer set on each commit. The workspace's own `.git/config` still applies, so goodbots saves no versions while it holds a key outside the ones goodbots accepts: a filter, a hook or a driver there runs a command.
