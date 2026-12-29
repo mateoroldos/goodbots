@@ -100,7 +100,8 @@ export interface Addresses {
  * A search made in a turn after that turn read a page holds its results, and trusts no site for them: the page may
  * have asked for the search, with words only its author's site answers. Where a fetch stopped at a redirect, the
  * address it leads to is held as a page's link is. A memory or a status given with your message, with outside text
- * behind it, counts as a page read in that turn: it can ask for a search as well as a page can.
+ * behind it, counts as a page read in that turn, and so does a file you sent with it: either can ask for a search as
+ * well as a page can.
  *
  * An address you wrote or a search gave as a result makes its site trusted. One that only a page gave doesn't, nor
  * one a result's title or extract names: a page can list a link for each letter, and have the model spell your notes
@@ -122,7 +123,7 @@ export const of = (history: ReadonlyArray<Message>, allowed: Iterable<string> = 
           : [];
       }
 
-      if (part.type === "context" && part.given !== undefined) {
+      if (part.type === "file" || (part.type === "context" && part.given !== undefined)) {
         read.add(turnId);
       }
 

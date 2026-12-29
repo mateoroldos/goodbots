@@ -10,6 +10,7 @@ import { ScheduleClock } from "@goodbots/core/schedule-clock";
 import { Schedules } from "@goodbots/core/schedules";
 import { Threads } from "@goodbots/core/threads";
 import { BotState } from "@goodbots/domain/channel";
+import { FileId } from "@goodbots/domain/file";
 import { FirstMessage, MessageId } from "@goodbots/domain/message";
 import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { ThreadId } from "@goodbots/domain/thread";
@@ -202,7 +203,14 @@ export const followInstall = query.live(() =>
  * answer does.
  */
 export const startThread = form(
-  Schema.toStandardSchemaV1(Schema.Struct({ ...FirstMessage.fields, text: Written })),
+  Schema.toStandardSchemaV1(
+    Schema.Struct({
+      ...FirstMessage.fields,
+      text: Written,
+      // A form's input holds no readonly array.
+      files: Schema.optionalKey(Schema.mutable(Schema.Array(FileId))),
+    }),
+  ),
   (input, issue) =>
     CoreRuntime.run(
       Threads.Service.use((threads) => threads.startWith(input)),
@@ -210,6 +218,8 @@ export const startThread = form(
         Match.valueTags(failure, {
           AgentNotFound: () => invalid(issue.agentId("That agent has no file goodbots can read.")),
           ProjectNotFound: () => error(404, "That project doesn't exist."),
+          FileNotFound: () =>
+            error(404, "A file of this message is gone. Take it off, then add it again."),
           MessageIdTaken: () => error(422, "This message's id belongs to another message."),
         }),
     ).then(({ id: threadId }) =>
@@ -237,6 +247,8 @@ export const sendMessage = form(
           AgentNotFound: () =>
             invalid(issue.text("This thread's agent has no file goodbots can read.")),
           MessageIdTaken: () => error(422, "This message's id belongs to another message."),
+          FileNotFound: () =>
+            error(404, "A file of this message is gone. Take it off, then add it again."),
         }),
     ).then(() => Promise.all([conversation(threadId).refresh(), listThreads().refresh()])),
 );

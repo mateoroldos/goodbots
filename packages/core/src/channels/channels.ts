@@ -282,6 +282,7 @@ export const layer = Layer.effect(
         // The id is goodbots' own, and it keeps every thread and project.
         Effect.catchTags({
           MessageIdTaken: Effect.die,
+          FileNotFound: Effect.die,
           ThreadNotFound: Effect.die,
           ProjectNotFound: Effect.die,
         }),

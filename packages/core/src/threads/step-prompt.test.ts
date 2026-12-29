@@ -30,6 +30,7 @@ const read = (history: ReadonlyArray<Message>) =>
     "You plan trips.",
     history,
     DateTime.zoneMakeNamedUnsafe("Europe/Madrid"),
+    new Map(),
     false,
   ).content.flatMap(({ role, content }) =>
     role === "user" ? content.map((part) => (part.type === "text" ? part.text : "")) : [],
