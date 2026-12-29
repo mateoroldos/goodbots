@@ -52,7 +52,7 @@ docker compose up -d --wait
 
 ## On your phone
 
-Open Channels and connect a Telegram bot of your own. You talk to your agents there, and approve what needs you. It answers only you, and needs no address that others can reach. Telegram's servers see what is written there.
+Open Channels and connect a Telegram bot of your own. You talk to your agents there, and approve what needs you. Send it photos, PDFs and text files too, also ones you forward. It answers only you, and needs no address that others can reach. Telegram's servers see what is written there.
 
 ## On another device
 

@@ -22,6 +22,9 @@ const alone = Duration.minutes(1);
 /** How often goodbots looks for what came next, while it still works on a message. */
 const looksAgain = Duration.seconds(1);
 
+/** How long goodbots waits for the rest of an album. */
+const albumGathers = Duration.seconds(1);
+
 /** What Telegram offers when you type `/` in the chat. */
 const commands = [
   { command: "new", description: "Start another thread" },
@@ -34,6 +37,8 @@ const Me = Schema.Struct({ username: Schema.NonEmptyString, first_name: Schema.N
 const Update = Schema.StructWithRest(Schema.Struct({ update_id: Schema.Int }), [
   Schema.Record(Schema.String, Schema.Json),
 ]);
+
+type Update = typeof Update.Type;
 
 const Answered = Schema.Array(Update);
 
@@ -156,14 +161,20 @@ export const serve = Effect.fnUntraced(function* (
     Effect.map(Array.filter(({ update_id }) => !begun.has(update_id))),
   );
 
-  /** Has goodbots work on an update beside the reading, so a slow message holds up no press and no `/stop`. */
-  const begin = (update: typeof Update.Type) => {
-    begun.set(update.update_id, false);
+  /** Has goodbots work on `one` beside the reading, so a slow message holds up no press and no `/stop`. */
+  const begin = (one: Array.NonEmptyReadonlyArray<Update>) => {
+    const mark = (isDone: boolean) => {
+      for (const { update_id } of one) {
+        begun.set(update_id, isDone);
+      }
+    };
 
-    return receive(update).pipe(
+    mark(false);
+
+    return receive(one).pipe(
       Effect.andThen(
         Effect.suspend(() => {
-          begun.set(update.update_id, true);
+          mark(true);
 
           return Queue.offer(done, undefined);
         }),
@@ -184,6 +195,20 @@ export const serve = Effect.fnUntraced(function* (
       begun.delete(id);
     }
   };
+
+  /** What came, with an album it ends in whole. All of it comes again, as goodbots hasn't said it has any. */
+  const gathered: (updates: ReadonlyArray<Update>) => Effect.Effect<ReadonlyArray<Update>> =
+    Effect.fnUntraced(function* (updates) {
+      if (Option.isNone(Updates.albumOf(updates.at(-1)))) {
+        return updates;
+      }
+
+      yield* Effect.sleep(albumGathers);
+
+      const again = yield* Effect.orElseSucceed(read, () => updates);
+
+      return again.length > updates.length ? yield* gathered(again) : updates;
+    });
 
   const failed = Effect.fnUntraced(function* (why: BotTrouble) {
     failures += 1;
@@ -217,7 +242,7 @@ export const serve = Effect.fnUntraced(function* (
         yield* show;
       }
 
-      yield* Effect.forEach(updates.success, begin);
+      yield* Effect.forEach(Updates.together(yield* gathered(updates.success)), begin);
       confirm();
 
       // Telegram answers at once while it holds one that isn't done, also when nothing else came.

@@ -7,6 +7,7 @@ import { Config, Effect, Layer, Option } from "effect";
 import { approvalWords } from "#lib/approvals/approval-words.ts";
 import { approvalPost } from "#lib/channels/approval-post.ts";
 import { isThisMachine } from "#lib/connections/return-address.ts";
+import { whyNotAdded } from "#lib/files/why-not-added.ts";
 import { readable } from "#lib/text/agent-text.ts";
 import { plain } from "#lib/text/as-markdown.ts";
 import { problemOf } from "#lib/threads/lines.ts";
@@ -33,6 +34,12 @@ export const layer = Layer.effect(
         return approvalPost(yield* approvalWords(approval, known));
       }),
       failure: (turn) => plain(readable(problemOf(turn))),
+      notAdded: (name, why) =>
+        plain(
+          why === "lost"
+            ? `${readable(name)} wasn’t added: Telegram didn’t hand it over. Send it again.`
+            : whyNotAdded(name, why),
+        ),
       app: Option.match(
         // Your phone can't open an address of this machine.
         Option.filter(origin, ({ hostname }) => !isThisMachine(hostname)),

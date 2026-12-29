@@ -1,8 +1,8 @@
 import { Layer, Predicate } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-/** How long Telegram has to answer. Reading messages waits for one to come, so it has longer. */
-const patience = { reading: 40_000, rest: 10_000 };
+/** How long Telegram has to answer. Reading messages waits for one to come, and a file can be large, so they have longer. */
+const patience = { reading: 40_000, file: 60_000, rest: 10_000 };
 
 /** What Bun and the system call a request that no server got. */
 const neverLeft = new Set([
@@ -20,7 +20,12 @@ const neverLeft = new Set([
  * any other failure to send as one that may have arrived.
  */
 const request = async (url: string, init: RequestInit) => {
-  const wait = url.endsWith("/getUpdates") ? patience.reading : patience.rest;
+  const wait = url.endsWith("/getUpdates")
+    ? patience.reading
+    : url.includes("/file/bot")
+      ? patience.file
+      : patience.rest;
+
   const clock = AbortSignal.timeout(wait);
   const signal = init.signal ? AbortSignal.any([init.signal, clock]) : clock;
 

@@ -17,6 +17,7 @@ import {
   Path,
   Queue,
   Redacted,
+  Result,
   Schema,
   Stream,
 } from "effect";
@@ -118,6 +119,14 @@ const written = (telegram: ReturnType<typeof StandInTelegram.serve>, text: strin
     }
   });
 
+/** Waits until the bot asked for `method`. */
+const asked = (telegram: ReturnType<typeof StandInTelegram.serve>, method: string) =>
+  Effect.promise(async () => {
+    while (!telegram.asked.includes(method)) {
+      await Bun.sleep(5);
+    }
+  });
+
 /** The test's clock, a second for each few milliseconds. */
 const passing = TestClock.adjust("1 second").pipe(
   Effect.andThen(TestClock.withLive(Effect.sleep("5 millis"))),
@@ -156,7 +165,8 @@ it.layer(BunServices.layer)("TelegramBot", (it) => {
         userId: "7",
         postId: PostId.make(`${id}`),
         name: "You ",
-        hasFile: false,
+        files: [],
+        hasOther: false,
         isForwarded: false,
       });
 
@@ -223,9 +233,39 @@ it.layer(BunServices.layer)("TelegramBot", (it) => {
       const group = yield* arrive({ text: "Hi", chat: { id: -100, type: "group" } });
 
       assert.strictEqual(link.text, `Sum up 👋 this (${url}) and that (${url}2)`);
-      assert.isTrue(sticker.hasFile);
+      assert.isTrue(sticker.hasOther);
       assert.isTrue(forwarded.isForwarded);
       assert.isFalse(group.isPrivate);
+    }),
+  );
+
+  it.effect("gives core the files of a message, an album as one, and fetches none too large", () =>
+    Effect.gen(function* () {
+      const { telegram, until, heard } = yield* running({ token: "saved" });
+
+      yield* until("Connected");
+      telegram.write("Look at these");
+      telegram.send("a.jpg", Uint8Array.of(1), { album: "roof", caption: "The roof" });
+      telegram.send("b.pdf", Uint8Array.of(2), { album: "roof" });
+      telegram.send("c.txt", new Uint8Array(20 * 1024 * 1024 + 1));
+
+      yield* Queue.take(heard);
+      yield* TestClock.adjust("1 second");
+
+      const album = yield* Queue.take(heard);
+      const large = yield* Queue.take(heard);
+
+      const got = yield* Effect.forEach([...album.files, ...large.files], ({ name, bytes }) =>
+        Effect.map(Effect.result(bytes), (result) => [name, Result.merge(result)]),
+      );
+
+      assert.strictEqual(album.text, "The roof");
+      assert.deepStrictEqual(got, [
+        ["photo.jpg", Uint8Array.of(1)],
+        ["b.pdf", Uint8Array.of(2)],
+        ["c.txt", "big"],
+      ]);
+      assert.deepStrictEqual(telegram.asked.filter((method) => method === "getFile").length, 2);
     }),
   );
 
@@ -289,6 +329,32 @@ it.layer(BunServices.layer)("TelegramBot", (it) => {
         Array.map(yield* Queue.takeAll(heard), ({ text }) => text),
         ["First", "Slow", "Fast"],
       );
+    }),
+  );
+
+  it.effect("answers again until Telegram takes it, when it takes nothing for now", () =>
+    Effect.gen(function* () {
+      const finish = yield* Deferred.make<void>();
+
+      const { telegram, until, heard } = yield* running({
+        token: "saved",
+        slowOn: { text: "Slow", until: Deferred.await(finish) },
+      });
+
+      yield* until("Connected");
+      telegram.write("Slow");
+      yield* Queue.take(heard);
+
+      telegram.fault = "blocked";
+      yield* Deferred.succeed(finish, undefined);
+      yield* asked(telegram, "sendRichMessage");
+
+      telegram.fault = undefined;
+      yield* Effect.forkScoped(passing);
+
+      const { markdown } = yield* written(telegram, "You said");
+
+      assert.strictEqual(markdown, "You said Slow");
     }),
   );
 
