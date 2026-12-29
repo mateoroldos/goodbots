@@ -15,7 +15,7 @@
 </script>
 
 <ul class="flex flex-wrap items-end gap-3 px-3 pt-3" aria-label="Files to send">
-  {#each files.all as { key, name, id, isPicture } (key)}
+  {#each files.all as { key, name, id, isPicture, note } (key)}
     <li class={["relative", isPicture && "size-16"]}>
       {#if id === undefined}
         <span
@@ -26,7 +26,7 @@
           <span class="truncate" title={name}>{name}</span>
         </span>
       {:else if !isPicture}
-        <FileChip {name} />
+        <FileChip {name} {note} />
       {:else}
         <img
           src={resolve("/files/[fileId]/picture", { fileId: id })}

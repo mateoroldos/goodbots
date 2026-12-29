@@ -1,10 +1,21 @@
 import { isUtf8 } from "node:buffer";
 import { FileReader } from "@goodbots/core/file-reader";
 import { FileContent, FileRefused } from "@goodbots/domain/file";
-import { Effect, Layer, Match, Option, Predicate, Semaphore } from "effect";
+import { LimitedWorker } from "@goodbots/worker/limited-worker";
+import { Array, Effect, Layer, Match, Option, Predicate, Semaphore } from "effect";
+import type { Duration } from "effect";
+import { RpcClient } from "effect/rpc";
+import { PdfReading } from "./pdf-reading.ts";
+import { side } from "./picture-side.ts";
 
-/** The longest side of a picture a model is shown: about 2,400 tokens at most, and small print still reads. */
-const side = 1568;
+/**
+ * The file of the worker that reads PDFs: its source beside this file, or `pdf-worker.js` beside the built code, where
+ * the server's build puts it (`apps/web/vite.config.ts`).
+ */
+const workerFile = new URL(
+  import.meta.url.endsWith(".ts") ? "./pdf-worker.ts" : "./pdf-worker.js",
+  import.meta.url,
+);
 
 /** The most pixels a picture may have: opened, each takes four bytes, however small the file. */
 const maxPixels = 100_000_000;
@@ -128,34 +139,84 @@ const picture = Effect.fnUntraced(function* (bytes: Uint8Array) {
   });
 });
 
-export const layer = Layer.effect(
-  FileReader.Service,
-  Effect.gen(function* () {
-    // A large picture takes hundreds of megabytes while it is open, so one is at a time.
-    const one = yield* Semaphore.make(1);
+/** Whether the bytes start as a PDF does. */
+const isPdf = (bytes: Uint8Array) =>
+  new TextDecoder().decode(bytes.subarray(0, 64)).trimStart().startsWith("%PDF-");
 
-    return FileReader.Service.of({
-      read: Effect.fn("BunFileReader.read")(
-        (bytes) =>
-          picture(bytes).pipe(
-            Effect.map(({ content, shown }) => ({ content, pictures: [shown], text: "" })),
-            // A text can start as some picture does, such as one whose first word is "BMW".
-            Effect.catch((error) =>
-              Option.match(textOf(bytes), {
-                onNone: () => Effect.fail(error),
-                onSome: (text) =>
-                  Effect.succeed({
-                    content: FileContent.cases.Text.make({ chars: text.length }),
-                    pictures: [],
-                    text,
-                  }),
+export const layerWith = ({
+  limit = "1 minute",
+  megabytes = 1024,
+}: {
+  /** How long one PDF may take to read. */
+  readonly limit?: Duration.Input;
+  /** How much memory one PDF may take to read. */
+  readonly megabytes?: number;
+}) =>
+  Layer.effect(
+    FileReader.Service,
+    Effect.gen(function* () {
+      // A large picture takes hundreds of megabytes while it is open, so one is at a time.
+      const one = yield* Semaphore.make(1);
+
+      const pdfs = yield* LimitedWorker.make({
+        spawn: () => new Worker(workerFile),
+        client: RpcClient.make(PdfReading.group),
+        does: "reads PDFs",
+        limit,
+        megabytes,
+      });
+
+      const pdf = (bytes: Uint8Array) =>
+        pdfs((client) => client.Read({ bytes })).pipe(
+          Effect.map(({ pages, text, pictures, unread }) => ({
+            content: FileContent.cases.Pdf.make({
+              pages,
+              chars: text.length,
+              pictures: Array.map(pictures, ({ page, width, height }) => ({ page, width, height })),
+              unread,
+            }),
+            pictures: Array.map(pictures, ({ bytes: shown }) => shown),
+            text,
+          })),
+          Effect.mapError(
+            (error) =>
+              new FileRefused({
+                why: Predicate.isString(error)
+                  ? error === "broken"
+                    ? "broken"
+                    : "heavy"
+                  : error.why,
               }),
-            ),
           ),
-        (reading) => one.withPermit(reading),
-      ),
-    });
-  }),
-);
+        );
+
+      const other = (bytes: Uint8Array) =>
+        picture(bytes).pipe(
+          Effect.map(({ content, shown }) => ({ content, pictures: [shown], text: "" })),
+          // A text can start as some picture does, such as one whose first word is "BMW".
+          Effect.catch((error) =>
+            Option.match(textOf(bytes), {
+              onNone: () => Effect.fail(error),
+              onSome: (text) =>
+                Effect.succeed({
+                  content: FileContent.cases.Text.make({ chars: text.length }),
+                  pictures: [],
+                  text,
+                }),
+            }),
+          ),
+          (reading) => one.withPermit(reading),
+        );
+
+      return FileReader.Service.of({
+        read: Effect.fn("BunFileReader.read")(
+          (bytes): Effect.Effect<FileReader.Read, FileRefused> =>
+            isPdf(bytes) ? pdf(bytes) : other(bytes),
+        ),
+      });
+    }),
+  );
+
+export const layer = layerWith({});
 
 export * as BunFileReader from "./bun-file-reader.ts";

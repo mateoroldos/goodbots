@@ -66,7 +66,7 @@ The [guide](docs/guide.md) has the rest: your phone, other devices, models, sche
 
 **Pre-alpha.** Everything above works today. It is tested on Linux only, and an update can mean starting your database over. A tool file you write runs as you, with no sandbox.
 
-**Coming next:** photos and PDFs, a project board. [Say what you miss](https://github.com/mateoroldos/goodbots/issues).
+**Coming next:** a project board. [Say what you miss](https://github.com/mateoroldos/goodbots/issues).
 
 ## Contribute
 

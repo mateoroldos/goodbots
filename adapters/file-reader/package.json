@@ -4,15 +4,19 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./bun-file-reader": "./src/bun-file-reader.ts"
+    "./bun-file-reader": "./src/bun-file-reader.ts",
+    "./pdf-worker": "./src/pdf-worker.ts"
   },
   "scripts": {
     "check-types": "tsrs --noEmit",
     "test": "bun --bun vitest run"
   },
   "dependencies": {
+    "@effect/platform-bun": "catalog:",
     "@goodbots/core": "workspace:*",
     "@goodbots/domain": "workspace:*",
+    "@goodbots/worker": "workspace:*",
+    "@hyzyla/pdfium": "3.0.1",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -6,6 +6,7 @@ import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { ThreadId } from "@goodbots/domain/thread";
 import { TurnId } from "@goodbots/domain/turn";
 import { Array, DateTime, Option } from "effect";
+import { ShownFiles } from "../files/shown-files.ts";
 import { Summary } from "./summary.ts";
 
 const uuid = (n: number) => `0193b2c4-5d6e-7f80-9a1b-${`${n}`.padStart(12, "0")}`;
@@ -49,6 +50,23 @@ it("counts what a photo takes of the window, and names the ones it leaves out", 
   assert.strictEqual(asked?.keptFrom, MessageId.fromUuid(uuid(10)));
   assert.include(JSON.stringify(user?.content), "[Person sent the picture] roof-4.jpg");
   assert.notInclude(JSON.stringify(user?.content), "roof-5.jpg");
+});
+
+it("shows as many pages of each scan in a message as leave room for the rest, and every photo", () => {
+  const scan = FileContent.cases.Pdf.make({
+    pages: 48,
+    chars: 0,
+    pictures: Array.makeBy(20, (page) => ({ page, width: 1108, height: 1568 })),
+    unread: 28,
+  });
+
+  const [roof] = [photo(1)];
+  const contents = [scan, scan, ...(roof.type === "file" ? [roof.content] : [])];
+
+  assert.strictEqual(ShownFiles.picturesOf([scan], 128_000), 20);
+  assert.strictEqual(ShownFiles.picturesOf(contents, 1_000_000), 39);
+  assert.strictEqual(ShownFiles.picturesOf(contents, 32_000), 5);
+  assert.isBelow(ShownFiles.tokensOf(contents, 32_000), 16_000);
 });
 
 it("summarises once a thread holds more photos than one request may carry", () => {

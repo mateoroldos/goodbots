@@ -314,6 +314,8 @@ it("a photo you sent without a word is a row with only the photo, by the name it
     id: messageId(1),
     kind: "yours",
     text: "",
-    files: [{ id: fileId, name: "roof.jpg", picture: { width: 1568, height: 1176 } }],
+    files: [
+      { id: fileId, name: "roof.jpg", note: undefined, picture: { width: 1568, height: 1176 } },
+    ],
   });
 });

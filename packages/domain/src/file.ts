@@ -20,6 +20,16 @@ export const FileContent = Schema.TaggedUnion({
   },
   /** Text, such as a note, a CSV or code, of this many characters. */
   Text: { chars: Schema.Int },
+  /** A PDF: the text of its pages, and a picture of the first ones with next to none, such as scans. */
+  Pdf: {
+    pages: Schema.Int,
+    chars: Schema.Int,
+    pictures: Schema.Array(
+      Schema.Struct({ page: Schema.Int, width: Schema.Int, height: Schema.Int }),
+    ),
+    /** How many more pages have next to no text, so nobody reads them. */
+    unread: Schema.Int,
+  },
 });
 
 export type FileContent = typeof FileContent.Type;
@@ -50,8 +60,11 @@ export class FileRefused extends Schema.TaggedError<
 >()(
   "FileRefused",
   {
-    /** `heavy`: small, but too much work to read. `format`: a kind of picture this machine can't open, such as HEIC. `unknown`: no kind goodbots reads. */
-    why: Schema.Literals(["empty", "big", "heavy", "broken", "format", "unknown"]),
+    /**
+     * `format`: a kind of picture this machine can't open, such as HEIC. `locked`: it opens with a password only.
+     * `heavy`: small, but it takes too long or too much memory to read. `unknown`: no kind goodbots reads.
+     */
+    why: Schema.Literals(["empty", "big", "broken", "format", "locked", "heavy", "unknown"]),
   },
   { httpApiStatus: 422 },
 ) {}
