@@ -12,7 +12,7 @@
     "test": "bun --bun vitest run"
   },
   "devDependencies": {
-    "@effect/platform-bun": "4.2.2",
+    "@effect/platform-bun": "catalog:",
     "@effect/vitest": "catalog:",
     "@goodbots/core": "workspace:*",
     "@goodbots/database-sqlite": "workspace:*",
@@ -21,9 +21,9 @@
     "@goodbots/models": "workspace:*",
     "@goodbots/passkeys": "workspace:*",
     "@goodbots/workspace": "workspace:*",
-    "@types/bun": "1.4.5",
+    "@types/bun": "catalog:",
     "effect": "catalog:",
-    "vite": "8.4.2",
+    "vite": "catalog:",
     "vitest": "catalog:"
   }
 }
