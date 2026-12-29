@@ -109,11 +109,20 @@ export const layer = ({ filename }: { readonly filename: string }) =>
 
       yield* database.run(sql`PRAGMA foreign_keys = ON`);
 
-      // A deleted row's bytes are overwritten, so what a forgotten memory said isn't left in the file.
+      // A deleted row's bytes are overwritten, so what a deleted memory or file said isn't left in the file.
       yield* database.run(sql`PRAGMA secure_delete = ON`);
 
       return database;
     }),
   );
+
+/**
+ * Empties the log of latest writes beside the database into it: the log still holds deleted rows, which the database
+ * overwrites. It waits for a program that is reading the database, up to the time the connection waits for any lock,
+ * and then leaves the log for the next delete. Run it with the delete, uninterrupted, so a request that ends in
+ * between can't leave the words in the log.
+ */
+export const emptyLog = (database: Service["Service"]) =>
+  Effect.orDie(database.run(sql`PRAGMA wal_checkpoint(TRUNCATE)`));
 
 export * as Drizzle from "./drizzle.ts";

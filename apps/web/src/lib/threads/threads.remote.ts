@@ -5,6 +5,7 @@ import { Agents } from "@goodbots/core/agents";
 import { ChannelBot } from "@goodbots/core/channel-bot";
 import { Connections } from "@goodbots/core/connections";
 import { ModelCheck } from "@goodbots/core/model-check";
+import { Files } from "@goodbots/core/files";
 import { Projects } from "@goodbots/core/projects";
 import { ScheduleClock } from "@goodbots/core/schedule-clock";
 import { Schedules } from "@goodbots/core/schedules";
@@ -90,7 +91,8 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
           Effect.orDie,
         ));
 
-      const lines = linesOf(current, project);
+      const files = yield* Files.Service.use((files) => files.sentIn(threadId));
+      const lines = linesOf(current, project, new Set(Array.map(files, ({ id }) => id)));
 
       const isWithoutModel =
         !agent.isGone &&
@@ -111,6 +113,7 @@ export const conversation = query(Schema.toStandardSchemaV1(ThreadId), (threadId
         lines: isWithoutModel ? endingWithoutModel(lines, agent.name) : lines,
         outside: threadOutside(agent.name, current),
         needsModel: isWithoutModel,
+        hasFiles: files.length > 0,
         working: Array.some(current.turns, ({ status }) =>
           Array.contains(unfinishedStatuses, status),
         ),

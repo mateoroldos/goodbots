@@ -1,6 +1,6 @@
 import type { FileId } from "@goodbots/domain/file";
-import type { Message, ToolResultPart } from "@goodbots/domain/message";
-import { callIdIn } from "@goodbots/domain/message";
+import type { Message, ToolCallPart, ToolResultPart } from "@goodbots/domain/message";
+import { callIdIn, filesOf } from "@goodbots/domain/message";
 import { Array, Option, Order, Predicate, Result } from "effect";
 
 /** The most characters of one tool result a model reads. */
@@ -166,5 +166,59 @@ export const page = (history: ReadonlyArray<Message>, name: string, from: number
         isOutside: part.readOutside === true,
       }),
   );
+
+/** What stands for a deleted file's text where the agent read it. */
+const deleted = "[The user deleted this file.]";
+
+const namedIn = ({ params }: ToolCallPart, key: "file" | "result") =>
+  Predicate.hasProperty(params, key) && Predicate.isString(params[key]) ? params[key] : undefined;
+
+/** Whether `message` holds what a tool read again in its thread, which can be a file's text. */
+export const holdsReading = (message: Message) =>
+  Array.some(message.parts, (part) => part.type === "tool-result" && readsAgain(part.name));
+
+/**
+ * `history` without the text of the files sent in it that aren't in `kept`: what each `ReadFile` answered of one, and
+ * each `ReadResult` that read such an answer again.
+ */
+export const withoutDeleted = (
+  history: ReadonlyArray<Message>,
+  kept: ReadonlySet<string>,
+): ReadonlyArray<Message> => {
+  const gone = new Set<string>(
+    Array.filter(
+      Array.map(Array.flatMap(history, filesOf), ({ fileId }) => fileId),
+      (fileId) => !kept.has(fileId),
+    ),
+  );
+
+  if (gone.size === 0) {
+    return history;
+  }
+
+  // An answer is read again only after it was given, so one pass finds them all.
+  const blank = new Set<string>();
+
+  return Array.map(history, (message) => {
+    for (const part of message.parts) {
+      if (
+        part.type === "tool-call" &&
+        ((part.name === "ReadFile" && gone.has(namedIn(part, "file") ?? "")) ||
+          (part.name === "ReadResult" && blank.has(namedIn(part, "result") ?? "")))
+      ) {
+        blank.add(callIdIn(message.id, part.id));
+      }
+    }
+
+    return {
+      ...message,
+      parts: Array.map(message.parts, (part) =>
+        part.type === "tool-result" && blank.has(nameOf(message, part))
+          ? { ...part, result: deleted }
+          : part,
+      ),
+    };
+  });
+};
 
 export * as Results from "./results.ts";

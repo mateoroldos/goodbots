@@ -8,6 +8,7 @@ import type { Status } from "@goodbots/domain/turn";
 import { Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import { DateTime, Schema } from "effect";
 import { assert, it } from "vitest";
+import type { Line } from "./lines.ts";
 import { linesOf } from "./lines.ts";
 
 const uuid = (n: number) => `0193a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -49,8 +50,11 @@ const answer = (isFailure: boolean, result: ToolResultPart["result"] = "Remember
   result,
 });
 
-const lines = (turns: ReadonlyArray<Turn>, messages: ReadonlyArray<Message>) =>
-  linesOf({ turns, messages }, undefined);
+const lines = (
+  turns: ReadonlyArray<Turn>,
+  messages: ReadonlyArray<Message>,
+  kept: ReadonlySet<FileId> = new Set(),
+) => linesOf({ turns, messages }, undefined, kept);
 
 it.each([
   ["running", "working", "running"],
@@ -298,7 +302,7 @@ it("a call that got no answer reads as one that may have run, never as one that 
   );
 });
 
-it("a photo you sent without a word is a row with only the photo, by the name it came with", () => {
+it("a photo you sent without a word is a row with only the photo, by the name it came with, also once deleted", () => {
   const fileId = FileId.fromUuid(uuid(9));
 
   const photo: Part = {
@@ -308,14 +312,24 @@ it("a photo you sent without a word is a row with only the photo, by the name it
     content: FileContent.cases.Picture.make({ mediaType: "image/jpeg", width: 1568, height: 1176 }),
   };
 
-  const [sent] = lines([turn(1, "running")], [message(1, 1, you, photo)]);
+  const shown = (kept: ReadonlySet<FileId>) =>
+    lines([turn(1, "running")], [message(1, 1, you, photo)], kept)[0];
 
-  assert.deepStrictEqual(sent, {
+  const row = (isDeleted: boolean): Line => ({
     id: messageId(1),
     kind: "yours",
     text: "",
     files: [
-      { id: fileId, name: "roof.jpg", note: undefined, picture: { width: 1568, height: 1176 } },
+      {
+        id: fileId,
+        name: "roof.jpg",
+        note: undefined,
+        picture: { width: 1568, height: 1176 },
+        isDeleted,
+      },
     ],
   });
+
+  assert.deepStrictEqual(shown(new Set([fileId])), row(false));
+  assert.deepStrictEqual(shown(new Set()), row(true));
 });

@@ -8,6 +8,8 @@ import { ChannelId } from "./channel.ts";
 import { ConnectionChange, ConnectionId } from "./connection.ts";
 import type { Device } from "./device.ts";
 import { DeviceId, DeviceName } from "./device.ts";
+import type { StoredFile } from "./file.ts";
+import { FileName } from "./file-id.ts";
 import { PrefixedId } from "./id.ts";
 import type { Memory } from "./memory.ts";
 import { MemoryId } from "./memory.ts";
@@ -102,6 +104,8 @@ export const Action = Schema.TaggedUnion({
   MemoryUnchecked: { memoryId: MemoryId },
   /** A memory deleted with every state it was in. */
   MemoryDeleted: { memoryId: MemoryId },
+  /** You deleted a file for good. Its thread keeps its name, and so does this. */
+  FileDeleted: { name: FileName, threadId: Schema.optionalKey(ThreadId) },
   /** A schedule, under the title it has after the change. Its runs are threads, which say so themselves. */
   ScheduleChanged: { scheduleId: ScheduleId, change: ScheduleChange, title: Text },
 });
@@ -359,6 +363,21 @@ export const memoryUnchecked = memoryChanged("MemoryUnchecked");
 
 /** The entry for a memory deleted with all its versions. */
 export const memoryDeleted = memoryChanged("MemoryDeleted");
+
+/** The entry for a file deleted at `at`, in the project of its thread when it has one. */
+export const fileDeleted = (
+  file: StoredFile,
+  projectId: ProjectId | undefined,
+  at: DateTime.Utc,
+  by: Attribution,
+) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.FileDeleted.make(Struct.pick(file, ["name", "threadId"])),
+    ...(projectId !== undefined && { projectId }),
+    createdAt: at,
+  });
 
 /** The entry for a schedule after `change`, in its project when it has one, written at `at`. */
 export const scheduleChanged = (

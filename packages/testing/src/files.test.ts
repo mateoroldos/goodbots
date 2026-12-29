@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import { ActivityLog } from "@goodbots/core/activity-log";
 import { Approvals } from "@goodbots/core/approvals";
 import { Files } from "@goodbots/core/files";
 import { Memories } from "@goodbots/core/memories";
@@ -9,6 +10,7 @@ import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import type { Agent } from "@goodbots/domain/agent";
+import { Action } from "@goodbots/domain/activity";
 import type { FileId } from "@goodbots/domain/file";
 import { FileContent, FileNotFound, maxFileBytes } from "@goodbots/domain/file";
 import type { ToolResultPart } from "@goodbots/domain/message";
@@ -16,6 +18,9 @@ import { Author, MessageId, MessageIdTaken } from "@goodbots/domain/message";
 import { Origin } from "@goodbots/domain/origin";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { BunFileReader } from "@goodbots/file-reader/bun-file-reader";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Array, Effect, Layer, Order, Schedule, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import type { Prompt } from "effect/ai";
@@ -30,6 +35,7 @@ const layer = (
   models: Parameters<typeof ScriptedModel.layer>[1] = {},
   settings: Parameters<typeof install>[0] = {},
   agent: Agent = randal,
+  filename = ":memory:",
 ) =>
   Layer.merge(Files.layer, Threads.layer).pipe(
     Layer.provideMerge(
@@ -42,7 +48,7 @@ const layer = (
     ),
     Layer.provideMerge(
       Layer.mergeAll(
-        SqliteDatabase.layer({ filename: ":memory:" }),
+        SqliteDatabase.layer({ filename }),
         BunFileReader.layer,
         Layer.merge(agentsOnly(agent), install(settings)),
         ScriptedModel.layer(replies, models),
@@ -433,4 +439,96 @@ it.effect.each([
 
     assert.strictEqual((yield* Effect.flip(files.add("memo.ogg", memo))).why, why);
   }).pipe(Effect.provide(layer([], models, settings))),
+);
+
+it.effect(
+  "deletes a file with its text, also where the agent read it, and keeps its name and what was written of it",
+  () =>
+    Effect.gen(function* () {
+      const folder = yield* Effect.acquireRelease(
+        Effect.promise(() => mkdtemp(join(tmpdir(), "goodbots-"))),
+        (path) => Effect.promise(() => rm(path, { recursive: true })),
+      );
+
+      const added: Array<FileId> = [];
+
+      const replies = [
+        Effect.sync(() => ({
+          calls: [{ tool: "ReadFile", params: { file: added[0], from: 50_000 } }],
+        })),
+        Effect.succeed("It holds a code."),
+        Effect.succeed("I can't read it any more."),
+      ];
+
+      yield* Effect.gen(function* () {
+        const threads = yield* Threads.Service;
+        const files = yield* Files.Service;
+        const text = `${"a".repeat(50_000)}The alarm code is 4417.`;
+        const { id, name } = yield* files.add("codes.txt", new TextEncoder().encode(text));
+
+        added.push(id);
+
+        const thread = yield* threads.start({ agentId: randal.id, title: "Codes" });
+
+        yield* threads.post(thread.id, messageId(1), "Look", [id]);
+        yield* quiet(thread.id);
+        yield* files.delete(id);
+
+        const again = yield* Effect.flip(files.delete(id));
+
+        yield* threads.post(thread.id, messageId(2), "And now?", []);
+        yield* quiet(thread.id);
+
+        const [entry] = yield* (yield* ActivityLog.Service).latest(1);
+        const prompt = Array.last(yield* (yield* ScriptedModel.Service).prompts);
+
+        // Read while the database is open, so the file beside it that holds the latest writes counts too.
+        const stored = yield* Effect.promise(async () => {
+          const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+
+          return Promise.all(
+            entries
+              .filter((entry) => entry.isFile())
+              .map((entry) => readFile(join(entry.parentPath, entry.name), "latin1")),
+          );
+        });
+
+        const prompted = JSON.stringify(prompt);
+
+        assert.isEmpty(Array.filter(stored, (bytes) => bytes.includes("4417")));
+        assert.deepStrictEqual(again, new FileNotFound({ fileId: id }));
+        assert.deepStrictEqual(yield* files.sentIn(thread.id), []);
+        assert.deepStrictEqual(
+          entry?.action,
+          Action.cases.FileDeleted.make({ name, threadId: thread.id }),
+        );
+        assert.include(prompted, "deleted, so nobody can read it.");
+        assert.include(prompted, "It holds a code.");
+        assert.notInclude(prompted, "4417");
+      }).pipe(Effect.provide(layer(replies, {}, {}, randal, join(folder, "goodbots.sqlite"))));
+    }),
+);
+
+it.effect("tells an agent that you spoke a message, also once you deleted the voice note", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const files = yield* Files.Service;
+    const { file, text } = yield* files.addVoiceNote(memo, randal.id);
+    const thread = yield* threads.start({ agentId: randal.id, title: "Errand" });
+
+    yield* threads.post(thread.id, messageId(1), text, [file.id]);
+    yield* files.delete(file.id);
+    yield* quiet(thread.id);
+    yield* threads.post(thread.id, messageId(2), "Did you do it?", []);
+    yield* quiet(thread.id);
+
+    const prompted = JSON.stringify(Array.last(yield* (yield* ScriptedModel.Service).prompts));
+
+    assert.include(prompted, "The user spoke this message");
+    assert.notInclude(prompted, "nobody can read it");
+  }).pipe(
+    Effect.provide(
+      layer([Effect.succeed("I will."), Effect.succeed("Yes.")], { writesOut: [openAi] }),
+    ),
+  ),
 );

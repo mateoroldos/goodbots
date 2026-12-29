@@ -1,6 +1,8 @@
 import type { AgentId } from "@goodbots/domain/agent";
+import { ActivityId, Actor } from "@goodbots/domain/activity";
 import type { FileNotFound } from "@goodbots/domain/file";
 import { FileContent, FileId, FileRefused, maxFileBytes, StoredFile } from "@goodbots/domain/file";
+import type { ThreadId } from "@goodbots/domain/thread";
 import { Context, DateTime, Effect, Layer, Option, Schedule } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { Agents } from "../agents/agents.ts";
@@ -33,6 +35,13 @@ export interface Interface {
   readonly original: (fileId: FileId) => Effect.Effect<Uint8Array, FileNotFound>;
   /** One of the pictures a model is shown, counted from 0. */
   readonly picture: (fileId: FileId, at: number) => Effect.Effect<Uint8Array, FileNotFound>;
+  /** The files sent in `threadId`, the first first, without the deleted. */
+  readonly sentIn: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<StoredFile>>;
+  /**
+   * Deletes a file and its text for good, recorded as your activity. Its thread keeps the file's name and what its
+   * agent wrote about it.
+   */
+  readonly delete: (fileId: FileId) => Effect.Effect<void, FileNotFound>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Files") {}
@@ -144,6 +153,13 @@ export const layer = Layer.effect(
       return { file, text };
     });
 
+    const remove = Effect.fn("Files.delete")(function* (fileId: FileId) {
+      yield* store.delete(fileId, {
+        activityId: ActivityId.fromUuid(yield* random.uuidV7()),
+        actor: Actor.cases.You.make({}),
+      });
+    });
+
     const sweep = Effect.gen(function* () {
       yield* store.dropUnsent(DateTime.subtract(yield* DateTime.now, { days: 1 }));
     }).pipe(
@@ -158,6 +174,8 @@ export const layer = Layer.effect(
       get: store.get,
       original: store.original,
       picture: store.picture,
+      sentIn: store.sentIn,
+      delete: remove,
     });
   }),
 );

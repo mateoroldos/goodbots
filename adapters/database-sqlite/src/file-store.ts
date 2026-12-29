@@ -1,11 +1,16 @@
 import { FileStore } from "@goodbots/core/file-store";
+import type { Attribution } from "@goodbots/domain/activity";
+import { fileDeleted } from "@goodbots/domain/activity";
 import { FileContent, FileId, FileNotFound, StoredFile } from "@goodbots/domain/file";
+import { ProjectId } from "@goodbots/domain/project";
 import type { Scope } from "effect";
-import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
-import { DateTime, Effect, FileSystem, Layer, Path, Predicate, Schema } from "effect";
+import { and, asc, eq, isNotNull, isNull, lt } from "drizzle-orm";
+import { DateTime, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect";
+import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
+import { dropDeleted } from "./message-rows.ts";
 import { withoutNulls } from "./rows.ts";
-import { file } from "./schema.ts";
+import { file, thread } from "./schema.ts";
 
 /** A file row: the domain file with its content as JSON text. */
 const FileRow = Schema.Struct({
@@ -28,6 +33,7 @@ export const layer = (
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const files = yield* folder;
+      const { write: record } = yield* SqliteActivityLog.Writer;
 
       const folderOf = (fileId: FileId) => path.join(files, fileId);
 
@@ -45,11 +51,72 @@ export const layer = (
             ),
           );
 
-      /** The row goes last: a stop in between leaves one to delete again, never bytes no row names. */
+      /** Before the row: a stop in between leaves a row to delete again, never bytes nothing names. */
+      const removeBytes = (fileId: FileId) =>
+        fileSystem.remove(folderOf(fileId), { recursive: true, force: true }).pipe(Effect.orDie);
+
       const remove = Effect.fnUntraced(function* (fileId: FileId) {
-        yield* fileSystem.remove(folderOf(fileId), { recursive: true, force: true });
+        yield* removeBytes(fileId);
         yield* database.delete(file).where(eq(file.id, fileId));
       }, Effect.orDie);
+
+      const get = Effect.fn("FileStore.get")(function* (fileId: FileId) {
+        const [row] = yield* database
+          .select()
+          .from(file)
+          .where(and(eq(file.id, fileId), isNull(file.expired)))
+          .pipe(Effect.orDie);
+
+        return row === undefined
+          ? yield* new FileNotFound({ fileId })
+          : yield* fromRow(withoutNulls(row)).pipe(Effect.orDie);
+      });
+
+      const deleteOne = Effect.fn("FileStore.delete")(function* (fileId: FileId, by: Attribution) {
+        const at = yield* DateTime.now;
+        const stored = yield* get(fileId);
+        const { threadId } = stored;
+
+        const [sentIn] =
+          threadId === undefined
+            ? []
+            : yield* database
+                .select({ projectId: thread.projectId })
+                .from(thread)
+                .where(eq(thread.id, threadId))
+                .pipe(Effect.orDie);
+
+        const projectId = Option.getOrUndefined(
+          Option.map(Option.fromNullishOr(sentIn?.projectId), (id) => ProjectId.make(id)),
+        );
+
+        const deleted = record(
+          fileDeleted(stored, projectId, at, by),
+          Effect.gen(function* () {
+            const found = yield* database
+              .delete(file)
+              .where(eq(file.id, fileId))
+              .returning({ id: file.id })
+              .pipe(Effect.orDie);
+
+            // Deleted already, since it was read: one delete is recorded.
+            if (found.length === 0) {
+              return yield* new FileNotFound({ fileId });
+            }
+
+            if (threadId !== undefined) {
+              yield* dropDeleted(database, threadId);
+            }
+          }),
+        );
+
+        yield* Effect.uninterruptible(
+          removeBytes(fileId).pipe(
+            Effect.andThen(deleted),
+            Effect.andThen(Drizzle.emptyLog(database)),
+          ),
+        );
+      });
 
       const add: FileStore.Interface["add"] = Effect.fn("FileStore.add")(function* (
         value,
@@ -76,17 +143,17 @@ export const layer = (
 
       return FileStore.Service.of({
         add,
-        get: Effect.fn("FileStore.get")(function* (fileId) {
-          const [row] = yield* database
+        get,
+        delete: deleteOne,
+        sentIn: Effect.fn("FileStore.sentIn")(function* (threadId) {
+          const rows = yield* database
             .select()
             .from(file)
-            .where(and(eq(file.id, fileId), isNull(file.expired)))
-            .pipe(Effect.orDie);
+            .where(eq(file.threadId, threadId))
+            .orderBy(asc(file.id));
 
-          return row === undefined
-            ? yield* new FileNotFound({ fileId })
-            : yield* fromRow(withoutNulls(row)).pipe(Effect.orDie);
-        }),
+          return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
+        }, Effect.orDie),
         original: (fileId) => read(fileId, "original"),
         picture: (fileId, at) => read(fileId, `picture-${at}`),
         text: (fileId) =>

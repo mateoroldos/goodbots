@@ -33,6 +33,7 @@
     "./history": "./src/versions/history.ts",
     "./versions": "./src/versions/versions.ts",
     "./file-reader": "./src/files/file-reader.ts",
+    "./results": "./src/threads/results.ts",
     "./file-store": "./src/files/file-store.ts",
     "./files": "./src/files/files.ts",
     "./held": "./src/web/held.ts",

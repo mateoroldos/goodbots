@@ -294,13 +294,7 @@ export const layer = Layer.effect(
         }),
       );
 
-      // The log of latest writes beside the database still holds the rows: this empties it into the database, where
-      // deleted rows are overwritten. It waits for a program that is reading the database, up to the time the
-      // connection waits for any lock, and then leaves the log for the next delete.
-      const emptied = database.run(sql`PRAGMA wal_checkpoint(TRUNCATE)`).pipe(Effect.orDie);
-
-      // Together, so a request that ends after the delete can't leave the words in the log.
-      yield* Effect.uninterruptible(Effect.andThen(deleted, emptied));
+      yield* Effect.uninterruptible(Effect.andThen(deleted, Drizzle.emptyLog(database)));
 
       return held;
     });

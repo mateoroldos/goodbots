@@ -85,6 +85,8 @@ Add files to a message with the + in its box, or paste or drop them: up to ten, 
 
 The provider of the agent's model gets what the agent gets. What a file says counts as text from outside goodbots, so your rules that ask after outside text ask in that thread. When the agent's model doesn't take pictures, the thread says so.
 
+Delete a file from its thread, and goodbots wipes it and the text it took from it. The thread keeps its name, your messages, with the words of a voice note, and what the agent wrote about it. What the agent remembered stays too, until you delete the memory. What a provider was sent already, and the copy Telegram has of a file you sent there, are not goodbots' to delete.
+
 ## Schedules
 
 Ask an agent for work to do later: once, such as "tomorrow at 9, remind me to call the hotel" or "in 20 minutes, check the oven", or again and again, such as "every weekday at 7, check my trip", "every 2 hours, check my mail" or "on the first of each month, remind me to pay rent". Each run is a thread of its own, and the Schedules page shows what came back.
@@ -143,9 +145,9 @@ goodbots keeps everything in `data/`, which git ignores:
 | `data/secrets/`        | The keys you saved as files, and your sign-ins to the services agents use             |
 | `data/chatgpt.json`    | Your ChatGPT sign-in, if you ran `bun run login:chatgpt`                              |
 
-A copy keeps what you deleted since, such as a memory, until three newer ones replace it. Delete it sooner by hand.
+A copy keeps what you deleted since, such as a memory or what an agent read of a file, until three newer ones replace it. Delete it sooner by hand.
 
-A copy leaves out your files. Put one back, and a file you sent since stays in `data/files/`, in no thread.
+A copy leaves out your files. Put one back, and a file you sent since stays in `data/files/`, in no thread. One you deleted since is back in its thread by name only.
 
 To put a copy back, stop goodbots, go back to the version you ran then, and run this in the folder that holds `data/`:
 

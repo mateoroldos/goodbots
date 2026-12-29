@@ -1,16 +1,9 @@
 import { ThreadStore } from "@goodbots/core/thread-store";
+import { Results } from "@goodbots/core/results";
 import type { Attribution } from "@goodbots/domain/activity";
 import { threadNamed, threadStarted } from "@goodbots/domain/activity";
 import { FileNotFound } from "@goodbots/domain/file";
-import {
-  Author,
-  filesOf,
-  Message,
-  MessageIdTaken,
-  Part,
-  textOf,
-  Usage,
-} from "@goodbots/domain/message";
+import { filesOf, Message, MessageIdTaken, textOf } from "@goodbots/domain/message";
 import type { MessageId, ToolResultPart } from "@goodbots/domain/message";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -29,24 +22,13 @@ import { and, asc, desc, eq, exists, inArray, isNull, ne, or, sql } from "drizzl
 import { Array, DateTime, Effect, Equal, Layer, Option, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
+import { dropDeleted, messageFromRow, messagesIn, messageToRow } from "./message-rows.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
 import { channelTold, file, message, thread, turn } from "./schema.ts";
 
 const threadToRow = Schema.encodeEffect(Thread);
 
 const threadFromRow = Schema.decodeUnknownEffect(Thread);
-
-/** A message row: the domain message with its author, parts and usage as JSON text. */
-const MessageRow = Schema.Struct({
-  ...Message.fields,
-  author: Schema.fromJsonString(Author),
-  parts: Schema.fromJsonString(Schema.Array(Part)),
-  usage: Schema.optionalKey(Schema.fromJsonString(Usage)),
-});
-
-const messageToRow = Schema.encodeEffect(MessageRow);
-
-const messageFromRow = Schema.decodeUnknownEffect(MessageRow);
 
 /** A turn row: the domain turn with its trigger as JSON text. */
 const TurnRow = Schema.Struct({ ...Turn.fields, trigger: Schema.fromJsonString(Trigger) }).check(
@@ -183,15 +165,20 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => threadFromRow(withoutNulls(row)));
     }).pipe(Effect.orDie, Effect.withSpan("ThreadStore.list"));
 
+    /** A file can be deleted while its agent reads it. */
+    const dropDeletedFrom = (written: Message) =>
+      Results.holdsReading(written) ? dropDeleted(database, written.threadId) : Effect.void;
+
     const append = Effect.fn("ThreadStore.append")(function* (value: Message) {
       const row = yield* messageToRow(value).pipe(Effect.orDie);
 
       yield* database
         .transaction(() =>
-          Effect.andThen(
-            requireThread(value.threadId),
-            database.insert(message).values(row).pipe(Effect.orDie),
-          ),
+          Effect.gen(function* () {
+            yield* requireThread(value.threadId);
+            yield* database.insert(message).values(row).pipe(Effect.orDie);
+            yield* dropDeletedFrom(value);
+          }),
         )
         .pipe(Effect.catchTag("SqlError", Effect.die));
     });
@@ -205,14 +192,12 @@ export const layer = Layer.effect(
           const [row] = yield* database.select().from(message).where(eq(message.id, messageId));
           const stored = yield* messageFromRow(withoutNulls(yield* Effect.fromNullishOr(row)));
 
-          const answered = yield* messageToRow(
-            Message.make({ ...stored, parts: [...stored.parts, ...results] }),
-          );
+          const answered = Message.make({ ...stored, parts: [...stored.parts, ...results] });
+          const { parts } = yield* messageToRow(answered);
 
-          yield* database
-            .update(message)
-            .set({ parts: answered.parts })
-            .where(eq(message.id, messageId));
+          yield* database.update(message).set({ parts }).where(eq(message.id, messageId));
+
+          yield* dropDeletedFrom(answered);
         }),
       );
     }, Effect.orDie);
@@ -220,19 +205,7 @@ export const layer = Layer.effect(
     const history = Effect.fn("ThreadStore.history")(function* (threadId: ThreadId) {
       yield* requireThread(threadId);
 
-      const rows = yield* (
-        database
-          .select()
-          .from(message)
-          .where(eq(message.threadId, threadId))
-          // The page names your messages, so their ids follow its clock; the server's time orders them.
-          .orderBy(asc(message.createdAt), asc(message.id))
-          .pipe(Effect.orDie)
-      );
-
-      return yield* Effect.forEach(rows, (row) => messageFromRow(withoutNulls(row))).pipe(
-        Effect.orDie,
-      );
+      return yield* messagesIn(database, threadId);
     });
 
     /** Your message as stored under its id, if it is: sent again, it answers as stored; reused for another, it fails. */
