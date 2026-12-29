@@ -2,11 +2,11 @@
   import { resolve } from "$app/paths";
   import OutcomeWord from "#lib/schedules/OutcomeWord.svelte";
   import { dateWords, rhythmHere } from "#lib/schedules/schedule-words.ts";
-  import type { RunView, ScheduleView } from "#lib/schedules/schedules.remote.ts";
+  import type { ListedSchedule } from "#lib/schedules/schedules.remote.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import { clock } from "#lib/time/clock.ts";
 
-  let { schedule }: { schedule: ScheduleView & { readonly last: RunView | undefined } } = $props();
+  let { schedule }: { schedule: ListedSchedule } = $props();
 </script>
 
 <li>
