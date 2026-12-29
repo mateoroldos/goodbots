@@ -18,6 +18,8 @@
   import { attempt } from "#lib/attempt.ts";
   import { createProject } from "#lib/projects/projects.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import { isTouch } from "#lib/threads/send-on-enter.ts";
+  import { startThread } from "#lib/threads/threads.remote.ts";
 
   let open = $state(false);
   let navigated = false;
@@ -54,9 +56,14 @@
     showCloseButton={false}
     class="ease-[cubic-bezier(0.23,1,0.32,1)] data-closed:duration-150 data-open:duration-200 motion-reduce:data-closed:zoom-out-100 motion-reduce:data-open:zoom-in-100"
     onCloseAutoFocus={(event) => {
-      // After landing on the new project, focus stays with its page instead of returning to the +.
+      // After landing on the new project, you write what it is for, instead of returning to the +. On a phone you see its
+      // page first, which the keyboard would cover.
       if (navigated) {
         event.preventDefault();
+
+        if (!isTouch()) {
+          startThread.element?.querySelector("textarea")?.focus();
+        }
       }
 
       navigated = false;
