@@ -18,6 +18,8 @@
 <PageColumn isWide>
   <ProjectStatus {project} bind:headline />
 
-  <WaitingOnYou projectId={project.id} {headline} />
-  <ProjectThreads projectId={project.id} />
+  <div class="grid grid-cols-1 gap-5">
+    <WaitingOnYou projectId={project.id} {headline} />
+    <ProjectThreads projectId={project.id} />
+  </div>
 </PageColumn>

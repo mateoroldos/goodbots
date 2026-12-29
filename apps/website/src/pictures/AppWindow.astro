@@ -107,8 +107,8 @@ const count = "text-xs font-medium text-brand";
         <span class="font-medium text-muted-foreground">Review</span>
       </p>
     </div>
-    <div>
-      <p class={label}>Threads</p>
+    <div class="-mt-5 rounded-xl border bg-card px-5 pt-4 pb-2.5 shadow-xs max-sm:-mt-3">
+      <p class="mb-1 text-base font-medium">Threads</p>
       <ul class="divide-y">
         {threads.filter(({ inProject }) => inProject).map(({ title, age, waiting }) => <li class="flex items-baseline gap-4 py-2.5"><span class="min-w-0 flex-1 truncate"><span class="font-medium">{title}</span> <span class="ml-1 text-muted-foreground"><YourName client:load /></span></span>{waiting && <span class={count}>Needs you</span>}<span class="text-xs text-muted-foreground">{age}</span></li>)}
       </ul>
