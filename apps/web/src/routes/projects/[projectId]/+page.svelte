@@ -37,7 +37,7 @@
   </div>
 
   {#if isNew}
-    <EmptyScreen
+    <EmptyScreen isAlone={false}
       >Write below what this project is for. What your agents do in it, and what needs you, shows
       here.</EmptyScreen
     >

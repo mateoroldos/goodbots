@@ -41,7 +41,9 @@
   </Headline>
 
   {#if threads.length === 0}
-    <EmptyScreen>Write below to start one. Every thread of this project shows here.</EmptyScreen>
+    <EmptyScreen isAlone={false}
+      >Write below to start one. Every thread of this project shows here.</EmptyScreen
+    >
   {:else}
     <ul aria-label="Threads" class="divide-y text-sm">
       {#each threads as thread (thread.id)}

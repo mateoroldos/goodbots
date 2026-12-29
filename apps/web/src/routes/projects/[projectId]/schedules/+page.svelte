@@ -33,7 +33,7 @@
   <Headline>{schedulesHeadline({ coming, paused, ended })}</Headline>
 
   {#if isEmpty}
-    <EmptyScreen
+    <EmptyScreen isAlone={false}
       >Ask for work to do later, such as “every weekday at 7, check my trip”. Each schedule made in
       a thread of this project shows here.</EmptyScreen
     >
