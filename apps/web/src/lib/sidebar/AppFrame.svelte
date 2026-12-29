@@ -24,23 +24,42 @@
   );
 
   /**
-   * Waits until this browser is signed out, from here or another one, or its time is up. Read again, the page sends you to
-   * sign in, or shows itself when this browser signed in anew. An `$effect` on the query's `error` never runs: the
-   * `await` above fails with it.
+   * Keeps the connection for as long as the page is open, and leaves once this browser is signed out, from here or
+   * another one, or its time is up. Read again, the page sends you to sign in, or shows itself when this browser signed
+   * in anew. An `$effect` on the query's `error` never runs: the `await` above fails with it.
+   *
+   * Kit opens a lost connection again by itself, but stops at an answer that isn't goodbots': the 502 of a proxy in
+   * front of it, while it is stopped.
    */
-  async function leaveOnceSignedOut() {
-    try {
-      for await (const _ of followInstall()) {
-        // Only its end matters here.
-      }
-    } catch (error) {
-      if (isHttpError(error, 401)) {
-        location.reload();
-      }
-    }
-  }
+  onMount(() => {
+    let again: ReturnType<typeof setTimeout>;
 
-  onMount(() => void leaveOnceSignedOut());
+    const keep = async () => {
+      try {
+        for await (const _ of followInstall()) {
+          // Only its end matters here.
+        }
+      } catch (error) {
+        if (isHttpError(error, 401)) {
+          location.reload();
+
+          return;
+        }
+      }
+
+      again = setTimeout(() => {
+        // A try that fails ends the connection again, which `keep` then sees.
+        followInstall()
+          .reconnect()
+          .catch(() => undefined)
+          .finally(() => void keep());
+      }, 5000);
+    };
+
+    void keep();
+
+    return () => clearTimeout(again);
+  });
 
   const listed = $derived(JSON.stringify(listAgents().current?.broken));
   const isBehind = $derived(listed !== undefined && listed !== JSON.stringify(followed.broken));
