@@ -9,6 +9,7 @@
   import { nextMessageId } from "#lib/threads/message-id.ts";
   import AddedFiles from "#lib/files/AddedFiles.svelte";
   import AddFiles from "#lib/files/AddFiles.svelte";
+  import { pastedFiles } from "#lib/files/pasted-files.ts";
   import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
   import type { Unsent } from "#lib/threads/unsent.svelte.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
@@ -49,6 +50,9 @@
   const { isEmpty, files } = $derived(draft);
 
   let failure = $state<string>();
+  let isDropping = $state(false);
+
+  const holdsFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
 
   // What you write before the page's scripts load is only in the box: the form hears no key until then. The box has
   // `autocomplete="off"`, or on Back the browser fills it with words you may have sent since. Words other than the
@@ -62,6 +66,29 @@
     }
   });
 </script>
+
+<!-- A file dropped anywhere on the page is for this box: the browser would open it and leave the page. -->
+<svelte:window
+  ondragover={(event) => {
+    if (holdsFiles(event)) {
+      event.preventDefault();
+      isDropping = true;
+    }
+  }}
+  ondragleave={({ relatedTarget }) => {
+    // To nothing: out of the window.
+    if (relatedTarget === null) {
+      isDropping = false;
+    }
+  }}
+  ondrop={(event) => {
+    if (holdsFiles(event)) {
+      event.preventDefault();
+      isDropping = false;
+      void files.add([...(event.dataTransfer?.files ?? [])]);
+    }
+  }}
+/>
 
 <form
   {...form.enhance(async (sending) => {
@@ -93,8 +120,18 @@
   {@render children()}
 
   <div
-    class="rounded-xl border bg-background shadow-sm transition-colors focus-within:border-ring dark:bg-input/30"
+    class={[
+      "relative rounded-xl border bg-background shadow-sm transition-colors focus-within:border-ring dark:bg-input/30",
+      isDropping && "border-ring",
+    ]}
   >
+    {#if isDropping}
+      <p
+        class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl bg-background text-sm text-muted-foreground"
+      >
+        Drop to add
+      </p>
+    {/if}
     {#if files.all.length > 0}
       <AddedFiles {files} ontakenoff={() => form.element?.querySelector("textarea")?.focus()} />
     {/if}
@@ -112,6 +149,14 @@
         required={files.all.length === 0}
         autocomplete="off"
         {autofocus}
+        onpaste={(event) => {
+          const pasted = event.clipboardData ? pastedFiles(event.clipboardData) : [];
+
+          if (pasted.length > 0) {
+            event.preventDefault();
+            void files.add(pasted);
+          }
+        }}
         onkeydown={(event) =>
           sendOnEnter(event, {
             form: event.currentTarget.form,

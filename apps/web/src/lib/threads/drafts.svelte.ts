@@ -12,6 +12,7 @@ const Kept = Schema.fromJsonString(
     text: Schema.String,
     agentId: Schema.optional(Schema.String),
     projectId: Schema.optional(Schema.String),
+    files: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
   }),
 );
 
@@ -25,12 +26,13 @@ const keep = (name: string, draft: Unsent, fields: { text: Words; agentId?: Word
   // In a root of its own, as it outlives the page that made it. On the server it does nothing.
   $effect.root(() => {
     try {
-      const { messageId, text, agentId, projectId } = Schema.decodeUnknownSync(Kept)(
+      const { messageId, text, agentId, projectId, files } = Schema.decodeUnknownSync(Kept)(
         sessionStorage.getItem(key),
       );
 
       draft.messageId = messageId;
       draft.projectId = projectId;
+      draft.files.all = files.map(({ id, name }) => ({ key: id, id, name }));
       fields.text.set(text);
 
       if (agentId !== undefined) {
@@ -45,11 +47,18 @@ const keep = (name: string, draft: Unsent, fields: { text: Words; agentId?: Word
       const text = fields.text.value() ?? "";
       const agentId = fields.agentId?.value();
 
+      const files = draft.files.all.flatMap(({ id, name }) =>
+        id === undefined ? [] : [{ id, name }],
+      );
+
       try {
-        if (text.trim() === "") {
+        if (text.trim() === "" && files.length === 0) {
           sessionStorage.removeItem(key);
         } else {
-          sessionStorage.setItem(key, JSON.stringify({ messageId, text, agentId, projectId }));
+          sessionStorage.setItem(
+            key,
+            JSON.stringify({ messageId, text, agentId, projectId, files }),
+          );
         }
       } catch {
         // Blocked or full: the draft still stays until a reload.
