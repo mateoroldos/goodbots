@@ -113,7 +113,7 @@ export const serve = (
   /** What you sent, by the id its message gives it. */
   const files = new Map<string, Uint8Array>();
 
-  /** Sends a file to the bot, a JPEG as a photo. One of an album has its name. Gives the message's id. */
+  /** Sends a file to the bot, a JPEG as a photo and an OGG as a voice note. One of an album has its name. Gives the message's id. */
   const send = (
     name: string,
     bytes: Uint8Array,
@@ -142,7 +142,9 @@ export const serve = (
                 { ...file, width: 1, height: 1 },
               ],
             }
-          : { document: { ...file, file_name: name } }),
+          : name.endsWith(".ogg")
+            ? { voice: { ...file, duration: 3 } }
+            : { document: { ...file, file_name: name } }),
       },
     });
 

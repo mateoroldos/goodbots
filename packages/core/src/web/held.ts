@@ -1,3 +1,4 @@
+import { FileContent } from "@goodbots/domain/file";
 import type { Message, ToolResultPart } from "@goodbots/domain/message";
 import { Author } from "@goodbots/domain/message";
 import type { WebKey } from "@goodbots/domain/web";
@@ -124,7 +125,10 @@ export const of = (history: ReadonlyArray<Message>, allowed: Iterable<string> = 
           : [];
       }
 
-      if (part.type === "file" || (part.type === "context" && part.given !== undefined)) {
+      if (
+        (part.type === "file" && !FileContent.guards.VoiceNote(part.content)) ||
+        (part.type === "context" && part.given !== undefined)
+      ) {
         read.add(turnId);
       }
 

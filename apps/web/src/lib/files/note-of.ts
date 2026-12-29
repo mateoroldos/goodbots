@@ -6,6 +6,7 @@ export const noteOf = FileContent.match({
   Picture: () => undefined,
   Text: () => undefined,
   Recording: ({ by }) => `Written out by ${writtenBy(by)}`,
+  VoiceNote: ({ by }) => `Written out by ${writtenBy(by)}`,
   Pdf: ({ pages, chars, pictures, unread }) => {
     if (unread === 0) {
       return pages === 1 ? "1 page" : `${pages} pages`;

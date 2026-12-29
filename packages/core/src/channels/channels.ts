@@ -43,6 +43,8 @@ const afterBug = "10 seconds";
 /** A file in a message, still at the service: nobody's but yours is fetched. */
 export interface Attached {
   readonly name: string;
+  /** Whether it was recorded in the chat, to be heard as a message. */
+  readonly isVoiceNote: boolean;
   /** `big`: larger than goodbots takes. `lost`: the service didn't hand it over. */
   readonly bytes: Effect.Effect<Uint8Array, "big" | "lost">;
 }
@@ -126,6 +128,8 @@ const answer = (markdown: string) => Effect.fail(Option.some(markdown));
 
 /** What ends a message still on its way: a `/stop`, and another link or none. */
 type Ending = Deferred.Deferred<void>;
+
+const noFiles = { ids: [], spoken: [], refused: [] };
 
 /** What you wrote yourself: words that came with a file someone else sent aren't yours, nor a command of yours. */
 const yoursIn = ({ text, isForwarded }: Arrived) => (isForwarded ? "" : text.trim());
@@ -306,20 +310,32 @@ export const layer = Layer.effect(
     );
 
     /** Fetches and keeps the files of a message of yours, and says why it couldn't keep some. */
-    const keep = Effect.fnUntraced(function* (attached: ReadonlyArray<Attached>, agentId: AgentId) {
+    const keep = Effect.fnUntraced(function* (
+      { files: attached, isForwarded }: Arrived,
+      agentId: AgentId,
+    ) {
       // One at a time, as each is whole in memory.
-      const kept = yield* Effect.forEach(attached, ({ name, bytes }) =>
+      const kept = yield* Effect.forEach(attached, ({ name, bytes, isVoiceNote }) =>
         bytes.pipe(
-          Effect.flatMap((all) => Effect.mapError(files.add(name, all, agentId), ({ why }) => why)),
-          Effect.mapBoth({
-            onFailure: (why) => words.notAdded(name, why),
-            onSuccess: ({ id }) => id,
-          }),
+          Effect.flatMap((all) =>
+            // One you pass on is someone else speaking.
+            (isVoiceNote && !isForwarded
+              ? files.addVoiceNote(all, agentId)
+              : Effect.map(files.add(name, all, agentId), (file) => ({ file, text: "" }))
+            ).pipe(Effect.mapError(({ why }) => why)),
+          ),
+          Effect.mapError((why) => words.notAdded(name, why)),
           Effect.result,
         ),
       );
 
-      return { ids: Array.getSuccesses(kept), refused: Array.getFailures(kept) };
+      const added = Array.getSuccesses(kept);
+
+      return {
+        ids: Array.map(added, ({ file }) => file.id),
+        spoken: Array.map(added, ({ text }) => text),
+        refused: Array.getFailures(kept),
+      };
     });
 
     const stop = Effect.fnUntraced(function* (
@@ -369,7 +385,7 @@ export const layer = Layer.effect(
 
       if (hasOther && !hasFiles) {
         return yield* answer(
-          "The agent didn't get this: goodbots takes words, pictures, PDFs and text files here.",
+          "The agent didn't get this: goodbots takes words, voice notes, pictures, PDFs, recordings and text files here.",
         );
       }
 
@@ -441,9 +457,10 @@ export const layer = Layer.effect(
         // Its files are fetched, and paid for, once.
         const isThere = yield* isStored(threadId, messageId);
 
-        const { ids, refused } = yield* Effect.raceFirst(
-          keep(isThere ? [] : arrived.files, received.agentId),
-          Effect.as(Deferred.await(ending), { ids: [], refused: [] }),
+        const { ids, spoken, refused } = yield* Effect.raceFirst(
+          // First, so a message that waited until its end fetches nothing.
+          Effect.as(Deferred.await(ending), noFiles),
+          isThere ? Effect.succeed(noFiles) : keep(arrived, agentId),
         );
 
         const notes = yield* inYours(
@@ -461,7 +478,9 @@ export const layer = Layer.effect(
                 );
               }
 
-              yield* put(received, { text: written, files: ids });
+              const text = Array.filter([written, ...spoken], (part) => part !== "");
+
+              yield* put(received, { text: Array.join(text, "\n\n"), files: ids });
             }
 
             // You may have chosen another agent while its files came: what you write next is for that one.

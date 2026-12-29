@@ -43,6 +43,12 @@ const Message = Schema.Struct({
   document: Schema.optionalKey(
     Schema.Struct({ ...file, file_name: Schema.optionalKey(Schema.String) }),
   ),
+  /** Recorded in the chat. */
+  voice: Schema.optionalKey(Schema.Struct(file)),
+  /** Any other sound. */
+  audio: Schema.optionalKey(
+    Schema.Struct({ ...file, file_name: Schema.optionalKey(Schema.String) }),
+  ),
   forward_origin: Schema.optionalKey(Schema.Json),
   via_bot: Schema.optionalKey(Schema.Json),
 });
@@ -52,7 +58,6 @@ const messageIn = Schema.decodeUnknownOption(Schema.Struct({ message: Message })
 /** What goodbots takes nothing of. A message with none of these, no file and no text says that something happened in the chat. */
 const others = [
   "animation",
-  "audio",
   "checklist",
   "contact",
   "dice",
@@ -65,7 +70,6 @@ const others = [
   "story",
   "video",
   "video_note",
-  "voice",
 ];
 
 const holdsOther = (update: Schema.Json) =>
@@ -156,15 +160,18 @@ export const receiver = Effect.fnUntraced(function* (
       return [];
     }
 
-    const { photo = [], document } = found.value.message;
+    const { photo = [], document, voice, audio } = found.value.message;
 
     const files = [
       ...Array.map(Option.toArray(Array.last(photo)), (one) => ({ ...one, name: "photo.jpg" })),
       ...(document === undefined ? [] : [{ ...document, name: document.file_name ?? "File" }]),
+      ...(audio === undefined ? [] : [{ ...audio, name: audio.file_name ?? "Recording" }]),
+      ...(voice === undefined ? [] : [{ ...voice, name: "Voice note" }]),
     ];
 
     return Array.map(files, ({ name, file_id, file_size = 0 }) => ({
       name,
+      isVoiceNote: file_id === voice?.file_id,
       bytes: file_size > maxFileBytes ? Effect.fail("big" as const) : download(file_id),
     }));
   };
