@@ -359,6 +359,7 @@ const memo = new TextEncoder().encode("OggS");
 const openAi = "openai/gpt-transcribe";
 const openRouter = "openrouter/openai/whisper-large-v3-turbo";
 const both = [openAi, openRouter];
+const chatGpt = "chatgpt/transcribe";
 
 it.effect.each([
   {
@@ -387,6 +388,13 @@ it.effect.each([
     by: openAi,
     models: { writesOut: [openAi] },
     settings: { model: ["openrouter/x"] },
+    own: {},
+  },
+  {
+    case: "the ChatGPT plan you signed in to, with no key",
+    by: chatGpt,
+    models: { writesOut: [chatGpt] },
+    settings: {},
     own: {},
   },
   {

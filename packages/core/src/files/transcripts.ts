@@ -7,13 +7,18 @@ import type { FileReader } from "./file-reader.ts";
 const openAi = "openai/gpt-transcribe";
 
 /** The models goodbots has write out a recording when you name none, in the order to try them. */
-const usual = [openAi, "openrouter/openai/whisper-large-v3-turbo"];
+const usual = [
+  openAi,
+  "openrouter/openai/whisper-large-v3-turbo",
+  // ChatGPT picks the model by itself.
+  "chatgpt/transcribe",
+];
 
 const providerOf = (model: string) => Array.headNonEmpty(String.split(model, "/"));
 
 /**
  * The models to ask, the next one when one fails: those `transcribe:` names, else the usual ones. Only one goodbots has
- * a key for. The provider of `model`, the agent's own, comes first, as it reads what you write already.
+ * a key or a sign-in for. The provider of `model`, the agent's own, comes first, as it reads what you write already.
  */
 const modelsFor = Effect.fnUntraced(function* (
   models: Models.Interface,
