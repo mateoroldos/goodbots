@@ -290,7 +290,7 @@ const holdsText = (message: Message) =>
   Array.some(filesOf(message), ({ content }) => ShownFiles.charsOf(content) > 0);
 
 const holdsPictures = (message: Message) =>
-  Array.some(filesOf(message), ({ content }) => ShownFiles.picturesOf(content) > 0);
+  Array.some(filesOf(message), ({ content }) => ShownFiles.picturesOf([content], Infinity) > 0);
 
 /** The agent's steps in a turn, oldest first, summaries left out. */
 const stepsIn = (history: ReadonlyArray<Message>, turnId: TurnId) =>

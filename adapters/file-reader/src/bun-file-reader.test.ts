@@ -59,6 +59,46 @@ const huge = bitmap(100, 100);
 
 huge.set([200, 0, 0, 0, 200], 20);
 
+/** What a page of a PDF draws: some words, or a black square. */
+const written = (words: string) => `BT /F 12 Tf 50 700 Td (${words}) Tj ET`;
+
+const square = "100 100 300 300 re f";
+
+/** An image of one dot, drawn this large. */
+const image = (width: number, height: number) =>
+  `q ${width} 0 0 ${height} 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 ID A EI Q`;
+
+/** A PDF of these pages, each half as wide as it is high. It has no index, which readers do without. */
+const pdf = (pages: ReadonlyArray<string>, more = "") => {
+  const kids = Array.map(pages, (_, at) => `${10 + 2 * at} 0 R`).join(" ");
+
+  const drawn = Array.flatMap(pages, (page, at) => [
+    `${10 + 2 * at} 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 400 800]/Contents ${11 + 2 * at} 0 R/Resources<</Font<</F 3 0 R>>/XObject<</Scan 4 0 R>>>>>> endobj`,
+    `${11 + 2 * at} 0 obj <</Length ${page.length}>> stream\n${page}\nendstream endobj`,
+  ]);
+
+  return new TextEncoder().encode(
+    Array.join(
+      [
+        "%PDF-1.4",
+        "1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj",
+        `2 0 obj <</Type/Pages/Count ${pages.length}/Kids[${kids}]>> endobj`,
+        "3 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica>> endobj",
+        "4 0 obj <</Type/XObject/Subtype/Form/BBox[0 0 400 800]/Length 16>> stream\n0 0 400 800 re f\nendstream endobj",
+        ...drawn,
+        `trailer <</Root 1 0 R${more}>>`,
+        "%%EOF",
+      ],
+      "\n",
+    ),
+  );
+};
+
+const lease = "The rent is six hundred euros a month, due on the first.";
+
+/** For a test that starts PDFium or draws many pages: a second alone, and several times that while every package's tests run. */
+const slow = { timeout: 30_000 };
+
 const read = (bytes: Uint8Array) => FileReader.Service.use((reader) => reader.read(bytes));
 
 const whyNot = (bytes: Uint8Array) => Effect.map(Effect.flip(read(bytes)), ({ why }) => why);
@@ -119,7 +159,79 @@ it.layer(BunFileReader.layer)((it) => {
     }),
   );
 
+  it.effect(
+    "reads the text of a PDF by page, and shows its first pages with next to none",
+    () =>
+      Effect.gen(function* () {
+        const scans = Array.makeBy(20, () => square);
+
+        const { content, pictures, text } = yield* read(
+          pdf([written(lease), "", written("p. 3"), ...scans]),
+        );
+
+        const first = yield* Effect.promise(() =>
+          new Bun.Image(pictures[0] ?? new Uint8Array()).metadata(),
+        );
+
+        assert.strictEqual(text, `[Page 1]\n${lease}\n\n[Page 3]\np. 3`);
+
+        assert.deepStrictEqual(
+          [first.format, first.width, first.height, pictures.length],
+          ["jpeg", 784, 1568, 20],
+        );
+        assert.deepStrictEqual(
+          content,
+          FileContent.cases.Pdf.make({
+            pages: 23,
+            chars: text.length,
+            pictures: Array.map(Array.range(3, 22), (page) => ({ page, width: 784, height: 1568 })),
+            unread: 1,
+          }),
+        );
+      }),
+    slow,
+  );
+
   it.effect.each([
+    ["an image covers it, as in a scan with a stamp", image(400, 800), 1],
+    ["a form covers it, as some scanners draw one", "/Scan Do", 1],
+    ["it holds a logo", image(100, 100), 0],
+  ] as const)(
+    "a page of few words is a picture when most of it is one: %s",
+    ([, drawn, most]) =>
+      Effect.gen(function* () {
+        const { pictures } = yield* read(pdf([`${drawn} ${written(lease)}`]));
+
+        assert.lengthOf(pictures, most);
+      }),
+    slow,
+  );
+
+  it.effect("shows a page that holds only what lies on it, such as a stamp", () =>
+    Effect.gen(function* () {
+      const empty = new TextDecoder().decode(pdf([""]));
+
+      const stamped = empty.replace(
+        "/MediaBox",
+        "/Annots[<</Type/Annot/Subtype/Square/Rect[100 100 300 300]/IC[0 0 0]>>]/MediaBox",
+      );
+
+      const { pictures } = yield* read(new TextEncoder().encode(stamped));
+
+      assert.lengthOf(pictures, 1);
+    }),
+  );
+
+  it.effect.each([
+    ["a PDF cut short", new TextEncoder().encode("%PDF-1.4\n1 0 obj"), "broken"],
+    [
+      "a PDF with a password",
+      pdf(
+        [written(lease)],
+        `/ID[<00><00>]/Encrypt<</Filter/Standard/V 1/R 2/P -4/O<${"00".repeat(32)}>/U<${"00".repeat(32)}>>>`,
+      ),
+      "locked",
+    ],
     ["a photo cut short", new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16]), "broken"],
     ["a picture with too many pixels", huge, "big"],
     ["a zip", new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0]), "unknown"],
@@ -129,3 +241,14 @@ it.layer(BunFileReader.layer)((it) => {
     }),
   );
 });
+
+it.effect(
+  "gives up on a PDF that takes too long",
+  () =>
+    Effect.gen(function* () {
+      const refused = yield* Effect.flip(read(pdf([written(lease)])));
+
+      assert.strictEqual(refused.why, "heavy");
+    }).pipe(Effect.provide(BunFileReader.layerWith({ limit: 0 }))),
+  slow,
+);

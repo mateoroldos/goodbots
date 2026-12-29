@@ -51,7 +51,7 @@ const cut = (part: ToolResultPart, limit: number, name: string): ToolResultPart 
  * The most characters each of one step's results keeps so that together they take about `budget`: the longest give
  * way first, and a short one stays whole.
  */
-const shareOf = (lengths: ReadonlyArray<number>, budget: number) => {
+export const shareOf = (lengths: ReadonlyArray<number>, budget: number) => {
   const shortest = Array.sort(lengths, Order.Number);
 
   const { share } = Array.reduce(shortest, { share: Infinity, left: budget }, (kept, length, i) => {

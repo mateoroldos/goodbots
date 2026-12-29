@@ -2,11 +2,12 @@ import { command } from "$app/server";
 import { Files } from "@goodbots/core/files";
 import { FileContent, FileId } from "@goodbots/domain/file";
 import { Effect, Schema } from "effect";
+import { noteOf } from "#lib/files/note-of.ts";
 import { whyNotAdded } from "#lib/files/why-not-added.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 
 const Outcome = Schema.TaggedUnion({
-  Added: { id: FileId, isPicture: Schema.Boolean },
+  Added: { id: FileId, isPicture: Schema.Boolean, note: Schema.optional(Schema.String) },
   /** Why it wasn't, and what to do. */
   Refused: { why: Schema.String },
 });
@@ -18,7 +19,11 @@ export const addFile = command(Schema.toStandardSchemaV1(Schema.File), async (fi
   return CoreRuntime.run(
     Files.Service.use((files) => files.add(file.name, bytes)).pipe(
       Effect.map(({ id, content }) =>
-        Outcome.cases.Added.make({ id, isPicture: FileContent.guards.Picture(content) }),
+        Outcome.cases.Added.make({
+          id,
+          isPicture: FileContent.guards.Picture(content),
+          note: noteOf(content),
+        }),
       ),
       Effect.catchTag("FileRefused", ({ why }) =>
         Effect.succeed(Outcome.cases.Refused.make({ why: whyNotAdded(file.name, why) })),

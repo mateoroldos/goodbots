@@ -8,6 +8,7 @@ import type { Turn } from "@goodbots/domain/turn";
 import { Array, DateTime, Match, Option, Result } from "effect";
 import { oneLine, readable, startOf } from "#lib/text/agent-text.ts";
 import type { CallLine } from "#lib/tools/call-view.ts";
+import { noteOf } from "#lib/files/note-of.ts";
 import { callLine } from "#lib/tools/call-view.ts";
 import { callsDone } from "#lib/tools/calls-done.ts";
 
@@ -60,6 +61,8 @@ const failureOf = (result: ToolResultPart) => {
 export interface SentFile {
   readonly id: string;
   readonly name: string;
+  /** What is worth knowing of it, such as how many pages it has. */
+  readonly note: string | undefined;
   readonly picture: { readonly width: number; readonly height: number } | undefined;
 }
 
@@ -344,9 +347,11 @@ const yoursOf = (message: Message): ReadonlyArray<Row> => [
       files: Array.map(filesOf(message), ({ fileId, name, content }) => ({
         id: fileId,
         name: readable(name),
+        note: noteOf(content),
         picture: FileContent.match(content, {
           Picture: ({ width, height }) => ({ width, height }),
           Text: () => undefined,
+          Pdf: () => undefined,
         }),
       })),
     },

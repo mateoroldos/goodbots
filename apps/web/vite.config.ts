@@ -30,8 +30,8 @@ export default defineConfig({
     },
     {
       // A worker runs from a file of its own, which the server build wouldn't otherwise make: `@goodbots/web-http`
-      // converts pages in one, and looks for it beside the built code.
-      name: "goodbots:conversion-worker",
+      // converts pages in one, `@goodbots/file-reader` reads PDFs in one, and each looks for it beside the built code.
+      name: "goodbots:workers",
       apply: "build",
       applyToEnvironment: (environment) => environment.name === "ssr",
       buildStart() {
@@ -39,6 +39,12 @@ export default defineConfig({
           type: "chunk",
           id: "@goodbots/web-http/conversion-worker",
           fileName: "chunks/conversion-worker.js",
+        });
+
+        this.emitFile({
+          type: "chunk",
+          id: "@goodbots/file-reader/pdf-worker",
+          fileName: "chunks/pdf-worker.js",
         });
       },
     },

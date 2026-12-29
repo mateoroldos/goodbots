@@ -1,3 +1,4 @@
+import { FileContent } from "@goodbots/domain/file";
 import type { Message, MessageId, SummaryPart } from "@goodbots/domain/message";
 import { Author, filesOf } from "@goodbots/domain/message";
 import { Array, Match, Option, Result, String } from "effect";
@@ -25,9 +26,6 @@ const fullAt = 0.8;
 
 /** At most this many tokens of the newest messages stay word for word, or a quarter of the window if less. */
 const keptTokens = 20_000;
-
-/** A prompt with more pictures than this nears the size a provider takes in one request, well before its window is full. */
-const maxPictures = 40;
 
 /** At most this many characters of a tool's result go to the summary. */
 const resultChars = 2000;
@@ -63,24 +61,23 @@ export const unsummarised = (history: ReadonlyArray<Message>) => {
   };
 };
 
-/** About how many characters a message takes in a prompt. Its parts were read from JSON, so they turn back into it. */
-const sizeOf = (message: Message) =>
+const contentsOf = (message: Message) => Array.map(filesOf(message), ({ content }) => content);
+
+/** About how many characters a message takes in the prompt of a model with that `window`. Its parts were read from JSON, so they turn back into it. */
+const sizeOf = (message: Message, window: number) =>
   Array.reduce(
     message.parts,
-    0,
-    (size, part) =>
-      size +
-      JSON.stringify(part).length +
-      // What is in a file isn't in the message.
-      (part.type === "file" ? ShownFiles.tokensOf(part.content) * 4 : 0),
+    // What is in a file isn't in the message.
+    ShownFiles.tokensOf(contentsOf(message), window) * 4,
+    (size, part) => size + JSON.stringify(part).length,
   );
 
 /** How many pictures the messages show a model. */
-const picturesIn = (messages: ReadonlyArray<Message>) =>
+const picturesIn = (messages: ReadonlyArray<Message>, window: number) =>
   Array.reduce(
-    Array.flatMap(messages, filesOf),
+    messages,
     0,
-    (count, { content }) => count + ShownFiles.picturesOf(content),
+    (count, message) => count + ShownFiles.picturesOf(contentsOf(message), window),
   );
 
 /** The characters of a message's tool results, which its step stores after the provider counted the step. */
@@ -100,8 +97,9 @@ const measure = (
   instructions: string,
   previous: Option.Option<string>,
   rest: ReadonlyArray<Message>,
+  window: number,
 ) => {
-  const sizes = Array.map(rest, sizeOf);
+  const sizes = Array.map(rest, (message) => sizeOf(message, window));
 
   const chars =
     instructions.length +
@@ -143,8 +141,8 @@ const clipped = (transcript: string, cap: number) =>
  * yours where one is in reach, else at a message boundary, which keeps each step's calls with their results. At
  * least the newest message stays. None when nothing would be left to summarise.
  */
-const cutOf = (rest: ReadonlyArray<Message>, budget: number) => {
-  const sizes = Array.map(rest, sizeOf);
+const cutOf = (rest: ReadonlyArray<Message>, budget: number, window: number) => {
+  const sizes = Array.map(rest, (message) => sizeOf(message, window));
 
   // The earliest message from which the rest fits the budget; the newest one alone when nothing fits.
   const fits = Array.findFirstIndex(
@@ -175,9 +173,9 @@ const transcriptOf = (messages: ReadonlyArray<Message>) =>
           ),
           Match.when({ type: "file" }, ({ fileId, name, content }) =>
             Result.succeed(
-              ShownFiles.charsOf(content) === 0
-                ? `[Person sent the picture] ${name}`
-                : `[Person sent the file] ${name} [ReadFile reads it: file "${fileId}"]`,
+              `[Person sent the ${FileContent.guards.Picture(content) ? "picture" : "file"}] ${name}${
+                ShownFiles.charsOf(content) === 0 ? "" : ` [ReadFile reads it: file "${fileId}"]`
+              }`,
             ),
           ),
           Match.when({ type: "tool-call" }, ({ name, params }) =>
@@ -205,7 +203,7 @@ const transcriptOf = (messages: ReadonlyArray<Message>) =>
 
 /**
  * Whether to summarise before the next step, and if so the cut and what to ask the model: once the next prompt
- * would fill `fullAt` of `window` or hold over `maxPictures`, or at once when `over`, as the model refused the prompt as too long. None when
+ * would fill `fullAt` of `window` or hold over `ShownFiles.maxPictures`, or at once when `over`, as the model refused the prompt as too long. None when
  * there's no need, or nothing to summarise.
  */
 export const plan = ({
@@ -220,16 +218,16 @@ export const plan = ({
   readonly over: boolean;
 }) => {
   const { previous, rest } = unsummarised(history);
-  const { chars, tokens, perToken } = measure(instructions, previous, rest);
+  const { chars, tokens, perToken } = measure(instructions, previous, rest, window);
 
-  if (!over && tokens < window * fullAt && picturesIn(rest) <= maxPictures) {
+  if (!over && tokens < window * fullAt && picturesIn(rest, window) <= ShownFiles.maxPictures) {
     return Option.none();
   }
 
   // A prompt the model refused held more than the window, so a token took at most `chars / window` characters.
   const rate = over ? Math.min(perToken, chars / window) : perToken;
 
-  return Option.map(cutOf(rest, Math.min(keptTokens, window / 4) * rate), (kept) => {
+  return Option.map(cutOf(rest, Math.min(keptTokens, window / 4) * rate, window), (kept) => {
     const covered = Array.takeWhile(rest, ({ id }) => id !== kept.id);
 
     // What goes to the summarising model takes at most 60% of its window.

@@ -13,7 +13,7 @@
 </script>
 
 <ul class="flex flex-wrap items-end justify-end gap-2" aria-label="Files you sent">
-  {#each files as { id, name, picture } (id)}
+  {#each files as { id, name, note, picture } (id)}
     <li class="min-w-0">
       {#if picture}
         <!-- Each is held to 20 or 10 rem high by its width: held by its height, it would take no space until it loads. -->
@@ -38,7 +38,7 @@
           aria-label="Save {name}"
           class="block rounded-lg outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <FileChip {name} />
+          <FileChip {name} {note} />
         </a>
       {/if}
     </li>
