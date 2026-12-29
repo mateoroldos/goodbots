@@ -50,6 +50,22 @@ export const message = sqliteTable(
   (table) => [index("message_thread").on(table.threadId, table.id)],
 );
 
+/** Without a thread it was never sent. `content` holds JSON. The bytes are in the folder of files, under its id. */
+export const file = sqliteTable(
+  "file",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id").references(() => thread.id),
+    /** Set once its day passed unsent, so no message takes it while its bytes go. */
+    expired: integer("expired", { mode: "boolean" }),
+    name: text("name").notNull(),
+    size: integer("size").notNull(),
+    content: text("content").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("file_thread").on(table.threadId, table.id)],
+);
+
 /** `trigger` holds JSON; `status` changes only through a guarded update. */
 export const turn = sqliteTable(
   "turn",

@@ -1,0 +1,23 @@
+{
+  "name": "@goodbots/file-reader",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./bun-file-reader": "./src/bun-file-reader.ts"
+  },
+  "scripts": {
+    "check-types": "tsrs --noEmit",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@goodbots/core": "workspace:*",
+    "@goodbots/domain": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "vitest": "catalog:"
+  }
+}
