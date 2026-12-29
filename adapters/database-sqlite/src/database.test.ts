@@ -410,6 +410,36 @@ it.effect("refuses a database another goodbots has open, until that one closes",
   }),
 );
 
+it.effect("refuses a database a newer goodbots changed, and leaves it as it was", () =>
+  Effect.gen(function* () {
+    const folder = yield* Effect.acquireRelease(
+      Effect.promise(() => mkdtemp(join(tmpdir(), "goodbots-"))),
+      (path) => Effect.promise(() => rm(path, { recursive: true })),
+    );
+
+    const filename = join(folder, "goodbots.sqlite");
+    const open = Effect.scoped(Layer.build(SqliteDatabase.layer({ filename })));
+
+    yield* open;
+
+    const raw = new Database(filename);
+
+    raw.run(
+      "INSERT INTO __drizzle_migrations (hash, created_at, name) VALUES ('', 0, '29990101000000_later')",
+    );
+    raw.close();
+
+    assert.deepStrictEqual(
+      yield* Effect.exit(open),
+      Exit.die(
+        new Error(
+          "A newer goodbots changed this database (29990101000000_later), and this one can't read it. The database stays as it was. Run the newer goodbots again, or put back a copy from before the update.",
+        ),
+      ),
+    );
+  }),
+);
+
 it.effect("counts each change written with its activity, and not one refused", () =>
   Effect.gen(function* () {
     const projects = yield* ProjectStore.Service;

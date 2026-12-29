@@ -90,7 +90,7 @@ Two stores, each holding what it is good at:
 - What an agent remembers lives in the database, never in the workspace: a version in git is for good, and deleting a memory deletes it with every state it was in. Forgetting one only hides it from threads, so it can come back; deleting is yours alone, never a tool. The activity log names a memory by id and never holds its words. A memory belongs to one project, whose threads read it, or to none, and then every thread reads it.
 - Ids are a type prefix plus a UUIDv7 (`prj_…`), so an id says what it points to and sorts by creation time.
 - An agent's id is its file's name without `.md` (`randal` for `agents/randal.md`), so renaming the file renames the agent, and threads stored with the old id show their agent as missing.
-- `adapters/database-sqlite` defines the tables with drizzle and runs queries through `@effect/sql-sqlite-bun`. After changing its schema, generate the migration with drizzle-kit; migrations are append-only once on `main`.
+- `adapters/database-sqlite` defines the tables with drizzle and runs queries through `@effect/sql-sqlite-bun`. After changing its schema, generate the migration with drizzle-kit; migrations are append-only once on `main`. goodbots runs them as it starts, and refuses a database that has one it doesn't know, which a newer goodbots wrote.
 - The database sits behind core's ports, so a Postgres adapter can replace SQLite without touching core. Queries stay portable so that move stays small: text ids, ISO timestamps, JSON as text, `ON CONFLICT` and `RETURNING`.
 
 ## Versions

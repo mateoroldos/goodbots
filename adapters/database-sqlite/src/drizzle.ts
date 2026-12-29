@@ -24,6 +24,24 @@ const migrations = Record.mapKeys(
   (path) => Option.getOrElse(Array.get(String.split(path, "/"), 2), () => path),
 );
 
+/** The names of the migrations the database has, none when it is empty. */
+const applied = (database: Service["Service"]) =>
+  Effect.gen(function* () {
+    const tables = yield* database.all(
+      sql`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'`,
+    );
+
+    if (Array.isReadonlyArrayEmpty(tables)) {
+      return [];
+    }
+
+    const rows = yield* database.all<{ readonly name: string }>(
+      sql`SELECT name FROM __drizzle_migrations ORDER BY name`,
+    );
+
+    return Array.map(rows, ({ name }) => name);
+  });
+
 /** A row `PRAGMA foreign_key_check` finds: one that points to a row that doesn't exist. */
 interface Broken {
   readonly table: string;
@@ -35,12 +53,24 @@ interface Broken {
  * Opens the database once: every pending migration, then foreign keys on. Migrations run first because they run in a
  * transaction, where SQLite ignores turning foreign keys off, and rebuilding a table others point to needs them off.
  * The migrations and the check that no row points nowhere share one transaction, so a migration that breaks a row
- * is undone and stops the open, as SQLite's own guide to changing a table does. Needs a SqliteClient.
+ * is undone and stops the open, as SQLite's own guide to changing a table does. A database with a migration this
+ * goodbots doesn't have stops the open too: Drizzle would pass over it, and the stores would write what the newer
+ * goodbots can't read. Needs a SqliteClient.
  */
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const database = yield* makeWithDefaults();
+
+    const newer = Array.filter(yield* applied(database), (name) => !Record.has(migrations, name));
+
+    if (Array.isReadonlyArrayNonEmpty(newer)) {
+      return yield* Effect.die(
+        new Error(
+          `A newer goodbots changed this database (${Array.join(newer, ", ")}), and this one can't read it. The database stays as it was. Run the newer goodbots again, or put back a copy from before the update.`,
+        ),
+      );
+    }
 
     yield* database.transaction(() =>
       Effect.gen(function* () {
