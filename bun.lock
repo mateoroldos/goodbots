@@ -20,6 +20,7 @@
       "name": "@goodbots/database-sqlite",
       "version": "0.0.0",
       "dependencies": {
+        "@effect/platform-bun": "catalog:",
         "@effect/sql-sqlite-bun": "4.2.2",
         "@goodbots/core": "workspace:*",
         "@goodbots/domain": "workspace:*",
@@ -31,6 +32,20 @@
         "@types/bun": "catalog:",
         "drizzle-kit": "1.0.0-rc.6",
         "vite": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
+    "adapters/file-reader": {
+      "name": "@goodbots/file-reader",
+      "version": "0.0.0",
+      "dependencies": {
+        "@goodbots/core": "workspace:*",
+        "@goodbots/domain": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@types/bun": "catalog:",
         "vitest": "catalog:",
       },
     },
@@ -171,6 +186,7 @@
         "@goodbots/database-sqlite": "workspace:*",
         "@goodbots/domain": "workspace:*",
         "@goodbots/face": "workspace:*",
+        "@goodbots/file-reader": "workspace:*",
         "@goodbots/mcp-client": "workspace:*",
         "@goodbots/mcp-server": "workspace:*",
         "@goodbots/models": "workspace:*",
@@ -303,6 +319,7 @@
         "@goodbots/core": "workspace:*",
         "@goodbots/database-sqlite": "workspace:*",
         "@goodbots/domain": "workspace:*",
+        "@goodbots/file-reader": "workspace:*",
         "@goodbots/mcp-server": "workspace:*",
         "@goodbots/models": "workspace:*",
         "@goodbots/passkeys": "workspace:*",
@@ -600,6 +617,8 @@
     "@goodbots/domain": ["@goodbots/domain@workspace:packages/domain"],
 
     "@goodbots/face": ["@goodbots/face@workspace:packages/face"],
+
+    "@goodbots/file-reader": ["@goodbots/file-reader@workspace:adapters/file-reader"],
 
     "@goodbots/mcp-client": ["@goodbots/mcp-client@workspace:adapters/mcp-client"],
 

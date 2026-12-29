@@ -17,6 +17,7 @@
     "@goodbots/core": "workspace:*",
     "@goodbots/database-sqlite": "workspace:*",
     "@goodbots/domain": "workspace:*",
+    "@goodbots/file-reader": "workspace:*",
     "@goodbots/mcp-server": "workspace:*",
     "@goodbots/models": "workspace:*",
     "@goodbots/passkeys": "workspace:*",

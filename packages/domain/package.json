@@ -10,6 +10,7 @@
     "./channel": "./src/channel.ts",
     "./connection": "./src/connection.ts",
     "./device": "./src/device.ts",
+    "./file": "./src/file.ts",
     "./face": "./src/face.ts",
     "./face-parts": "./src/face-parts.ts",
     "./memory": "./src/memory.ts",

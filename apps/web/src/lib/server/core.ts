@@ -3,6 +3,7 @@ import { ActivityLog } from "@goodbots/core/activity-log";
 import { Devices } from "@goodbots/core/devices";
 import { Approvals } from "@goodbots/core/approvals";
 import { Channels } from "@goodbots/core/channels";
+import { Files } from "@goodbots/core/files";
 import { History } from "@goodbots/core/history";
 import { Memories } from "@goodbots/core/memories";
 import { ModelCheck } from "@goodbots/core/model-check";
@@ -17,6 +18,7 @@ import { Steps } from "@goodbots/core/steps";
 import { Toolbox } from "@goodbots/core/toolbox";
 import { ToolSource } from "@goodbots/core/tool-source";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
+import { BunFileReader } from "@goodbots/file-reader/bun-file-reader";
 import { GitWorkspace } from "@goodbots/workspace/workspace";
 import { GOODBOTS_HTTP_ORIGIN } from "$app/env/private";
 import { Effect, Layer } from "effect";
@@ -75,6 +77,7 @@ const Telegram = TelegramBot.layerConfig({ secrets: Secrets.folder }).pipe(
 export const layer = Telegram.pipe(
   Layer.provideMerge(ScheduleClock.layer),
   Layer.provideMerge(Threads.layer),
+  Layer.provideMerge(Files.layer),
   Layer.provide(Steps.layer),
   Layer.provideMerge(Toolbox.layer),
   Layer.provideMerge(SignIns.layer),
@@ -92,6 +95,7 @@ export const layer = Telegram.pipe(
   Layer.provide([
     Database,
     ProviderModels.layer,
+    BunFileReader.layer,
     HttpSearch.layerConfig,
     HttpWeb.layer,
     layerWebCrypto,
