@@ -208,7 +208,7 @@ it.each([
     }),
   ],
   ["a long text", rowOf("SetProjectStatus", { status: "Booked. ".repeat(19).trim() })],
-  ["a line break, which a row hides", rowOf("SetProjectStatus", { status: "Booked\n\nNot yet" })],
+  ["a line break, which a row hides", rowOf("Remember", { text: "Booked\n\nNot yet" })],
   [
     "a new site, allowed from then on",
     rowOf("WebFetch", { url }, RuledBy.cases.NewSite.make({ site: "booking.example.com" })),

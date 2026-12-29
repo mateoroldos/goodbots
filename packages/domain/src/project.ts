@@ -9,8 +9,12 @@ import { TurnId } from "./turn.ts";
 export { ProjectId } from "./project-id.ts";
 
 /** The one sentence that says where a project stands; agents read its description when they set it. */
-export const ProjectStatus = Text.check(Schema.isMaxLength(500)).annotate({
-  description: "One sentence of at most 500 characters, such as: Flights booked for two of three.",
+export const ProjectStatus = Text.check(
+  Schema.isMaxLength(500),
+  Schema.makeFilter((status) => /^.*$/.test(status) || "Expected one line, without a line break"),
+).annotate({
+  description:
+    "One sentence of at most 500 characters, on one line, such as: Flights booked for two of three.",
 });
 
 /**
