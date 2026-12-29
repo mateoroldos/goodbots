@@ -31,13 +31,14 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 ## Calm screens
 
 12. **One filled button per screen,** on its main action: the first approval in a thread, or the one you opened; Send once you write. In a list of approvals no button is filled, as none comes before the others. Navigation is the quietest part.
-13. **The headline is the state,** not the page's name: "3 things happened today", not "Activity". Home leads with the work: where to write, then a channel that can't reach you, then what needs you, then how often agents went ahead without asking, then what you were doing. A part with nothing in it isn't there. A tab another service sends you back to has no sidebar: the wordmark, the headline, and what happens next in a sentence or two.
+13. **The headline is the state,** not the page's name: "3 things happened today", not "Activity". Home leads with the work: where to write, then a channel that can't reach you, then what needs you, then how often agents went ahead without asking, then what you were doing. A project's Board leads with its status, then what needs you, then its recent threads. A part with nothing in it isn't there. A tab another service sends you back to has no sidebar: the wordmark, the headline, and what happens next in a sentence or two.
 14. **Leave it out** unless you decide or act on it here. Detail is one click away. No setting, filter or chart before a real use asks for it.
 15. **Space before lines, lines before boxes.** Never a card in a card. If removing a border changes nothing, remove it.
     In a thread, messages and finished steps have no box. What you can answer or take back sits in a bordered one, with a line on top that says what it is: an approval, what the agent remembered.
     What needs you, on Home, a project and its own page, shares one pale blue box: a line between two rows, never a box around one. Oldest first, three on Home and a project, then "Show all 5".
     In a list, what outside text may be behind stands in amber in its place, newest first like the rest. A row you pressed keeps its place until you leave the page, so nothing slides under the pointer.
 16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`. Only an approval takes two lines or wraps: the action, then who asks and what it reaches. Prose stays under 75 characters a line.
+    A page is 700 px wide. A project is one place: its tabs are 1024 px wide, share one left edge, and keep the box to write in at the foot of the screen, so going from one to another moves neither.
     A connection's row says one thing at its right: how many tools it gives, "Off", or the button it waits for. What is wrong is one sentence under it, always in sight, and what a button says isn't said again.
     It opens on its tools, ten at first, and then what you can do about it. It keeps its place whatever happens to it, and the headline counts: "2 connections need you".
 17. **Weight and colour before size.** Two weights, two text colours, and at most three sizes besides the title.

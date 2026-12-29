@@ -13,6 +13,7 @@ You don't ask an assistant one question at a time. You give an agent a project: 
 | Concept    | What it is                                                                                    |
 | ---------- | --------------------------------------------------------------------------------------------- |
 | Project    | A goal with its status, tasks, people, rules, files and activity                              |
+| Board      | A project's first tab: where it stands, what needs you, and its recent threads                |
 | Agent      | An instruction file you write, with the connections and permissions it may use                |
 | Thread     | A conversation between you and an agent, usually inside a project                             |
 | Schedule   | Work an agent does at a later date, once or again and again, each time in a thread of its own |
