@@ -54,6 +54,11 @@
   }
 </script>
 
+<!-- After a dot, or on a phone on a line of its own, as a dot would often end the one before. -->
+{#snippet more(text: string)}<span class="max-sm:hidden">&nbsp;·&nbsp;</span><span
+    class="max-sm:block"><AgentText {text} /></span
+  >{/snippet}
+
 <!-- A line between two rows, inside the box they share. -->
 <li
   class={[
@@ -83,10 +88,8 @@
             ><AgentText text={approval.who} />{#if approval.isOutside}, outside goodbots{/if}{#if approval.project && !inProject},
               <AgentText
                 text={approval.project.title}
-              />{/if}{#if row.kind === "approve" && row.on}&nbsp;· <AgentText
-                text={row.on}
-              />{/if}</span
-          >{#if row.kind === "review" && row.about}&nbsp;· <AgentText text={row.about} />{/if}</span
+              />{/if}{#if row.kind === "approve" && row.on}{@render more(row.on)}{/if}</span
+          >{#if row.kind === "review" && row.about}{@render more(row.about)}{/if}</span
         >
         {#if row.kind === "approve"}
           {#if row.schedule !== undefined}

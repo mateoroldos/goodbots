@@ -34,25 +34,33 @@ const mainText = (value: Schema.Json): Option.Option<string> => {
   return Array.findFirst(inside, mainText);
 };
 
-/** `text` in one line, without its middle when it is long: paths and commands differ at their ends. */
-const inShort = (text: string) => {
+/** `text` in one line of `most` letters, without its middle when it is longer: paths and commands differ at their ends. */
+const inShort = (text: string, most: number) => {
   const letters = Array.fromIterable(text.trim().replaceAll(/\s+/g, " "));
+  const start = Math.floor(most * 0.4);
 
-  return letters.length > 40
-    ? `${letters.slice(0, 16).join("")}…${letters.slice(-23).join("")}`
+  return letters.length > most
+    ? `${letters.slice(0, start).join("")}…${letters.slice(start + 1 - most).join("")}`
     : letters.join("");
 };
 
+/** The most letters of what a row says a call acts on, and of one value among others. */
+const most = { about: 120, value: 40 };
+
 /** What a call with these params acts on, in short, to tell it from the others of its tool. */
 export const aboutOf = (params: Schema.Json) =>
-  Option.getOrUndefined(Option.map(mainText(params), (text) => readable(inShort(text))));
+  Option.getOrUndefined(
+    Option.map(mainText(params), (text) => readable(inShort(text, most.about))),
+  );
 
 /** The most characters of a call's params that one line shows. */
 const lineChars = 200;
 
 /** Text in quotes, so it can't pass for what stands around it. */
 const quoted = (value: Schema.Json) =>
-  Predicate.isString(value) ? JSON.stringify(inShort(value)) : inShort(JSON.stringify(value));
+  Predicate.isString(value)
+    ? JSON.stringify(inShort(value, most.value))
+    : inShort(JSON.stringify(value), most.value);
 
 /** A call's params in one line, each with its name: `client "Tomi", amount 100`. Nothing when it has none. */
 export const paramsInLine = (params: Schema.Json) => {

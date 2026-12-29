@@ -29,7 +29,7 @@ export interface Review {
 }
 
 /** The most letters a row that approves takes, before and in its detail, so it stays a few lines. */
-const most = { heading: 84, detail: 144 };
+const most = { heading: 112, detail: 144 };
 
 /** Whether `text` is short enough, without line breaks or runs of spaces: a row would hide them. */
 const fits = (letters: number, text: string) =>

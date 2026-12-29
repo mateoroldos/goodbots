@@ -203,7 +203,7 @@ it.each([
       ask: "Check it.",
       when: {
         days: Weekday.literals,
-        times: ["07:00", "09:00", "11:00", "13:00", "15:00", "17:00", "19:00"],
+        times: ["07:00", "09:00", "11:00", "13:00", "15:00", "17:00", "19:00", "21:00", "23:00"],
       },
     }),
   ],
@@ -261,8 +261,8 @@ it.each([
   [
     "the ends of a long path",
     "Edit",
-    { file_path: "/home/sofi/projects/goodbots/apps/web/src/lib/threads/threads.remote.ts" },
-    "/home/sofi/proje…reads/threads.remote.ts",
+    { file_path: `/home/sofi/${"projects/".repeat(12)}threads.remote.ts` },
+    `/home/sofi/${"projects/".repeat(4)}p…${"projects/".repeat(6)}threads.remote.ts`,
   ],
   ["a text further in", "Create", { count: 2, event: { title: "Dinner" } }, "Dinner"],
   ["one line of many", "Bash", { command: "ls\n\n  -la" }, "ls -la"],
