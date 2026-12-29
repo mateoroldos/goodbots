@@ -151,6 +151,7 @@
         "@goodbots/core": "workspace:*",
         "@goodbots/domain": "workspace:*",
         "@goodbots/net": "workspace:*",
+        "@goodbots/worker": "workspace:*",
         "defuddle": "0.19.13",
         "effect": "catalog:",
         "linkedom": "0.18.15",
@@ -365,6 +366,17 @@
       },
       "peerDependencies": {
         "svelte": ">=5",
+      },
+    },
+    "packages/worker": {
+      "name": "@goodbots/worker",
+      "version": "0.0.0",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
       },
     },
   },
@@ -645,6 +657,8 @@
     "@goodbots/web-http": ["@goodbots/web-http@workspace:adapters/web-http"],
 
     "@goodbots/website": ["@goodbots/website@workspace:apps/website"],
+
+    "@goodbots/worker": ["@goodbots/worker@workspace:packages/worker"],
 
     "@goodbots/workspace": ["@goodbots/workspace@workspace:adapters/workspace"],
 
