@@ -1,8 +1,9 @@
 import type { Message, MessageId, SummaryPart } from "@goodbots/domain/message";
-import { Author } from "@goodbots/domain/message";
+import { Author, filesOf } from "@goodbots/domain/message";
 import { Array, Match, Option, Result, String } from "effect";
 import { Prompt } from "effect/ai";
 import type { Response, Tool } from "effect/ai";
+import { ShownFiles } from "../files/shown-files.ts";
 import { Results } from "./results.ts";
 
 /** Whether a message holds a summary, which the model reads in place of the messages before what it keeps. */
@@ -16,13 +17,17 @@ const keptOf = (history: ReadonlyArray<Message>, keptFrom: MessageId) =>
     : history;
 
 /** How the model is told what a summary is. */
-export const lead = "The earlier part of this thread, summarised to save room:";
+export const lead =
+  "The earlier part of this thread, summarised to save room. You no longer see the pictures it names:";
 
 /** How much of the model's window a thread may fill before its older messages are summarised. */
 const fullAt = 0.8;
 
 /** At most this many tokens of the newest messages stay word for word, or a quarter of the window if less. */
 const keptTokens = 20_000;
+
+/** A prompt with more pictures than this nears the size a provider takes in one request, well before its window is full. */
+const maxPictures = 40;
 
 /** At most this many characters of a tool's result go to the summary. */
 const resultChars = 2000;
@@ -60,7 +65,23 @@ export const unsummarised = (history: ReadonlyArray<Message>) => {
 
 /** About how many characters a message takes in a prompt. Its parts were read from JSON, so they turn back into it. */
 const sizeOf = (message: Message) =>
-  Array.reduce(message.parts, 0, (size, part) => size + JSON.stringify(part).length);
+  Array.reduce(
+    message.parts,
+    0,
+    (size, part) =>
+      size +
+      JSON.stringify(part).length +
+      // What is in a file isn't in the message.
+      (part.type === "file" ? ShownFiles.tokensOf(part.content) * 4 : 0),
+  );
+
+/** How many pictures the messages show a model. */
+const picturesIn = (messages: ReadonlyArray<Message>) =>
+  Array.reduce(
+    Array.flatMap(messages, filesOf),
+    0,
+    (count, { content }) => count + ShownFiles.picturesOf(content),
+  );
 
 /** The characters of a message's tool results, which its step stores after the provider counted the step. */
 const resultsSizeOf = (message: Message) =>
@@ -152,6 +173,9 @@ const transcriptOf = (messages: ReadonlyArray<Message>) =>
           Match.when({ type: "text" }, ({ text }) =>
             Result.succeed(`[${Author.guards.Agent(message.author) ? "Agent" : "Person"}] ${text}`),
           ),
+          Match.when({ type: "file" }, ({ name }) =>
+            Result.succeed(`[Person sent the picture] ${name}`),
+          ),
           Match.when({ type: "tool-call" }, ({ name, params }) =>
             Result.succeed(`[Tool call: ${name}] ${JSON.stringify(params)}`),
           ),
@@ -177,7 +201,7 @@ const transcriptOf = (messages: ReadonlyArray<Message>) =>
 
 /**
  * Whether to summarise before the next step, and if so the cut and what to ask the model: once the next prompt
- * would fill `fullAt` of `window`, or at once when `over`, as the model refused the prompt as too long. None when
+ * would fill `fullAt` of `window` or hold over `maxPictures`, or at once when `over`, as the model refused the prompt as too long. None when
  * there's no need, or nothing to summarise.
  */
 export const plan = ({
@@ -194,7 +218,7 @@ export const plan = ({
   const { previous, rest } = unsummarised(history);
   const { chars, tokens, perToken } = measure(instructions, previous, rest);
 
-  if (!over && tokens < window * fullAt) {
+  if (!over && tokens < window * fullAt && picturesIn(rest) <= maxPictures) {
     return Option.none();
   }
 

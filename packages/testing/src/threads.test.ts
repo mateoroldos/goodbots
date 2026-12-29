@@ -294,7 +294,8 @@ const said = (prompt: Prompt.Prompt | undefined) =>
     message.role === "system" ? "" : textIn(message.content).replaceAll(sent, ""),
   ]);
 
-const lead = "The earlier part of this thread, summarised to save room:\n\n";
+const lead =
+  "The earlier part of this thread, summarised to save room. You no longer see the pictures it names:\n\n";
 
 it.effect(
   "sends the latest summary in place of the messages before what it keeps, and keeps them stored",

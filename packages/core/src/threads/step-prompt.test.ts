@@ -51,6 +51,6 @@ it("says when you sent each message, by your clocks, also once a summary stands 
   });
 
   assert.deepStrictEqual(read(Array.append([asked, answered], summary)), [
-    `The earlier part of this thread, summarised to save room:\n\nThey want a reminder.\n\n${sent}`,
+    `The earlier part of this thread, summarised to save room. You no longer see the pictures it names:\n\nThey want a reminder.\n\n${sent}`,
   ]);
 });
