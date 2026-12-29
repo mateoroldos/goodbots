@@ -56,8 +56,8 @@ export default defineConfig({
           port: 4321,
           // On Linux, Bun would otherwise share a port another goodbots already serves.
           reusePort: false,
-          // Room for the longest instructions an agent can have, each character percent-encoded.
-          maxRequestBodySize: 2 * 1024 * 1024,
+          // Room for a file of 20 MB, which a remote function sends in base64 twice over. Without a device, `Gate` takes 2 MB.
+          maxRequestBodySize: 37 * 1024 * 1024,
         },
       }),
       experimental: { remoteFunctions: true },

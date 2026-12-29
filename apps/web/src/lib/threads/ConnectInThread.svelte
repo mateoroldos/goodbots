@@ -6,12 +6,13 @@
   import ModelAnswer from "#lib/models/ModelAnswer.svelte";
   import { installModel } from "#lib/models/models.remote.ts";
   import { unsentReply } from "#lib/threads/drafts.svelte.ts";
+  import type { Yours } from "#lib/threads/lines.ts";
   import { tryAgain } from "#lib/threads/threads.remote.ts";
 
   interface Props {
     threadId: string;
     /** Your message that got no answer. */
-    unanswered: string;
+    unanswered: Yours | undefined;
     /** Whether you are writing in the thread's box, where Send is the main button then. */
     isWriting: boolean;
   }
@@ -19,7 +20,7 @@
   let { threadId, unanswered, isWriting }: Props = $props();
 
   // This thread's box, also for a check that ends once you are in another thread.
-  const reply = untrack(() => unsentReply(threadId).form);
+  const { form: reply, unsent } = untrack(() => unsentReply(threadId));
 
   let isInBox = $state(false);
   let answer = $state<ComponentProps<typeof ModelAnswer>>();
@@ -33,8 +34,9 @@
 
     const isAnswering = await tryAgain(threadId);
 
-    if (!isAnswering && !isWriting) {
-      reply.fields.text.set(unanswered);
+    if (!isAnswering && !isWriting && unanswered !== undefined) {
+      reply.fields.text.set(unanswered.text);
+      unsent.files.all = unanswered.pictures.map(({ id, name }) => ({ key: id, id, name }));
       isInBox = true;
     }
 

@@ -10,7 +10,6 @@ import { ScheduleClock } from "@goodbots/core/schedule-clock";
 import { Schedules } from "@goodbots/core/schedules";
 import { Threads } from "@goodbots/core/threads";
 import { BotState } from "@goodbots/domain/channel";
-import { FileId } from "@goodbots/domain/file";
 import { FirstMessage, MessageId } from "@goodbots/domain/message";
 import { unfinishedStatuses } from "@goodbots/domain/turn";
 import { ThreadId } from "@goodbots/domain/thread";
@@ -23,7 +22,7 @@ import { readable } from "#lib/text/agent-text.ts";
 import { callDetailOf } from "#lib/threads/call-detail.ts";
 import { linesOf } from "#lib/threads/lines.ts";
 import { endingWithoutModel, needsModel } from "#lib/threads/needs-model.ts";
-import { Written } from "#lib/threads/written.ts";
+import { isSomething, sent } from "#lib/threads/written.ts";
 
 /** Your threads, newest first, each with its agent's id, its project's, if it has one, and when it started. */
 export const listThreads = query(() =>
@@ -203,14 +202,7 @@ export const followInstall = query.live(() =>
  * answer does.
  */
 export const startThread = form(
-  Schema.toStandardSchemaV1(
-    Schema.Struct({
-      ...FirstMessage.fields,
-      text: Written,
-      // A form's input holds no readonly array.
-      files: Schema.optionalKey(Schema.mutable(Schema.Array(FileId))),
-    }),
-  ),
+  Schema.toStandardSchemaV1(Schema.Struct({ ...FirstMessage.fields, ...sent }).check(isSomething)),
   (input, issue) =>
     CoreRuntime.run(
       Threads.Service.use((threads) => threads.startWith(input)),
@@ -236,11 +228,13 @@ export const startThread = form(
 /** Sends your message, and shows it with the turn it starts. A schedule's run joins your threads with it. */
 export const sendMessage = form(
   Schema.toStandardSchemaV1(
-    Schema.Struct({ threadId: ThreadId, messageId: MessageId, text: Written }),
+    Schema.Struct({ threadId: ThreadId, messageId: MessageId, ...sent }).check(isSomething),
   ),
-  ({ threadId, messageId, text }, issue) =>
+  ({ threadId, messageId, text, files }, issue) =>
     CoreRuntime.run(
-      Threads.Service.use((threads) => Effect.asVoid(threads.post(threadId, messageId, text))),
+      Threads.Service.use((threads) =>
+        Effect.asVoid(threads.post(threadId, messageId, text, files)),
+      ),
       (failure) =>
         Match.valueTags(failure, {
           ThreadNotFound: () => error(404, "This thread doesn't exist."),

@@ -20,7 +20,7 @@ goodbots is one container, and all it keeps is in one volume, `data`. Run these 
 
 Put `docker compose exec goodbots` before any command this guide gives, and read `data/` as `/data/`; goodbots' own pages show theirs with it. Only `bun run tool` needs the code; the Tools page says what is wrong with a tool.
 
-**Back up before you update.** An update can mean starting your database over. This prints the version you run, to note down, and makes a copy only you can read, as it holds your keys. Copy `.env` too, if you have one. goodbots makes [a copy of its database](#your-data) by itself, but not of your keys or your agents:
+**Back up before you update.** An update can mean starting your database over. This prints the version you run, to note down, and makes a copy only you can read, as it holds your keys. Copy `.env` too, if you have one. goodbots makes [a copy of its database](#your-data) by itself, but not of your keys, your agents or your files:
 
 ```sh
 docker image inspect ghcr.io/mateoroldos/goodbots:edge --format 'sha-{{index .Config.Labels "org.opencontainers.image.revision"}}'
@@ -73,6 +73,10 @@ Choose a provider on the Model page, or set `model:` in `data/workspace/goodbots
 The Model page adds, replaces and removes keys. It keeps a key once the provider answered.
 
 A new thread is named by its agent's model, from your first message: one more small request per thread, to the same provider. Set `titleModel:` in `goodbots.yaml` to a cheaper model, or to `off` to keep the first message as the title.
+
+## Photos
+
+Add photos to a message with the + in its box, up to ten, each of 20 MB at most: JPEG, PNG, WebP or GIF. The agent gets each made smaller, without the place and the camera a photo names, and its model's provider gets what the agent gets. What a photo says counts as text from outside goodbots, so your rules that ask after outside text ask in that thread.
 
 ## Schedules
 
@@ -128,10 +132,13 @@ goodbots keeps everything in `data/`, which git ignores:
 | `data/workspace/`      | Your agents, your tools and `goodbots.yaml`, as a git repository: each edit a version |
 | `data/goodbots.sqlite` | Threads, projects, approvals and activity                                             |
 | `data/backups/`        | A copy of the database from before each update that changed it, the last three        |
+| `data/files/`          | The files you gave agents                                                             |
 | `data/secrets/`        | The keys you saved as files, and your sign-ins to the services agents use             |
 | `data/chatgpt.json`    | Your ChatGPT sign-in, if you ran `bun run login:chatgpt`                              |
 
 A copy keeps what you deleted since, such as a memory, until three newer ones replace it. Delete it sooner by hand.
+
+A copy leaves out your files. Put one back, and a file you sent since stays in `data/files/`, in no thread.
 
 To put a copy back, stop goodbots, go back to the version you ran then, and run this in the folder that holds `data/`:
 

@@ -44,6 +44,27 @@ export const isForeign = ({ method, headers }: Request, origin: string) => {
   );
 };
 
+/** The most bytes a request without a device may send: room for what an agent says over `/mcp`. */
+export const maxBytes = 2 * 1024 * 1024;
+
+/** The body of a request without a device, or `undefined` once it is longer than `maxBytes`: a length it names can lie. */
+export const shortBody = async (body: ReadableStream<Uint8Array<ArrayBuffer>>) => {
+  const chunks: Array<Uint8Array<ArrayBuffer>> = [];
+  let size = 0;
+
+  for await (const chunk of body) {
+    size += chunk.length;
+
+    if (size > maxBytes) {
+      return undefined;
+    }
+
+    chunks.push(chunk);
+  }
+
+  return new Blob(chunks);
+};
+
 /** Sends a browser that asks for a page to sign in, with that page after the `#`, which stays out of logs, and tells the code of a page that it has to. */
 export const refused = ({ headers, url }: Request) =>
   headers.get("accept")?.includes("text/html")
