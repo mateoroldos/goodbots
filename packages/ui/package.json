@@ -28,7 +28,7 @@
     "@shadcn-svelte/primitives": "0.0.1",
     "bits-ui": "2.24.1",
     "clsx": "2.1.1",
-    "phosphor-svelte": "3.1.1",
+    "phosphor-svelte": "catalog:",
     "shadcn-svelte": "1.8.2",
     "tailwind-merge": "3.7.3",
     "tailwind-variants": "3.3.1",
@@ -37,8 +37,8 @@
   },
   "devDependencies": {
     "svelte": "catalog:",
-    "svelte-check": "4.7.9",
-    "typescript": "6.0.3"
+    "svelte-check": "catalog:",
+    "typescript": "catalog:"
   },
   "peerDependencies": {
     "svelte": ">=5"

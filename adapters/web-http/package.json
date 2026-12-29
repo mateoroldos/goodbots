@@ -14,7 +14,7 @@
     "test": "bun --bun vitest run"
   },
   "dependencies": {
-    "@effect/platform-bun": "4.2.2",
+    "@effect/platform-bun": "catalog:",
     "@goodbots/core": "workspace:*",
     "@goodbots/domain": "workspace:*",
     "@goodbots/net": "workspace:*",
@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
-    "@types/bun": "1.4.5",
+    "@types/bun": "catalog:",
     "vitest": "catalog:"
   }
 }
