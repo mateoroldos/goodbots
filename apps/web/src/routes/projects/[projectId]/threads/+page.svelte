@@ -8,6 +8,7 @@
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import { getProject } from "#lib/projects/projects.remote.ts";
+  import { countWords } from "#lib/text/count-words.ts";
   import ThreadRow from "#lib/threads/ThreadRow.svelte";
   import { listThreads } from "#lib/threads/threads.remote.ts";
 
@@ -31,11 +32,11 @@
 <PageColumn isWide>
   <Headline>
     {#if needing > 0}
-      {needing === 1 ? "One thread needs you" : `${needing} threads need you`}
+      {countWords(needing)} {needing === 1 ? "thread needs" : "threads need"} you
     {:else if threads.length === 0}
       No threads yet
     {:else}
-      {threads.length === 1 ? "One thread" : `${threads.length} threads`}
+      {countWords(threads.length)} {threads.length === 1 ? "thread" : "threads"}
     {/if}
   </Headline>
 
