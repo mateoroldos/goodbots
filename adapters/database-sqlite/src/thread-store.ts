@@ -6,8 +6,7 @@ import { FileNotFound } from "@goodbots/domain/file";
 import { filesOf, Message, MessageIdTaken, textOf } from "@goodbots/domain/message";
 import type { MessageId, ToolResultPart } from "@goodbots/domain/message";
 import type { ProjectId } from "@goodbots/domain/project";
-import type { ThreadId } from "@goodbots/domain/thread";
-import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
+import { Thread, ThreadId, ThreadNotFound } from "@goodbots/domain/thread";
 import {
   Event,
   Trigger,
@@ -510,12 +509,30 @@ export const layer = Layer.effect(
       return ended.length;
     }, Effect.orDie);
 
+    const later = alias(turn, "later");
+
+    /** Whether a turn is its thread's last. */
+    const isLast = notExists(
+      database
+        .select({ id: later.id })
+        .from(later)
+        .where(and(eq(later.threadId, turn.threadId), gt(later.id, turn.id))),
+    );
+
+    const failed = Effect.gen(function* () {
+      const rows = yield* database
+        .select({ threadId: turn.threadId })
+        .from(turn)
+        .where(and(eq(turn.status, "failed"), isLast))
+        .orderBy(asc(turn.id));
+
+      return Array.map(rows, ({ threadId }) => ThreadId.make(threadId));
+    }).pipe(Effect.orDie, Effect.withSpan("ThreadStore.failed"));
+
     const lastTurns = Effect.fn("ThreadStore.lastTurns")(function* (
       projectId: ProjectId,
       since: DateTime.Utc,
     ) {
-      const later = alias(turn, "later");
-
       const rows = yield* database
         .select({ thread, turn })
         .from(turn)
@@ -524,12 +541,7 @@ export const layer = Layer.effect(
           and(
             eq(thread.projectId, projectId),
             gt(turn.updatedAt, DateTime.formatIso(since)),
-            notExists(
-              database
-                .select({ id: later.id })
-                .from(later)
-                .where(and(eq(later.threadId, turn.threadId), gt(later.id, turn.id))),
-            ),
+            isLast,
           ),
         )
         .orderBy(asc(turn.id));
@@ -557,6 +569,7 @@ export const layer = Layer.effect(
       advance,
       unfinished,
       endedSince,
+      failed,
       lastTurns,
       turns,
     });

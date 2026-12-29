@@ -3,7 +3,7 @@
   import type { Snippet } from "svelte";
   import { onMount } from "svelte";
   import { page } from "$app/state";
-  import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
+  import { afterActivity, afterTurns } from "#lib/activity/after-activity.svelte.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { watchConnection } from "#lib/page/offline.svelte.ts";
@@ -20,7 +20,13 @@
   const followed = $derived(await followInstall());
 
   afterActivity(
-    () => [listAgents(), listProjects(), listThreads(), waitingOnYou()],
+    () => [listAgents(), listProjects(), waitingOnYou()],
+    () => followed,
+  );
+
+  // A thread's agent that fails has no activity.
+  afterTurns(
+    () => [listThreads()],
     () => followed,
   );
 

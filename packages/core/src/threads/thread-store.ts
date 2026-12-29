@@ -40,6 +40,8 @@ export interface Interface {
   ) => Effect.Effect<Option.Option<Thread>, ThreadNotFound>;
   /** Newest first, without the runs of schedules you haven't written in. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
+  /** The threads whose last turn failed, runs of schedules too: the oldest turn first. */
+  readonly failed: Effect.Effect<ReadonlyArray<ThreadId>>;
   readonly append: (message: Message) => Effect.Effect<void, ThreadNotFound>;
   /** Adds `results` to a stored step's message, after its parts: the results of calls that ran after the step. */
   readonly answer: (

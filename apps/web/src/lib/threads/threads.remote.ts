@@ -25,12 +25,19 @@ import { linesOf } from "#lib/threads/lines.ts";
 import { endingWithoutModel, needsModel } from "#lib/threads/needs-model.ts";
 import { isSomething, sent } from "#lib/threads/written.ts";
 
-/** Your threads, newest first, each with its agent's id, its project's, if it has one, and when it started. */
+/**
+ * Your threads, newest first, each with its agent's id, its project's, if it has one, when it started, and whether its
+ * agent couldn't finish the last time.
+ */
 export const listThreads = query(() =>
   CoreRuntime.run(
-    Threads.Service.use((threads) => threads.list).pipe(
-      Effect.map(
-        Array.map(({ id, title, named, agentId, projectId, createdAt }) => ({
+    Effect.gen(function* () {
+      const threads = yield* Threads.Service;
+      const failed = new Set(yield* threads.failed);
+
+      return Array.map(
+        yield* threads.list,
+        ({ id, title, named, agentId, projectId, createdAt }) => ({
           id,
           title,
           // Its first message, cut: not a name anyone gave it yet.
@@ -38,9 +45,10 @@ export const listThreads = query(() =>
           agentId,
           projectId,
           startedAt: DateTime.formatIso(createdAt),
-        })),
-      ),
-    ),
+          hasFailed: failed.has(id),
+        }),
+      );
+    }),
   ),
 );
 

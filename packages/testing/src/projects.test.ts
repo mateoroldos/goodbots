@@ -468,6 +468,31 @@ it.effect(
     }).pipe(Effect.provide(projectsLayer)),
 );
 
+it.effect("tells which threads failed at their last turn, anywhere, until they go on", () =>
+  Effect.gen(function* () {
+    const { id } = yield* (yield* Projects.Service).create({ title: "Trip to Rio" });
+    const threads = yield* ThreadStore.Service;
+
+    yield* working(id, 1);
+    yield* (yield* working(id, 2)).finish;
+    yield* (yield* working(id, 3)).stop;
+    yield* (yield* working(id, 4)).fail;
+
+    const failing = yield* working(id, 5);
+
+    yield* failing.fail;
+
+    const failed = yield* threads.failed;
+
+    yield* failing.tryAgain;
+
+    assert.deepStrictEqual(
+      [failed, yield* threads.failed].map((ids) => ids.map((id) => Number(id.slice(-2)))),
+      [[4, 5], [4]],
+    );
+  }).pipe(Effect.provide(projectsLayer)),
+);
+
 it.effect("tells that a schedule's run failed until its next run starts", () =>
   Effect.gen(function* () {
     const { id } = yield* (yield* Projects.Service).create({ title: "Trip to Rio" });
