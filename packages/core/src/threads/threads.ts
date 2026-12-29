@@ -39,6 +39,7 @@ import {
   Layer,
   Match,
   Option,
+  Predicate,
   RcMap,
   Ref,
   Scope,
@@ -139,7 +140,7 @@ export interface Interface {
    * Stores your message and queues the turn it starts, then returns your message: `follow` shows the turn run.
    * You name the message, so posting it again stores and runs it once.
    * The turn asks the agent and stores its reply; your message stays if it fails. It ends interrupted only when
-   * you stop it or goodbots stops. A turn that runs already takes your message at its next step, and the queued turn
+   * you stop it, and fails as cut off when goodbots stops. A turn that runs already takes your message at its next step, and the queued turn
    * is gone. While a turn waits on you, your message joins it instead, and starts no turn.
    * Its `files` were added before, and belong to no other thread; without any, `text` isn't empty.
    */
@@ -976,7 +977,10 @@ export const layer = Layer.effect(
       return yield* step(snapshot, stepsIn(stored, turnId).length + 1);
     });
 
-    /** Every turn ends: done, failed with a short reason, or interrupted. */
+    /**
+     * Every turn ends: done, failed with a short reason, or interrupted when you stopped it. When goodbots itself stops,
+     * a running turn is cut off, and a queued one runs at the next start.
+     */
     const end = (turnId: TurnId) => (exit: Exit.Exit<"done" | "waiting", TurnError>) =>
       advance(
         turnId,
@@ -984,7 +988,11 @@ export const layer = Layer.effect(
           onSuccess: (ended) =>
             ended === "waiting" ? Event.cases.Wait.make({}) : Event.cases.Finish.make({}),
           onFailure: (cause) =>
-            Cause.hasInterruptsOnly(cause) ? Event.cases.Interrupt.make({}) : Failures.of(cause),
+            !Cause.hasInterruptsOnly(cause)
+              ? Failures.of(cause)
+              : Predicate.isTagged(scope.state, "Closed")
+                ? Event.cases.Fail.make({ reason: "cutOff" })
+                : Event.cases.Cancel.make({}),
         }),
       ).pipe(
         // You may have decided its calls before it waited, so a waiting turn checks at once, after this fiber ends.
@@ -993,8 +1001,13 @@ export const layer = Layer.effect(
             ? Effect.forkIn(tryResume(ended).pipe(Effect.catchCause(Effect.logError)), scope)
             : Effect.void,
         ),
-        // Another turn took its message.
-        Effect.catchTag("TurnNotFound", () => Effect.void),
+        Effect.catchTags({
+          // Another turn took its message.
+          TurnNotFound: () => Effect.void,
+          // goodbots stopped before it started.
+          TurnConflict: (conflict) =>
+            conflict.status === "queued" ? Effect.void : Effect.die(conflict),
+        }),
         Effect.orDie,
       );
 
@@ -1532,7 +1545,7 @@ export const layer = Layer.effect(
       }
     });
 
-    // A turn left running by the last process ends interrupted, never replayed: the model call or a tool may have
+    // A turn left running by the last process ends cut off, never replayed: the model call or a tool may have
     // half happened. Queued turns run, oldest first, each behind its thread's lock. A waiting turn goes on if you
     // decided its calls but goodbots stopped before it went on.
     const unfinished = yield* store.unfinished;
@@ -1543,7 +1556,7 @@ export const layer = Layer.effect(
         // A row it can't read is logged, not fatal: the turn ends all the same, and the server starts.
         keepLost(turn).pipe(
           Effect.catchCause(Effect.logError),
-          Effect.andThen(advance(turn.id, Event.cases.Interrupt.make({}))),
+          Effect.andThen(advance(turn.id, Event.cases.Fail.make({ reason: "cutOff" }))),
           Effect.orDie,
         ),
     );

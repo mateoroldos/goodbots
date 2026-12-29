@@ -546,7 +546,7 @@ it.effect(
 
       const [stopped] = yield* store.turns(left.id);
 
-      assert.strictEqual(stopped?.status, "interrupted");
+      assert.strictEqual(stopped?.failure, "cutOff");
       assert.deepStrictEqual(results, [
         "",
         "The turn stopped before this call had a result: it may not have run, or it may have. Check before you repeat it.",
@@ -574,8 +574,8 @@ it.effect("starts, and ends the turn it was in, when it can't read what that tur
     );
 
     assert.deepStrictEqual(
-      Array.map(yield* store.turns(left.id), ({ status }) => status),
-      ["interrupted"],
+      Array.map(yield* store.turns(left.id), ({ failure }) => failure),
+      ["cutOff"],
     );
   }).pipe(Effect.provide(servicesWith([], () => []))),
 );
