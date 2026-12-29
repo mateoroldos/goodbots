@@ -64,9 +64,9 @@ const gif = Uint8Array.fromBase64("R0lGODlhAQABAIAAAP///wAAACH5BAAAAAAALAAAAAABA
 
 const add = (name: string) => Files.Service.use((files) => files.add(name, gif));
 
-/** Waits until the file is gone: deleting takes real time, which the test's clock doesn't hold. */
+/** Waits until the file's bytes are gone, the last of it to go: that takes real time, which the test's clock doesn't hold. */
 const untilGone = (fileId: FileId) =>
-  Files.Service.use((files) => Effect.flip(files.get(fileId))).pipe(
+  Files.Service.use((files) => Effect.flip(files.original(fileId))).pipe(
     Effect.retry({ schedule: Schedule.spaced("5 millis"), times: 400 }),
     TestClock.withLive,
   );
@@ -164,7 +164,7 @@ it.effect(
 
       assert.deepStrictEqual(yield* files.original(sent.id), gif);
       assert.deepStrictEqual(yield* untilGone(unsent.id), gone);
-      assert.deepStrictEqual(yield* Effect.flip(files.original(unsent.id)), gone);
+      assert.deepStrictEqual(yield* Effect.flip(files.get(unsent.id)), gone);
       assert.deepStrictEqual(
         Array.map(yield* files.sent, ({ name }) => name),
         ["later.gif", "sent.gif"],
