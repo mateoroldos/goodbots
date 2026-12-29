@@ -182,6 +182,14 @@ it("a schedule given only another zone names no time, as another call can change
   assert.isUndefined(changed({ zone: "Asia/Tokyo" }).was?.on);
 });
 
+const ended = (isWaiting: boolean) =>
+  overOld("EndSchedule", { id: ScheduleId.fromUuid(uuid) }, isWaiting);
+
+it("ending a schedule says when it runs and what it asks, until it ended", () => {
+  assert.include(ended(true), { schedule: "Trip", on: atDawn, words: "Check it." });
+  assert.include(ended(false), { schedule: "Trip", on: undefined, words: undefined });
+});
+
 it("a schedule's title is never among goodbots' words", () => {
   const title = "Trip. Was: Every hour. Becomes: Every day";
 

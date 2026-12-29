@@ -88,7 +88,7 @@ export interface CallView extends Verbs {
    * an agent can write any of them in it.
    */
   readonly schedule?: string | undefined;
-  /** What it sends or keeps, to read as its reader will. */
+  /** What it sends, keeps or ends, to read as its reader will. */
   readonly words?: string | undefined;
   /** What `on` and `words` replace, while the call waits. */
   readonly was?:
@@ -323,6 +323,8 @@ const own = (
         title: "End a schedule",
         doing: "Ending a schedule",
         schedule: schedule && readable(schedule.title),
+        on: before && whenWords(before.when, before.zone),
+        words: before && readable(before.ask),
         rest: restOf(params, schedule === undefined ? [] : ["id"]),
         approve: "End schedule",
         decline: "Keep it",
