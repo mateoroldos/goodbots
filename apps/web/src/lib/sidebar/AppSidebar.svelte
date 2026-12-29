@@ -7,6 +7,7 @@
   import DevicesIcon from "phosphor-svelte/lib/DevicesIcon";
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
   import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
+  import FilesIcon from "phosphor-svelte/lib/FilesIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import HouseIcon from "phosphor-svelte/lib/HouseIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
@@ -172,6 +173,9 @@
         </SidebarLink>
         <SidebarLink href={resolve("/memory")} isActive={page.url.pathname.startsWith("/memory")}>
           <BookmarkSimpleIcon aria-hidden="true" />Memory
+        </SidebarLink>
+        <SidebarLink href={resolve("/files")} isActive={page.url.pathname === "/files"}>
+          <FilesIcon aria-hidden="true" />Files
         </SidebarLink>
         <SidebarLink href={resolve("/model")} isActive={page.url.pathname === "/model"}>
           <BrainIcon aria-hidden="true" />Model

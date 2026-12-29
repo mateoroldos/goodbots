@@ -4,7 +4,7 @@ import { fileDeleted } from "@goodbots/domain/activity";
 import { FileContent, FileId, FileNotFound, StoredFile } from "@goodbots/domain/file";
 import { ProjectId } from "@goodbots/domain/project";
 import type { Scope } from "effect";
-import { and, asc, eq, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { DateTime, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
@@ -145,6 +145,15 @@ export const layer = (
         add,
         get,
         delete: deleteOne,
+        sent: Effect.gen(function* () {
+          const rows = yield* database
+            .select()
+            .from(file)
+            .where(isNotNull(file.threadId))
+            .orderBy(desc(file.id));
+
+          return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
+        }).pipe(Effect.orDie, Effect.withSpan("FileStore.sent")),
         sentIn: Effect.fn("FileStore.sentIn")(function* (threadId) {
           const rows = yield* database
             .select()
