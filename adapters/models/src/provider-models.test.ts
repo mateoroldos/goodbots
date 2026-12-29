@@ -20,18 +20,20 @@ import { TestClock } from "effect/testing";
 /** Answers each ask for a model's window as `answer` says, and counts the asks. */
 const providers = (answer: (url: string, count: number) => Response) => {
   const asked: Array<string> = [];
+  const sent: Array<ConstructorParameters<typeof Response>[0]> = [];
 
   // FetchHttpClient calls it as fetch(url, init), with a URL.
   const fetch: typeof globalThis.fetch = Object.assign(
-    (url: Parameters<typeof globalThis.fetch>[0]) => {
+    (url: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
       asked.push(url.toString());
+      sent.push(init?.body);
 
       return Promise.resolve(answer(url.toString(), asked.length));
     },
     { preconnect: globalThis.fetch.preconnect },
   );
 
-  return { asked, fetch };
+  return { asked, sent, fetch };
 };
 
 /** The adapter on `fetch`, with placeholder keys and no file system. */
@@ -579,3 +581,20 @@ it.effect("keeps why a call the model wrote wrong can't be read", () =>
     assert.include(failure.message, "Received tool call delta without a tool call name");
   }),
 );
+
+it.effect("has OpenAI write out a recording, and tells it nothing of the name it came with", () => {
+  const { asked, sent, fetch } = providers(() => Response.json({ text: "Two words" }));
+
+  return Effect.gen(function* () {
+    const models = yield* Models.Service;
+    const recording = { bytes: Uint8Array.of(1, 2), format: "ogg" } as const;
+    const text = yield* models.transcribe("openai/gpt-transcribe", recording);
+    const other = yield* Effect.flip(models.transcribe("anthropic/claude-x", recording));
+    const form = yield* Effect.promise(() => new Response(sent[0]).text());
+
+    assert.strictEqual(text, "Two words");
+    assert.deepStrictEqual(asked, ["https://api.openai.com/v1/audio/transcriptions"]);
+    assert.include(form, 'name="file"; filename="recording.ogg"');
+    assert.strictEqual(other.why, "goodbots can't ask this provider");
+  }).pipe(Effect.provide(modelsWith(fetch)));
+});

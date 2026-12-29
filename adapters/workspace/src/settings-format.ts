@@ -8,6 +8,7 @@ const Name = Schema.Literals([
   "version",
   "model",
   "titleModel",
+  "transcribe",
   "timezone",
   "rules",
   "connections",

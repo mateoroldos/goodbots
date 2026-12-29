@@ -15,6 +15,7 @@ it("words written before the page's scripts load can be sent, as another message
     props: {
       form: startThread,
       draft,
+      agentId: undefined,
       label: "First message",
       placeholder: "Ask something",
       children: createRawSnippet(() => ({ render: () => "<span></span>" })),

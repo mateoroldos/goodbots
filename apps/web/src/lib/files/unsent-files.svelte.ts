@@ -14,7 +14,7 @@ interface UnsentFile {
 }
 
 /** Has goodbots read and keep one file. */
-type Keep = (file: File) => Promise<Awaited<ReturnType<typeof addFile>>>;
+type Keep = (given: Parameters<typeof addFile>[0]) => Promise<Awaited<ReturnType<typeof addFile>>>;
 
 /** One line for all that have no room, however many you picked. */
 const tooMany = (files: ReadonlyArray<File>) => {
@@ -43,7 +43,8 @@ export class UnsentFiles {
     this.#keep = keep;
   }
 
-  async add(files: ReadonlyArray<File>) {
+  /** Adds `files` to a message for `agentId`. */
+  async add(files: ReadonlyArray<File>, agentId?: string) {
     const room = maxFiles - this.all.length;
     const added = files.slice(0, room).map((file) => ({ key: crypto.randomUUID(), file }));
 
@@ -56,7 +57,7 @@ export class UnsentFiles {
 
     // One at a time: ten large ones at once would fill the server's memory.
     for (const { key, file } of added) {
-      await this.#send(key, file);
+      await this.#send(key, file, agentId);
     }
   }
 
@@ -64,7 +65,7 @@ export class UnsentFiles {
     this.all = this.all.filter((file) => file.key !== key);
   }
 
-  async #send(key: string, file: File) {
+  async #send(key: string, file: File, agentId: string | undefined) {
     // Taken off while it waited.
     if (!this.all.some((one) => one.key === key)) {
       return;
@@ -77,7 +78,7 @@ export class UnsentFiles {
     }
 
     const failure = await attempt(async () => {
-      Match.valueTags(await this.#keep(file), {
+      Match.valueTags(await this.#keep({ file, agentId }), {
         Added: ({ id, isPicture, note }) => {
           this.all = this.all.map((one) =>
             one.key === key ? { ...one, id, isPicture, note } : one,

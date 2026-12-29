@@ -348,11 +348,9 @@ const yoursOf = (message: Message): ReadonlyArray<Row> => [
         id: fileId,
         name: readable(name),
         note: noteOf(content),
-        picture: FileContent.match(content, {
-          Picture: ({ width, height }) => ({ width, height }),
-          Text: () => undefined,
-          Pdf: () => undefined,
-        }),
+        picture: FileContent.guards.Picture(content)
+          ? { width: content.width, height: content.height }
+          : undefined,
       })),
     },
     shows: [message],

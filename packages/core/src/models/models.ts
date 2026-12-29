@@ -1,7 +1,14 @@
 import type { ModelNotFound } from "@goodbots/domain/agent";
 import type { Array, Effect, Layer, Option, Redacted } from "effect";
-import { Context } from "effect";
+import { Context, Data } from "effect";
 import type { LanguageModel } from "effect/ai";
+import type { FileReader } from "../files/file-reader.ts";
+
+/** A model didn't write out a recording. */
+export class NotTranscribed extends Data.TaggedError("NotTranscribed")<{
+  /** For the log. */
+  readonly why: string;
+}> {}
 
 /** The models agents think with. Core knows a model only by its name; the adapter knows the providers. */
 export interface Interface {
@@ -24,6 +31,12 @@ export interface Interface {
 
   /** Whether `model` can be shown pictures, as far as its provider says: one that doesn't say counts as able to. */
   readonly sees: (model: string) => Effect.Effect<boolean>;
+
+  /** What is said in `recording`, as `model` writes it out. */
+  readonly transcribe: (
+    model: string,
+    recording: FileReader.Recording,
+  ) => Effect.Effect<string, NotTranscribed>;
 
   /** The host that answers as `openai`, and gets its key, when it isn't OpenAI's own. */
   readonly ownServer: Effect.Effect<Option.Option<string>>;

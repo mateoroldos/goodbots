@@ -21,6 +21,8 @@
       "for"
     >;
     draft: Unsent;
+    /** Whom it is for. */
+    agentId: string | undefined;
     label: string;
     placeholder: string;
     /** Whether you can type as the page opens. */
@@ -38,6 +40,7 @@
   let {
     form,
     draft,
+    agentId,
     label,
     placeholder,
     autofocus = false,
@@ -85,7 +88,7 @@
     if (holdsFiles(event)) {
       event.preventDefault();
       isDropping = false;
-      void files.add([...(event.dataTransfer?.files ?? [])]);
+      void files.add([...(event.dataTransfer?.files ?? [])], agentId);
     }
   }}
 />
@@ -136,7 +139,7 @@
       <AddedFiles {files} ontakenoff={() => form.element?.querySelector("textarea")?.focus()} />
     {/if}
     <div class={[!under && "flex items-end"]}>
-      {#if !under}<div class="py-2 pl-2"><AddFiles {files} /></div>{/if}
+      {#if !under}<div class="py-2 pl-2"><AddFiles {files} {agentId} /></div>{/if}
       <Textarea
         {...form.fields.text.as("text")}
         aria-label={label}
@@ -154,7 +157,7 @@
 
           if (pasted.length > 0) {
             event.preventDefault();
-            void files.add(pasted);
+            void files.add(pasted, agentId);
           }
         }}
         onkeydown={(event) =>
@@ -165,7 +168,7 @@
       />
 
       <div class="flex items-center gap-1 p-2">
-        {#if under}<AddFiles {files} />{/if}
+        {#if under}<AddFiles {files} {agentId} />{/if}
         {@render under?.()}
 
         <div class="ml-auto flex items-center gap-2">

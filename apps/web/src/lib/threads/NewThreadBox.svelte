@@ -87,6 +87,7 @@
     <MessageBox
       form={startThread}
       {draft}
+      agentId={agent?.id}
       label="First message"
       placeholder={startsWith === undefined
         ? "Ask something, or hand it over"

@@ -157,6 +157,31 @@ it.layer(BunServices.layer)("goodbots.yaml", (it) => {
   );
 
   it.effect.each([
+    { case: "off", text: "transcribe: off\n", transcribe: "off", warned: false },
+    {
+      case: "one model as a list of it",
+      text: "transcribe: openai/whisper-1\n",
+      transcribe: ["openai/whisper-1"],
+      warned: false,
+    },
+    {
+      case: "a name that is no model as unset",
+      text: "transcribe: whisper\n",
+      transcribe: undefined,
+      warned: true,
+    },
+  ])("reads who writes out recordings: $case", ({ text, transcribe, warned }) =>
+    Effect.gen(function* () {
+      const settings = yield* settingsOf(yield* folderWith(text));
+
+      assert.deepStrictEqual(
+        [settings.transcribe, settings.warnings.map(({ field }) => field)],
+        [transcribe, warned ? ["transcribe"] : []],
+      );
+    }),
+  );
+
+  it.effect.each([
     { case: "nothing as unset", text: "version: 1\n", zone: undefined, warned: false },
     { case: "a zone", text: "timezone: Europe/Madrid\n", zone: "Europe/Madrid", warned: false },
     { case: "no zone's name as unset", text: "timezone: Madrid\n", zone: undefined, warned: true },

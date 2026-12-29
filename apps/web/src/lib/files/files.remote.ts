@@ -1,5 +1,6 @@
 import { command } from "$app/server";
 import { Files } from "@goodbots/core/files";
+import { AgentId } from "@goodbots/domain/agent";
 import { FileContent, FileId } from "@goodbots/domain/file";
 import { Effect, Schema } from "effect";
 import { noteOf } from "#lib/files/note-of.ts";
@@ -12,22 +13,27 @@ const Outcome = Schema.TaggedUnion({
   Refused: { why: Schema.String },
 });
 
-/** Reads and keeps a file for a message you are writing. */
-export const addFile = command(Schema.toStandardSchemaV1(Schema.File), async (file) => {
-  const bytes = await file.bytes();
+const FileForAgent = Schema.Struct({ file: Schema.File, agentId: Schema.optional(AgentId) });
 
-  return CoreRuntime.run(
-    Files.Service.use((files) => files.add(file.name, bytes)).pipe(
-      Effect.map(({ id, content }) =>
-        Outcome.cases.Added.make({
-          id,
-          isPicture: FileContent.guards.Picture(content),
-          note: noteOf(content),
-        }),
+/** Reads and keeps a file for a message you are writing to an agent. */
+export const addFile = command(
+  Schema.toStandardSchemaV1(FileForAgent),
+  async ({ file, agentId }) => {
+    const bytes = await file.bytes();
+
+    return CoreRuntime.run(
+      Files.Service.use((files) => files.add(file.name, bytes, agentId)).pipe(
+        Effect.map(({ id, content }) =>
+          Outcome.cases.Added.make({
+            id,
+            isPicture: FileContent.guards.Picture(content),
+            note: noteOf(content),
+          }),
+        ),
+        Effect.catchTag("FileRefused", ({ why }) =>
+          Effect.succeed(Outcome.cases.Refused.make({ why: whyNotAdded(file.name, why) })),
+        ),
       ),
-      Effect.catchTag("FileRefused", ({ why }) =>
-        Effect.succeed(Outcome.cases.Refused.make({ why: whyNotAdded(file.name, why) })),
-      ),
-    ),
-  );
-});
+    );
+  },
+);
