@@ -120,7 +120,7 @@ const Kept = Schema.Struct({
 
 export const AddSchedule = Tool.make("AddSchedule", {
   description:
-    "Schedules work for you to do later, once or again and again: at each time, goodbots starts a new thread with you and sends you `ask`. Use it when the user asks for a reminder, or for something at another time or regular. When the user asks for something `when` can't hold, such as the first Monday of each month, add nothing and say so. Never say a schedule is added before this tool answered. Then tell the user when it runs next.",
+    "Schedules work for you to do later, once or again and again: at each time, goodbots starts a new thread with you and sends you `ask`. Use it when the user asks for a reminder, or for something at another time or regular. When the user asks for something `when` can't hold, such as the first Monday of each month, add nothing and say so. Never say a schedule is added before this tool answered. Then tell the user when it runs next, and in which time zone.",
   parameters: Schema.Struct({ title, ask, when: When, zone }),
   success: Kept,
   failure: ScheduleRefused,
@@ -184,6 +184,8 @@ export const toolkit = (policy: Policy) =>
     ToolRules.apply(ListSchedules, policy),
   );
 
+const utc = DateTime.zoneMakeNamedUnsafe("UTC");
+
 /** A time by the clocks of `zone`. */
 const timeIn = (time: DateTime.Utc, zone: DateTime.TimeZone) =>
   DateTime.format(DateTime.setZone(time, zone), {
@@ -204,6 +206,9 @@ export interface Scheduling {
   /** The time zone of a schedule that names none. None when goodbots can't tell yours. */
   readonly zone: Option.Option<DateTime.TimeZone.Named>;
 }
+
+/** Whether `when` is a wait, the same length by any clock. */
+const isWait = (when: When) => "inMinutes" in when || "everyMinutes" in when;
 
 /** The zone `given`, or the `usual` one. */
 const zoneFrom = (given: DateTime.TimeZone.Named | undefined, usual: Scheduling["zone"]) =>
@@ -289,7 +294,10 @@ export const handlers = (
           Effect.gen(function* () {
             yield* checked(ask, "");
 
-            const zoned = yield* zoneFrom(zone, usual);
+            const zoned = yield* zoneFrom(
+              zone,
+              isWait(when) ? Option.orElseSome(usual, () => utc) : usual,
+            );
 
             const plan = Plan.make({
               title,

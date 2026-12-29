@@ -4,7 +4,7 @@ import type { Part } from "@goodbots/domain/message";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { ThreadId } from "@goodbots/domain/thread";
 import { TurnId } from "@goodbots/domain/turn";
-import { Array, DateTime } from "effect";
+import { Array, DateTime, Option } from "effect";
 import { StepPrompt } from "./step-prompt.ts";
 
 const uuid = (n: number) => `0193b2c4-5d6e-7f80-9a1b-00000000000${n}`;
@@ -24,16 +24,16 @@ const message = (n: number, author: Author, createdAt: string, part: Part) =>
 
 const text = (words: string) => ({ type: "text" as const, text: words });
 
-/** The text of your side of the prompt for `history`, where you are in Madrid. */
-const read = (history: ReadonlyArray<Message>) =>
-  StepPrompt.of(
-    "You plan trips.",
-    history,
-    DateTime.zoneMakeNamedUnsafe("Europe/Madrid"),
-    new Map(),
-    false,
-  ).content.flatMap(({ role, content }) =>
-    role === "user" ? content.map((part) => (part.type === "text" ? part.text : "")) : [],
+const madrid = Option.some(DateTime.zoneMakeNamedUnsafe("Europe/Madrid"));
+
+/** The text of your side of the prompt for `history`, where goodbots takes `zone` for yours. */
+const read = (
+  history: ReadonlyArray<Message>,
+  zone: Option.Option<DateTime.TimeZone.Named> = madrid,
+) =>
+  StepPrompt.of("You plan trips.", history, zone, new Map(), false).content.flatMap(
+    ({ role, content }) =>
+      role === "user" ? content.map((part) => (part.type === "text" ? part.text : "")) : [],
   );
 
 const asked = message(1, you, "2026-12-28T23:30:00Z", text("Remind me tomorrow."));
