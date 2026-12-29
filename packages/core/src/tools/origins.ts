@@ -12,9 +12,13 @@ import { WebTools } from "./web-tools.ts";
 /** A page read's params, when they are what the page tool takes. */
 const pageOf = Schema.decodeUnknownOption(WebTools.WebFetch.parametersSchema);
 
-/** The outside text one step read. A step holds a call and its result together. */
-const inStep = ({ parts }: Message) =>
-  Array.filterMap(parts, (part) => {
+/** The outside text one message brought: in the files you sent with it, or in what a step read. A step holds a call and its result together. */
+const inMessage = ({ parts }: Message) =>
+  Array.filterMap(parts, (part): Result.Result<Origin, void> => {
+    if (part.type === "file") {
+      return Result.succeed(Origin.cases.File.make({ fileId: part.fileId, name: part.name }));
+    }
+
     // ReadResult repeats a result the thread holds, which has its own origin.
     if (
       part.type !== "tool-result" ||
@@ -48,9 +52,9 @@ const each = <Item>(items: ReadonlyArray<Item>) => {
   return Array.isReadonlyArrayNonEmpty(all) ? all : undefined;
 };
 
-/** The outside text a thread's own steps read. */
+/** The outside text a thread's own messages brought. */
 export const readBy = (history: ReadonlyArray<Message>): Origins | undefined =>
-  each(Array.flatMap(history, inStep));
+  each(Array.flatMap(history, inMessage));
 
 /** The memories and statuses a thread was given with outside text behind them. */
 export const givenTo = (history: ReadonlyArray<Message>): AllGiven | undefined =>
@@ -70,7 +74,7 @@ export const most = 20;
  */
 export const of = (history: ReadonlyArray<Message>): Origins | undefined => {
   const latest = Array.dedupe([
-    ...Array.reverse(Array.flatMap(history, inStep)),
+    ...Array.reverse(Array.flatMap(history, inMessage)),
     ...Array.flatMap(Array.reverse(givenTo(history) ?? []), ({ origins }) => origins),
   ]);
 

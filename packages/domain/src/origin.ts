@@ -1,5 +1,6 @@
 import type { DateTime } from "effect";
 import { Schema } from "effect";
+import { FileId, FileName } from "./file-id.ts";
 import { Text } from "./text.ts";
 import { WebUrl } from "./web.ts";
 
@@ -9,6 +10,8 @@ export const Origin = Schema.TaggedUnion({
   Page: { url: WebUrl },
   /** What any other tool that reaches outside answered: a search, a mail, a page that couldn't be read. */
   Tool: { name: Schema.String },
+  /** A file you sent: someone else may have written what is in it. */
+  File: { fileId: FileId, name: FileName },
   /** An agent goodbots doesn't run, such as claude-code: goodbots can't know what it had read. */
   Client: { client: Text },
 });

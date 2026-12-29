@@ -3,10 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, it } from "@effect/vitest";
 import { FileStore } from "@goodbots/core/file-store";
+import { ThreadStore } from "@goodbots/core/thread-store";
+import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { FileContent, FileId, FileNotFound, StoredFile } from "@goodbots/domain/file";
-import { DateTime, Effect } from "effect";
+import { Author, Message, MessageId } from "@goodbots/domain/message";
+import { Thread, ThreadId } from "@goodbots/domain/thread";
+import { Trigger, Turn, TurnId } from "@goodbots/domain/turn";
+import { Array, DateTime, Effect, Schema } from "effect";
 import { SqliteDatabase } from "./database.ts";
-import { noon, uuid } from "./test-fixtures.ts";
+import { noon, randal, uuid } from "./test-fixtures.ts";
 
 const photo = StoredFile.make({
   id: FileId.fromUuid(uuid(1)),
@@ -17,6 +22,43 @@ const photo = StoredFile.make({
 });
 
 const bytes = new Uint8Array([1, 2, 3]);
+
+/** Starts the nth thread, whose first message holds the photo. */
+const send = Effect.fn(function* (n: number) {
+  const threads = yield* ThreadStore.Service;
+  const threadId = ThreadId.fromUuid(uuid(n));
+  const turnId = TurnId.fromUuid(uuid(n));
+
+  yield* threads.add(
+    Thread.make({
+      id: threadId,
+      agentId: randal.id,
+      title: "Roof",
+      named: "message",
+      createdAt: noon,
+    }),
+    { activityId: ActivityId.fromUuid(uuid(n)), actor: Actor.cases.You.make({}) },
+  );
+
+  yield* threads.queue(
+    Turn.make({
+      id: turnId,
+      threadId,
+      trigger: Trigger.cases.You.make({}),
+      status: "queued",
+      createdAt: noon,
+      updatedAt: noon,
+    }),
+    Message.make({
+      id: MessageId.fromUuid(uuid(n)),
+      threadId,
+      turnId,
+      author: Author.cases.You.make({}),
+      parts: [{ type: "file", fileId: photo.id, name: photo.name, content: photo.content }],
+      createdAt: noon,
+    }),
+  );
+});
 
 it.effect("a second file with an id is a defect, and the first stays as it was", () =>
   Effect.gen(function* () {
@@ -31,7 +73,23 @@ it.effect("a second file with an id is a defect, and the first stays as it was",
   }).pipe(Effect.provide(SqliteDatabase.layer({ filename: ":memory:" }))),
 );
 
-it.effect("a file half deleted is gone, and the next clean-up finishes it", () => {
+it.effect("a file goes with one thread's message, and with no other's", () =>
+  Effect.gen(function* () {
+    yield* FileStore.Service.use((files) => files.add(photo, bytes, []));
+    yield* send(1);
+
+    const refused = yield* Effect.flip(send(2));
+    const unfinished = yield* ThreadStore.Service.use((threads) => threads.unfinished);
+
+    assert.isTrue(Schema.is(FileNotFound)(refused));
+    assert.deepStrictEqual(
+      Array.map(unfinished, ({ threadId }) => threadId),
+      [ThreadId.fromUuid(uuid(1))],
+    );
+  }).pipe(Effect.provide(SqliteDatabase.layer({ filename: ":memory:" }))),
+);
+
+it.effect("a file half deleted goes with no message, and the next clean-up finishes it", () => {
   const folder = mkdtempSync(join(tmpdir(), "goodbots-file-store-"));
   const own = join(folder, "files", photo.id);
 
@@ -49,6 +107,7 @@ it.effect("a file half deleted is gone, and the next clean-up finishes it", () =
       yield* Effect.flip(files.get(photo.id)),
       new FileNotFound({ fileId: photo.id }),
     );
+    assert.isTrue(Schema.is(FileNotFound)(yield* Effect.flip(send(1))));
 
     chmodSync(own, 0o700);
     yield* clean;

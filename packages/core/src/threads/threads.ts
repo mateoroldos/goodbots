@@ -9,7 +9,9 @@ import {
   textOf,
   callIdIn,
 } from "@goodbots/domain/message";
-import type { FirstMessage, ToolResultPart, Usage } from "@goodbots/domain/message";
+import type { FilePart, FirstMessage, ToolResultPart, Usage } from "@goodbots/domain/message";
+import { FileNotFound } from "@goodbots/domain/file";
+import type { FileId } from "@goodbots/domain/file";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Settings as Install } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -51,6 +53,8 @@ import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ActivityLog } from "../activity/activity-log.ts";
 import { Agents } from "../agents/agents.ts";
 import { Approvals } from "../approvals/approvals.ts";
+import { FileStore } from "../files/file-store.ts";
+import { ShownFiles } from "../files/shown-files.ts";
 import { Models } from "../models/models.ts";
 import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
@@ -123,24 +127,26 @@ export interface Interface {
   readonly start: (input: StartThread) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound>;
   /**
    * Starts a thread with your first message, as `post` takes one: a thread is stored once it has something in it.
-   * Its title is `titleFrom` the message. Sent again, the message starts no second thread: it answers with
+   * Its title is `titleFrom` the message, or its first file's name when you wrote nothing. Sent again, the message starts no second thread: it answers with
    * the one it started, and is refused if it names another agent or project than that thread's.
    */
   readonly startWith: (
     input: FirstMessage,
-  ) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound | MessageIdTaken>;
+  ) => Effect.Effect<Thread, AgentNotFound | ProjectNotFound | MessageIdTaken | FileNotFound>;
   /**
    * Stores your message and queues the turn it starts, then returns your message: `follow` shows the turn run.
    * You name the message, so posting it again stores and runs it once.
    * The turn asks the agent and stores its reply; your message stays if it fails. It ends interrupted only when
    * you stop it or goodbots stops. A turn that runs already takes your message at its next step, and the queued turn
    * is gone. While a turn waits on you, your message joins it instead, and starts no turn.
+   * Its `files` were added before, and belong to no other thread; without any, `text` isn't empty.
    */
   readonly post: (
     threadId: ThreadId,
     messageId: MessageId,
     text: string,
-  ) => Effect.Effect<Message, ThreadNotFound | AgentNotFound | MessageIdTaken>;
+    files?: ReadonlyArray<FileId>,
+  ) => Effect.Effect<Message, ThreadNotFound | AgentNotFound | MessageIdTaken | FileNotFound>;
   /**
    * Starts a run of a schedule: a thread named after the run, whose first message is what the schedule asks. Started
    * again, it answers with the thread it started, and asks nothing twice. The threads of runs stay out of `list` until you write in one.
@@ -339,6 +345,7 @@ export const layer = Layer.effect(
 
     const sources = yield* ToolSource.Sources;
     const log = yield* ActivityLog.Service;
+    const files = yield* FileStore.Service;
 
     // Stop and resume settle a waiting turn one at a time: each sees the other's write, and its fiber.
     const control = yield* Semaphore.make(1);
@@ -754,6 +761,7 @@ export const layer = Layer.effect(
 
       const request = Effect.gen(function* () {
         const { history, stored } = yield* readable(snapshot);
+        const shown = yield* ShownFiles.load(files, Summary.unsummarised(history).rest);
 
         return steps
           .stream({
@@ -764,7 +772,7 @@ export const layer = Layer.effect(
               install: install.rules,
               outside: OutsideOrigins.of(stored) !== undefined,
             },
-            prompt: StepPrompt.of(instructions, history, zoneOf(install), last),
+            prompt: StepPrompt.of(instructions, history, zoneOf(install), shown, last),
             last,
             // From the thread as stored: an address the model's cut left out is held all the same.
             held: yield* heldIn(thread, stored),
@@ -1347,14 +1355,27 @@ export const layer = Layer.effect(
       );
     });
 
+    /** A file as a message of `threadId` holds it, unless it was sent in another thread. */
+    const partOf = (threadId: ThreadId) => (fileId: FileId) =>
+      Effect.flatMap(
+        files.get(fileId),
+        ({ threadId: sentIn = threadId, name, content }): Effect.Effect<FilePart, FileNotFound> =>
+          sentIn === threadId
+            ? Effect.succeed({ type: "file", fileId, name, content })
+            : Effect.fail(new FileNotFound({ fileId })),
+      );
+
     const post = Effect.fn("Threads.post")(function* (
       threadId: ThreadId,
       messageId: MessageId,
       text: string,
+      added: ReadonlyArray<FileId> = [],
     ) {
       const thread = yield* store.get(threadId);
 
       yield* agents.get(thread.agentId);
+
+      const sent = yield* Effect.forEach(added, partOf(threadId));
 
       // The agent reads where the project stands and what is remembered with your first message, then once
       // either changed.
@@ -1367,7 +1388,11 @@ export const layer = Layer.effect(
         id: messageId,
         author: Author.cases.You.make({}),
         trigger: Trigger.cases.You.make({}),
-        parts: [...Option.toArray(context), { type: "text", text }],
+        parts: [
+          ...Option.toArray(context),
+          ...sent,
+          ...(text === "" ? [] : [{ type: "text" as const, text }]),
+        ],
       });
     });
 
@@ -1507,6 +1532,7 @@ export const layer = Layer.effect(
     const startWith = Effect.fn("Threads.startWith")(function* ({
       messageId,
       text,
+      files: added = [],
       ...input
     }: FirstMessage) {
       // The thread takes its first message's id, so the message sent again finds the thread it started.
@@ -1517,10 +1543,14 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const stored = yield* Effect.option(store.get(threadId));
 
+          // Before the thread is stored, as one without its message would stay.
+          const [first] = yield* Effect.forEach(added, partOf(threadId));
+          const title = titleFrom(text === "" ? (first?.name ?? "") : text);
+
           // A thread just started is named beside its first turn, by the agent and settings it started with.
           const fresh = Option.isSome(stored)
             ? undefined
-            : yield* started({ ...input, title: titleFrom(text) }, threadId, "message");
+            : yield* started({ ...input, title }, threadId, "message");
 
           const thread = fresh?.thread ?? Option.getOrThrow(stored);
 
@@ -1530,12 +1560,12 @@ export const layer = Layer.effect(
           }
 
           // The thread is stored by now.
-          yield* post(threadId, messageId, text).pipe(
+          yield* post(threadId, messageId, text, added).pipe(
             Effect.catchTag("ThreadNotFound", Effect.die),
           );
 
-          // In its own fiber, so the reply never waits for a name.
-          if (fresh !== undefined) {
+          // In its own fiber, so the reply never waits for a name. A file alone gives a model no words to name it by.
+          if (fresh !== undefined && text !== "") {
             yield* FiberMap.run(
               titles,
               threadId,

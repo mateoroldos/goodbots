@@ -1,7 +1,16 @@
 import { ThreadStore } from "@goodbots/core/thread-store";
 import type { Attribution } from "@goodbots/domain/activity";
 import { threadNamed, threadStarted } from "@goodbots/domain/activity";
-import { Author, Message, MessageIdTaken, Part, textOf, Usage } from "@goodbots/domain/message";
+import { FileNotFound } from "@goodbots/domain/file";
+import {
+  Author,
+  filesOf,
+  Message,
+  MessageIdTaken,
+  Part,
+  textOf,
+  Usage,
+} from "@goodbots/domain/message";
 import type { MessageId, ToolResultPart } from "@goodbots/domain/message";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
@@ -21,7 +30,7 @@ import { Array, DateTime, Effect, Equal, Layer, Option, Schema, Struct } from "e
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
-import { channelTold, message, thread, turn } from "./schema.ts";
+import { channelTold, file, message, thread, turn } from "./schema.ts";
 
 const threadToRow = Schema.encodeEffect(Thread);
 
@@ -47,6 +56,8 @@ const TurnRow = Schema.Struct({ ...Turn.fields, trigger: Schema.fromJsonString(T
 const turnToRow = Schema.encodeEffect(TurnRow);
 
 const turnFromRow = Schema.decodeUnknownEffect(TurnRow);
+
+const fileIdsOf = (message: Message) => Array.map(filesOf(message), ({ fileId }) => fileId);
 
 export const layer = Layer.effect(
   ThreadStore.Service,
@@ -242,14 +253,41 @@ export const layer = Layer.effect(
         const same =
           first.threadId === yours.threadId &&
           Equal.equals(first.author, yours.author) &&
-          textOf(first) === textOf(yours);
+          textOf(first) === textOf(yours) &&
+          Equal.equals(fileIdsOf(first), fileIdsOf(yours));
 
         return same ? Option.some(first) : yield* new MessageIdTaken({ messageId: yours.id });
       });
 
+    /** Stores your message, and the thread its files are sent in. A file can go, or be sent elsewhere, until then. */
+    const keep = Effect.fnUntraced(function* (yours: Message) {
+      const row = yield* messageToRow(yours).pipe(Effect.orDie);
+      const fileIds = fileIdsOf(yours);
+
+      yield* database.insert(message).values(row).pipe(Effect.orDie);
+
+      const taken = yield* database
+        .update(file)
+        .set({ threadId: yours.threadId })
+        .where(
+          and(
+            inArray(file.id, fileIds),
+            isNull(file.expired),
+            or(isNull(file.threadId), eq(file.threadId, yours.threadId)),
+          ),
+        )
+        .returning({ id: file.id })
+        .pipe(Effect.orDie);
+
+      const missing = fileIds.find((fileId) => !taken.some(({ id }) => id === fileId));
+
+      if (missing !== undefined) {
+        return yield* new FileNotFound({ fileId: missing });
+      }
+    });
+
     const queue = Effect.fn("ThreadStore.queue")(function* (value: Turn, yours: Message) {
       const turnRow = yield* turnToRow(value).pipe(Effect.orDie);
-      const messageRow = yield* messageToRow(yours).pipe(Effect.orDie);
 
       return yield* database
         .transaction(() =>
@@ -263,7 +301,7 @@ export const layer = Layer.effect(
             }
 
             yield* database.insert(turn).values(turnRow).pipe(Effect.orDie);
-            yield* database.insert(message).values(messageRow).pipe(Effect.orDie);
+            yield* keep(yours);
 
             return yours;
           }),
@@ -272,8 +310,6 @@ export const layer = Layer.effect(
     });
 
     const join = Effect.fn("ThreadStore.join")(function* (yours: Message) {
-      const messageRow = yield* messageToRow(yours).pipe(Effect.orDie);
-
       return yield* database
         .transaction(() =>
           Effect.gen(function* () {
@@ -285,7 +321,7 @@ export const layer = Layer.effect(
               return stored.value;
             }
 
-            yield* database.insert(message).values(messageRow).pipe(Effect.orDie);
+            yield* keep(yours);
 
             return yours;
           }),

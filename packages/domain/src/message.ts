@@ -1,9 +1,10 @@
 import { Array, Result, Schema } from "effect";
 import { AgentId } from "./agent.ts";
+import { FileContent } from "./file.ts";
+import { FileId, FileName } from "./file-id.ts";
 import { AllGiven } from "./given.ts";
 import { PrefixedId } from "./id.ts";
 import { ProjectId } from "./project.ts";
-import { Text } from "./text.ts";
 import { ThreadId } from "./thread.ts";
 import { TurnId } from "./turn.ts";
 
@@ -79,8 +80,18 @@ export const ContextPart = Schema.Struct({
 
 export type ContextPart = typeof ContextPart.Type;
 
+/** A file you sent, named as it was then: the file itself is kept apart from the message, and can be gone. */
+export const FilePart = Schema.Struct({
+  type: Schema.Literal("file"),
+  fileId: FileId,
+  name: FileName,
+  content: FileContent,
+});
+
+export type FilePart = typeof FilePart.Type;
+
 /**
- * One piece of a message, shaped like effect/ai's prompt parts, but for a summary and a context. A step's tool
+ * One piece of a message, shaped like effect/ai's prompt parts, but for a summary, a context and a file. A step's tool
  * results stay with its calls.
  */
 export const Part = Schema.Union([
@@ -89,6 +100,7 @@ export const Part = Schema.Union([
   ToolResultPart,
   SummaryPart,
   ContextPart,
+  FilePart,
 ]);
 
 export type Part = typeof Part.Type;
@@ -121,12 +133,14 @@ export const FirstMessage = Schema.Struct({
   agentId: AgentId,
   projectId: Schema.optionalKey(ProjectId),
   messageId: MessageId,
-  text: Text,
+  /** Empty only beside a file. */
+  text: Schema.String,
+  files: Schema.optionalKey(Schema.Array(FileId)),
 });
 
 export type FirstMessage = typeof FirstMessage.Type;
 
-/** A message id names one message: this id was sent before with another thread, author or text. */
+/** A message id names one message: this id was sent before with another thread, author, text or files. */
 export class MessageIdTaken extends Schema.TaggedError<
   MessageIdTaken,
   { readonly brand: unique symbol }
@@ -140,6 +154,10 @@ export const textOf = (message: Message) =>
     ),
     "",
   );
+
+/** The files a message came with. */
+export const filesOf = (message: Message) =>
+  Array.filter(message.parts, (part): part is FilePart => part.type === "file");
 
 /** The context a message came with, if any. */
 export const contextOf = (message: Message) =>

@@ -1,4 +1,5 @@
 import type { Attribution } from "@goodbots/domain/activity";
+import type { FileNotFound } from "@goodbots/domain/file";
 import type { Message, MessageId, MessageIdTaken, ToolResultPart } from "@goodbots/domain/message";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Thread, ThreadId, ThreadNotFound } from "@goodbots/domain/thread";
@@ -46,12 +47,14 @@ export interface Interface {
   readonly queue: (
     turn: Turn,
     message: Message,
-  ) => Effect.Effect<Message, ThreadNotFound | MessageIdTaken>;
+  ) => Effect.Effect<Message, ThreadNotFound | MessageIdTaken | FileNotFound>;
   /**
    * Stores your message in the turn it names, one that waits on you, unless a message with that id is stored already:
    * then the same message answers as stored, and another message fails.
    */
-  readonly join: (message: Message) => Effect.Effect<Message, ThreadNotFound | MessageIdTaken>;
+  readonly join: (
+    message: Message,
+  ) => Effect.Effect<Message, ThreadNotFound | MessageIdTaken | FileNotFound>;
   /**
    * Gives every message of the thread's queued turns to its running or waiting turn, else to `turnId`, in one write:
    * after what the thread holds, in the order you sent them. The turns they came from are gone. Answers the turn that

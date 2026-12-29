@@ -1,7 +1,8 @@
-import { Author, contextOf, textOf } from "@goodbots/domain/message";
+import { Author, contextOf, filesOf, textOf } from "@goodbots/domain/message";
 import type { Message } from "@goodbots/domain/message";
 import { Array, DateTime, Option, Result } from "effect";
 import { Prompt } from "effect/ai";
+import { ShownFiles } from "../files/shown-files.ts";
 import { ProjectContext } from "./project-context.ts";
 import { Summary } from "./summary.ts";
 
@@ -19,7 +20,7 @@ const told = (entry: Message, ...before: ReadonlyArray<string>) =>
     [
       ...Array.map(Option.toArray(contextOf(entry)), ProjectContext.block),
       ...before,
-      textOf(entry),
+      ...(textOf(entry) === "" ? [] : [textOf(entry)]),
     ],
     "\n\n",
   );
@@ -32,14 +33,21 @@ const sentAt = ({ createdAt }: Message, zone: DateTime.TimeZone) =>
     timeStyle: "short",
   })}, ${DateTime.zoneToString(zone)} time]`;
 
+/** What a model reads of the files a message came with, then its text. */
+const withFiles = (entry: Message, text: string, shown: ShownFiles.Shown) => [
+  ...Array.flatMap(filesOf(entry), (part) => ShownFiles.parts(part, shown)),
+  { type: "text" as const, text },
+];
+
 /** A message as the model reads it. Each step of the agent's goes back as the model wrote it, its tool results after it. */
 const messagesOf = (
   entry: Message,
   zone: DateTime.TimeZone,
+  shown: ShownFiles.Shown,
 ): ReadonlyArray<Prompt.MessageEncoded> =>
   Author.match(entry.author, {
     You: (): ReadonlyArray<Prompt.MessageEncoded> => [
-      { role: "user", content: told(entry, sentAt(entry, zone)) },
+      { role: "user", content: withFiles(entry, told(entry, sentAt(entry, zone)), shown) },
     ],
     Schedule: (): ReadonlyArray<Prompt.MessageEncoded> => [
       { role: "user", content: told(entry, scheduled) },
@@ -80,12 +88,13 @@ const messagesOf = (
 /**
  * The prompt for a turn's next step: the agent's instructions, then the thread. With a summary, the latest one
  * stands in for every message before the one it keeps from, and carries the latest context they came with and when
- * you sent the last of them. `zone` is yours.
+ * you sent the last of them. `zone` is yours, and `shown` holds the files.
  */
 const promptOf = (
   instructions: string,
   history: ReadonlyArray<Message>,
   zone: DateTime.TimeZone,
+  shown: ShownFiles.Shown,
 ) => {
   const { previous, rest } = Summary.unsummarised(history);
   const kept = Array.head(rest);
@@ -112,7 +121,7 @@ const promptOf = (
         },
       ],
     }),
-    ...Array.flatMap(rest, (entry) => messagesOf(entry, zone)),
+    ...Array.flatMap(rest, (entry) => messagesOf(entry, zone, shown)),
   ]);
 };
 
@@ -128,9 +137,10 @@ export const of = (
   instructions: string,
   history: ReadonlyArray<Message>,
   zone: DateTime.TimeZone,
+  shown: ShownFiles.Shown,
   last: boolean,
 ) => {
-  const prompt = promptOf(instructions, history, zone);
+  const prompt = promptOf(instructions, history, zone, shown);
 
   return last ? Prompt.concat(prompt, Prompt.make(lastStep)) : prompt;
 };

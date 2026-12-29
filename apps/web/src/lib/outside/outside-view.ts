@@ -44,6 +44,7 @@ const wordsOf = Origin.match({
     return { label: host, from: host };
   },
   Tool: ({ name }) => toolOrigin(name),
+  File: ({ name }) => ({ label: readable(name), from: `the file ${readable(name)}` }),
   Client: ({ client }) => ({ label: "Outside goodbots", from: readable(client) }),
 });
 
