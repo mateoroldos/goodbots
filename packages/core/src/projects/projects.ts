@@ -10,7 +10,7 @@ import type {
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
 import type { TurnId } from "@goodbots/domain/turn";
-import { unfinishedStatuses } from "@goodbots/domain/turn";
+import { Trigger, unfinishedStatuses } from "@goodbots/domain/turn";
 import { Array, Context, DateTime, Effect, Layer, Option, Result } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ApprovalStore } from "../approvals/approval-store.ts";
@@ -39,6 +39,17 @@ export interface Since {
   readonly unheard: Unheard | undefined;
   /** How many threads ended since it was last said, but for the turn that said it and the runs you wrote nothing in. */
   readonly ended: number;
+}
+
+/** The project's threads where an agent works, and those where one failed. */
+export interface Work {
+  /** A turn runs or is about to, the first to start first. One that waits on you isn't here. */
+  readonly working: ReadonlyArray<ThreadStore.LastTurn>;
+  /**
+   * Its last turn failed, the newest first. It leaves once the thread goes on, once the schedule it is a run of has
+   * run again, and after a week: one you gave up on would stay for good.
+   */
+  readonly failed: ReadonlyArray<ThreadStore.LastTurn>;
 }
 
 export interface Interface {
@@ -71,9 +82,24 @@ export interface Interface {
   ) => Effect.Effect<Project, ProjectNotFound | StatusChanged>;
   /** What happened that its status may not say. */
   readonly sinceStatus: (projectId: ProjectId) => Effect.Effect<Since, ProjectNotFound>;
+  /** What its agents do now, and what failed, in every thread of it: runs of schedules too. */
+  readonly work: (projectId: ProjectId) => Effect.Effect<Work>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Projects") {}
+
+/** Whether a later run of the same schedule took the place of a failed one you wrote nothing in since. */
+const isRunAgain = (
+  { thread, turn }: ThreadStore.LastTurn,
+  others: ReadonlyArray<ThreadStore.LastTurn>,
+) =>
+  Trigger.guards.Schedule(turn.trigger) &&
+  Array.some(
+    others,
+    (other) =>
+      other.thread.scheduleId === thread.scheduleId &&
+      DateTime.isGreaterThan(other.thread.createdAt, thread.createdAt),
+  );
 
 /** A status as far as who could know what goes: when it was said, and in which turn, when in one. */
 type Said = Pick<StatusSaid, "at" | "source">;
@@ -236,6 +262,23 @@ export const layer = Layer.effect(
       };
     });
 
+    const work = Effect.fn("Projects.work")(function* (projectId: ProjectId) {
+      const last = yield* threads.lastTurns(
+        projectId,
+        DateTime.subtract(yield* DateTime.now, { days: 7 }),
+      );
+
+      return {
+        working: Array.filter(
+          last,
+          ({ turn: { status } }) => status === "queued" || status === "running",
+        ),
+        failed: Array.reverse(
+          Array.filter(last, (one) => one.turn.status === "failed" && !isRunAgain(one, last)),
+        ),
+      };
+    });
+
     return Service.of({
       create,
       get: store.get,
@@ -243,6 +286,7 @@ export const layer = Layer.effect(
       setStatus,
       checkStatus,
       sinceStatus,
+      work,
     });
   }),
 );

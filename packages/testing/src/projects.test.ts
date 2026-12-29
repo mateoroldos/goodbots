@@ -132,7 +132,34 @@ const working = Effect.fnUntraced(function* (
     finish: move(Event.cases.Finish.make({})),
     /** You stop it. What it still asks is denied at the same instant, so no time passes. */
     stop: threads.advance(turnId, Event.cases.Cancel.make({})),
+    wait: move(Event.cases.Wait.make({})),
+    fail: move(Event.cases.Fail.make({ reason: "unreachable" })),
+    tryAgain: move(Event.cases.TryAgain.make({})),
   };
+});
+
+/** Randal's schedule in a project. */
+const scheduled = Effect.fnUntraced(function* (projectId: ProjectId) {
+  const createdAt = yield* DateTime.now;
+
+  const schedule = Schedule.make({
+    id: ScheduleId.fromUuid(uuid(1)),
+    agentId: randal.id,
+    projectId,
+    title: "Fares",
+    ask: "Look at the fares.",
+    when: { days: ["monday"], times: ["07:00"] },
+    zone: DateTime.zoneMakeNamedUnsafe("Europe/Madrid"),
+    dueAt: createdAt,
+    createdAt,
+  });
+
+  yield* (yield* ScheduleStore.Service).add(schedule, {
+    activityId: ActivityId.fromUuid(uuid(20)),
+    actor: you,
+  });
+
+  return schedule;
 });
 
 it.effect(
@@ -320,25 +347,7 @@ it.effect(
       yield* (yield* working(elsewhere.id, 4)).finish;
       yield* working(id, 5);
 
-      const createdAt = yield* DateTime.now;
-
-      const schedule = Schedule.make({
-        id: ScheduleId.fromUuid(uuid(1)),
-        agentId: randal.id,
-        projectId: id,
-        title: "Fares",
-        ask: "Look at the fares.",
-        when: { days: ["monday"], times: ["07:00"] },
-        zone: DateTime.zoneMakeNamedUnsafe("Europe/Madrid"),
-        dueAt: createdAt,
-        createdAt,
-      });
-
-      yield* (yield* ScheduleStore.Service).add(schedule, {
-        activityId: ActivityId.fromUuid(uuid(20)),
-        actor: you,
-      });
-
+      const schedule = yield* scheduled(id);
       const run = yield* working(id, 7, schedule.id);
 
       yield* run.finish;
@@ -363,4 +372,80 @@ it.effect(
         ],
       );
     }).pipe(Effect.provide(projectsLayer)),
+);
+
+/** The numbers of a project's threads at work, and of those that failed. */
+const workIn = Effect.fnUntraced(function* (projectId: ProjectId) {
+  const { working, failed } = yield* (yield* Projects.Service).work(projectId);
+
+  const numbers = (all: typeof working) =>
+    Array.map(all, ({ thread }) => Number(thread.id.slice(-2)));
+
+  return [numbers(working), numbers(failed)];
+});
+
+it.effect(
+  "tells which of its threads work and which failed, until they go on or a week passed, and not what waits, ended or is elsewhere",
+  () =>
+    Effect.gen(function* () {
+      const projects = yield* Projects.Service;
+      const { id } = yield* projects.create({ title: "Trip to Rio" });
+      const elsewhere = yield* projects.create({ title: "Lima" });
+
+      yield* working(id, 1);
+      yield* working(id, 2);
+      yield* (yield* working(id, 3)).wait;
+      yield* (yield* working(id, 4)).finish;
+      yield* (yield* working(id, 5)).stop;
+      yield* working(elsewhere.id, 6);
+
+      const failing = yield* working(id, 7);
+
+      yield* failing.fail;
+      yield* (yield* working(id, 8)).fail;
+
+      const failed = yield* workIn(id);
+
+      yield* failing.tryAgain;
+
+      const again = yield* workIn(id);
+
+      yield* TestClock.adjust("7 days");
+      yield* working(id, 9);
+
+      const weekLater = yield* workIn(id);
+
+      assert.deepStrictEqual(
+        [failed, again, weekLater],
+        [
+          [
+            [1, 2],
+            [8, 7],
+          ],
+          [[1, 2, 7], [8]],
+          [[9], []],
+        ],
+      );
+    }).pipe(Effect.provide(projectsLayer)),
+);
+
+it.effect("tells that a schedule's run failed until its next run starts", () =>
+  Effect.gen(function* () {
+    const { id } = yield* (yield* Projects.Service).create({ title: "Trip to Rio" });
+    const { id: scheduleId } = yield* scheduled(id);
+
+    yield* (yield* working(id, 1, scheduleId)).fail;
+
+    const failed = yield* workIn(id);
+
+    yield* (yield* working(id, 2, scheduleId)).finish;
+
+    assert.deepStrictEqual(
+      [failed, yield* workIn(id)],
+      [
+        [[], [1]],
+        [[], []],
+      ],
+    );
+  }).pipe(Effect.provide(projectsLayer)),
 );

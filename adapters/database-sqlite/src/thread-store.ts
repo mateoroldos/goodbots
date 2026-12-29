@@ -29,10 +29,12 @@ import {
   inArray,
   isNull,
   ne,
+  notExists,
   notInArray,
   or,
   sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { Array, DateTime, Effect, Equal, Layer, Option, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
@@ -508,6 +510,38 @@ export const layer = Layer.effect(
       return ended.length;
     }, Effect.orDie);
 
+    const lastTurns = Effect.fn("ThreadStore.lastTurns")(function* (
+      projectId: ProjectId,
+      since: DateTime.Utc,
+    ) {
+      const later = alias(turn, "later");
+
+      const rows = yield* database
+        .select({ thread, turn })
+        .from(turn)
+        .innerJoin(thread, eq(thread.id, turn.threadId))
+        .where(
+          and(
+            eq(thread.projectId, projectId),
+            gt(turn.updatedAt, DateTime.formatIso(since)),
+            notExists(
+              database
+                .select({ id: later.id })
+                .from(later)
+                .where(and(eq(later.threadId, turn.threadId), gt(later.id, turn.id))),
+            ),
+          ),
+        )
+        .orderBy(asc(turn.id));
+
+      return yield* Effect.forEach(rows, (row) =>
+        Effect.all({
+          thread: threadFromRow(withoutNulls(row.thread)),
+          turn: turnFromRow(withoutNulls(row.turn)),
+        }),
+      );
+    }, Effect.orDie);
+
     return ThreadStore.Service.of({
       add,
       get,
@@ -523,6 +557,7 @@ export const layer = Layer.effect(
       advance,
       unfinished,
       endedSince,
+      lastTurns,
       turns,
     });
   }),
