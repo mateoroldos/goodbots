@@ -7,6 +7,7 @@ import { Array, DateTime, Effect, Layer, Option, Record } from "effect";
 import type { Tool } from "effect/ai";
 import { Toolkit } from "effect/ai";
 import type { SecureRandom } from "effect/crypto/SecureRandom";
+import type { FileStore } from "../files/file-store.ts";
 import type { Memories } from "../memory/memories.ts";
 import type { Projects } from "../projects/projects.ts";
 import type { Schedules } from "../schedules/schedules.ts";
@@ -25,13 +26,20 @@ import { WebTools } from "./web-tools.ts";
 /** The rule of one call of a tool, from its params, for a tool whose rule depends on them. */
 export type Rulings = Readonly<Record<string, (params: ToolCallPart["params"]) => Ruling>>;
 
-/** `policy`, hiding the reader too when it hides every tool in `toolkits`: only they give results to read again. */
+/** `policy`, hiding the readers too when it hides every tool in `toolkits`: an agent given none may run on a model that takes none. */
 const reading = (policy: Policy, toolkits: ReadonlyArray<Toolkit.Any>): Policy =>
   Array.some(toolkits, ({ tools }) =>
     Array.isReadonlyArrayNonEmpty(ToolRules.offered(tools, policy)),
   )
     ? policy
-    : { ...policy, rules: { ...policy.rules, [ResultTools.ReadResult.name]: "never" } };
+    : {
+        ...policy,
+        rules: {
+          ...policy.rules,
+          [ResultTools.ReadResult.name]: "never",
+          [ResultTools.ReadFile.name]: "never",
+        },
+      };
 
 /** What a step's tools run on. */
 export interface On {
@@ -44,6 +52,8 @@ export interface On {
   readonly held: Held.Addresses;
   /** The tools from outside goodbots, as the turn read them. */
   readonly listed: ReadonlyArray<ToolSource.Listed>;
+  /** Whether the thread holds a file with text. */
+  readonly hasText: boolean;
   /** What the turn makes schedules with. None in a run of one, so no schedule makes another with nobody watching. */
   readonly scheduling: Option.Option<ScheduleTools.Scheduling>;
 }
@@ -54,6 +64,7 @@ export type Services =
   | Memories.Service
   | Schedules.Service
   | ThreadStore.Service
+  | FileStore.Service
   | Web.Service
   | SecureRandom;
 
@@ -141,6 +152,7 @@ const noRules: Policy = { rules: undefined, install: {}, outside: false };
 /** The name of every tool of goodbots' own, whatever this install sets up. */
 export const allNames: ReadonlySet<string> = new Set([
   ResultTools.ReadResult.name,
+  ResultTools.ReadFile.name,
   ...Array.flatMap(others(true, noRules, Option.some(anySearch), 1970, anyTurn), ({ toolkit }) =>
     Record.keys(toolkit.tools),
   ),
@@ -149,7 +161,7 @@ export const allNames: ReadonlySet<string> = new Set([
 /**
  * A thread's tools, run with `services` and searching with `searcher`. Every thread's tools come from one list:
  * goodbots' project tools when the thread is in a project, the memory tools, those for schedules, the web tools that are set up, those the
- * turn listed from outside goodbots, and with any tool at all, the one that reads long results again, from the first step, as a tool added later would cost the provider's cache.
+ * turn listed from outside goodbots, and with any tool at all, the one that reads long results again, from the first step, as a tool added later would cost the provider's cache. The one that reads files comes with the first that has text, as few threads have any.
  * A thread whose list is empty sends no tools, so a model that takes no tools still holds it.
  */
 export const make = (
@@ -164,7 +176,7 @@ export const make = (
     inProject: boolean,
     policy: Policy,
     year: number,
-    on: Pick<On, "held" | "listed" | "scheduling">,
+    on: Pick<On, "held" | "listed" | "scheduling" | "hasText">,
   ) => {
     const list = others(inProject, policy, searcher, year, on);
 
@@ -174,7 +186,13 @@ export const make = (
     );
 
     const all = Array.isReadonlyArrayNonEmpty(list)
-      ? [kit(ResultTools.toolkit(allowed), ({ id }) => ResultTools.handlers(id)), ...list]
+      ? [
+          kit(ResultTools.toolkit(allowed), ({ id }) => ResultTools.handlers(id)),
+          ...(on.hasText
+            ? [kit(ResultTools.fileToolkit(allowed), ({ id }) => ResultTools.fileHandlers(id))]
+            : []),
+          ...list,
+        ]
       : list;
 
     return { all, allowed };

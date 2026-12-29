@@ -5,6 +5,13 @@
 
   let { files }: { files: UnsentFiles } = $props();
 
+  /** What the picker offers first. Whatever you add another way is read all the same, by its bytes. */
+  const kinds = [
+    "image/jpeg,image/png,image/webp,image/gif",
+    "text/*,.txt,.md,.csv,.tsv,.log,.json,.yaml,.yml,.toml,.xml,.html,.css,.sql,.sh",
+    ".js,.jsx,.ts,.tsx,.svelte,.vue,.py,.rb,.go,.rs,.java,.kt,.swift,.c,.h,.cpp,.cs,.php",
+  ].join();
+
   let picker = $state<HTMLInputElement>();
 </script>
 
@@ -20,7 +27,7 @@
   bind:this={picker}
   type="file"
   multiple
-  accept="image/jpeg,image/png,image/webp,image/gif"
+  accept={kinds}
   class="hidden"
   onchange={({ currentTarget }) => {
     void files.add([...(currentTarget.files ?? [])]);

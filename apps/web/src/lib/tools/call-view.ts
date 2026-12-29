@@ -170,6 +170,15 @@ const own = (
         decline: "Don't read",
       }),
     ),
+    Match.when(ResultTools.ReadFile.name, () =>
+      Option.some<CallView>({
+        title: "Read more of a file you sent",
+        doing: "Reading more of a file",
+        rest: restOf(params),
+        approve: "Read more",
+        decline: "Don't read",
+      }),
+    ),
     Match.when(MemoryTools.Remember.name, () =>
       Option.map(
         Schema.decodeUnknownOption(MemoryTools.Remember.parametersSchema)(params),

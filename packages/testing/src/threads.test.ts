@@ -11,6 +11,7 @@ import { Steps } from "@goodbots/core/steps";
 import { Approvals } from "@goodbots/core/approvals";
 import { ToolRules } from "@goodbots/core/tool-rules";
 import { ActivityLog } from "@goodbots/core/activity-log";
+import type { FileStore } from "@goodbots/core/file-store";
 import { Memories } from "@goodbots/core/memories";
 import { MemoryStore } from "@goodbots/core/memory-store";
 import { Given } from "@goodbots/domain/given";
@@ -77,6 +78,7 @@ type StepsLayer = Layer.Layer<
   | Memories.Service
   | Schedules.Service
   | ThreadStore.Service
+  | FileStore.Service
   | WebSearch.Service
   | Web.Service
   | SecureRandom

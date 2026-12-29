@@ -1,5 +1,6 @@
 import { Threads } from "@goodbots/core/threads";
 import { ToolSource } from "@goodbots/core/tool-source";
+import { FileContent } from "@goodbots/domain/file";
 import type { Message, ToolResultPart, UnseenPart } from "@goodbots/domain/message";
 import { Author, callIdIn, contextOf, filesOf, textOf } from "@goodbots/domain/message";
 import type { Project } from "@goodbots/domain/project";
@@ -55,12 +56,11 @@ const failureOf = (result: ToolResultPart) => {
   return said === "" ? "It didn't say why." : `It said: ${readable(startOf(said, whyChars))}`;
 };
 
-/** A picture you sent, as the agent sees it. */
-export interface Picture {
+/** A file you sent, with the size of the picture it is shown as, if it is one. */
+export interface SentFile {
   readonly id: string;
   readonly name: string;
-  readonly width: number;
-  readonly height: number;
+  readonly picture: { readonly width: number; readonly height: number } | undefined;
 }
 
 /** What you sent: words, files or both. */
@@ -68,7 +68,7 @@ export interface Yours {
   readonly id: string;
   readonly kind: "yours";
   readonly text: string;
-  readonly pictures: ReadonlyArray<Picture>;
+  readonly files: ReadonlyArray<SentFile>;
 }
 
 /** What the agent was told with your message, or a summary it reads in place of the rows before it. */
@@ -341,11 +341,13 @@ const yoursOf = (message: Message): ReadonlyArray<Row> => [
       id: message.id,
       kind: "yours",
       text: textOf(message),
-      pictures: Array.map(filesOf(message), ({ fileId, name, content: { width, height } }) => ({
+      files: Array.map(filesOf(message), ({ fileId, name, content }) => ({
         id: fileId,
         name: readable(name),
-        width,
-        height,
+        picture: FileContent.match(content, {
+          Picture: ({ width, height }) => ({ width, height }),
+          Text: () => undefined,
+        }),
       })),
     },
     shows: [message],

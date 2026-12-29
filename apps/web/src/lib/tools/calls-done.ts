@@ -20,6 +20,10 @@ const own = new Map<string, (count: number) => string>([
     (count) => (count === 1 ? "read more of a long result" : "read more of long results"),
   ],
   [
+    ResultTools.ReadFile.name,
+    (count) => (count === 1 ? "read more of a file" : "read more of files"),
+  ],
+  [
     MemoryTools.Remember.name,
     (count) => (count === 1 ? "remembered one thing" : `remembered ${count} things`),
   ],

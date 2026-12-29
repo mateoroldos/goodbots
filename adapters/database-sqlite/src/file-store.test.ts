@@ -23,6 +23,8 @@ const photo = StoredFile.make({
 
 const bytes = new Uint8Array([1, 2, 3]);
 
+const read = { pictures: [bytes], text: "" };
+
 /** Starts the nth thread, whose first message holds the photo. */
 const send = Effect.fn(function* (n: number) {
   const threads = yield* ThreadStore.Service;
@@ -64,9 +66,9 @@ it.effect("a second file with an id is a defect, and the first stays as it was",
   Effect.gen(function* () {
     const files = yield* FileStore.Service;
 
-    yield* files.add(photo, bytes, [bytes]);
+    yield* files.add(photo, bytes, read);
 
-    yield* Effect.exit(files.add(photo, new Uint8Array([9]), []));
+    yield* Effect.exit(files.add(photo, new Uint8Array([9]), { pictures: [], text: "" }));
 
     assert.deepStrictEqual(yield* files.original(photo.id), bytes);
     assert.deepStrictEqual(yield* files.picture(photo.id, 0), bytes);
@@ -75,7 +77,7 @@ it.effect("a second file with an id is a defect, and the first stays as it was",
 
 it.effect("a file goes with one thread's message, and with no other's", () =>
   Effect.gen(function* () {
-    yield* FileStore.Service.use((files) => files.add(photo, bytes, []));
+    yield* FileStore.Service.use((files) => files.add(photo, bytes, read));
     yield* send(1);
 
     const refused = yield* Effect.flip(send(2));
@@ -97,7 +99,7 @@ it.effect("a file half deleted goes with no message, and the next clean-up finis
     const files = yield* FileStore.Service;
     const clean = files.dropUnsent(DateTime.add(noon, { hours: 1 }));
 
-    yield* files.add(photo, bytes, []);
+    yield* files.add(photo, bytes, read);
 
     chmodSync(own, 0o500);
     yield* Effect.exit(clean);

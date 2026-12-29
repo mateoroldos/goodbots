@@ -18,6 +18,8 @@ export const FileContent = Schema.TaggedUnion({
     width: Schema.Int,
     height: Schema.Int,
   },
+  /** Text, such as a note, a CSV or code, of this many characters. */
+  Text: { chars: Schema.Int },
 });
 
 export type FileContent = typeof FileContent.Type;

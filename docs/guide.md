@@ -74,9 +74,14 @@ The Model page adds, replaces and removes keys. It keeps a key once the provider
 
 A new thread is named by its agent's model, from your first message: one more small request per thread, to the same provider. Set `titleModel:` in `goodbots.yaml` to a cheaper model, or to `off` to keep the first message as the title.
 
-## Photos
+## Files
 
-Add photos to a message with the + in its box, or paste or drop them: up to ten, each of 20 MB at most: JPEG, PNG, WebP or GIF. The agent gets each made smaller, without the place and the camera a photo names, and its model's provider gets what the agent gets. What a photo says counts as text from outside goodbots, so your rules that ask after outside text ask in that thread. When the agent's model doesn't take pictures, the thread says so.
+Add files to a message with the + in its box, or paste or drop them: up to ten, each of 20 MB at most.
+
+- **Pictures:** JPEG, PNG, WebP or GIF. The agent gets each made smaller, without the place and the camera a photo names.
+- **Text:** notes, CSV, code. The agent gets the start of a long one, and reads on when it needs to.
+
+The provider of the agent's model gets what the agent gets. What a file says counts as text from outside goodbots, so your rules that ask after outside text ask in that thread. When the agent's model doesn't take pictures, the thread says so.
 
 ## Schedules
 
