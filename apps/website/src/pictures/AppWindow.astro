@@ -2,6 +2,7 @@
 import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
 import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
 import BrainIcon from "phosphor-svelte/lib/BrainIcon";
+import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
 import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
 import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
 import DevicesIcon from "phosphor-svelte/lib/DevicesIcon";
@@ -12,12 +13,13 @@ import PlugIcon from "phosphor-svelte/lib/PlugIcon";
 import PlusIcon from "phosphor-svelte/lib/PlusIcon";
 import PulseIcon from "phosphor-svelte/lib/PulseIcon";
 import RobotIcon from "phosphor-svelte/lib/RobotIcon";
+import SquaresFourIcon from "phosphor-svelte/lib/SquaresFourIcon";
 import TrayIcon from "phosphor-svelte/lib/TrayIcon";
 import Wordmark from "../components/Wordmark.astro";
 import YourFace from "../agent/YourFace.svelte";
 import YourName from "../agent/YourName.svelte";
 
-// The app's project page, as it is: its status, a box to write in, what waits on you, its threads and what is remembered.
+// The Board of a project, as it is: its tabs, its status, what waits on you, its threads, and a box to write in.
 const projects = ["Trip to Rio", "Kitchen repairs", "Move the blog"];
 
 const threads = [
@@ -38,7 +40,12 @@ const pages = [
   { icon: DevicesIcon, title: "Devices" },
 ];
 
-const memories = ["Nobody wants a layover at night", "About 900 dollars each", "Sofi flies from Córdoba, not Buenos Aires"];
+const tabs = [
+  { icon: SquaresFourIcon, title: "Board", waiting: 1 },
+  { icon: ChatCircleIcon, title: "Threads" },
+  { icon: CalendarBlankIcon, title: "Schedules" },
+  { icon: BookmarkSimpleIcon, title: "Memory" },
+];
 
 const nav = "flex h-8 items-center gap-2 rounded-lg px-2 text-muted-foreground";
 const label = "text-xs font-medium text-muted-foreground";
@@ -48,7 +55,7 @@ const count = "text-xs font-medium text-brand";
 <div
   data-nears
   role="img"
-  aria-label="A project in goodbots, Trip to Rio. Its status reads: Three flights compared. Thursday is the cheapest. You choose. One thing needs you: an email to Tomi. Below are its threads and what is remembered for it."
+  aria-label="A project in goodbots, Trip to Rio. Its status reads: Three flights compared. Thursday is the cheapest. You choose. One thing needs you: an email to Tomi. Below are its threads and a box to write in. Its other tabs are Threads, Schedules and Memory."
   class="screen grid overflow-hidden rounded-[14px] border bg-background text-left text-sm sm:h-[50rem] md:grid-cols-[14.5rem_1fr]"
 >
   <div class="hidden flex-col gap-6 border-r bg-sidebar px-2 py-4 md:flex">
@@ -77,45 +84,42 @@ const count = "text-xs font-medium text-brand";
     </ul>
   </div>
 
-  <div class="px-5 py-8 sm:px-10 sm:py-12">
-    <div class="mx-auto grid max-w-152 gap-8">
-      <div class="grid gap-2">
-        <p class="flex items-center gap-2 font-medium"><FolderIcon class="size-4" />Trip to Rio</p>
-        <p class="max-w-[27ch] text-balance font-serif text-[1.75rem] leading-[1.15] tracking-[-0.015em] sm:text-[2.125rem]">Three flights compared. Thursday is the cheapest. You&nbsp;choose.</p>
-        <p class="mt-1 flex items-center gap-2 text-muted-foreground">
-          <YourFace client:load class="size-5" /><span class="min-w-0"><span class="font-medium text-foreground"><YourName client:load /></span>, today at 11:28, in Tell Tomi about Thursday</span>
-          <span class="shrink-0 font-medium underline underline-offset-4 max-sm:hidden">Not right?</span>
-        </p>
-      </div>
-      <div class="grid gap-8 rounded-2xl border px-4 pt-3.5 pb-2.5 shadow-sm">
-        <p class="text-base text-muted-foreground">Ask something, or hand it over</p>
-        <p class="flex items-center gap-2 text-muted-foreground">
-          <YourFace client:load class="size-4" /><span><YourName client:load /></span>
-          <span class="ml-3 flex items-center gap-1.5 max-sm:hidden">Trip to Rio<CaretDownIcon class="size-3.5" /></span>
-          <span class="ml-auto grid size-7.5 place-items-center rounded-full bg-muted text-foreground"><ArrowUpIcon class="size-4" /></span>
-        </p>
-      </div>
-      <div class="rounded-xl bg-brand/7 px-5 pt-3 pb-4">
-        <p class="text-xs font-medium text-brand">One thing needs you</p>
-        <p class="flex items-center gap-3 pt-2">
-          <span class="size-1.5 shrink-0 rounded-full bg-brand"></span>
-          <span class="min-w-0 flex-1"><span class="block font-medium">Send email · your tool</span><span class="block text-muted-foreground"><YourName client:load /> · tomi@example.com</span></span>
-          <span class="text-xs text-muted-foreground max-sm:hidden">2m</span>
-          <span class="font-medium text-muted-foreground">Review</span>
-        </p>
-      </div>
-      <div>
-        <p class={label}>Threads</p>
-        <ul class="divide-y">
-          {threads.filter(({ inProject }) => inProject).map(({ title, age, waiting }) => <li class="flex items-baseline gap-4 py-2.5"><span class="min-w-0 flex-1 truncate"><span class="font-medium">{title}</span> <span class="ml-1 text-muted-foreground"><YourName client:load /></span></span>{waiting && <span class={count}>Needs you</span>}<span class="text-xs text-muted-foreground">{age}</span></li>)}
-        </ul>
-      </div>
-      <div class="max-sm:hidden">
-        <p class:list={[label, "mb-1"]}>Remembered for this project</p>
-        <ul class="divide-y">
-          {memories.map((text) => <li class="flex items-baseline justify-between gap-6 py-2"><span class="font-serif text-base">{text}</span><span class="shrink-0 text-xs text-muted-foreground"><YourName client:load />, 3h</span></li>)}
-        </ul>
-      </div>
+  <div class="flex flex-col gap-10 px-5 pt-3 pb-5 sm:px-8 max-sm:gap-8">
+    <div class="flex flex-wrap items-center gap-x-3.5 gap-y-2 font-medium">
+      <p class="flex items-center gap-2"><FolderIcon class="size-4" />Trip to Rio</p>
+      <ul class="flex flex-wrap gap-0.5 max-sm:-mx-2.5">
+        {tabs.map(({ icon: Icon, title, waiting }, index) => <li class:list={["flex h-8 items-center gap-2 rounded-lg px-2.5", index === 0 ? "bg-muted" : "text-muted-foreground"]}><Icon class="size-4 max-lg:hidden" />{title}{waiting && <span class={count}>{waiting}</span>}</li>)}
+      </ul>
+    </div>
+    <div class="grid gap-2">
+      <p class="max-w-[27ch] text-balance font-serif text-[1.75rem] leading-[1.15] tracking-[-0.015em] sm:text-[2.125rem]">Three flights compared. Thursday is the cheapest. You&nbsp;choose.</p>
+      <p class="mt-1 flex items-center gap-2 text-muted-foreground">
+        <YourFace client:load class="size-5" /><span class="min-w-0"><span class="font-medium text-foreground"><YourName client:load /></span>, today at 11:28, in Tell Tomi about Thursday</span>
+        <span class="shrink-0 font-medium underline underline-offset-4 max-sm:hidden">Not right?</span>
+      </p>
+    </div>
+    <div class="rounded-xl bg-brand/7 px-5 pt-3 pb-4">
+      <p class="text-xs font-medium text-brand">One thing needs you</p>
+      <p class="flex items-center gap-3 pt-2">
+        <span class="size-1.5 shrink-0 rounded-full bg-brand"></span>
+        <span class="min-w-0 flex-1"><span class="block font-medium">Send email · your tool</span><span class="block text-muted-foreground"><YourName client:load /> · tomi@example.com</span></span>
+        <span class="text-xs text-muted-foreground max-sm:hidden">2m</span>
+        <span class="font-medium text-muted-foreground">Review</span>
+      </p>
+    </div>
+    <div>
+      <p class={label}>Threads</p>
+      <ul class="divide-y">
+        {threads.filter(({ inProject }) => inProject).map(({ title, age, waiting }) => <li class="flex items-baseline gap-4 py-2.5"><span class="min-w-0 flex-1 truncate"><span class="font-medium">{title}</span> <span class="ml-1 text-muted-foreground"><YourName client:load /></span></span>{waiting && <span class={count}>Needs you</span>}<span class="text-xs text-muted-foreground">{age}</span></li>)}
+      </ul>
+    </div>
+    <div class="mt-auto grid gap-8 rounded-2xl border px-4 pt-3.5 pb-2.5 shadow-sm">
+      <p class="text-base text-muted-foreground">Ask something, or hand it over</p>
+      <p class="flex items-center gap-2 text-muted-foreground">
+        <YourFace client:load class="size-4" /><span><YourName client:load /></span>
+        <span class="ml-3 flex items-center gap-1.5 max-sm:hidden">Trip to Rio<CaretDownIcon class="size-3.5" /></span>
+        <span class="ml-auto grid size-7.5 place-items-center rounded-full bg-muted text-foreground"><ArrowUpIcon class="size-4" /></span>
+      </p>
     </div>
   </div>
 </div>
