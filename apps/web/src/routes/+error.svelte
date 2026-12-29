@@ -16,6 +16,28 @@
       ? `This ${named} doesn't exist.`
       : (page.error?.message ?? ""),
   );
+
+  // The page you wanted opens by itself once goodbots answers. What you were writing is kept through a reload.
+  $effect(() => {
+    if (page.status !== 503) {
+      return undefined;
+    }
+
+    const again = setInterval(async () => {
+      const isBack = await fetch(resolve("/api/health"), {
+        signal: AbortSignal.timeout(3000),
+      }).then(
+        ({ ok }) => ok,
+        () => false,
+      );
+
+      if (isBack) {
+        location.reload();
+      }
+    }, 3000);
+
+    return () => clearInterval(again);
+  });
 </script>
 
 <PageTitle title={message} />

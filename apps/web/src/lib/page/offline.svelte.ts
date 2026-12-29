@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import { followInstall } from "#lib/threads/threads.remote.ts";
 
 /** How long the tab's connection may be gone, in milliseconds: opening it, or a short drop, takes less. */
@@ -6,6 +7,7 @@ const patience = 2000;
 /** How long goodbots may take to answer a try, in milliseconds. Another try before that would end it. */
 const answerWithin = 30_000;
 
+let isLost = $state(false);
 let isOffline = $state(false);
 
 /** Whether goodbots can't be reached: it is stopped, or this device has no way to it. */
@@ -13,6 +15,15 @@ export const offline = {
   get current() {
     return isOffline;
   },
+};
+
+/** Runs `act` each time the connection is back, however short the drop: what a failed try says is out of date then. */
+export const onBack = (act: () => void) => {
+  $effect(() => {
+    if (!isLost) {
+      untrack(act);
+    }
+  });
 };
 
 /**
@@ -30,6 +41,8 @@ export const watchConnection = (
     if (isConnected()) {
       return undefined;
     }
+
+    isLost = true;
 
     let again: ReturnType<typeof setInterval> | undefined;
     let triedAt: number | undefined;
@@ -57,6 +70,7 @@ export const watchConnection = (
     return () => {
       clearTimeout(timer);
       clearInterval(again);
+      isLost = false;
       isOffline = false;
     };
   });

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushSync } from "svelte";
 import { afterEach, assert, beforeEach, it, vi } from "vitest";
-import { offline, watchConnection } from "./offline.svelte.ts";
+import { offline, onBack, watchConnection } from "./offline.svelte.ts";
 
 let isConnected = $state(false);
 let tries = 0;
@@ -82,4 +82,22 @@ it("gives a try half a minute to be answered before the next, which ends it", as
   await vi.advanceTimersByTimeAsync(5000);
 
   assert.strictEqual(tries, 2);
+});
+
+it("says each time that the connection is back, also after a drop too short to be offline", () => {
+  let backs = 0;
+  const leave = $effect.root(() => onBack(() => (backs += 1)));
+
+  flushSync();
+  backs = 0;
+
+  turn(false);
+
+  assert.strictEqual(backs, 0);
+
+  turn(true);
+
+  assert.strictEqual(backs, 1);
+
+  leave();
 });

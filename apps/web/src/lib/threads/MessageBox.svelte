@@ -5,13 +5,14 @@
   import type { RemoteForm } from "$app/server";
   import { navigating } from "$app/state";
   import { Textarea } from "@goodbots/ui/ui/textarea";
-  import { attempt } from "#lib/attempt.ts";
+  import { attempt, unreached } from "#lib/attempt.ts";
   import { nextMessageId } from "#lib/threads/message-id.ts";
   import AddedFiles from "#lib/files/AddedFiles.svelte";
   import AddFiles from "#lib/files/AddFiles.svelte";
   import { pastedFiles } from "#lib/files/pasted-files.ts";
   import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
   import type { Unsent } from "#lib/threads/unsent.svelte.ts";
+  import { onBack } from "#lib/page/offline.svelte.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
@@ -57,6 +58,16 @@
 
   let failure = $state<string>();
   let isDropping = $state(false);
+
+  /** What to do about a send that failed. */
+  const again = "Send again";
+
+  // The words are still here, to send now.
+  onBack(() => {
+    if (failure === unreached(again)) {
+      failure = undefined;
+    }
+  });
 
   const holdsFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
 
@@ -113,7 +124,7 @@
         sending.element.querySelector("textarea")?.focus();
         await onsent?.();
       }
-    }, "Send again");
+    }, again);
   })}
   class="grid grid-cols-1 gap-2"
 >
