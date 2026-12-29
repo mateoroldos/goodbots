@@ -33,8 +33,19 @@
     onleave,
   }: Props = $props();
 
-  // The approval in the sheet, as you opened it: it stays there to read while another tab decides it.
-  let shown = $state.raw<WaitingApproval>();
+  let opened = $state.raw<WaitingApproval>();
+  let lastShown: WaitingApproval | undefined;
+
+  // The approval in the sheet, as it stands: what it would replace can change while you read. Once it waits no more it
+  // stays as it last was, to read while another tab decides it.
+  const shown = $derived.by(() => {
+    const id = opened?.id;
+
+    lastShown = waiting.find((one) => one.id === id) ?? (lastShown?.id === id ? lastShown : opened);
+
+    return lastShown;
+  });
+
   let isOpen = $state(false);
 
   const decisions = new Decisions();
@@ -59,7 +70,7 @@
   let list = $state<HTMLElement>();
 
   function review(approval: WaitingApproval) {
-    shown = approval;
+    opened = approval;
     isOpen = true;
   }
 

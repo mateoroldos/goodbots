@@ -18,7 +18,7 @@ import { readable } from "#lib/text/agent-text.ts";
 const id = MemoryId.fromUuid("019b0000-0000-7000-8000-000000000000");
 
 const inRio = {
-  project: { title: "Trip to Rio" },
+  project: { title: "Trip to Rio", status: "Looking" },
   memory: { text: "Sofi flies at noon" },
   schedule: undefined,
 };
@@ -119,17 +119,30 @@ it("a short call to a tool goodbots knows can be approved on its row", () => {
   assert.deepStrictEqual(rowOf("WebFetch", { url }), {
     kind: "approve",
     detail: url,
+    schedule: undefined,
     isAddress: true,
     on: undefined,
   });
   assert.deepStrictEqual(rowOf("Remember", { text: "Sofi flies at noon", scope: "global" }), {
     kind: "approve",
     detail: "Sofi flies at noon",
+    schedule: undefined,
     isAddress: false,
     on: "For every thread",
   });
   assert.include(rowOf("Forget", { id }), { kind: "approve", detail: "Sofi flies at noon" });
   assert.strictEqual(rowOf("SetProjectStatus", { status: "Booked" }).kind, "approve");
+});
+
+it("a schedule's title has its own place on its row", () => {
+  const when = { days: ["monday"], times: ["07:00"] };
+
+  assert.include(rowOf("AddSchedule", { title: "Rio", ask: "Check it.", when }), {
+    kind: "approve",
+    detail: "Check it.",
+    schedule: "Rio",
+    on: "Every Monday at 07:00",
+  });
 });
 
 it("a rule that asks, and nothing to warn about, leaves the button on the row", () => {

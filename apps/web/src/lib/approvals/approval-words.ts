@@ -10,7 +10,7 @@ import type { Memory, MemoryId } from "@goodbots/domain/memory";
 import type { Project } from "@goodbots/domain/project";
 import type { Settings } from "@goodbots/domain/settings";
 import { zoneOf } from "@goodbots/domain/settings";
-import { Array, DateTime, Effect, Option } from "effect";
+import { Array, Effect, Option } from "effect";
 import { agentName } from "#lib/agents/agent-name.ts";
 import { oneLine, readable, startOf } from "#lib/text/agent-text.ts";
 import type { Asked, CallView } from "#lib/tools/call-view.ts";
@@ -132,7 +132,8 @@ export const approvalWords = (approval: Approval, known: Known) =>
         project,
         memory: Option.getOrUndefined(memory),
         schedule,
-        zone: DateTime.zoneToString(zoneOf(known.settings)),
+        zone: zoneOf(known.settings),
+        isWaiting: approval.status === "pending",
         address: addressOf(approval.call.name, known.settings.connections),
       }),
       project,

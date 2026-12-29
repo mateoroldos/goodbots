@@ -11,6 +11,8 @@ export type RowView = Approve | Review;
 export interface Approve {
   readonly kind: "approve";
   readonly detail: string;
+  /** The title of the schedule it is about, when `detail` doesn't say it. */
+  readonly schedule: string | undefined;
   /** Whether `detail` is an address, rather than words to read. */
   readonly isAddress: boolean;
   /** What the call acts on, when `detail` doesn't say it. */
@@ -53,11 +55,13 @@ const isRoutine = (ruledBy: RuledBy | undefined) =>
  */
 export const rowView = (
   asked: Asked,
-  { title, on, words, rest }: CallView,
+  { title, schedule, on, words, rest }: CallView,
   beside: { readonly project: string | undefined; readonly who: string },
 ): RowView => {
-  const detail = words ?? on;
-  const alsoOn = words && on;
+  const detail = words ?? schedule ?? on;
+  const isAddress = words === undefined && schedule === undefined;
+  const alsoOn = isAddress ? undefined : on;
+  const alsoSchedule = words && schedule;
 
   const canApprove =
     !asked.isOutside &&
@@ -72,10 +76,12 @@ export const rowView = (
       ),
     );
 
-  return canApprove && detail !== undefined && fits(most.detail, detail)
-    ? { kind: "approve", detail, isAddress: words === undefined, on: alsoOn }
+  return canApprove &&
+    detail !== undefined &&
+    fits(most.detail, alsoSchedule === undefined ? detail : `${alsoSchedule} ${detail}`)
+    ? { kind: "approve", detail, schedule: alsoSchedule, isAddress, on: alsoOn }
     : {
         kind: "review",
-        about: aboutOf(words ?? on ?? jsonOf(asked.call.params)),
+        about: aboutOf(words ?? schedule ?? on ?? jsonOf(asked.call.params)),
       };
 };

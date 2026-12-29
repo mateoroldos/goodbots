@@ -40,7 +40,10 @@ const paragraphs = (...parts: ReadonlyArray<string | false | undefined>) =>
     "\n\n",
   );
 
-/** An approval as a channel shows it: all the app's own card does, in Markdown. */
+/**
+ * An approval as a channel shows it, in Markdown: all the app's own card does, but for what the call replaces. A post
+ * stays as it was sent, so that could be out of date by the time you read it.
+ */
 export const approvalPost = ({
   who,
   asked,
@@ -50,7 +53,7 @@ export const approvalPost = ({
   why,
   memories,
 }: ApprovalWords): ChannelWords.ApprovalText => {
-  const { others, on, words, rest } = call;
+  const { others, schedule, on, words, rest } = call;
   const asker = plain(who);
 
   const title = paragraphs(
@@ -69,7 +72,9 @@ export const approvalPost = ({
     whole: paragraphs(
       title,
       // An address is checked character by character; anything else it acts on is words.
-      on && (words === undefined ? code(on) : plain(on)),
+      on && (words === undefined && schedule === undefined ? code(on) : plain(on)),
+      // One line however long: as a quote it would read as what the schedule asks, which is quoted next.
+      schedule && `**Schedule:** ${code(schedule)}`,
       words && quoted(words).join("\n"),
       ...rest.map(fieldOf),
       others && rest.length === 0 && "No params",

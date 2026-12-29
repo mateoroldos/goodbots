@@ -108,6 +108,13 @@
           ></span
         >
         {#if row.kind === "approve"}
+          {#if row.schedule !== undefined}
+            <!-- Its agent's words, on a line that says so: they could say when it runs, or what it was. -->
+            <span class="block font-serif text-base leading-snug"
+              ><span class="mr-1.5 font-sans text-sm text-muted-foreground">Schedule</span
+              ><AgentText text={row.schedule} /></span
+            >
+          {/if}
           <span
             class={[
               "mt-0.5 block",
