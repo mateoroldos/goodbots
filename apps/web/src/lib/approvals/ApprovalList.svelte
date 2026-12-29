@@ -6,7 +6,7 @@
   import ApprovalSheet from "#lib/approvals/ApprovalSheet.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import { Decisions } from "#lib/approvals/decisions.svelte.ts";
-  import { isUndecided, placeUnder } from "#lib/approvals/standing.ts";
+  import { isUndecided } from "#lib/approvals/standing.ts";
 
   interface Props {
     /** What waits here, kept current by who gives it. */
@@ -127,13 +127,10 @@
   <div class="grid grid-cols-1 rounded-xl bg-brand/7 p-2 text-sm dark:bg-brand/14">
     {@render heading?.()}
     <ul bind:this={list} aria-labelledby={labelledby} class="grid grid-cols-1 gap-px">
-      {#each shownRows as approval, index (approval.id)}
+      {#each shownRows as approval (approval.id)}
         <ApprovalRow
           {approval}
           {inProject}
-          place={placeUnder(
-            shownRows.slice(0, index).map(({ id }) => ({ id, standing: standing(id) })),
-          )}
           standing={standing(approval.id)}
           onopen={() => review(approval)}
           onapprove={() => approveOnRow(approval)}

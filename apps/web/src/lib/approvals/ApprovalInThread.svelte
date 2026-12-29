@@ -15,14 +15,12 @@
     standing: Standing | undefined;
     /** The first that still waits, when its button is the page's one filled button. */
     isFirst: boolean;
-    /** Changes when the card moves, so a press meant for another card doesn't decide this one. */
-    place: string;
     /** No other call waits here. */
     isLast: boolean;
     ondecide: (decision: "approved" | "denied") => void;
   }
 
-  let { call, approval, standing, isFirst, place, isLast, ondecide }: Props = $props();
+  let { call, approval, standing, isFirst, isLast, ondecide }: Props = $props();
 
   const says = $derived.by(() => {
     if (standing?.kind === "decided") {
@@ -63,7 +61,7 @@
       {approval}
       standing={isOpen ? standing : { kind: "deciding", decision: undefined }}
       {ondecide}
-      inThread={{ isFirst, place }}
+      inThread={{ isFirst }}
     />
   </div>
 {:else}
