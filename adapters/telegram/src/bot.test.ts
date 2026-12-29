@@ -249,17 +249,24 @@ it.layer(BunServices.layer)("TelegramBot", (it) => {
       telegram.send("b.pdf", Uint8Array.of(2), { album: "roof" });
       telegram.send("c.txt", new Uint8Array(20 * 1024 * 1024 + 1));
 
+      telegram.send("d.ogg", Uint8Array.of(4));
+
       yield* Queue.take(heard);
       yield* TestClock.adjust("1 second");
 
       const album = yield* Queue.take(heard);
       const large = yield* Queue.take(heard);
+      const spoken = yield* Queue.take(heard);
 
       const got = yield* Effect.forEach([...album.files, ...large.files], ({ name, bytes }) =>
         Effect.map(Effect.result(bytes), (result) => [name, Result.merge(result)]),
       );
 
       assert.strictEqual(album.text, "The roof");
+      assert.deepStrictEqual(
+        [...album.files, ...spoken.files].map(({ isVoiceNote }) => isVoiceNote),
+        [false, false, true],
+      );
       assert.deepStrictEqual(got, [
         ["photo.jpg", Uint8Array.of(1)],
         ["b.pdf", Uint8Array.of(2)],

@@ -23,6 +23,11 @@ export interface Interface {
     bytes: Uint8Array,
     agentId?: AgentId,
   ) => Effect.Effect<StoredFile, FileRefused>;
+  /** Keeps a recording you made for the agent, and gives what you say in it, for the text of your message. */
+  readonly addVoiceNote: (
+    bytes: Uint8Array,
+    agentId: AgentId,
+  ) => Effect.Effect<{ readonly file: StoredFile; readonly text: string }, FileRefused>;
   readonly get: (fileId: FileId) => Effect.Effect<StoredFile, FileNotFound>;
   /** The file as it came. */
   readonly original: (fileId: FileId) => Effect.Effect<Uint8Array, FileNotFound>;
@@ -84,10 +89,10 @@ export const layer = Layer.effect(
           ),
       });
 
-    const add = Effect.fn("Files.add")(function* (
+    const keep = Effect.fnUntraced(function* (
       name: string,
       bytes: Uint8Array,
-      agentId?: AgentId,
+      read: Effect.Effect<FileReader.Read, FileRefused>,
     ) {
       if (bytes.length === 0) {
         return yield* new FileRefused({ why: "empty" });
@@ -97,7 +102,7 @@ export const layer = Layer.effect(
         return yield* new FileRefused({ why: "big" });
       }
 
-      const { content, ...shown } = yield* read(bytes, agentId);
+      const { content, ...shown } = yield* read;
 
       const file = StoredFile.make({
         id: FileId.fromUuid(yield* random.uuidV7()),
@@ -112,6 +117,33 @@ export const layer = Layer.effect(
       return file;
     });
 
+    const add = Effect.fn("Files.add")((name: string, bytes: Uint8Array, agentId?: AgentId) =>
+      keep(name, bytes, read(bytes, agentId)),
+    );
+
+    const addVoiceNote = Effect.fn("Files.addVoiceNote")(function* (
+      bytes: Uint8Array,
+      agentId: AgentId,
+    ) {
+      const recording = yield* Effect.fromOption(reader.recording(bytes)).pipe(
+        Effect.mapError(() => new FileRefused({ why: "unknown" })),
+      );
+
+      const { text, by } = yield* writtenOut(recording, agentId);
+
+      const file = yield* keep(
+        `voice note.${recording.format}`,
+        bytes,
+        Effect.succeed({
+          content: FileContent.cases.VoiceNote.make({ by }),
+          pictures: [],
+          text: "",
+        }),
+      );
+
+      return { file, text };
+    });
+
     const sweep = Effect.gen(function* () {
       yield* store.dropUnsent(DateTime.subtract(yield* DateTime.now, { days: 1 }));
     }).pipe(
@@ -120,7 +152,13 @@ export const layer = Layer.effect(
 
     yield* Effect.forkScoped(Effect.repeat(sweep, Schedule.spaced("1 hour")));
 
-    return Service.of({ add, get: store.get, original: store.original, picture: store.picture });
+    return Service.of({
+      add,
+      addVoiceNote,
+      get: store.get,
+      original: store.original,
+      picture: store.picture,
+    });
   }),
 );
 

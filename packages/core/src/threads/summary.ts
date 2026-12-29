@@ -171,6 +171,10 @@ const transcriptOf = (messages: ReadonlyArray<Message>) =>
           Match.when({ type: "text" }, ({ text }) =>
             Result.succeed(`[${Author.guards.Agent(message.author) ? "Agent" : "Person"}] ${text}`),
           ),
+          Match.when(
+            { type: "file", content: FileContent.guards.VoiceNote },
+            () => Result.failVoid,
+          ),
           Match.when({ type: "file" }, ({ fileId, name, content }) =>
             Result.succeed(
               `[Person sent the ${FileContent.guards.Picture(content) ? "picture" : "file"}] ${name}${

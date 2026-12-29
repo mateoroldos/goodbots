@@ -32,6 +32,8 @@ export const FileContent = Schema.TaggedUnion({
   },
   /** A recording: what is said in it, written out by a model, or by a server of your own, which its host names. */
   Recording: { chars: Schema.Int, by: Schema.String },
+  /** You, speaking to the agent, written out the same way: what you said is the text of your message. */
+  VoiceNote: { by: Schema.String },
 });
 
 export type FileContent = typeof FileContent.Type;

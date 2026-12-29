@@ -60,6 +60,7 @@ const words = Layer.succeed(
 const channelsWith = (
   replies: Parameters<typeof ScriptedModel.layer>[0],
   models: Parameters<typeof ScriptedModel.layer>[1] = {},
+  agent: Agent = randal,
 ) =>
   Channels.layer.pipe(
     Layer.provideMerge(Layer.merge(Threads.layer, Files.layer)),
@@ -76,7 +77,7 @@ const channelsWith = (
         SqliteDatabase.layer({ filename: ":memory:" }),
         BunFileReader.layer,
         // The script answers messages, not the asking for a title.
-        Layer.merge(agentsOnly(randal, nina), install({ titleModel: "off" })),
+        Layer.merge(agentsOnly(agent, nina), install({ titleModel: "off" })),
         ScriptedModel.layer(replies, models),
         Search.off,
         noPages,
@@ -436,22 +437,57 @@ it.effect("leaves out what isn't your own text, and says so", () =>
 /** A file as a service has it. Fetched again, it is another file to goodbots. */
 const note = (name: string, words: string): Channels.Attached => ({
   name,
+  isVoiceNote: false,
   bytes: Effect.sync(() => new TextEncoder().encode(words)),
 });
+
+it.effect("hears a voice note as your own words, and one you pass on as outside text", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const threads = yield* Threads.Service;
+    const spoken = { ...note("Voice note", "OggS"), isVoiceNote: true };
+
+    yield* link;
+    yield* channels.hear({ ...writes(1, ""), files: [spoken] });
+
+    const at = yield* Effect.fromOption(Array.head(yield* threads.list));
+    const [own] = yield* threads.history(at.id);
+    const { read: before } = yield* threads.conversation(at.id);
+
+    yield* channels.hear({ ...writes(2, ""), files: [spoken], isForwarded: true });
+
+    const [, passedOn] = yield* threads.history(at.id);
+    const { read: after } = yield* threads.conversation(at.id);
+
+    assert.deepStrictEqual(
+      [own, passedOn].map((message) => message && textOf(message)),
+      ["openrouter/openai/whisper-large-v3-turbo", ""],
+    );
+    assert.deepStrictEqual([before?.length, after?.length], [undefined, 1]);
+  }).pipe(
+    Effect.provide(
+      channelsWith(
+        [Effect.never],
+        { writesOut: ["openai/gpt-transcribe", "openrouter/openai/whisper-large-v3-turbo"] },
+        { ...randal, model: "openrouter/x" },
+      ),
+    ),
+  ),
+);
 
 it.effect("fetches the files of a message once, and says which the agent didn't get", () =>
   Effect.gen(function* () {
     const channels = yield* Channels.Service;
     const threads = yield* Threads.Service;
     const fetched = yield* Ref.make(0);
-    const { name, bytes } = note("a.txt", "One");
+    const file = note("a.txt", "One");
 
     const sent = {
       ...writes(1, "/new Compare these"),
       files: [
-        { name, bytes: Effect.andThen(Ref.update(fetched, Number.increment), bytes) },
+        { ...file, bytes: Effect.andThen(Ref.update(fetched, Number.increment), file.bytes) },
         note("b.zip", "\0"),
-        { name: "c.jpg", bytes: Effect.fail("lost" as const) },
+        { name: "c.jpg", isVoiceNote: false, bytes: Effect.fail("lost" as const) },
       ],
     };
 
@@ -478,16 +514,16 @@ it.effect("fetches the files of a message once, and says which the agent didn't 
 const slowly = Effect.fnUntraced(function* (n: number, text: string) {
   const isAsked = yield* Deferred.make<void>();
   const arrive = yield* Deferred.make<void>();
-  const { name, bytes } = note("a.txt", "One");
+  const file = note("a.txt", "One");
 
   const message = {
     ...writes(n, text),
     files: [
       {
-        name,
+        ...file,
         bytes: Deferred.succeed(isAsked, undefined).pipe(
           Effect.andThen(Deferred.await(arrive)),
-          Effect.andThen(bytes),
+          Effect.andThen(file.bytes),
         ),
       },
     ],

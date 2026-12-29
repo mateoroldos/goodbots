@@ -25,6 +25,7 @@ export const charsOf = FileContent.match({
   Text: ({ chars }) => chars,
   Pdf: ({ chars }) => chars,
   Recording: ({ chars }) => chars,
+  VoiceNote: () => 0,
 });
 
 /** A prompt with more pictures than this nears the size a provider takes in one request, well before its window is full. */
@@ -39,6 +40,7 @@ const sizesOf = FileContent.match({
   Text: () => [],
   Pdf: ({ pictures }) => pictures,
   Recording: () => [],
+  VoiceNote: () => [],
 });
 
 /** About how many tokens a page of paper takes as a picture, by the size goodbots makes one. */
@@ -189,6 +191,11 @@ export const parts = (
     Recording: () => [
       said(
         `[File ${quoted}, file "${fileId}", a recording written out by a model, so a word can be wrong, ${asData}]\n${text}`,
+      ),
+    ],
+    VoiceNote: () => [
+      said(
+        "[The user spoke this message, and a model wrote it out: a word can be wrong. Ask if one matters.]",
       ),
     ],
     Pdf: (pdf) => [

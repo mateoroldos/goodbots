@@ -1,3 +1,4 @@
+import { FileContent } from "@goodbots/domain/file";
 import type { AllGiven } from "@goodbots/domain/given";
 import type { Message } from "@goodbots/domain/message";
 import type { Origins } from "@goodbots/domain/origin";
@@ -15,6 +16,11 @@ const pageOf = Schema.decodeUnknownOption(WebTools.WebFetch.parametersSchema);
 /** The outside text one message brought: in the files you sent with it, or in what a step read. A step holds a call and its result together. */
 const inMessage = ({ parts }: Message) =>
   Array.filterMap(parts, (part): Result.Result<Origin, void> => {
+    // What you say yourself isn't outside text, like what you write.
+    if (part.type === "file" && FileContent.guards.VoiceNote(part.content)) {
+      return Result.failVoid;
+    }
+
     if (part.type === "file") {
       return Result.succeed(Origin.cases.File.make({ fileId: part.fileId, name: part.name }));
     }
