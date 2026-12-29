@@ -7,8 +7,10 @@
   import PageTitle from "#lib/page/PageTitle.svelte";
   import ScheduleRow from "#lib/schedules/ScheduleRow.svelte";
   import { listSchedules } from "#lib/schedules/schedules.remote.ts";
+  import { yourTimezone } from "#lib/time/timezone.remote.ts";
+  import YourTimezone from "#lib/time/YourTimezone.svelte";
 
-  afterDates(() => [listSchedules()]);
+  afterDates(() => [listSchedules(), yourTimezone()]);
 
   const { coming, paused, ended } = $derived(await listSchedules());
 
@@ -21,11 +23,13 @@
     { title: "Paused", schedules: paused },
     { title: "Ended", schedules: ended },
   ]);
+
+  const isEmpty = $derived(parts.every(({ schedules }) => schedules.length === 0));
 </script>
 
 <PageTitle title="Schedules" />
 
-<PageColumn>
+{#snippet headline()}
   <Headline>
     {#if needing > 0}
       {needing === 1 ? "One schedule needs you" : `${needing} schedules need you`}
@@ -37,12 +41,21 @@
         : `${coming.length} schedules are coming up`}
     {/if}
   </Headline>
+{/snippet}
 
-  {#if parts.every(({ schedules }) => schedules.length === 0)}
+<PageColumn>
+  {#if isEmpty}
+    {@render headline()}
     <EmptyScreen
       >Ask an agent for work to do later, such as “tomorrow at 9, remind me to call the hotel” or
       “every weekday at 7, check my trip”. What came back shows here.</EmptyScreen
     >
+    <YourTimezone kept={0} />
+  {:else}
+    <header class="grid gap-3">
+      {@render headline()}
+      <YourTimezone kept={coming.length + paused.length} />
+    </header>
   {/if}
 
   {#each parts as { title, schedules } (title)}
