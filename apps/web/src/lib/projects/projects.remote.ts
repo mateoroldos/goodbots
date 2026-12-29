@@ -1,9 +1,15 @@
 import { resolve } from "$app/paths";
 import { command, form, query } from "$app/server";
+import { Agents } from "@goodbots/core/agents";
 import { Projects } from "@goodbots/core/projects";
+import { Threads } from "@goodbots/core/threads";
+import { Actor } from "@goodbots/domain/activity";
 import { CreateProject, ProjectId } from "@goodbots/domain/project";
+import type { StatusSaid } from "@goodbots/domain/project";
 import { error, redirect } from "@sveltejs/kit";
-import { Array, Effect, Match, Option, Schema } from "effect";
+import { Array, DateTime, Effect, Match, Option, Schema } from "effect";
+import { actorName } from "#lib/agents/actor-name.ts";
+import { agentName } from "#lib/agents/agent-name.ts";
 import { statusOutside } from "#lib/outside/outside-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
@@ -35,6 +41,52 @@ export const getProject = query(Schema.toStandardSchemaV1(ProjectId), (projectId
       Array.findFirst(projects, ({ id }) => id === projectId),
       () => error(404, "This project doesn't exist."),
     ),
+  ),
+);
+
+/**
+ * How far to trust a project's status: who wrote it, when and in which thread, who said it again last, and what
+ * happened that it may not say. It has no writer while it is the one goodbots gave a new project.
+ */
+export const aboutStatus = query(Schema.toStandardSchemaV1(ProjectId), (projectId) =>
+  CoreRuntime.run(
+    Effect.gen(function* () {
+      const projects = yield* Projects.Service;
+      const threads = yield* Threads.Service;
+
+      const { statusWritten, statusSaidAgain } = yield* projects.get(projectId);
+      const { unheard, ended } = yield* projects.sinceStatus(projectId);
+      const agents = yield* Agents.Service.use((agents) => agents.list);
+
+      const saidBy = ({ by, at }: StatusSaid) => ({
+        who: readable(actorName(agents, by)),
+        at: DateTime.formatIso(at),
+      });
+
+      const faceOf = ({ by }: StatusSaid) =>
+        Actor.guards.Agent(by) ? agents.find(({ id }) => id === by.agentId)?.face : undefined;
+
+      const source = statusWritten?.source;
+      const thread = source && (yield* Effect.orDie(threads.get(source.threadId)));
+
+      return {
+        written: statusWritten && {
+          ...saidBy(statusWritten),
+          face: faceOf(statusWritten),
+          thread: thread && { id: thread.id, title: readable(thread.title) },
+        },
+        saidAgain: statusSaidAgain && saidBy(statusSaidAgain),
+        unheard: unheard && {
+          isAfterStatus: unheard.isAfterStatus,
+          waiting: unheard.waiting && {
+            who: readable(agentName(agents, unheard.waiting.agentId)),
+            left: unheard.waiting.left,
+          },
+        },
+        ended,
+      };
+    }),
+    () => error(404, "This project doesn't exist."),
   ),
 );
 

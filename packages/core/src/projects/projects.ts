@@ -44,6 +44,7 @@ export interface Since {
 export interface Interface {
   /** Creates it with a first status that says nothing is done yet, recorded as your activity. */
   readonly create: (input: CreateProject) => Effect.Effect<Project>;
+  readonly get: (projectId: ProjectId) => Effect.Effect<Project, ProjectNotFound>;
   /** Oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Project>>;
   /**
@@ -235,7 +236,14 @@ export const layer = Layer.effect(
       };
     });
 
-    return Service.of({ create, list: store.list, setStatus, checkStatus, sinceStatus });
+    return Service.of({
+      create,
+      get: store.get,
+      list: store.list,
+      setStatus,
+      checkStatus,
+      sinceStatus,
+    });
   }),
 );
 
