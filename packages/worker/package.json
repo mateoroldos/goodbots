@@ -1,0 +1,19 @@
+{
+  "name": "@goodbots/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./limited-worker": "./src/limited-worker.ts"
+  },
+  "scripts": {
+    "check-types": "tsrs --noEmit"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:"
+  }
+}

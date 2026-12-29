@@ -18,6 +18,7 @@
     "@goodbots/core": "workspace:*",
     "@goodbots/domain": "workspace:*",
     "@goodbots/net": "workspace:*",
+    "@goodbots/worker": "workspace:*",
     "defuddle": "0.19.13",
     "effect": "catalog:",
     "linkedom": "0.18.15"
