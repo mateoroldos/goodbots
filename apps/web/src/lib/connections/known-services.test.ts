@@ -1,7 +1,7 @@
 import { LineSecretName, SignsIn } from "@goodbots/domain/connection";
 import { Option } from "effect";
 import { expect, it } from "vitest";
-import { reachOf, titleAt } from "./known-services.ts";
+import { reachOf, titleAt, verbsAt } from "./known-services.ts";
 
 const elsewhere = "https://evil.example/mcp";
 
@@ -48,4 +48,23 @@ it.each([
   ["no other, whatever its address says", "https://mcp.linear.app.evil.example/mcp", undefined],
 ])("names %s", (_, url, title) => {
   expect(Option.getOrUndefined(titleAt(url))).toBe(title);
+});
+
+const gmail = "https://gmailmcp.googleapis.com/mcp/v1";
+
+it.each([
+  ["Gmail's own tool by what it does", gmail, "send_message", "Send"],
+  ["none of its other tools", gmail, "send_messages", undefined],
+  ["no name every object has", gmail, "constructor", undefined],
+  ["not the same tool elsewhere", "https://gmail.example/mcp", "send_message", undefined],
+  [
+    "not at an address that looks like Gmail's",
+    "https://gmailmcp.googleapis.com.evil.example/mcp/v1",
+    "send_message",
+    undefined,
+  ],
+  ["not on another port there", "https://gmailmcp.googleapis.com:8443/", "send_message", undefined],
+  ["not without https", "http://gmailmcp.googleapis.com/mcp/v1", "send_message", undefined],
+])("has a verb for %s", (_, url, tool, approve) => {
+  expect(Option.getOrUndefined(verbsAt(url, tool, {}))?.approve).toBe(approve);
 });

@@ -6,11 +6,14 @@ import { ResultTools } from "@goodbots/core/result-tools";
 import { ScheduleTools } from "@goodbots/core/schedule-tools";
 import { WebTools } from "@goodbots/core/web-tools";
 import type { Approval, ToolCall } from "@goodbots/domain/approval";
+import { partsOf } from "@goodbots/domain/connection";
 import type { Memory } from "@goodbots/domain/memory";
 import type { Project } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
 import type { Schedule } from "@goodbots/domain/schedule";
 import { DateTime, Match, Option, Schema } from "effect";
+import type { Verbs } from "#lib/connections/known-services.ts";
+import { verbsAt } from "#lib/connections/known-services.ts";
 import { inZone, rhythmWords } from "#lib/schedules/schedule-words.ts";
 import { exact, readable } from "#lib/text/agent-text.ts";
 import { paramsInLine } from "#lib/tools/about.ts";
@@ -49,7 +52,7 @@ const zoneToName = (
 };
 
 /** A call in words. Every param is in `on`, `words` or `rest`. */
-export interface CallView {
+export interface CallView extends Verbs {
   readonly title: string;
   /** What the agent is doing while it runs: "Searching the web". */
   readonly doing: string;
@@ -63,9 +66,6 @@ export interface CallView {
   /** What it sends or keeps, to read as its reader will. */
   readonly words?: string | undefined;
   readonly rest: ReadonlyArray<Field>;
-  /** What the two buttons say. */
-  readonly approve: string;
-  readonly decline: string;
 }
 
 /** A call and who makes it. */
@@ -88,6 +88,8 @@ export interface Around {
   readonly schedule: Pick<Schedule, "title" | "zone"> | undefined;
   /** Your time zone. */
   readonly zone?: string | undefined;
+  /** Where the connection its tool is of leads, when that is on the web. */
+  readonly address?: string | undefined;
 }
 
 /** The memory `call` forgets, when that is what it does. */
@@ -107,11 +109,25 @@ export const changesSchedule = ({ call }: Pick<Approval, "call">) =>
     ? Option.map(naming(call.params), ({ id }) => id)
     : Option.none();
 
+/** What a call of a connection's tool does, when goodbots knows the service at `address`. */
+const verbsOf = (name: string, params: Schema.Json, address: string | undefined) =>
+  Option.flatMap(
+    Option.all({ url: Option.fromUndefinedOr(address), parts: partsOf(name) }),
+    ({ url, parts }) => verbsAt(url, parts.tool, params),
+  );
+
+const run: Verbs = { approve: "Run", decline: "Don't run" };
+
 /**
  * A tool goodbots didn't write, with its name in words when it has them. An outside agent's keeps its exact name: goodbots
  * doesn't know whose it is.
  */
-const unknown = (name: string, params: Schema.Json, isOutside: boolean): CallView => {
+const unknown = (
+  name: string,
+  params: Schema.Json,
+  isOutside: boolean,
+  address: string | undefined,
+): CallView => {
   const named = isOutside ? undefined : toolWords(name);
 
   // No name can hold a "·", so none reads as goodbots' own words, as `search-the-web` alone would.
@@ -122,8 +138,7 @@ const unknown = (name: string, params: Schema.Json, isOutside: boolean): CallVie
     others: { name: exact(name), inTitle: title !== undefined },
     doing: `Running ${title ?? exact(name)}`,
     rest: restOf(params),
-    approve: "Run",
-    decline: "Don't run",
+    ...(isOutside ? run : Option.getOrElse(verbsOf(name, params, address), () => run)),
   };
 };
 
@@ -294,7 +309,7 @@ export const callView = ({ call, isOutside, ruledBy }: Asked, around: Around): C
 
   const view = Option.getOrElse(
     isOutside ? Option.none() : own(call.name, params, ruledBy, around),
-    () => unknown(call.name, params, isOutside),
+    () => unknown(call.name, params, isOutside, around.address),
   );
 
   // What you decide is whether the agent goes on, not only this call.
