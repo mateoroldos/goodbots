@@ -29,6 +29,13 @@ export const oneLine = (text: string) => text.trim().replaceAll(/\s+/g, " ");
 export const startOf = (text: string, most: number) =>
   text.length > most ? `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/, "")}…` : text;
 
+/** The most characters of a name in goodbots' own sentences. */
+const nameChars = 60;
+
+/** A name someone else chose, for a sentence of goodbots': in quotes that nothing in it can close, and never long. */
+export const quotedName = (name: string) =>
+  `"${startOf(oneLine(name), nameChars).replaceAll(/["“”„‟«»＂\\]/g, String.raw`\$&`)}"`;
+
 const escaped = (character: string) =>
   Array.from(
     { length: character.length },

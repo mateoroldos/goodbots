@@ -3,7 +3,7 @@ import { Given } from "@goodbots/domain/given";
 import { Origin } from "@goodbots/domain/origin";
 import type { Origins } from "@goodbots/domain/origin";
 import { Array } from "effect";
-import { readable } from "#lib/text/agent-text.ts";
+import { quotedName, readable } from "#lib/text/agent-text.ts";
 import { toolWords } from "#lib/tools/tool-words.ts";
 
 /** What the amber badge says of a text from outside goodbots: where it came from, and what that means for you. */
@@ -44,8 +44,8 @@ const wordsOf = Origin.match({
     return { label: host, from: host };
   },
   Tool: ({ name }) => toolOrigin(name),
-  File: ({ name }) => ({ label: readable(name), from: `the file ${readable(name)}` }),
-  Client: ({ client }) => ({ label: "Outside goodbots", from: readable(client) }),
+  File: ({ name }) => ({ label: readable(name), from: `the file ${readable(quotedName(name))}` }),
+  Client: ({ client }) => ({ label: "Outside goodbots", from: readable(quotedName(client)) }),
 });
 
 /** The first of `names`, and how many more there are. */
@@ -53,9 +53,11 @@ const inShort = (names: ReadonlyArray<string>, most: number) => {
   const all = Array.dedupe(names);
   const rest = all.length - most;
 
-  return rest > 0
-    ? `${all.slice(0, most).join(", ")} and ${rest} more`
-    : all.join(", ").replace(/, (?=[^,]*$)/, " and ");
+  const said = rest > 0 ? [...all.slice(0, most), `${rest} more`] : all;
+
+  return [said.slice(0, -1).join(", "), ...said.slice(-1)]
+    .filter((part) => part !== "")
+    .join(" and ");
 };
 
 const labelOf = (origins: Origins) =>

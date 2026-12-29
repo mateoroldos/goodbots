@@ -12,7 +12,7 @@ import type { Settings } from "@goodbots/domain/settings";
 import { zoneOf } from "@goodbots/domain/settings";
 import { Array, Effect, Option } from "effect";
 import { agentName } from "#lib/agents/agent-name.ts";
-import { oneLine, readable, startOf } from "#lib/text/agent-text.ts";
+import { oneLine, quotedName, readable, startOf } from "#lib/text/agent-text.ts";
 import type { Asked, CallView } from "#lib/tools/call-view.ts";
 import { callView, changesSchedule, forgets } from "#lib/tools/call-view.ts";
 import { whyAsked } from "#lib/tools/why-asked.ts";
@@ -29,7 +29,7 @@ export interface Known {
 
 /** An approval in words, for whatever shows it. */
 export interface ApprovalWords {
-  /** Who asks: your agent's name, or the outside agent's, such as claude-code. */
+  /** Who asks: your agent's name, or the outside agent's in quotes, such as "claude-code". */
   readonly who: string;
   readonly asked: Asked;
   /** What the call does. */
@@ -125,7 +125,7 @@ export const approvalWords = (approval: Approval, known: Known) =>
     return {
       who: Requester.match(approval.requester, {
         Agent: ({ agentId }) => agentName(known.agents, agentId),
-        Outside: ({ client }) => readable(client),
+        Outside: ({ client }) => readable(quotedName(client)),
       }),
       asked,
       call: callView(asked, {

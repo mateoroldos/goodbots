@@ -6,9 +6,9 @@ export const agentName = (agents: ReadonlyArray<Pick<Agent, "id" | "name">>, age
 
 const letters = new Intl.Segmenter();
 
-/** A name's first letter, or its emoji. */
+/** A name's first letter, or its emoji, past the quote an outside agent's opens with. */
 export const initialOf = (name: string) => {
-  const [first] = letters.segment(name);
+  const [first] = letters.segment(name.replace(/^"/, ""));
 
   return first?.segment.toUpperCase();
 };
