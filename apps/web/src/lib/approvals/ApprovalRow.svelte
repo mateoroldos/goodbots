@@ -105,11 +105,12 @@
               row.isAddress ? "font-mono text-xs leading-5" : "font-serif text-base leading-snug",
               !canDecide && "text-muted-foreground",
             ]}
-            >{#if row.was !== undefined}<span class="mr-1 text-muted-foreground"
+            >{#if row.was !== undefined}<span class="text-muted-foreground"
                 ><AgentText text={row.was} /> <span aria-hidden="true">→</span><span class="sr-only"
                   >becomes</span
                 ></span
-              >{/if}<AgentText text={row.detail} /></span
+              >{/if}
+            <AgentText text={row.detail} /></span
           >
         {/if}
       </span>
