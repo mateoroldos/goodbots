@@ -35,7 +35,7 @@
       >{/if}&nbsp;· <Age at={approval.askedAt} />
   </p>
 
-  <div class="min-h-0 overflow-y-auto overscroll-contain scroll-pb-24 px-5 pt-1.5 md:px-6">
+  <div class="min-h-0 overflow-y-auto overscroll-contain px-5 pt-1.5 md:px-6">
     <SheetTitle bind:ref={title}>
       {#snippet child({ props })}
         <ApprovalCard {approval} {standing} {ondecide} titleProps={props} />

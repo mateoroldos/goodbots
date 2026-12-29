@@ -162,7 +162,7 @@
     </p>
   {/if}
 
-  <!-- Right after what it decides where there is room; in reach of the thumb on a phone, so last there. -->
+  <!-- Right after what it decides where there is room; near the thumb on a phone, so last there. -->
   {#if !isPhone.current || inThread}
     <ApprovalDecision {approval} {standing} {ondecide} {inThread} />
   {/if}
