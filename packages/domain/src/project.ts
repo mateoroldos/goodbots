@@ -1,7 +1,10 @@
 import { Schema } from "effect";
+import { Actor } from "./activity.ts";
 import { Origins } from "./origin.ts";
 import { ProjectId } from "./project-id.ts";
 import { Text } from "./text.ts";
+import { ThreadId } from "./thread.ts";
+import { TurnId } from "./turn.ts";
 
 export { ProjectId } from "./project-id.ts";
 
@@ -9,6 +12,18 @@ export { ProjectId } from "./project-id.ts";
 export const ProjectStatus = Text.check(Schema.isMaxLength(500)).annotate({
   description: "One sentence of at most 500 characters, such as: Flights booked for two of three.",
 });
+
+/**
+ * Someone said a status: who, when they wrote it, and in which turn of one of your agents, which goodbots can't know of
+ * one said over MCP. One that asked you first was written before you approved it.
+ */
+export const StatusSaid = Schema.Struct({
+  by: Actor,
+  at: Schema.DateTimeUtcFromString,
+  source: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, turnId: TurnId })),
+});
+
+export type StatusSaid = typeof StatusSaid.Type;
 
 /** A goal an agent moves forward; `status` is the one sentence that says where it stands. */
 export const Project = Schema.Struct({
@@ -19,6 +34,10 @@ export const Project = Schema.Struct({
   statusOrigins: Schema.optionalKey(Origins),
   /** When you said its status is correct, while you stand by that: its origins then mark no thread it is given to. */
   statusCheckedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
+  /** Who first said its status in these words. Absent while it is the one goodbots gave a new project. */
+  statusWritten: Schema.optionalKey(StatusSaid),
+  /** Who said it again in the same words last, once someone did. */
+  statusSaidAgain: Schema.optionalKey(StatusSaid),
   createdAt: Schema.DateTimeUtcFromString,
 });
 

@@ -49,6 +49,8 @@ export type Actor = typeof Actor.Type;
 export const Action = Schema.TaggedUnion({
   ProjectCreated: { projectId: ProjectId },
   ProjectStatusSet: { projectId: ProjectId, status: Text },
+  /** A project's status said again in the words it has: it still stands. */
+  ProjectStatusSaidAgain: { projectId: ProjectId, status: Text },
   /** You said a project's status, which outside text may be behind, is correct, or took that back. */
   ProjectStatusChecked: { projectId: ProjectId, status: Text },
   ProjectStatusUnchecked: { projectId: ProjectId, status: Text },
@@ -142,7 +144,13 @@ export const projectCreated = (project: Project, by: Attribution) =>
 
 /** The entry for a change to a project's status, written at `at`. */
 const projectStatusChanged =
-  (kind: "ProjectStatusSet" | "ProjectStatusChecked" | "ProjectStatusUnchecked") =>
+  (
+    kind:
+      | "ProjectStatusSet"
+      | "ProjectStatusSaidAgain"
+      | "ProjectStatusChecked"
+      | "ProjectStatusUnchecked",
+  ) =>
   (project: Project, at: DateTime.Utc, by: Attribution) =>
     Activity.make({
       id: by.activityId,
@@ -154,6 +162,9 @@ const projectStatusChanged =
 
 /** The entry for a project's new status. */
 export const projectStatusSet = projectStatusChanged("ProjectStatusSet");
+
+/** The entry for a status said again in the same words. */
+export const projectStatusSaidAgain = projectStatusChanged("ProjectStatusSaidAgain");
 
 /** The entry for a status you said is correct. */
 export const projectStatusChecked = projectStatusChanged("ProjectStatusChecked");

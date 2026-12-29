@@ -3,26 +3,29 @@ import type { Attribution } from "@goodbots/domain/activity";
 import {
   projectCreated,
   projectStatusChecked,
+  projectStatusSaidAgain,
   projectStatusSet,
   projectStatusUnchecked,
 } from "@goodbots/domain/activity";
 import { Origins } from "@goodbots/domain/origin";
 import type { ProjectId } from "@goodbots/domain/project";
-import { Project, ProjectNotFound, StatusChanged } from "@goodbots/domain/project";
-import { and, asc, eq, isNotNull, isNull, ne } from "drizzle-orm";
-import { Data, DateTime, Effect, Layer, Schema } from "effect";
+import { Project, ProjectNotFound, StatusChanged, StatusSaid } from "@goodbots/domain/project";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
+import { Data, DateTime, Effect, Layer, Predicate, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { withoutNulls } from "./rows.ts";
 import { project as table } from "./schema.ts";
 
-/** The status stands as asked for already, or isn't the one you read. */
+/** The status stands as asked for already, or isn't the one that was read. */
 class Raced extends Data.TaggedError("Raced") {}
 
-/** A project row: the domain project with its status's origins as JSON text. */
+/** A project row: the domain project with its status's origins, and who said it when, as JSON text. */
 const ProjectRow = Schema.Struct({
   ...Project.fields,
   statusOrigins: Schema.optionalKey(Schema.fromJsonString(Origins)),
+  statusWritten: Schema.optionalKey(Schema.fromJsonString(StatusSaid)),
+  statusSaidAgain: Schema.optionalKey(Schema.fromJsonString(StatusSaid)),
 });
 
 const toRow = Schema.encodeEffect(ProjectRow);
@@ -62,35 +65,65 @@ export const layer = Layer.effect(
       projectId: ProjectId,
       status: string,
       origins: Origins | undefined,
+      written: Omit<StatusSaid, "by"> | undefined,
       by: Attribution,
     ) {
       const at = yield* DateTime.now;
-      const { statusOrigins: _, statusCheckedAt: __, ...held } = yield* get(projectId);
 
-      const changed = Project.make({
-        ...held,
-        status,
-        ...(origins !== undefined && { statusOrigins: origins }),
+      const said = StatusSaid.make({ at, ...written, by: by.actor });
+
+      const attempt = Effect.gen(function* () {
+        const current = yield* get(projectId);
+
+        // The words goodbots gave a new project are nobody's until someone says them.
+        const last = current.statusSaidAgain ?? current.statusWritten;
+        const isAgain = current.status === status && last !== undefined;
+
+        // One you approved late may have been written before the last.
+        const isLast = isAgain && DateTime.isGreaterThanOrEqualTo(said.at, last.at);
+
+        const changed = isAgain
+          ? Project.make({ ...current, ...(isLast && { statusSaidAgain: said }) })
+          : Project.make({
+              ...Struct.pick(current, ["id", "title", "createdAt"]),
+              status,
+              statusWritten: said,
+              ...(origins !== undefined && { statusOrigins: origins }),
+            });
+
+        const row = yield* toRow(changed).pipe(Effect.orDie);
+
+        yield* write(
+          (isAgain ? projectStatusSaidAgain : projectStatusSet)(changed, at, by),
+          Effect.gen(function* () {
+            const found = yield* database
+              .update(table)
+              .set({
+                statusSaidAgain: row.statusSaidAgain ?? null,
+                // An agent can repeat words it was given: they keep who wrote them, their origins, and your word on them.
+                ...(!isAgain && {
+                  status,
+                  statusWritten: row.statusWritten ?? null,
+                  statusOrigins: row.statusOrigins ?? null,
+                  statusCheckedAt: null,
+                }),
+              })
+              .where(and(eq(table.id, projectId), eq(table.status, current.status)))
+              .returning({ id: table.id })
+              .pipe(Effect.orDie);
+
+            if (found.length === 0) {
+              return yield* new Raced();
+            }
+          }),
+        );
       });
 
-      const row = yield* toRow(changed).pipe(Effect.orDie);
-
-      yield* write(
-        projectStatusSet(changed, at, by),
-        Effect.gen(function* () {
-          const found = yield* database
-            .update(table)
-            .set({ status, statusOrigins: row.statusOrigins ?? null, statusCheckedAt: null })
-            .where(and(eq(table.id, projectId), ne(table.status, status)))
-            .returning({ id: table.id })
-            .pipe(Effect.orDie);
-
-          // An agent can repeat words it was given: they keep the origins they have, and your word on them.
-          if (found.length === 0) {
-            return yield* new Raced();
-          }
-        }),
-      ).pipe(Effect.catchTag("Raced", () => Effect.void));
+      // Another status landed since the read: it decides whether these words are new.
+      yield* attempt.pipe(
+        Effect.retry({ while: Predicate.isTagged("Raced") }),
+        Effect.catchTag("Raced", Effect.die),
+      );
 
       return yield* get(projectId);
     });

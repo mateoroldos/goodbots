@@ -53,7 +53,7 @@ export const layer = McpServer.toolkit(toolkit).pipe(
             const actor = yield* Client.actor;
             const origins = [Origin.cases.Client.make({ client: actor.client })] as const;
 
-            return viewOf(yield* projects.setStatus(projectId, status, origins, actor));
+            return viewOf(yield* projects.setStatus(projectId, status, origins, undefined, actor));
           }),
         });
       }),

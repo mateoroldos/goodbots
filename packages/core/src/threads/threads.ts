@@ -1116,14 +1116,17 @@ export const layer = Layer.effect(
 
           const asked = unansweredIn(last);
 
-          const isApproved = ({ id }: (typeof asked)[number]) =>
-            Array.some(
+          const approvalOf = ({ id }: (typeof asked)[number]) =>
+            Array.findFirst(
               decided,
               ({ call: { callId }, status }) =>
                 callId === callIdIn(last.id, id) && status === "approved",
             );
 
-          const awaited = Array.map(Array.filter(asked, isApproved), ({ name }) => name);
+          const awaited = Array.map(
+            Array.filter(asked, (call) => Option.isSome(approvalOf(call))),
+            ({ name }) => name,
+          );
 
           const snapshot = yield* snapshotOf(thread, turnId, agentRead, awaited);
           const { agent, install, listed, scheduling } = snapshot;
@@ -1143,8 +1146,10 @@ export const layer = Layer.effect(
                 },
               );
 
+              const approval = approvalOf(call);
+
               // A call that fails answers the model with why, like a failure inside a step.
-              const answered = !isApproved(call)
+              const answered = Option.isNone(approval)
                 ? { isFailure: true, result: denied }
                 : ruled.rule === "never"
                   ? { isFailure: true, result: ToolRules.refusal(ruled) }
@@ -1154,6 +1159,7 @@ export const layer = Layer.effect(
                           {
                             thread,
                             turnId,
+                            askedAt: approval.value.createdAt,
                             listed,
                             hasText: Array.some(stored, holdsText),
                             scheduling,
