@@ -20,7 +20,7 @@ goodbots is one container, and all it keeps is in one volume, `data`. Run these 
 
 Put `docker compose exec goodbots` before any command this guide gives, and read `data/` as `/data/`; goodbots' own pages show theirs with it. Only `bun run tool` needs the code; the Tools page says what is wrong with a tool.
 
-**Back up before you update.** An update can mean starting your database over. This prints the version you run, to note down, and makes a copy only you can read, as it holds your keys. Copy `.env` too, if you have one:
+**Back up before you update.** An update can mean starting your database over. This prints the version you run, to note down, and makes a copy only you can read, as it holds your keys. Copy `.env` too, if you have one. goodbots makes [a copy of its database](#your-data) by itself, but not of your keys or your agents:
 
 ```sh
 docker image inspect ghcr.io/mateoroldos/goodbots:edge --format 'sha-{{index .Config.Labels "org.opencontainers.image.revision"}}'
@@ -127,8 +127,27 @@ goodbots keeps everything in `data/`, which git ignores:
 | ---------------------- | ------------------------------------------------------------------------------------- |
 | `data/workspace/`      | Your agents, your tools and `goodbots.yaml`, as a git repository: each edit a version |
 | `data/goodbots.sqlite` | Threads, projects, approvals and activity                                             |
+| `data/backups/`        | A copy of the database from before each update that changed it, the last three        |
 | `data/secrets/`        | The keys you saved as files, and your sign-ins to the services agents use             |
 | `data/chatgpt.json`    | Your ChatGPT sign-in, if you ran `bun run login:chatgpt`                              |
+
+A copy keeps what you deleted since, such as a memory, until three newer ones replace it. Delete it sooner by hand.
+
+To put a copy back, stop goodbots, go back to the version you ran then, and run this in the folder that holds `data/`:
+
+```sh
+rm -f data/goodbots.sqlite-wal data/goodbots.sqlite-shm
+cp data/backups/<name>.sqlite data/goodbots.sqlite
+```
+
+In Docker, write the version in `.env` first, as [above](#with-docker), and run both through the container:
+
+```sh
+docker compose stop
+docker compose run --rm --no-deps --entrypoint ls goodbots /data/backups
+docker compose run --rm --no-deps --entrypoint sh goodbots -c 'cd /data && rm -f goodbots.sqlite-wal goodbots.sqlite-shm && cp backups/<name>.sqlite goodbots.sqlite'
+docker compose up -d --wait
+```
 
 Delete `data/workspace` to start the workspace over, or `data/` to start everything over, keys included. The layout of a full install is in [ARCHITECTURE.md](../ARCHITECTURE.md#install).
 

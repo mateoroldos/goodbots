@@ -4,6 +4,7 @@ import { makeWithDefaults } from "drizzle-orm/effect-sqlite-bun";
 import { readMigrationsFromRecord } from "drizzle-orm/migrator.utils";
 import { migrate } from "drizzle-orm/sqlite-core/effect/session";
 import { Array, Context, Effect, Layer, Option, Record, String } from "effect";
+import { Backup } from "./backup.ts";
 
 /** The one Drizzle instance every SQLite store queries. Private to this package. */
 export class Service extends Context.Service<Service, EffectSQLiteBunDatabase>()(
@@ -55,51 +56,64 @@ interface Broken {
  * The migrations and the check that no row points nowhere share one transaction, so a migration that breaks a row
  * is undone and stops the open, as SQLite's own guide to changing a table does. A database with a migration this
  * goodbots doesn't have stops the open too: Drizzle would pass over it, and the stores would write what the newer
- * goodbots can't read. Needs a SqliteClient.
+ * goodbots can't read. One that is behind is copied first. Needs a SqliteClient on `filename`.
  */
-export const layer = Layer.effect(
-  Service,
-  Effect.gen(function* () {
-    const database = yield* makeWithDefaults();
+export const layer = ({ filename }: { readonly filename: string }) =>
+  Layer.effect(
+    Service,
+    Effect.gen(function* () {
+      const database = yield* makeWithDefaults();
 
-    const newer = Array.filter(yield* applied(database), (name) => !Record.has(migrations, name));
+      const names = yield* applied(database);
+      const newer = Array.filter(names, (name) => !Record.has(migrations, name));
 
-    if (Array.isReadonlyArrayNonEmpty(newer)) {
-      return yield* Effect.die(
-        new Error(
-          `A newer goodbots changed this database (${Array.join(newer, ", ")}), and this one can't read it. The database stays as it was. Run the newer goodbots again, or put back a copy from before the update.`,
-        ),
+      if (Array.isReadonlyArrayNonEmpty(newer)) {
+        return yield* Effect.die(
+          new Error(
+            `A newer goodbots changed this database (${Array.join(newer, ", ")}), and this one can't read it. The database stays as it was. Run the newer goodbots again, or put back a copy from before the update.`,
+          ),
+        );
+      }
+
+      const last = Array.last(names);
+      const isBehind = Option.isSome(last) && names.length < Record.size(migrations);
+
+      if (isBehind) {
+        yield* Backup.make(database, filename, last.value);
+      }
+
+      yield* database.transaction(() =>
+        Effect.gen(function* () {
+          yield* migrate(readMigrationsFromRecord(migrations), database._.session);
+
+          const broken = yield* database.all<Broken>(sql`PRAGMA foreign_key_check`);
+
+          if (Array.isReadonlyArrayNonEmpty(broken)) {
+            const named = Array.map(
+              Array.take(broken, 5),
+              ({ table, rowid, parent }) => `${table} row ${rowid} points to a missing ${parent}`,
+            );
+
+            return yield* Effect.die(
+              new Error(
+                `${broken.length} rows point to rows that don't exist, so the database stays as it was: ${Array.join(named, "; ")}.`,
+              ),
+            );
+          }
+        }),
       );
-    }
 
-    yield* database.transaction(() =>
-      Effect.gen(function* () {
-        yield* migrate(readMigrationsFromRecord(migrations), database._.session);
+      if (isBehind) {
+        yield* Backup.prune(filename);
+      }
 
-        const broken = yield* database.all<Broken>(sql`PRAGMA foreign_key_check`);
+      yield* database.run(sql`PRAGMA foreign_keys = ON`);
 
-        if (Array.isReadonlyArrayNonEmpty(broken)) {
-          const named = Array.map(
-            Array.take(broken, 5),
-            ({ table, rowid, parent }) => `${table} row ${rowid} points to a missing ${parent}`,
-          );
+      // A deleted row's bytes are overwritten, so what a forgotten memory said isn't left in the file.
+      yield* database.run(sql`PRAGMA secure_delete = ON`);
 
-          return yield* Effect.die(
-            new Error(
-              `${broken.length} rows point to rows that don't exist, so the database stays as it was: ${Array.join(named, "; ")}.`,
-            ),
-          );
-        }
-      }),
-    );
-
-    yield* database.run(sql`PRAGMA foreign_keys = ON`);
-
-    // A deleted row's bytes are overwritten, so what a forgotten memory said isn't left in the file.
-    yield* database.run(sql`PRAGMA secure_delete = ON`);
-
-    return database;
-  }),
-);
+      return database;
+    }),
+  );
 
 export * as Drizzle from "./drizzle.ts";
