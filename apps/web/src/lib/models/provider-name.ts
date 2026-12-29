@@ -21,6 +21,13 @@ export const answering = (model: string) => {
   return isProvider(provider) && provider !== "openai" ? names[provider] : model;
 };
 
+/** Who wrote out a recording, by the model's name, or the host of a server of your own. */
+export const writtenBy = (by: string) => {
+  const provider = by.split("/")[0];
+
+  return isProvider(provider) ? names[provider] : by;
+};
+
 /** Where you make a key of each provider. */
 export const keyPages: ReadonlyArray<{ readonly provider: KeyedProvider; readonly url: string }> = [
   { provider: "anthropic", url: "https://platform.claude.com/keys/api-keys" },

@@ -1,15 +1,28 @@
+import type { AgentId } from "@goodbots/domain/agent";
 import type { FileNotFound } from "@goodbots/domain/file";
-import { FileId, FileRefused, maxFileBytes, StoredFile } from "@goodbots/domain/file";
-import { Context, DateTime, Effect, Layer, Schedule } from "effect";
+import { FileContent, FileId, FileRefused, maxFileBytes, StoredFile } from "@goodbots/domain/file";
+import { Context, DateTime, Effect, Layer, Option, Schedule } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
+import { Agents } from "../agents/agents.ts";
 import { OutsideText } from "../tools/outside-text.ts";
 import { FileReader } from "./file-reader.ts";
 import { FileStore } from "./file-store.ts";
+import { Models } from "../models/models.ts";
+import { modelsOf } from "../models/models-of.ts";
+import { Settings } from "../settings/settings.ts";
+import { Transcripts } from "./transcripts.ts";
 
 /** The files you give agents. */
 export interface Interface {
-  /** Reads and keeps a file, for a message you send later. One you never send is deleted after a day. */
-  readonly add: (name: string, bytes: Uint8Array) => Effect.Effect<StoredFile, FileRefused>;
+  /**
+   * Reads and keeps a file, for a message you send later. One you never send is deleted after a day. The provider of
+   * the models `agentId` thinks with is the first to hear a recording.
+   */
+  readonly add: (
+    name: string,
+    bytes: Uint8Array,
+    agentId?: AgentId,
+  ) => Effect.Effect<StoredFile, FileRefused>;
   readonly get: (fileId: FileId) => Effect.Effect<StoredFile, FileNotFound>;
   /** The file as it came. */
   readonly original: (fileId: FileId) => Effect.Effect<Uint8Array, FileNotFound>;
@@ -32,9 +45,50 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* FileStore.Service;
     const reader = yield* FileReader.Service;
+    const models = yield* Models.Service;
+    const settings = yield* Settings.Service;
+    const agents = yield* Agents.Service;
     const random = yield* SecureRandom;
 
-    const add = Effect.fn("Files.add")(function* (name: string, bytes: Uint8Array) {
+    /** What is said in `recording`. An agent whose file is gone counts as one without models of its own. */
+    const writtenOut = Effect.fnUntraced(function* (
+      recording: FileReader.Recording,
+      agentId: AgentId | undefined,
+    ) {
+      const install = yield* settings.current;
+
+      const model =
+        agentId === undefined
+          ? install.model
+          : yield* agents.get(agentId).pipe(
+              Effect.map(({ agent }) => modelsOf(agent, install)),
+              Effect.orElseSucceed(() => install.model),
+            );
+
+      return yield* Transcripts.write(models, { ...install, model }, recording);
+    });
+
+    const read = (
+      bytes: Uint8Array,
+      agentId: AgentId | undefined,
+    ): Effect.Effect<FileReader.Read, FileRefused> =>
+      Option.match(reader.recording(bytes), {
+        onNone: () => reader.read(bytes),
+        onSome: (recording) =>
+          writtenOut(recording, agentId).pipe(
+            Effect.map(({ text, by }) => ({
+              content: FileContent.cases.Recording.make({ chars: text.length, by }),
+              pictures: [],
+              text,
+            })),
+          ),
+      });
+
+    const add = Effect.fn("Files.add")(function* (
+      name: string,
+      bytes: Uint8Array,
+      agentId?: AgentId,
+    ) {
       if (bytes.length === 0) {
         return yield* new FileRefused({ why: "empty" });
       }
@@ -43,7 +97,7 @@ export const layer = Layer.effect(
         return yield* new FileRefused({ why: "big" });
       }
 
-      const { content, ...read } = yield* reader.read(bytes);
+      const { content, ...shown } = yield* read(bytes, agentId);
 
       const file = StoredFile.make({
         id: FileId.fromUuid(yield* random.uuidV7()),
@@ -53,7 +107,7 @@ export const layer = Layer.effect(
         createdAt: yield* DateTime.now,
       });
 
-      yield* store.add(file, bytes, read);
+      yield* store.add(file, bytes, shown);
 
       return file;
     });

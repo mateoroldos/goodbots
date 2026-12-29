@@ -306,11 +306,11 @@ export const layer = Layer.effect(
     );
 
     /** Fetches and keeps the files of a message of yours, and says why it couldn't keep some. */
-    const keep = Effect.fnUntraced(function* (attached: ReadonlyArray<Attached>) {
+    const keep = Effect.fnUntraced(function* (attached: ReadonlyArray<Attached>, agentId: AgentId) {
       // One at a time, as each is whole in memory.
       const kept = yield* Effect.forEach(attached, ({ name, bytes }) =>
         bytes.pipe(
-          Effect.flatMap((all) => Effect.mapError(files.add(name, all), ({ why }) => why)),
+          Effect.flatMap((all) => Effect.mapError(files.add(name, all, agentId), ({ why }) => why)),
           Effect.mapBoth({
             onFailure: (why) => words.notAdded(name, why),
             onSuccess: ({ id }) => id,
@@ -442,9 +442,8 @@ export const layer = Layer.effect(
         const isThere = yield* isStored(threadId, messageId);
 
         const { ids, refused } = yield* Effect.raceFirst(
-          // First, so a message that waited until its end fetches nothing.
+          keep(isThere ? [] : arrived.files, received.agentId),
           Effect.as(Deferred.await(ending), { ids: [], refused: [] }),
-          keep(isThere ? [] : arrived.files),
         );
 
         const notes = yield* inYours(

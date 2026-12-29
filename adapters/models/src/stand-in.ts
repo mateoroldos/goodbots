@@ -2,7 +2,7 @@
  * A model that runs on this machine and never thinks: it speaks OpenAI's chat completions, so goodbots runs whole
  * without a provider. It answers a tool's result with the result's start, a message holding lines such as
  * `call SetProjectStatus {"status":"Booked"}` with those tool calls, and anything else with what you said, a picture as
- * its type: `(image/webp)`. A model named `blind`, such as `openai/blind`, refuses pictures.
+ * its type: `(image/webp)`. A model named `blind`, such as `openai/blind`, refuses pictures. It writes out any recording as `What recording.ogg says.`
  */
 import { Array, Predicate, Schema, String } from "effect";
 
@@ -82,6 +82,14 @@ export const serve = (log: (line: string) => void) =>
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
+      if (new URL(request.url).pathname.endsWith("/audio/transcriptions")) {
+        const file = (await request.formData()).get("file");
+
+        return Response.json({
+          text: Predicate.isString(file) || file === null ? "" : `What ${file.name} says.`,
+        });
+      }
+
       const asked = await decodeAsked(await request.json());
 
       if (String.endsWith("/blind")(asked.model) && Array.some(asked.messages, holdsPicture)) {

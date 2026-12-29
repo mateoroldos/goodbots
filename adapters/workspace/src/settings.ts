@@ -46,12 +46,12 @@ export interface Options {
 export const file = "goodbots.yaml";
 
 /** The settings that take a word, so one that is also a rule, as in `titleModel: never`, is no lost rule. */
-const takesWord = new Set(["version", "model", "titleModel", "timezone"]);
+const takesWord = new Set(["version", "model", "titleModel", "transcribe", "timezone"]);
 
 const decodeModel = Schema.decodeUnknownOption(Model);
 
 /** `off`, or models as `model` names them. */
-const decodeTitleModel = Schema.decodeUnknownOption(Schema.Union([Schema.Literal("off"), Model]));
+const decodeModelsOrOff = Schema.decodeUnknownOption(Schema.Union([Schema.Literal("off"), Model]));
 
 const decodeZone = Schema.decodeUnknownOption(Schema.TimeZoneNamedFromString);
 
@@ -382,8 +382,12 @@ export const parse = (text: string, ownTools: ReadonlySet<string> = new Set()) =
           ? "it must be provider/model, or a list of them, so the default applies"
           : undefined,
       titleModel: () =>
-        Option.isNone(decodeTitleModel(value.value))
+        Option.isNone(decodeModelsOrOff(value.value))
           ? "it must be off, provider/model, or a list of them, so a thread's agent's own models name it"
+          : undefined,
+      transcribe: () =>
+        Option.isNone(decodeModelsOrOff(value.value))
+          ? "it must be off, provider/model, or a list of them, so a provider with a key writes out recordings"
           : undefined,
       timezone: () =>
         Option.isNone(decodeZone(value.value))
@@ -432,9 +436,12 @@ export const parse = (text: string, ownTools: ReadonlySet<string> = new Set()) =
 
   const model = Option.flatMap(firstOf("model"), ({ value }) => Option.flatMap(value, decodeModel));
 
-  const titleModel = Option.flatMap(firstOf("titleModel"), ({ value }) =>
-    Option.flatMap(value, decodeTitleModel),
-  );
+  /** `off`, or the models that do what `name` sets. */
+  const modelsOrOff = (name: "titleModel" | "transcribe") =>
+    Option.map(
+      Option.flatMap(firstOf(name), ({ value }) => Option.flatMap(value, decodeModelsOrOff)),
+      (written) => (written === "off" || !String.isString(written) ? written : Array.of(written)),
+    );
 
   const timezone = Option.flatMap(firstOf("timezone"), ({ value }) =>
     Option.flatMap(value, decodeZone),
@@ -442,11 +449,13 @@ export const parse = (text: string, ownTools: ReadonlySet<string> = new Set()) =
 
   return {
     ...Option.match(timezone, { onNone: () => ({}), onSome: (zone) => ({ timezone: zone }) }),
-    ...Option.match(titleModel, {
+    ...Option.match(modelsOrOff("titleModel"), {
       onNone: () => ({}),
-      onSome: (written): Pick<Install, "titleModel"> => ({
-        titleModel: written === "off" || !String.isString(written) ? written : Array.of(written),
-      }),
+      onSome: (titleModel): Pick<Install, "titleModel"> => ({ titleModel }),
+    }),
+    ...Option.match(modelsOrOff("transcribe"), {
+      onNone: () => ({}),
+      onSome: (transcribe): Pick<Install, "transcribe"> => ({ transcribe }),
     }),
     connections,
     isModelOpen: Option.isNone(firstOf("model")),

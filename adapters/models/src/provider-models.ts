@@ -1,10 +1,16 @@
 import { AnthropicClient, AnthropicLanguageModel } from "@effect/ai-anthropic";
+import type { FileReader } from "@goodbots/core/file-reader";
 import {
+  OpenAiTranscriptionModel,
   OpenAiClient as OpenAiResponsesClient,
   OpenAiLanguageModel as OpenAiResponsesModel,
 } from "@effect/ai-openai";
 import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat";
-import { OpenRouterClient, OpenRouterLanguageModel } from "@effect/ai-openrouter";
+import {
+  OpenRouterClient,
+  OpenRouterLanguageModel,
+  OpenRouterTranscriptionModel,
+} from "@effect/ai-openrouter";
 import { Models } from "@goodbots/core/models";
 import { ModelNotFound } from "@goodbots/domain/agent";
 import {
@@ -23,7 +29,7 @@ import {
   Schema,
   String,
 } from "effect";
-import { LanguageModel } from "effect/ai";
+import { LanguageModel, TranscriptionModel } from "effect/ai";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChatGpt } from "./chatgpt.ts";
 import { ProviderError } from "./provider-error.ts";
@@ -72,9 +78,7 @@ const languageModel = (name: string, chatGpt: Effect.Success<typeof ChatGpt.make
         Layer.provide(
           OpenAiClient.layerConfig({
             apiKey: key("OPENAI_API_KEY"),
-            apiUrl: Config.String("OPENAI_BASE_URL").pipe(
-              Config.withDefault("https://api.openai.com/v1"),
-            ),
+            apiUrl: openAiUrl,
           }),
         ),
       ),
@@ -91,6 +95,41 @@ const languageModel = (name: string, chatGpt: Effect.Success<typeof ChatGpt.make
     ),
     Match.option,
   );
+};
+
+const openAiUrl = Config.String("OPENAI_BASE_URL").pipe(
+  Config.withDefault("https://api.openai.com/v1"),
+);
+
+/** The provider's model for `provider/model` that writes out recordings, or none when goodbots has none there. */
+const transcriptionModel = (name: string) => {
+  const [provider = "", ...rest] = String.split(name, "/");
+  const model = Array.join(rest, "/");
+
+  return Match.value(provider).pipe(
+    Match.when("openai", () =>
+      OpenAiTranscriptionModel.layer({ model }).pipe(
+        Layer.provide(
+          OpenAiResponsesClient.layerConfig({ apiKey: key("OPENAI_API_KEY"), apiUrl: openAiUrl }),
+        ),
+      ),
+    ),
+    Match.when("openrouter", () =>
+      OpenRouterTranscriptionModel.layer({ model }).pipe(
+        Layer.provide(OpenRouterClient.layerConfig({ apiKey: key("OPENROUTER_API_KEY") })),
+      ),
+    ),
+    Match.option,
+  );
+};
+
+const mediaTypes: Readonly<Record<FileReader.Recording["format"], string>> = {
+  flac: "audio/flac",
+  m4a: "audio/mp4",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  wav: "audio/wav",
+  webm: "audio/webm",
 };
 
 /** What a provider says of a model: how many tokens it holds, and whether it takes pictures. */
@@ -313,6 +352,40 @@ export const layer = Layer.effect(
         Cache.get(known, name).pipe(
           Effect.map(({ sees }) => Option.getOrElse(sees, () => true)),
           Effect.orElseSucceed(() => true),
+        ),
+      transcribe: (name, { bytes, format }) =>
+        Option.match(
+          Option.match(offline, {
+            onNone: () => transcriptionModel(name),
+            onSome: (apiUrl) =>
+              Option.some(
+                OpenAiTranscriptionModel.layer({ model: name }).pipe(
+                  Layer.provide(OpenAiResponsesClient.layer({ apiUrl })),
+                ),
+              ),
+          }),
+          {
+            onNone: () =>
+              Effect.fail(new Models.NotTranscribed({ why: "goodbots can't ask this provider" })),
+            onSome: (model) =>
+              TranscriptionModel.transcribe({
+                // The name it came with can say more than the recording does, so it stays here.
+                audio: {
+                  mediaType: mediaTypes[format],
+                  fileName: `recording.${format}`,
+                  data: bytes,
+                },
+              }).pipe(
+                Effect.provide(model),
+                Effect.timeout("2 minutes"),
+                Effect.mapBoth({
+                  onSuccess: ({ text }) => text,
+                  onFailure: ({ message }) => new Models.NotTranscribed({ why: message }),
+                }),
+                Effect.provideService(HttpClient.HttpClient, http),
+                Effect.provideService(ConfigProvider.ConfigProvider, config),
+              ),
+          },
         ),
       ownServer: Config.option(Config.String("OPENAI_BASE_URL")).pipe(
         Effect.map(Option.flatMap((address) => Option.fromNullishOr(URL.parse(address)?.host))),

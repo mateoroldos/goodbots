@@ -35,6 +35,11 @@ export const Settings = Schema.Struct({
    * the thread's agent's own models name it.
    */
   titleModel: Schema.optionalKey(Schema.Union([Schema.Literal("off"), Schema.NonEmptyArray(Text)])),
+  /**
+   * The models that write out a recording you send, in the order to try them, or `off` for none. Unset, a provider
+   * goodbots has a key for.
+   */
+  transcribe: Schema.optionalKey(Schema.Union([Schema.Literal("off"), Schema.NonEmptyArray(Text)])),
   /** The zone a new schedule's times are in. Unset, the machine's. */
   timezone: Schema.optionalKey(Schema.TimeZoneNamedFromString),
   /** The install's rule per tool, for every agent whose file has no line for that tool. */

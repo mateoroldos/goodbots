@@ -30,6 +30,8 @@ export const FileContent = Schema.TaggedUnion({
     /** How many more pages have next to no text, so nobody reads them. */
     unread: Schema.Int,
   },
+  /** A recording: what is said in it, written out by a model, or by a server of your own, which its host names. */
+  Recording: { chars: Schema.Int, by: Schema.String },
 });
 
 export type FileContent = typeof FileContent.Type;
@@ -63,8 +65,23 @@ export class FileRefused extends Schema.TaggedError<
     /**
      * `format`: a kind of picture this machine can't open, such as HEIC. `locked`: it opens with a password only.
      * `heavy`: small, but it takes too long or too much memory to read. `unknown`: no kind goodbots reads.
+     *
+     * Of a recording: `nobody` can write it out, as goodbots has no key for it; you turned that `off`; it was
+     * `unheard`, as each one asked failed; or it is `silent`.
      */
-    why: Schema.Literals(["empty", "big", "broken", "format", "locked", "heavy", "unknown"]),
+    why: Schema.Literals([
+      "empty",
+      "big",
+      "broken",
+      "format",
+      "locked",
+      "heavy",
+      "unknown",
+      "nobody",
+      "off",
+      "unheard",
+      "silent",
+    ]),
   },
   { httpApiStatus: 422 },
 ) {}

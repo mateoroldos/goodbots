@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { FileReader } from "@goodbots/core/file-reader";
 import { FileContent } from "@goodbots/domain/file";
-import { Array, Effect } from "effect";
+import { Array, Effect, Option } from "effect";
 import { BunFileReader } from "./bun-file-reader.ts";
 
 /** A white bitmap, which holds no more than its size and its pixels. */
@@ -241,6 +241,30 @@ it.layer(BunFileReader.layer)((it) => {
     }),
   );
 });
+
+/** The start of a file, one letter a byte. */
+const letters = (text: string) => Uint8Array.from(text, (letter) => letter.charCodeAt(0));
+
+const track = (handler: string) => `hdlr\0\0\0\0\0\0\0\0${handler}`;
+
+it.effect.each([
+  ["Telegram's voice notes", "OggS", "ogg"],
+  ["an MP3 with a title", "ID3\u0004", "mp3"],
+  ["an MP3 without one", "\u00FF\u00FB\u0090", "mp3"],
+  ["a wave", "RIFF\0\0\0\0WAVE", "wav"],
+  ["an iPhone's memo", `\0\0\0\u001CftypM4A ${track("soun")}`, "m4a"],
+  ["a video", `\0\0\0\u001Cftypisom${track("vide")}${track("soun")}`, undefined],
+  ["a HEIC photo", `\0\0\0\u001Cftypheic${track("pict")}`, undefined],
+  ["a JPEG", "\u00FF\u00D8\u00FF\u00E0", undefined],
+  ["Windows' UTF-16", "\u00FF\u00FEA\0", undefined],
+] as const)("tells a recording by its bytes: %s", ([, text, format]) =>
+  Effect.gen(function* () {
+    const reader = yield* FileReader.Service;
+    const found = reader.recording(letters(text));
+
+    assert.strictEqual(Option.getOrUndefined(found)?.format, format);
+  }).pipe(Effect.provide(BunFileReader.layer)),
+);
 
 it.effect(
   "gives up on a PDF that takes too long",

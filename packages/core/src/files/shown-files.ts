@@ -24,6 +24,7 @@ export const charsOf = FileContent.match({
   Picture: () => 0,
   Text: ({ chars }) => chars,
   Pdf: ({ chars }) => chars,
+  Recording: ({ chars }) => chars,
 });
 
 /** A prompt with more pictures than this nears the size a provider takes in one request, well before its window is full. */
@@ -37,6 +38,7 @@ const sizesOf = FileContent.match({
   Picture: ({ width, height }) => [{ width, height }],
   Text: () => [],
   Pdf: ({ pictures }) => pictures,
+  Recording: () => [],
 });
 
 /** About how many tokens a page of paper takes as a picture, by the size goodbots makes one. */
@@ -184,6 +186,11 @@ export const parts = (
           ],
     // Its id ends it too, which who wrote the file couldn't know.
     Text: () => [said(`[File ${quoted}, file "${fileId}", text ${asData}]\n${text}`)],
+    Recording: () => [
+      said(
+        `[File ${quoted}, file "${fileId}", a recording written out by a model, so a word can be wrong, ${asData}]\n${text}`,
+      ),
+    ],
     Pdf: (pdf) => [
       said(
         Array.join(

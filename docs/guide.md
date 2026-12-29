@@ -80,6 +80,7 @@ Add files to a message with the + in its box, or paste or drop them: up to ten, 
 
 - **Pictures:** JPEG, PNG, WebP or GIF. The agent gets each made smaller, without the place and the camera a photo names.
 - **PDFs:** the agent gets the text of each page. A page with next to none, such as a scan, stamped or not, goes as a picture, the first 20 of them; the file says when there are more. Charts, photos and filled-in fields on a page of text are left out. One with a password is refused.
+- **Recordings:** MP3, M4A, OGG, WAV, FLAC. OpenAI or OpenRouter writes out what is said, whichever you have a key for, and the agent gets the text. With both, the provider of the agent's own model goes first, and the other gets the recording when that one fails. The file says who did it. `transcribe:` in `goodbots.yaml` names the model to ask instead, such as `openrouter/openai/whisper-large-v3-turbo`, or `off`. A server of your own, set with `OPENAI_BASE_URL`, is asked only when you name its model there.
 - **Text:** notes, CSV, code. The agent gets the start of a long one, and reads on when it needs to.
 
 The provider of the agent's model gets what the agent gets. What a file says counts as text from outside goodbots, so your rules that ask after outside text ask in that thread. When the agent's model doesn't take pictures, the thread says so.

@@ -101,6 +101,7 @@
   <MessageBox
     {form}
     draft={unsent}
+    {agentId}
     label="Message to {agent}"
     placeholder="Write to {agent}"
     beside={working ? stopping : undefined}

@@ -5,6 +5,12 @@ import { readable } from "#lib/text/agent-text.ts";
 const unread: ReadonlyArray<readonly [endings: RegExp, said: string]> = [
   [/\.(zip|rar|7z|t?gz|tar)$/i, "goodbots can’t read archives. Unpack it and add what’s inside."],
   [/\.(xlsx?|ods|numbers)$/i, "goodbots can’t read spreadsheets. Save it as a CSV and add that."],
+  [
+    /\.(aac|aiff?|amr|wma|caf)$/i,
+    "goodbots can’t open this kind of recording. Save it as an MP3 or M4A and add that.",
+  ],
+  [/\.(docx?|odt|pages)$/i, "goodbots can’t read Word documents. Save it as a PDF and add that."],
+  [/\.(pptx?|odp|key)$/i, "goodbots can’t read slides. Save them as a PDF and add that."],
   [/\.(mp4|mov|avi|mkv|webm|m4v)$/i, "goodbots can’t read videos. Add a few pictures of it."],
 ];
 
@@ -15,7 +21,13 @@ const whys: Readonly<Record<FileRefused["why"], string>> = {
   broken: "it’s damaged. Open it on your device and save it again.",
   format: "goodbots can’t open this kind of picture. Save it as a JPEG and add that.",
   locked: "it opens with a password. Save a copy without one and add that.",
-  unknown: "goodbots reads pictures, PDFs, and text such as notes, CSV and code.",
+  nobody:
+    "nothing that turns speech into text is set up. On the Model page, add an OpenRouter key, unless transcribe: in goodbots.yaml names another: then set up that one.",
+  off: "you turned off recordings, with transcribe: off in goodbots.yaml. Write it instead.",
+  unheard:
+    "nobody could write out what it says. Try again in a while, or add a shorter one. goodbots’ log says what went wrong.",
+  silent: "nobody seems to speak in it.",
+  unknown: "goodbots reads pictures, PDFs, recordings, and text such as notes, CSV and code.",
 };
 
 /** Why goodbots didn't take a file, and what to do about it. */

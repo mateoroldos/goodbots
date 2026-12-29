@@ -129,12 +129,23 @@ const streamOf = (reply: Reply, parts: ReadonlyArray<Response.StreamPartEncoded>
 
 /**
  * Models that all stream each call the next reply in the script. Running out of replies is a defect. A model whose
- * provider is `nowhere` is one goodbots doesn't know. Each holds `window` tokens, a million unless given; a prompt
+ * provider is `nowhere` is one goodbots doesn't know. Each that `writesOut` names writes out a recording as its own name. Each holds `window` tokens, a million unless given; a prompt
  * counts one token per message. Their provider says they take pictures, unless `sees` is false.
  */
 export const layer = (
   replies: ReadonlyArray<Effect.Effect<Reply, AiError.AiError>>,
-  { window = 1_000_000, sees = true }: { readonly window?: number; readonly sees?: boolean } = {},
+  {
+    window = 1_000_000,
+    sees = true,
+    hasKeys = true,
+    writesOut = [],
+  }: {
+    readonly window?: number;
+    readonly sees?: boolean;
+    /** Whether goodbots has what their providers ask for. */
+    readonly hasKeys?: boolean;
+    readonly writesOut?: ReadonlyArray<string>;
+  } = {},
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -183,11 +194,15 @@ export const layer = (
         );
 
       const models = Models.Service.of({
-        isSetUp: () => Effect.succeed(true),
+        isSetUp: () => Effect.succeed(hasKeys),
         chain: (names) => Array.map(names, layer),
         withKey: layer,
         ownServer: Effect.succeedNone,
         sees: () => Effect.succeed(sees),
+        transcribe: (name) =>
+          Array.contains(writesOut, name)
+            ? Effect.succeed(`${name}\n`)
+            : Effect.fail(new Models.NotTranscribed({ why: "refused" })),
         window: (names) => Effect.as(Ref.update(sized, Array.append(names)), window),
       });
 

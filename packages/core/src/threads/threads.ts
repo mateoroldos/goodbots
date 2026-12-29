@@ -57,6 +57,7 @@ import { Approvals } from "../approvals/approvals.ts";
 import { FileStore } from "../files/file-store.ts";
 import { ShownFiles } from "../files/shown-files.ts";
 import { Models } from "../models/models.ts";
+import { modelsOf } from "../models/models-of.ts";
 import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
 import { OutsideOrigins } from "../tools/origins.ts";
@@ -247,15 +248,6 @@ const startedOn = Option.match({
   onNone: () => ({}),
   onSome: (version: CommitId) => ({ startedOn: version }),
 });
-
-/** The models `agent` thinks with: its own, else the install's. */
-const modelsOf = (agent: Agent, install: Install): Array.NonEmptyReadonlyArray<string> => {
-  if (agent.model === undefined) {
-    return install.model;
-  }
-
-  return String.isString(agent.model) ? Array.of(agent.model) : agent.model;
-};
 
 /** What `readAgent` read: the agent, if its file is there, the install's settings, and the version that holds both. */
 interface AgentRead {

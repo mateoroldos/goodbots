@@ -139,6 +139,55 @@ const picture = Effect.fnUntraced(function* (bytes: Uint8Array) {
   });
 });
 
+const startsWith = (bytes: Uint8Array, letters: string, at = 0) =>
+  new TextDecoder("latin1").decode(bytes.subarray(at, at + letters.length)) === letters;
+
+/** What each track of an MP4 is for, as its handler says: `soun`, or `vide` for a moving picture. */
+const tracksOf = (bytes: Uint8Array) => {
+  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tracks = new Set<string>();
+
+  for (let at = file.indexOf("hdlr"); at !== -1; at = file.indexOf("hdlr", at + 4)) {
+    tracks.add(file.toString("latin1", at + 12, at + 16));
+  }
+
+  return tracks;
+};
+
+/** The kind of recording `bytes` are, unless they aren't one. One with a moving picture is a video. */
+const formatOf = (bytes: Uint8Array): FileReader.Recording["format"] | undefined => {
+  const [first, second = 0, third = 0] = bytes;
+
+  if (startsWith(bytes, "OggS")) {
+    return startsWith(bytes, "theora", 29) ? undefined : "ogg";
+  }
+
+  if (startsWith(bytes, "RIFF") && startsWith(bytes, "WAVE", 8)) {
+    return "wav";
+  }
+
+  if (startsWith(bytes, "fLaC")) {
+    return "flac";
+  }
+
+  if (startsWith(bytes, "ftyp", 4)) {
+    const tracks = tracksOf(bytes);
+
+    return tracks.has("soun") && !tracks.has("vide") ? "m4a" : undefined;
+  }
+
+  if (startsWith(bytes, "\u001AE\u00DF\u00A3")) {
+    // Its tracks come before its sound, each with the name of its codec: `V_VP9`, or `A_OPUS`.
+    return Buffer.from(bytes.subarray(0, 4096)).includes("V_") ? undefined : "webm";
+  }
+
+  // An MP3 starts with its title, or with a frame: eleven ones, then a version, the third layer and a bit rate.
+  const isFrame =
+    first === 0xff && (second & 0xe6) === 0xe2 && (second & 0x18) !== 0x08 && third >> 4 !== 0x0f;
+
+  return startsWith(bytes, "ID3") || isFrame ? "mp3" : undefined;
+};
+
 /** Whether the bytes start as a PDF does. */
 const isPdf = (bytes: Uint8Array) =>
   new TextDecoder().decode(bytes.subarray(0, 64)).trimStart().startsWith("%PDF-");
@@ -209,6 +258,8 @@ export const layerWith = ({
         );
 
       return FileReader.Service.of({
+        recording: (bytes) =>
+          Option.map(Option.fromUndefinedOr(formatOf(bytes)), (format) => ({ bytes, format })),
         read: Effect.fn("BunFileReader.read")(
           (bytes): Effect.Effect<FileReader.Read, FileRefused> =>
             isPdf(bytes) ? pdf(bytes) : other(bytes),

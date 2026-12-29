@@ -4,7 +4,7 @@ import { UnsentFiles } from "./unsent-files.svelte.ts";
 
 const id = FileId.fromUuid("0193a000-0000-7000-8000-000000000001");
 
-const keep = async ({ name }: File) => {
+const keep = async ({ file: { name } }: { readonly file: File }) => {
   if (name === "lost.jpg") {
     throw new TypeError("Failed to fetch");
   }
@@ -50,6 +50,20 @@ it("takes ten files, and says in one line which were too many", async () => {
   assert.deepStrictEqual(files.refused, [
     "2 files weren’t added: a message holds 10 files at most.",
   ]);
+});
+
+it("sends each file for the agent the message is to", async () => {
+  const asked: Array<string | undefined> = [];
+
+  const files = new UnsentFiles((given) => {
+    asked.push(given.agentId);
+
+    return keep(given);
+  });
+
+  await files.add([file("memo.ogg"), file("roof.jpg")], "nina");
+
+  assert.deepStrictEqual(asked, ["nina", "nina"]);
 });
 
 it("a file taken off while it is on its way stays off", async () => {
