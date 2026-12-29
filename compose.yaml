@@ -13,6 +13,8 @@ services:
       GOODBOTS_HTTP_HOST: 0.0.0.0
       GOODBOTS_HTTP_PORT: ${GOODBOTS_HTTP_PORT:-4321}
       GOODBOTS_HTTP_ORIGIN: ${GOODBOTS_HTTP_ORIGIN:-http://127.0.0.1:${GOODBOTS_HTTP_PORT:-4321}}
+      # goodbots' pages show each command with this before it, so it works as you copy it.
+      GOODBOTS_COMMAND_PREFIX: docker compose exec goodbots
     volumes:
       - data:/data
     cap_drop: [ALL]
