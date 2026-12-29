@@ -11,6 +11,7 @@ import { CommitId } from "@goodbots/domain/thread";
 import type { Version } from "@goodbots/domain/version";
 import {
   Array,
+  Config,
   ConfigProvider,
   DateTime,
   Effect,
@@ -71,10 +72,12 @@ const refusal = Effect.fnUntraced(function* (folder: string) {
   return logged;
 });
 
+/** Runs git in `folder`, without your variables: a git hook's `GIT_DIR` would make it write in your own repository. */
 const git = Effect.fnUntraced(function* (folder: string, ...args: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const env = { PATH: yield* Config.String("PATH") };
 
-  return yield* spawner.lines(ChildProcess.make("git", args, { cwd: folder }));
+  return yield* spawner.lines(ChildProcess.make("git", args, { cwd: folder, env }));
 });
 
 /** Saves the edits made outside goodbots in `folder`, and answers the version it is at. */
