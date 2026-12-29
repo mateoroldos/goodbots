@@ -6,6 +6,7 @@
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import { watchConnection } from "#lib/page/offline.svelte.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import AppSidebar from "#lib/sidebar/AppSidebar.svelte";
   import PhoneHeader from "#lib/sidebar/PhoneHeader.svelte";
@@ -23,43 +24,42 @@
     () => followed,
   );
 
+  let isKept = false;
+
   /**
    * Keeps the connection for as long as the page is open, and leaves once this browser is signed out, from here or
    * another one, or its time is up. Read again, the page sends you to sign in, or shows itself when this browser signed
    * in anew. An `$effect` on the query's `error` never runs: the `await` above fails with it.
-   *
-   * Kit opens a lost connection again by itself, but stops at an answer that isn't goodbots': the 502 of a proxy in
-   * front of it, while it is stopped.
    */
-  onMount(() => {
-    let again: ReturnType<typeof setTimeout>;
+  const keep = async () => {
+    if (isKept) {
+      return;
+    }
 
-    const keep = async () => {
-      try {
-        for await (const _ of followInstall()) {
-          // Only its end matters here.
-        }
-      } catch (error) {
-        if (isHttpError(error, 401)) {
-          location.reload();
+    isKept = true;
 
-          return;
-        }
+    try {
+      for await (const _ of followInstall()) {
+        // Only its end matters here.
       }
+    } catch (error) {
+      if (isHttpError(error, 401)) {
+        location.reload();
+      }
+    }
 
-      again = setTimeout(() => {
-        // A try that fails ends the connection again, which `keep` then sees.
-        followInstall()
-          .reconnect()
-          .catch(() => undefined)
-          .finally(() => void keep());
-      }, 5000);
-    };
+    isKept = false;
+  };
 
-    void keep();
+  onMount(() => void keep());
 
-    return () => clearTimeout(again);
-  });
+  // A try that fails can end the connection again, which `keep` then sees.
+  watchConnection(() =>
+    followInstall()
+      .reconnect()
+      .catch(() => undefined)
+      .finally(() => void keep()),
+  );
 
   const listed = $derived(JSON.stringify(listAgents().current?.broken));
   const isBehind = $derived(listed !== undefined && listed !== JSON.stringify(followed.broken));

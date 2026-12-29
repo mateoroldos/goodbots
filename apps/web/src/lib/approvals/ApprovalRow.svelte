@@ -8,6 +8,7 @@
   import { failureOf, isUndecided } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import Age from "#lib/time/Age.svelte";
+  import { offline } from "#lib/page/offline.svelte.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
@@ -47,7 +48,7 @@
   });
 
   function approve() {
-    if (standing.kind === "open" && isMeant()) {
+    if (standing.kind === "open" && !offline.current && isMeant()) {
       onapprove();
     }
   }
@@ -131,7 +132,7 @@
           aria-label="{call.approve}: {row.detail}"
           aria-describedby={besideId}
           isWorking={standing.kind === "deciding" && standing.decision === "approved"}
-          isBlocked={standing.kind === "deciding"}
+          isBlocked={standing.kind === "deciding" || offline.current}
           onkeydown={ignoreHeldKey}
           onclick={approve}>{call.approve}</WorkButton
         >

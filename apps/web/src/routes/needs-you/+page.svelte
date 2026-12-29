@@ -5,6 +5,7 @@
   import ApproveFromPhone from "#lib/channels/ApproveFromPhone.svelte";
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import Offline from "#lib/page/Offline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
 
@@ -18,6 +19,8 @@
 
 <PageColumn>
   <Headline bind:ref={headline} id="headline">{needsYou(waiting.length)}</Headline>
+
+  <Offline />
 
   <ApprovalList {waiting} labelledby="headline" onleave={() => headline?.focus()}>
     {#snippet empty()}

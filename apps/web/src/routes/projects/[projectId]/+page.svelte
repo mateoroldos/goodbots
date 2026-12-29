@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
+  import Offline from "#lib/page/Offline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import ProjectNext from "#lib/projects/ProjectNext.svelte";
@@ -20,6 +21,7 @@
 <PageColumn isWide>
   <div class="grid grid-cols-1 gap-4">
     <ProjectStatus {project} bind:headline />
+    <Offline />
     <ProjectWork projectId={project.id} {headline} />
   </div>
 

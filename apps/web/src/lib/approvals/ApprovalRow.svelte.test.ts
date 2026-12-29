@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, assert, beforeEach, it, vi } from "vitest";
+import { watchConnection } from "#lib/page/offline.svelte.ts";
 import type { WaitingApproval } from "./approvals.remote.ts";
 import ApprovalRow from "./ApprovalRow.svelte";
 import { standingOf } from "./standing.ts";
@@ -152,6 +153,27 @@ it("a row approves nothing until half a second after its words changed, or it co
 
   approved = 0;
   props.approval = { ...approval, call: { ...approval.call, title: "Remember that" } };
+  flushSync();
+
+  assert.isTrue(waits());
+});
+
+it("a row approves nothing while goodbots can't be reached, and approves half a second after it is back", () => {
+  const comeBack = $effect.root(() =>
+    watchConnection(
+      () => Promise.resolve(),
+      () => false,
+    ),
+  );
+
+  flushSync();
+  vi.advanceTimersByTime(2000);
+  flushSync();
+  button()?.click();
+
+  assert.strictEqual(approved, 0);
+
+  comeBack();
   flushSync();
 
   assert.isTrue(waits());

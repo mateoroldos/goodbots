@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, assert, beforeEach, it, vi } from "vitest";
+import { watchConnection } from "#lib/page/offline.svelte.ts";
 import ApprovalCard from "./ApprovalCard.svelte";
 import type { WaitingApproval } from "./approvals.remote.ts";
 import { standingOf } from "./standing.ts";
@@ -117,6 +118,27 @@ it("a decision on its way takes no second one", () => {
   flushSync();
 
   assert.deepStrictEqual(press(), []);
+});
+
+it("a card takes no decision while goodbots can't be reached, and takes one half a second after it is back", () => {
+  const comeBack = $effect.root(() =>
+    watchConnection(
+      () => Promise.resolve(),
+      () => false,
+    ),
+  );
+
+  flushSync();
+  vi.advanceTimersByTime(2000);
+  flushSync();
+  assert.deepStrictEqual(press(), []);
+
+  comeBack();
+  flushSync();
+  assert.deepStrictEqual(press(), []);
+
+  vi.advanceTimersByTime(500);
+  assert.deepStrictEqual(press(), ["approved", "denied"]);
 });
 
 // A browser presses the button on such a key unless the card stops it.
