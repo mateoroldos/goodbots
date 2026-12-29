@@ -1,7 +1,7 @@
 name: Docker
 
 # Publishes the image of main as `edge`, and as `sha-<commit>` to go back to: CI calls it after each push to main
-# passes its checks. `latest` waits for the first release.
+# passes its checks. A release gives one of them its number, and `latest` (release.yml).
 on:
   workflow_call:
 

@@ -1,0 +1,63 @@
+name: Release
+
+# The button that makes a release: Actions, Release, Run workflow. Its number is `version` in `package.json`, and its
+# notes are what CHANGELOG.md says under that number. It builds nothing: the image main's checks published gets the
+# number, and `latest`.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read its number and notes
+        run: |
+          version=$(jq -r .version package.json)
+          released=$(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName')
+
+          if grep -Fqx "v$version" <<< "$released"; then
+            echo "::error::$version is released already. Raise the version in package.json first."
+            exit 1
+          fi
+
+          awk -v heading="## $version" '/^## / { inside = $0 == heading; next } inside' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no notes under \"## $version\"."
+            exit 1
+          fi
+
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Name the image
+        run: |
+          if ! docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA"; then
+            echo "::error::Main's last commit has no image. Wait until its CI has passed, then run this again."
+            exit 1
+          fi
+
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" --tag "$IMAGE:latest" "$IMAGE:sha-$GITHUB_SHA"
+      - name: Write the release page
+        run: gh release create "v$VERSION" compose.yaml --target "$GITHUB_SHA" --title "goodbots $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

@@ -43,3 +43,11 @@ Before writing Svelte or a remote function, `curl` https://svelte.dev/docs/svelt
 ## Commits
 
 Each commit is one logical step with a Conventional Commit message.
+
+## Releases
+
+A release is a pull request, then a button.
+
+- The pull request raises `version` in the root `package.json` and adds `## <version>` with its notes at the top of `CHANGELOG.md`: up to five lines for someone who runs goodbots, "Before you update" first when they have something to do.
+- Raise the last number for fixes, `0.1.1`, and the middle one when someone has to read the notes before updating, `0.2.0`.
+- Once it is merged and main's CI has passed, the user presses Run workflow on [Release](https://github.com/mateoroldos/goodbots/actions/workflows/release.yml). Never press it yourself.
