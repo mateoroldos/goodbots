@@ -53,9 +53,21 @@ const modelsWith = (fetch: typeof globalThis.fetch, settings: Record<string, str
 /** Anthropic's and OpenRouter's answers, with fields goodbots doesn't read. */
 const known = (url: string) =>
   url.startsWith("https://api.anthropic.com/v1/models/claude-x")
-    ? Response.json({ id: "claude-x", lifecycle: "something-new", max_input_tokens: 200_000 })
+    ? Response.json({
+        id: "claude-x",
+        lifecycle: "something-new",
+        max_input_tokens: 200_000,
+        capabilities: { image_input: { supported: true }, new: 1 },
+      })
     : url.startsWith("https://openrouter.ai/api/v1/model/moonshotai/kimi-k2")
-      ? Response.json({ data: { id: "moonshotai/kimi-k2", context_length: 32_768, new: true } })
+      ? Response.json({
+          data: {
+            id: "moonshotai/kimi-k2",
+            context_length: 32_768,
+            architecture: { input_modalities: ["text"] },
+            new: true,
+          },
+        })
       : new Response("Not found", { status: 404 });
 
 it.effect(
@@ -81,6 +93,24 @@ it.effect(
       assert.deepStrictEqual(windows, [200_000, 32_768, 64_000, 64_000, 32_768]);
       assert.lengthOf(asked, 3);
     }).pipe(Effect.provide(modelsWith(fetch, { GOODBOTS_CONTEXT_WINDOW: "64000" })));
+  },
+);
+
+it.effect(
+  "says which models see pictures, in the same ask, and that one may when nobody says",
+  () => {
+    const { asked, fetch } = providers(known);
+
+    return Effect.gen(function* () {
+      const models = yield* Models.Service;
+
+      yield* models.window(["anthropic/claude-x"]);
+
+      const names = ["anthropic/claude-x", "openrouter/moonshotai/kimi-k2", "openai/gpt-x"];
+
+      assert.deepStrictEqual(yield* Effect.forEach(names, models.sees), [true, false, true]);
+      assert.lengthOf(asked, 2);
+    }).pipe(Effect.provide(modelsWith(fetch)));
   },
 );
 

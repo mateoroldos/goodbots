@@ -130,11 +130,11 @@ const streamOf = (reply: Reply, parts: ReadonlyArray<Response.StreamPartEncoded>
 /**
  * Models that all stream each call the next reply in the script. Running out of replies is a defect. A model whose
  * provider is `nowhere` is one goodbots doesn't know. Each holds `window` tokens, a million unless given; a prompt
- * counts one token per message.
+ * counts one token per message. Their provider says they take pictures, unless `sees` is false.
  */
 export const layer = (
   replies: ReadonlyArray<Effect.Effect<Reply, AiError.AiError>>,
-  { window = 1_000_000 }: { readonly window?: number } = {},
+  { window = 1_000_000, sees = true }: { readonly window?: number; readonly sees?: boolean } = {},
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -187,6 +187,7 @@ export const layer = (
         chain: (names) => Array.map(names, layer),
         withKey: layer,
         ownServer: Effect.succeedNone,
+        sees: () => Effect.succeed(sees),
         window: (names) => Effect.as(Ref.update(sized, Array.append(names)), window),
       });
 

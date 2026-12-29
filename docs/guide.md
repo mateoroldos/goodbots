@@ -76,7 +76,7 @@ A new thread is named by its agent's model, from your first message: one more sm
 
 ## Photos
 
-Add photos to a message with the + in its box, up to ten, each of 20 MB at most: JPEG, PNG, WebP or GIF. The agent gets each made smaller, without the place and the camera a photo names, and its model's provider gets what the agent gets. What a photo says counts as text from outside goodbots, so your rules that ask after outside text ask in that thread.
+Add photos to a message with the + in its box, up to ten, each of 20 MB at most: JPEG, PNG, WebP or GIF. The agent gets each made smaller, without the place and the camera a photo names, and its model's provider gets what the agent gets. What a photo says counts as text from outside goodbots, so your rules that ask after outside text ask in that thread. When the agent's model doesn't take pictures, the thread says so.
 
 ## Schedules
 

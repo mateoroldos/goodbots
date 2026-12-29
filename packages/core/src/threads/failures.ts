@@ -68,6 +68,21 @@ export const overflowed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
   Schema.is(AiError.InvalidRequestError)(error.reason) &&
   tooLong.test(error.reason.description ?? "");
 
+/**
+ * How a server that blames itself, such as Ollama's, says its model takes no pictures. No single word is enough: an
+ * outage names its model, which can be called `vision`.
+ */
+const noPictures = /image input/i;
+
+/**
+ * Whether a step with pictures may have failed because its model takes none. Most servers refuse the request without
+ * naming why; others blame themselves, but say what for.
+ */
+export const mayNotSee = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
+  Schema.is(TurnFailed)(error) &&
+  !overflowed(error) &&
+  (Schema.is(AiError.InvalidRequestError)(error.reason) || noPictures.test(error.reason.message));
+
 /** Whether the next model should answer: its provider failed, not a tool, which would fail the next model too. */
 export const providerFailed = (error: TurnFailed | EmptyReply | ThreadNotFound) =>
   Schema.is(TurnFailed)(error) && !toolReasons.has(error.reason._tag);

@@ -2,9 +2,9 @@
  * A model that runs on this machine and never thinks: it speaks OpenAI's chat completions, so goodbots runs whole
  * without a provider. It answers a tool's result with the result's start, a message holding lines such as
  * `call SetProjectStatus {"status":"Booked"}` with those tool calls, and anything else with what you said, a picture as
- * its type: `(image/webp)`.
+ * its type: `(image/webp)`. A model named `blind`, such as `openai/blind`, refuses pictures.
  */
-import { Array, Predicate, Schema } from "effect";
+import { Array, Predicate, Schema, String } from "effect";
 
 /** A message's text: providers send it as a string, as parts, or leave it out. */
 const Content = Schema.Union([
@@ -41,6 +41,10 @@ const textOf = (content: typeof Content.Type | undefined) =>
         ),
         "",
       );
+
+const holdsPicture = ({ content }: (typeof Asked.Type)["messages"][number]) =>
+  !Predicate.isString(content) &&
+  Array.some(content ?? [], ({ image_url }) => image_url !== undefined);
 
 /** One tool call for each `call Name {json}` line of `text`. */
 const callsIn = (text: string) =>
@@ -79,6 +83,11 @@ export const serve = (log: (line: string) => void) =>
     port: 0,
     async fetch(request) {
       const asked = await decodeAsked(await request.json());
+
+      if (String.endsWith("/blind")(asked.model) && Array.some(asked.messages, holdsPicture)) {
+        return Response.json({ error: { message: "This model takes no images" } }, { status: 400 });
+      }
+
       const { content, calls } = answerTo(asked);
       const finish_reason = calls.length > 0 ? "tool_calls" : "stop";
 

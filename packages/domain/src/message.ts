@@ -80,6 +80,13 @@ export const ContextPart = Schema.Struct({
 
 export type ContextPart = typeof ContextPart.Type;
 
+/** Your message held pictures, and the model that wrote this step didn't take them. */
+export const UnseenPart = Schema.Struct({
+  type: Schema.Literal("unseen"),
+  /** As `provider/model`. */
+  model: Schema.String,
+});
+
 /** A file you sent, named as it was then: the file itself is kept apart from the message, and can be gone. */
 export const FilePart = Schema.Struct({
   type: Schema.Literal("file"),
@@ -91,7 +98,7 @@ export const FilePart = Schema.Struct({
 export type FilePart = typeof FilePart.Type;
 
 /**
- * One piece of a message, shaped like effect/ai's prompt parts, but for a summary, a context and a file. A step's tool
+ * One piece of a message, shaped like effect/ai's prompt parts, but for a summary, a context, a file and an unseen. A step's tool
  * results stay with its calls.
  */
 export const Part = Schema.Union([
@@ -101,6 +108,7 @@ export const Part = Schema.Union([
   SummaryPart,
   ContextPart,
   FilePart,
+  UnseenPart,
 ]);
 
 export type Part = typeof Part.Type;

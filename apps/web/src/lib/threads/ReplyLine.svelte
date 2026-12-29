@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { resolve } from "$app/paths";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import RememberedHere from "#lib/memory/RememberedHere.svelte";
   import ScheduledHere from "#lib/schedules/ScheduledHere.svelte";
@@ -111,6 +112,15 @@
     <div class="font-serif text-[1.0625rem] leading-normal text-pretty max-md:text-lg">
       <AgentMarkdown {text} />
     </div>
+  {/if}
+
+  {#if reply.unseenBy !== undefined}
+    <p class="wrap-anywhere text-muted-foreground">
+      {reply.unseenBy} didn’t take the pictures, so {agent} didn’t get them. Choose
+      <a href={resolve("/model")} class="underline underline-offset-4 hover:text-foreground"
+        >another model</a
+      >, then ask again.
+    </p>
   {/if}
 
   {#if reply.isLastOfTurn}

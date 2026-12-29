@@ -1,6 +1,6 @@
 import { Threads } from "@goodbots/core/threads";
 import { ToolSource } from "@goodbots/core/tool-source";
-import type { Message, ToolResultPart } from "@goodbots/domain/message";
+import type { Message, ToolResultPart, UnseenPart } from "@goodbots/domain/message";
 import { Author, callIdIn, contextOf, filesOf, textOf } from "@goodbots/domain/message";
 import type { Project } from "@goodbots/domain/project";
 import type { Turn } from "@goodbots/domain/turn";
@@ -93,6 +93,8 @@ export interface Reply {
   /** Why it isn't finished: its turn failed or was stopped, or the model reached its limit. */
   readonly ending?: string;
   readonly tools: ReadonlyArray<ToolLine>;
+  /** The model that didn't take the pictures of your message, by its name, if so. */
+  readonly unseenBy: string | undefined;
   /** What its finished tools did, in one line. */
   readonly done: string;
   /** The last reply of its turn so far. */
@@ -250,6 +252,13 @@ const replyOf = (
       Array.filterMap(tools, ({ name, state }) =>
         state === "done" ? Result.succeed(name) : Result.failVoid,
       ),
+    ),
+    unseenBy: Array.findLast(
+      Array.flatMap(steps, ({ parts }) => parts),
+      (part): part is typeof UnseenPart.Type => part.type === "unseen",
+    ).pipe(
+      Option.map(({ model }) => readable(model)),
+      Option.getOrUndefined,
     ),
     isLastOfTurn: isLast,
     since: DateTime.formatIso(turn.updatedAt),

@@ -93,22 +93,43 @@ const languageModel = (name: string, chatGpt: Effect.Success<typeof ChatGpt.make
   );
 };
 
+/** What a provider says of a model: how many tokens it holds, and whether it takes pictures. */
+interface About {
+  readonly window: Option.Option<number>;
+  readonly sees: Option.Option<boolean>;
+}
+
 /** What Anthropic says of a model, only as far as goodbots reads it, so a field it adds never fails the read. */
 const AnthropicModel = Schema.Struct({
   max_input_tokens: Schema.optional(Schema.NullOr(Schema.Int)),
+  capabilities: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        image_input: Schema.optional(Schema.NullOr(Schema.Struct({ supported: Schema.Boolean }))),
+      }),
+    ),
+  ),
 });
 
 /** What OpenRouter says of a model, only as far as goodbots reads it. */
 const OpenRouterModel = Schema.Struct({
-  data: Schema.Struct({ context_length: Schema.NullOr(Schema.Int) }),
+  data: Schema.Struct({
+    context_length: Schema.NullOr(Schema.Int),
+    architecture: Schema.optional(
+      Schema.NullOr(
+        Schema.Struct({
+          input_modalities: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+        }),
+      ),
+    ),
+  }),
 });
 
 /**
- * The context window the provider reports for `provider/model`: Anthropic and OpenRouter say. None when it
- * knows no such model. Fails while it can't be asked: it has no key, refuses the one it has, can't be reached, or
+ * What the provider says of `provider/model`: Anthropic and OpenRouter do. None when it knows no such model. Fails while it can't be asked: it has no key, refuses the one it has, can't be reached, or
  * is one of the rest.
  */
-const windowOf = (name: string) =>
+const aboutOf = (name: string) =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
 
@@ -131,8 +152,12 @@ const windowOf = (name: string) =>
             }),
           ),
           read: (response: HttpClientResponse.HttpClientResponse) =>
-            Effect.map(HttpClientResponse.schemaBodyJson(AnthropicModel)(response), (model) =>
-              Option.fromNullishOr(model.max_input_tokens),
+            Effect.map(
+              HttpClientResponse.schemaBodyJson(AnthropicModel)(response),
+              ({ max_input_tokens, capabilities }): About => ({
+                window: Option.fromNullishOr(max_input_tokens),
+                sees: Option.fromNullishOr(capabilities?.image_input?.supported),
+              }),
             ),
         })),
       ),
@@ -144,8 +169,15 @@ const windowOf = (name: string) =>
               `https://openrouter.ai/api/v1/model/${author}/${Array.join(slug, "/")}`,
             ).pipe(HttpClientRequest.bearerToken(Redacted.value(apiKey))),
             read: (response: HttpClientResponse.HttpClientResponse) =>
-              Effect.map(HttpClientResponse.schemaBodyJson(OpenRouterModel)(response), ({ data }) =>
-                Option.fromNullishOr(data.context_length),
+              Effect.map(
+                HttpClientResponse.schemaBodyJson(OpenRouterModel)(response),
+                ({ data: { context_length, architecture } }): About => ({
+                  window: Option.fromNullishOr(context_length),
+                  sees: Option.map(
+                    Option.fromNullishOr(architecture?.input_modalities),
+                    Array.contains("image"),
+                  ),
+                }),
               ),
           }),
         ),
@@ -158,7 +190,7 @@ const windowOf = (name: string) =>
 
     // A refusal such as an unknown model holds until goodbots restarts; a refused key can be replaced before.
     if (response.status >= 400 && response.status < 500 && ![401, 403].includes(response.status)) {
-      return Option.none();
+      return { window: Option.none(), sees: Option.none() };
     }
 
     return yield* HttpClientResponse.filterStatusOk(response).pipe(Effect.flatMap(read));
@@ -173,7 +205,7 @@ const windowOf = (name: string) =>
  *   unless `OPENAI_BASE_URL` names another, such as Ollama's `http://localhost:11434/v1`.
  * - `chatgpt/<model>`, such as `chatgpt/gpt-6-luna`: your ChatGPT plan, after `bun run login:chatgpt`.
  *
- * Anthropic and OpenRouter say how many tokens a model holds; goodbots asks once per model. For the rest, or while
+ * Anthropic and OpenRouter say how many tokens a model holds and whether it takes pictures; goodbots asks once per model. For the rest, or while
  * a provider can't be asked, it assumes `GOODBOTS_CONTEXT_WINDOW`, 128000 unless set: set it to what a local model
  * holds, as Ollama cuts a longer prompt without saying so.
  *
@@ -234,8 +266,11 @@ export const layer = Layer.effect(
       );
 
     // A provider's answer holds; a failed ask is tried again a minute later.
-    const windows = yield* Cache.makeWith(
-      (name: string) => (Option.isSome(offline) ? Effect.succeedNone : windowOf(name)),
+    const known = yield* Cache.makeWith(
+      (name: string) =>
+        Option.isSome(offline)
+          ? Effect.succeed<About>({ window: Option.none(), sees: Option.none() })
+          : aboutOf(name),
       {
         capacity: 256,
         timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.minutes(1)),
@@ -274,6 +309,11 @@ export const layer = Layer.effect(
             config,
           ),
         ),
+      sees: (name) =>
+        Cache.get(known, name).pipe(
+          Effect.map(({ sees }) => Option.getOrElse(sees, () => true)),
+          Effect.orElseSucceed(() => true),
+        ),
       ownServer: Config.option(Config.String("OPENAI_BASE_URL")).pipe(
         Effect.map(Option.flatMap((address) => Option.fromNullishOr(URL.parse(address)?.host))),
         Effect.map(Option.filter((host) => host !== "api.openai.com")),
@@ -285,8 +325,8 @@ export const layer = Layer.effect(
           Effect.forEach(
             names,
             (name) =>
-              Cache.get(windows, name).pipe(
-                Effect.map(Option.getOrElse(() => assumed)),
+              Cache.get(known, name).pipe(
+                Effect.map(({ window }) => Option.getOrElse(window, () => assumed)),
                 Effect.orElseSucceed(() => assumed),
               ),
             { concurrency: "unbounded" },

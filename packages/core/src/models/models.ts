@@ -22,6 +22,9 @@ export interface Interface {
    */
   readonly window: (models: Array.NonEmptyReadonlyArray<string>) => Effect.Effect<number>;
 
+  /** Whether `model` can be shown pictures, as far as its provider says: one that doesn't say counts as able to. */
+  readonly sees: (model: string) => Effect.Effect<boolean>;
+
   /** The host that answers as `openai`, and gets its key, when it isn't OpenAI's own. */
   readonly ownServer: Effect.Effect<Option.Option<string>>;
 
