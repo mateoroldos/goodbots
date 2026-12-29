@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { GOODBOTS_COMMIT } from "$app/env/public";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { action } from "#lib/action.svelte.ts";
   import DeviceRow from "#lib/devices/DeviceRow.svelte";
@@ -11,6 +12,7 @@
   import PageSection from "#lib/page/PageSection.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import { version } from "../../../../../package.json";
 
   // A link can sign one in while you look.
   afterActivity(() => [listDevices(), listPasskeys()]);
@@ -73,4 +75,8 @@
       <CommandLine command="bun run open" />
     </div>
   </PageSection>
+
+  <p class="text-sm text-muted-foreground">
+    You run goodbots {version}{GOODBOTS_COMMIT && ` (${GOODBOTS_COMMIT.slice(0, 7)})`}
+  </p>
 </PageColumn>

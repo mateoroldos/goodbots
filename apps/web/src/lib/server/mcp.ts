@@ -5,6 +5,7 @@ import { Config, Effect, Layer, Option, Redacted } from "effect";
 import { McpProtocol, McpServer } from "effect/ai";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Digest, Mac } from "effect/crypto";
+import { version } from "../../../../../package.json";
 import type { Core } from "./core.ts";
 
 /** Lets in only a bearer of `GOODBOTS_API_TOKEN`; with none set, no one. */
@@ -59,7 +60,7 @@ const Auth = HttpRouter.middleware(
 export const layer = Layer.mergeAll(
   McpServer.layerHttp({
     name: "goodbots",
-    version: "0.0.0",
+    version,
     instructions:
       "goodbots is where the user approves what agents do and follows their projects. Before a call that acts outside this machine or can't be undone, ask with request_approval and run it only once approved. When your work moves one of the user's projects forward, say where it stands with set_project_status.",
     path: "/mcp",

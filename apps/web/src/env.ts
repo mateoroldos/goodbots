@@ -28,4 +28,6 @@ export const variables = defineEnvVars({
   },
   /** What goes before a command goodbots shows, where it runs in a container: `docker compose exec goodbots`. */
   GOODBOTS_COMMAND_PREFIX: { public: true, schema: (value = "") => value },
+  /** The commit a Docker image was built from, which the image sets itself. */
+  GOODBOTS_COMMIT: { public: true, schema: (value = "") => value },
 });
