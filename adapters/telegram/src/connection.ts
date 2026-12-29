@@ -2,7 +2,7 @@ import { TelegramBotApi } from "@effect/chat-telegram/TelegramBotApi";
 import { Channels } from "@goodbots/core/channels";
 import type { BotTrouble, ChannelId } from "@goodbots/domain/channel";
 import { Bot, BotState } from "@goodbots/domain/channel";
-import { Clock, Duration, Effect, Option, Predicate, Result, Schema } from "effect";
+import { Array, Clock, Duration, Effect, Option, Predicate, Queue, Result, Schema } from "effect";
 import type { ChatError } from "effect/chat/ChatError";
 import { TelegramMessenger } from "./telegram-messenger.ts";
 import { Updates } from "./updates.ts";
@@ -19,6 +19,9 @@ const blips = 2;
 /** How long goodbots must read the bot's messages undisturbed before it says it has the bot to itself. */
 const alone = Duration.minutes(1);
 
+/** How often goodbots looks for what came next, while it still works on a message. */
+const looksAgain = Duration.seconds(1);
+
 /** What Telegram offers when you type `/` in the chat. */
 const commands = [
   { command: "new", description: "Start another thread" },
@@ -28,9 +31,11 @@ const commands = [
 
 const Me = Schema.Struct({ username: Schema.NonEmptyString, first_name: Schema.NonEmptyString });
 
-const Update = Schema.Struct({ update_id: Schema.Int });
+const Update = Schema.StructWithRest(Schema.Struct({ update_id: Schema.Int }), [
+  Schema.Record(Schema.String, Schema.Json),
+]);
 
-const Answered = Schema.Array(Schema.Json);
+const Answered = Schema.Array(Update);
 
 /** What Telegram didn't do: it refused, or answered what goodbots can't read. */
 type Failure = ChatError | Schema.SchemaError;
@@ -125,7 +130,15 @@ export const serve = Effect.fnUntraced(function* (
   // A bot without them works all the same.
   yield* Effect.forkScoped(Effect.ignore(api.call("setMyCommands", { commands }, { write: true })));
 
+  /** The first update Telegram is asked for: it forgets those before. */
   let offset: number | undefined;
+
+  /** The updates goodbots began with since, in the order they came, and whether it is done with each. */
+  const begun = new Map<number, boolean>();
+
+  /** Holds something once goodbots is done with one. */
+  const done = yield* Queue.sliding<void>(1);
+
   let takenAt = Number.NEGATIVE_INFINITY;
 
   const read = Effect.suspend(() =>
@@ -138,7 +151,39 @@ export const serve = Effect.fnUntraced(function* (
       },
       { retry: false },
     ),
-  ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Answered)));
+  ).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(Answered)),
+    Effect.map(Array.filter(({ update_id }) => !begun.has(update_id))),
+  );
+
+  /** Has goodbots work on an update beside the reading, so a slow message holds up no press and no `/stop`. */
+  const begin = (update: typeof Update.Type) => {
+    begun.set(update.update_id, false);
+
+    return receive(update).pipe(
+      Effect.andThen(
+        Effect.suspend(() => {
+          begun.set(update.update_id, true);
+
+          return Queue.offer(done, undefined);
+        }),
+      ),
+      // At once, so they begin in the order they came.
+      Effect.forkScoped({ startImmediately: true }),
+    );
+  };
+
+  /** Moves `offset` up to the first update that isn't done: if goodbots stops, Telegram sends it again. */
+  const confirm = () => {
+    for (const [id, isDone] of begun) {
+      if (!isDone) {
+        return;
+      }
+
+      offset = id + 1;
+      begun.delete(id);
+    }
+  };
 
   const failed = Effect.fnUntraced(function* (why: BotTrouble) {
     failures += 1;
@@ -172,13 +217,13 @@ export const serve = Effect.fnUntraced(function* (
         yield* show;
       }
 
-      for (const update of updates.success) {
-        yield* receive(update);
+      yield* Effect.forEach(updates.success, begin);
+      confirm();
 
-        // Asking for the ones after it is what tells Telegram goodbots has it.
-        if (Schema.is(Update)(update)) {
-          offset = update.update_id + 1;
-        }
+      // Telegram answers at once while it holds one that isn't done, also when nothing else came.
+      if (begun.size > 0) {
+        yield* Effect.raceFirst(Queue.take(done), Effect.sleep(looksAgain));
+        confirm();
       }
     }),
   );

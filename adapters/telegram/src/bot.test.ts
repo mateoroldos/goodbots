@@ -5,8 +5,8 @@ import { Channels } from "@goodbots/core/channels";
 import type { Messenger } from "@goodbots/core/messenger";
 import { ApprovalId } from "@goodbots/domain/approval";
 import { BotState, PostId } from "@goodbots/domain/channel";
-import type { Schema } from "effect";
 import {
+  Array,
   Config,
   ConfigProvider,
   Deferred,
@@ -17,6 +17,7 @@ import {
   Path,
   Queue,
   Redacted,
+  Schema,
   Stream,
 } from "effect";
 import { TestClock } from "effect/testing";
@@ -32,6 +33,8 @@ const running = Effect.fnUntraced(function* (
     /** What the environment holds in place of a token. */
     readonly instead?: string;
     readonly breaksOn?: string;
+    /** The text of a message core is done with once `until` ends. */
+    readonly slowOn?: { readonly text: string; readonly until: Effect.Effect<void> };
   } = {},
 ) {
   const telegram = yield* Effect.acquireRelease(
@@ -57,7 +60,12 @@ const running = Effect.fnUntraced(function* (
     hear: (arrived) =>
       arrived.text === options.breaksOn
         ? Effect.die("a bug")
-        : Effect.as(Queue.offer(heard, arrived), Option.some(`You said ${arrived.text}`)),
+        : Queue.offer(heard, arrived).pipe(
+            Effect.andThen(
+              arrived.text === options.slowOn?.text ? options.slowOn.until : Effect.void,
+            ),
+            Effect.as(Option.some(`You said ${arrived.text}`)),
+          ),
     press: (press) => Effect.asVoid(Queue.offer(pressed, press)),
     tell: (_, __, given) => Effect.andThen(Deferred.succeed(messenger, given), Effect.never),
   });
@@ -108,6 +116,26 @@ const written = (telegram: ReturnType<typeof StandInTelegram.serve>, text: strin
 
       await Bun.sleep(5);
     }
+  });
+
+/** The test's clock, a second for each few milliseconds. */
+const passing = TestClock.adjust("1 second").pipe(
+  Effect.andThen(TestClock.withLive(Effect.sleep("5 millis"))),
+  Effect.forever,
+);
+
+const Unread = Schema.Struct({
+  result: Schema.Array(Schema.Struct({ message: Schema.Struct({ text: Schema.String }) })),
+});
+
+/** What a goodbots that starts now would get: what Telegram wasn't told is done. */
+const kept = ({ url, token }: ReturnType<typeof StandInTelegram.serve>) =>
+  Effect.promise(async () => {
+    const response = await fetch(`${url}/bot${token}/getUpdates`, { method: "POST" });
+
+    return Schema.decodeUnknownSync(Unread)(await response.json()).result.map(
+      ({ message }) => message.text,
+    );
   });
 
 it.layer(BunServices.layer)("TelegramBot", (it) => {
@@ -229,6 +257,38 @@ it.layer(BunServices.layer)("TelegramBot", (it) => {
       telegram.write("Still there?");
 
       assert.strictEqual((yield* Queue.take(heard)).text, "Still there?");
+    }),
+  );
+
+  it.effect("hears what comes after a slow message, which Telegram keeps until it is done", () =>
+    Effect.gen(function* () {
+      const finish = yield* Deferred.make<void>();
+
+      const { telegram, until, heard } = yield* running({
+        token: "saved",
+        slowOn: { text: "Slow", until: Deferred.await(finish) },
+      });
+
+      yield* until("Connected");
+      yield* Effect.forkScoped(passing);
+
+      telegram.write("First");
+      yield* written(telegram, "You said First");
+      telegram.write("Slow");
+      telegram.write("Fast");
+      yield* written(telegram, "You said Fast");
+
+      const whileSlow = yield* kept(telegram);
+
+      yield* Deferred.succeed(finish, undefined);
+
+      yield* Effect.repeat(kept(telegram), { until: Array.isReadonlyArrayEmpty });
+
+      assert.deepStrictEqual(whileSlow, ["Slow", "Fast"]);
+      assert.deepStrictEqual(
+        Array.map(yield* Queue.takeAll(heard), ({ text }) => text),
+        ["First", "Slow", "Fast"],
+      );
     }),
   );
 
