@@ -1,4 +1,5 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
+import type { AgentId } from "@goodbots/domain/agent";
 import type { Origins } from "@goodbots/domain/origin";
 import type {
   CreateProject,
@@ -7,9 +8,38 @@ import type {
   StatusSaid,
 } from "@goodbots/domain/project";
 import { Project, ProjectId } from "@goodbots/domain/project";
-import { Context, DateTime, Effect, Layer } from "effect";
+import { RuledBy } from "@goodbots/domain/rule";
+import type { TurnId } from "@goodbots/domain/turn";
+import { unfinishedStatuses } from "@goodbots/domain/turn";
+import { Array, Context, DateTime, Effect, Layer, Option, Result } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
+import { ApprovalStore } from "../approvals/approval-store.ts";
+import { ThreadStore } from "../threads/thread-store.ts";
 import { ProjectStore } from "./project-store.ts";
+
+/** The name of the tool an agent sets a status with. */
+export const statusTool = "SetProjectStatus";
+
+/** An agent that goes on once you decide the `left` calls its turn still waits for. */
+export interface Waiting {
+  readonly agentId: AgentId;
+  readonly left: number;
+}
+
+/** Answers of yours that who last said a status couldn't know of. */
+export interface Unheard {
+  /** Whether you gave one after the status was written. If not, it was written since, by a turn that couldn't know. */
+  readonly isAfterStatus: boolean;
+  /** The agent of a turn that had one of them, when it waits for more. */
+  readonly waiting: Waiting | undefined;
+}
+
+/** What happened that a project's status may not say. */
+export interface Since {
+  readonly unheard: Unheard | undefined;
+  /** How many threads ended since it was last said, but for the turn that said it and the runs you wrote nothing in. */
+  readonly ended: number;
+}
 
 export interface Interface {
   /** Creates it with a first status that says nothing is done yet, recorded as your activity. */
@@ -38,14 +68,91 @@ export interface Interface {
     status: string,
     isCorrect: boolean,
   ) => Effect.Effect<Project, ProjectNotFound | StatusChanged>;
+  /** What happened that its status may not say. */
+  readonly sinceStatus: (projectId: ProjectId) => Effect.Effect<Since, ProjectNotFound>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Projects") {}
+
+/** A status as far as who could know what goes: when it was said, and in which turn, when in one. */
+type Said = Pick<StatusSaid, "at" | "source">;
+
+/** Whether you decided whether its turn goes on after many calls, not on the call itself. */
+const isAfterMany = ({ ruledBy }: ApprovalStore.Asked) =>
+  ruledBy !== undefined && RuledBy.guards.ManyCalls(ruledBy);
+
+/** Whether Stop denied it in your name: once it ended the turn, or once you chose "Stop here", itself a denial. */
+const isDeniedByStop = (
+  { turn, status, decidedAt }: ApprovalStore.Asked,
+  stoppedHere: ReadonlyMap<TurnId, DateTime.Utc>,
+) => {
+  const stoppedAt =
+    stoppedHere.get(turn.id) ?? (turn.status === "interrupted" ? turn.updatedAt : undefined);
+
+  return (
+    status === "denied" &&
+    decidedAt !== undefined &&
+    stoppedAt !== undefined &&
+    DateTime.isGreaterThanOrEqualTo(decidedAt, stoppedAt)
+  );
+};
+
+/**
+ * Your answers in `asked`, the latest first, that a status can't speak of, `said` last then and there. None is what Stop
+ * denied, an answer to setting a status, or one to whether to go on after many calls.
+ */
+const unheardIn = (asked: ReadonlyArray<ApprovalStore.Asked>, { at, source }: Said) => {
+  // The latest comes first, so a turn keeps its first: that one denies the others.
+  const stoppedHere = new Map(
+    Array.filterMap(asked, (one) =>
+      isAfterMany(one) && one.status === "denied" && one.decidedAt !== undefined
+        ? Result.succeed([one.turn.id, one.decidedAt] as const)
+        : Result.failVoid,
+    ),
+  );
+
+  return Array.filter(
+    asked,
+    (one) =>
+      one.decidedAt !== undefined &&
+      one.tool !== statusTool &&
+      !isAfterMany(one) &&
+      !isDeniedByStop(one, stoppedHere) &&
+      // The turn that said it wrote it after what you answered before.
+      (one.turn.id !== source?.turnId || DateTime.isGreaterThanOrEqualTo(one.decidedAt, at)),
+  );
+};
+
+/** The first agent of the turns that had an answer in `unheard` and wait for more. */
+const waitingIn = (
+  asked: ReadonlyArray<ApprovalStore.Asked>,
+  unheard: ReadonlyArray<ApprovalStore.Asked>,
+): Waiting | undefined => {
+  const turns = new Set(
+    Array.filterMap(unheard, ({ turn }) =>
+      Array.contains(unfinishedStatuses, turn.status) ? Result.succeed(turn.id) : Result.failVoid,
+    ),
+  );
+
+  const left = Array.filter(
+    asked,
+    ({ status, turn }) => status === "pending" && turns.has(turn.id),
+  );
+
+  return Option.getOrUndefined(
+    Option.map(Array.head(left), ({ agentId, turn }) => ({
+      agentId,
+      left: Array.countBy(left, (other) => other.turn.id === turn.id),
+    })),
+  );
+};
 
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* ProjectStore.Service;
+    const approvals = yield* ApprovalStore.Service;
+    const threads = yield* ThreadStore.Service;
     const random = yield* SecureRandom;
 
     const create = Effect.fn("Projects.create")(function* (input: CreateProject) {
@@ -88,7 +195,47 @@ export const layer = Layer.effect(
       });
     });
 
-    return Service.of({ create, list: store.list, setStatus, checkStatus });
+    /**
+     * Until when who said a status could know what you answered: a turn, until it started. Of any other writer nothing is
+     * known, so until it was said.
+     */
+    const knownUntil = Effect.fnUntraced(function* ({ at, source }: Said) {
+      if (source === undefined) {
+        return at;
+      }
+
+      const turns = yield* threads.turns(source.threadId).pipe(Effect.orDie);
+      const turn = Array.findFirst(turns, ({ id }) => id === source.turnId);
+
+      return (yield* Effect.orDie(Effect.fromOption(turn))).createdAt;
+    });
+
+    const sinceStatus = Effect.fn("Projects.sinceStatus")(function* (projectId: ProjectId) {
+      const { createdAt, statusWritten, statusSaidAgain } = yield* store.get(projectId);
+
+      const said: Said = statusSaidAgain ?? statusWritten ?? { at: createdAt };
+
+      const asked = yield* approvals.askedSince(projectId, yield* knownUntil(said));
+      const unheard = unheardIn(asked, said);
+
+      return {
+        unheard: Option.getOrUndefined(
+          Option.map(
+            Option.flatMapNullishOr(Array.head(unheard), ({ decidedAt }) => decidedAt),
+            (latestAt) => ({
+              isAfterStatus: DateTime.isGreaterThanOrEqualTo(
+                latestAt,
+                statusWritten?.at ?? createdAt,
+              ),
+              waiting: waitingIn(asked, unheard),
+            }),
+          ),
+        ),
+        ended: yield* threads.endedSince(projectId, said.at, said.source?.turnId),
+      };
+    });
+
+    return Service.of({ create, list: store.list, setStatus, checkStatus, sinceStatus });
   }),
 );
 

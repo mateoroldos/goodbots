@@ -13,13 +13,15 @@ import {
 } from "@goodbots/domain/approval";
 import { AllGiven } from "@goodbots/domain/given";
 import { Origins } from "@goodbots/domain/origin";
+import type { ProjectId } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
-import { and, asc, eq } from "drizzle-orm";
-import { Array, Data, DateTime, Effect, Equal, Layer, Schema } from "effect";
+import { Turn } from "@goodbots/domain/turn";
+import { and, asc, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
+import { Array, Data, DateTime, Effect, Equal, Layer, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
-import { approval as table } from "./schema.ts";
+import { approval as table, turn } from "./schema.ts";
 
 /** An approval row: the domain value, checked as one, with its requester, call, what ruled it and what its thread had read and been given as JSON text. */
 const Row = Schema.Struct({
@@ -34,6 +36,17 @@ const Row = Schema.Struct({
 const toRow = Schema.encodeEffect(Row);
 
 const fromRow = Schema.decodeUnknownEffect(Row);
+
+/** The columns of an approval your own agent asked for that `Asked` has, and its turn's. */
+const AskedRow = Schema.Struct({
+  ...Struct.pick(Row.fields, ["id", "ruledBy", "status", "createdAt", "decidedAt"]),
+  requester: Schema.fromJsonString(Requester.cases.Agent),
+  tool: Schema.String,
+  turnStatus: Turn.fields.status,
+  turnUpdatedAt: Turn.fields.updatedAt,
+});
+
+const askedFromRow = Schema.decodeUnknownEffect(AskedRow);
 
 /** Its requester used this call id already: the write rolls back, and the first approval answers. */
 class AskedAlready extends Data.TaggedError("AskedAlready")<{ readonly callId: string }> {}
@@ -169,6 +182,48 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }).pipe(Effect.orDie, Effect.withSpan("ApprovalStore.pending"));
 
+    const askedSince = Effect.fn("ApprovalStore.askedSince")(function* (
+      projectId: ProjectId,
+      since: DateTime.Utc,
+    ) {
+      // Only your own agents' requesters name a turn.
+      const isInTurn = eq(turn.id, sql`json_extract(${table.requester}, '$.turnId')`);
+
+      const rows = yield* database
+        .select({
+          id: table.id,
+          requester: table.requester,
+          tool: sql<string>`json_extract(${table.call}, '$.name')`,
+          ruledBy: table.ruledBy,
+          status: table.status,
+          createdAt: table.createdAt,
+          decidedAt: table.decidedAt,
+          turnStatus: turn.status,
+          turnUpdatedAt: turn.updatedAt,
+        })
+        .from(table)
+        .innerJoin(turn, isInTurn)
+        .where(
+          and(
+            eq(table.projectId, projectId),
+            or(eq(table.status, "pending"), gte(table.decidedAt, DateTime.formatIso(since))),
+          ),
+        )
+        .orderBy(desc(isNull(table.decidedAt)), desc(table.decidedAt), asc(table.createdAt))
+        .limit(500);
+
+      return yield* Effect.forEach(rows, (row) =>
+        Effect.map(
+          askedFromRow(withoutNulls(row)),
+          ({ requester: { agentId, turnId }, turnStatus, turnUpdatedAt, ...asked }) => ({
+            ...asked,
+            agentId,
+            turn: { id: turnId, status: turnStatus, updatedAt: turnUpdatedAt },
+          }),
+        ),
+      );
+    }, Effect.orDie);
+
     const encodeRequester = Schema.encodeEffect(Schema.fromJsonString(Requester));
 
     const requestedBy = Effect.fn("ApprovalStore.requestedBy")(function* (requester: Requester) {
@@ -181,7 +236,7 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }, Effect.orDie);
 
-    return ApprovalStore.Service.of({ request, decide, get, pending, requestedBy });
+    return ApprovalStore.Service.of({ request, decide, get, pending, askedSince, requestedBy });
   }),
 );
 

@@ -1,7 +1,7 @@
 import type { Attribution } from "@goodbots/domain/activity";
 import type { FileNotFound } from "@goodbots/domain/file";
 import type { Message, MessageId, MessageIdTaken, ToolResultPart } from "@goodbots/domain/message";
-import type { ProjectNotFound } from "@goodbots/domain/project";
+import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
 import type { Thread, ThreadId, ThreadNotFound } from "@goodbots/domain/thread";
 import type { Event, Turn, TurnConflict, TurnId, TurnNotFound } from "@goodbots/domain/turn";
 import type { DateTime, Effect, Option } from "effect";
@@ -71,6 +71,15 @@ export interface Interface {
   ) => Effect.Effect<Turn, TurnNotFound | TurnConflict>;
   /** Every queued, running or waiting turn, in any thread, oldest first. */
   readonly unfinished: Effect.Effect<ReadonlyArray<Turn>>;
+  /**
+   * How many of a project's threads had a turn end after `since` and have none unfinished. The turn `except` doesn't
+   * count, nor does a schedule's run you wrote nothing in.
+   */
+  readonly endedSince: (
+    projectId: ProjectId,
+    since: DateTime.Utc,
+    except: TurnId | undefined,
+  ) => Effect.Effect<number>;
   /** Oldest first. */
   readonly turns: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Turn>, ThreadNotFound>;
   /** Oldest first. */
