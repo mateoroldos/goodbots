@@ -163,20 +163,23 @@ it.effect("asks for params as deep as they may be", () =>
   }).pipe(Effect.scoped, Effect.provide(approvals)),
 );
 
-it.effect("names a client that gives a blank name unknown", () =>
+it.effect.each<[string, string, string]>([
+  ["calls one with a blank name unknown", "  ", "unknown"],
+  ["cuts a long name short", "claude ".repeat(200), `${"claude ".repeat(9)}c…`],
+])("an outside agent goes by the name it gives: %s", ([, name, client]) =>
   Effect.gen(function* () {
-    const client = yield* McpTest.makeClient(McpApprovalTools.layer, {
+    const agent = yield* McpTest.makeClient(McpApprovalTools.layer, {
       protocols: [McpProtocol.v2025_11_25],
-      clientInfo: { name: "  ", version: "1.0.0" },
+      clientInfo: { name, version: "1.0.0" },
     });
 
-    yield* client
+    yield* agent
       .callTool({ name: "request_approval", arguments: { call: { name: "Bash", params: {} } } })
       .pipe(Effect.forkChild);
 
     const approval = yield* asked;
 
-    assert.deepStrictEqual(approval.requester, Requester.cases.Outside.make({ client: "unknown" }));
+    assert.deepStrictEqual(approval.requester, Requester.cases.Outside.make({ client }));
   }).pipe(Effect.scoped, Effect.provide(approvals)),
 );
 
