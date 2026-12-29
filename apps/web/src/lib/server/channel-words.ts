@@ -3,6 +3,7 @@ import { ChannelWords } from "@goodbots/core/channel-words";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Schedules } from "@goodbots/core/schedules";
+import { Settings } from "@goodbots/core/settings";
 import { Config, Effect, Layer, Option } from "effect";
 import { approvalWords } from "#lib/approvals/approval-words.ts";
 import { decisionWords } from "#lib/approvals/decision-words.ts";
@@ -21,6 +22,7 @@ export const layer = Layer.effect(
     const projects = yield* Projects.Service;
     const memories = yield* Memories.Service;
     const schedules = yield* Schedules.Service;
+    const settings = yield* Settings.Service;
     const origin = yield* Config.option(Config.URL("GOODBOTS_HTTP_ORIGIN"));
 
     return ChannelWords.Service.of({
@@ -30,6 +32,7 @@ export const layer = Layer.effect(
           projects: yield* projects.list,
           memories,
           schedules,
+          settings: yield* settings.current,
         };
 
         return approvalPost(yield* approvalWords(approval, known));

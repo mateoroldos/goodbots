@@ -6,7 +6,9 @@ import { Requester } from "@goodbots/domain/approval";
 import { Given } from "@goodbots/domain/given";
 import type { Memory, MemoryId } from "@goodbots/domain/memory";
 import type { Project } from "@goodbots/domain/project";
-import { Array, Effect, Option } from "effect";
+import type { Settings } from "@goodbots/domain/settings";
+import { zoneOf } from "@goodbots/domain/settings";
+import { Array, DateTime, Effect, Option } from "effect";
 import { agentName } from "#lib/agents/agent-name.ts";
 import { oneLine, readable, startOf } from "#lib/text/agent-text.ts";
 import type { Asked, CallView } from "#lib/tools/call-view.ts";
@@ -19,6 +21,7 @@ export interface Known {
   readonly projects: ReadonlyArray<Project>;
   readonly memories: Memories.Interface;
   readonly schedules: Schedules.Interface;
+  readonly settings: Pick<Settings, "timezone">;
 }
 
 /** An approval in words, for whatever shows it. */
@@ -111,7 +114,12 @@ export const approvalWords = (approval: Approval, known: Known) =>
         Outside: ({ client }) => readable(client),
       }),
       asked,
-      call: callView(asked, { project, memory: Option.getOrUndefined(memory), schedule }),
+      call: callView(asked, {
+        project,
+        memory: Option.getOrUndefined(memory),
+        schedule,
+        zone: DateTime.zoneToString(zoneOf(known.settings)),
+      }),
       project,
       reason: approval.reason && readable(approval.reason),
       why: whyAsked(approval),

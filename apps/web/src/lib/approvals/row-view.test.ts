@@ -8,6 +8,7 @@ import type { Policy } from "@goodbots/domain/rule";
 import { Given } from "@goodbots/domain/given";
 import { Origin } from "@goodbots/domain/origin";
 import { RuledBy } from "@goodbots/domain/rule";
+import { Weekday } from "@goodbots/domain/schedule";
 import { Schema } from "effect";
 import type { Asked } from "#lib/tools/call-view.ts";
 import { callView } from "#lib/tools/call-view.ts";
@@ -138,6 +139,17 @@ it("a rule that asks, and nothing to warn about, leaves the button on the row", 
 it.each([
   ["a tool goodbots doesn't know", rowOf("Bash", { command: "ls" })],
   ["a param without words", rowOf("WebSearch", { query: "flights", limit: 3 })],
+  [
+    "a schedule at more times than a row has room for",
+    rowOf("AddSchedule", {
+      title: "Rio",
+      ask: "Check it.",
+      when: {
+        days: Weekday.literals,
+        times: ["07:00", "09:00", "11:00", "13:00", "15:00", "17:00", "19:00"],
+      },
+    }),
+  ],
   ["a long text", rowOf("SetProjectStatus", { status: "Booked. ".repeat(19).trim() })],
   ["a line break, which a row hides", rowOf("SetProjectStatus", { status: "Booked\n\nNot yet" })],
   [

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { DateTime, Schema } from "effect";
 import { Connection } from "./connection.ts";
 import { InstallRules } from "./rule.ts";
 import { Text } from "./text.ts";
@@ -50,6 +50,10 @@ export const Settings = Schema.Struct({
 });
 
 export type Settings = typeof Settings.Type;
+
+/** Your time zone: the one in `goodbots.yaml`, or else the machine's. */
+export const zoneOf = ({ timezone }: Pick<Settings, "timezone">) =>
+  timezone ?? DateTime.zoneMakeLocal();
 
 /** The model an install thinks with until `goodbots.yaml` names another. */
 export const defaultModel = "anthropic/claude-opus-5-5";

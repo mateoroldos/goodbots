@@ -15,6 +15,7 @@ import { FileNotFound } from "@goodbots/domain/file";
 import type { FileId } from "@goodbots/domain/file";
 import type { ProjectNotFound } from "@goodbots/domain/project";
 import type { Settings as Install } from "@goodbots/domain/settings";
+import { zoneOf } from "@goodbots/domain/settings";
 import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thread";
 import { Thread, ThreadId, titleFrom } from "@goodbots/domain/thread";
 import type { Run, RunId, Schedule } from "@goodbots/domain/schedule";
@@ -220,9 +221,6 @@ export const wasStopped = ({ result }: typeof ToolResultPart.Type) => result ===
 export const wasDenied = ({ result }: typeof ToolResultPart.Type) => result === denied;
 
 const isUnknown = Schema.is(Schema.toEncoded(ToolSource.OutcomeUnknown));
-
-/** Your time zone: the one in `goodbots.yaml`, or else the machine's. */
-const zoneOf = ({ timezone }: Install) => timezone ?? DateTime.zoneMakeLocal();
 
 /** Whether a call has this result because goodbots can't tell what it did: it may have run. */
 export const mayHaveRun = ({ result }: typeof ToolResultPart.Type) =>
