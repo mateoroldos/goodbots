@@ -58,6 +58,7 @@ Sentence case and the vision's nouns. A button names its result, and the result 
 | ---------------------- | ---------------------------------------------------- |
 | Needs you              | the list of everything waiting on you, and its count |
 | Don't send, Don't run  | declining an approval: the action's own verb         |
+| Approved, Declined     | what you decided, in the app and in a channel        |
 | Keep going, Stop here  | answering the 10th change with one tool in a turn    |
 | Undo                   | taking back an inside change                         |
 | It’s correct           | your word that a memory or a status is true          |

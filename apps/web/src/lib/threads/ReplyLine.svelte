@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import { resolve } from "$app/paths";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import { decisionWords } from "#lib/approvals/decision-words.ts";
   import RememberedHere from "#lib/memory/RememberedHere.svelte";
   import ScheduledHere from "#lib/schedules/ScheduledHere.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
@@ -46,7 +47,7 @@
   /** What a call that didn't work out says first. */
   const says: Partial<Record<ToolLine["state"], string>> = {
     failed: "Couldn't:",
-    denied: "Denied:",
+    denied: `${decisionWords.denied}:`,
     stopped: "Didn't run:",
     unanswered: "No result:",
   };

@@ -13,6 +13,7 @@ import { DateTime, Effect, Match, Schema, Struct } from "effect";
 import type { Known } from "#lib/approvals/approval-words.ts";
 import type { GivenMemories } from "#lib/approvals/approval-words.ts";
 import { approvalWords } from "#lib/approvals/approval-words.ts";
+import { decisionWords } from "#lib/approvals/decision-words.ts";
 import type { CallView } from "#lib/tools/call-view.ts";
 import type { RowView } from "#lib/approvals/row-view.ts";
 import { rowView } from "#lib/approvals/row-view.ts";
@@ -127,7 +128,8 @@ export const decide = command(
       (failure) =>
         Match.valueTags(failure, {
           ApprovalNotFound: () => error(404, "This approval doesn't exist."),
-          ApprovalConflict: ({ status }) => error(409, `You already ${status} this.`),
+          ApprovalConflict: ({ status }) =>
+            error(409, `You already ${decisionWords[status].toLowerCase()} this.`),
         }),
     ),
 );

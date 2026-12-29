@@ -66,6 +66,7 @@ const focusAfter = async (standing: Standing, isLast: boolean) => {
 
 it.each([
   ["Approved", { kind: "decided", decision: "approved" }],
+  ["Declined", { kind: "decided", decision: "denied" }],
   ["Decided somewhere else", { kind: "gone", hasFailed: false }],
   ["Decided", { kind: "gone", hasFailed: true }],
 ] as const)(

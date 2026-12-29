@@ -161,13 +161,13 @@ export const run = (
     const approval = yield* Effect.orDie(approvals.get(approvalId));
     const { title, whole } = yield* words.approval(approval);
 
+    const decision =
+      approval.status === "approved"
+        ? `✅ **${words.decision("approved")}**`
+        : `❌ **${words.decision("denied")}**`;
+
     const show = (text: string) =>
-      messenger.edit(chatId, postId, {
-        markdown: paragraphs(
-          text,
-          approval.status === "approved" ? "✅ **You approved it.**" : "❌ **You declined it.**",
-        ),
-      });
+      messenger.edit(chatId, postId, { markdown: paragraphs(text, decision) });
 
     // Without room for both, the decision matters more than all it was about.
     const shown = orElse(show(whole.length > most ? title : whole), "refused", show(title));

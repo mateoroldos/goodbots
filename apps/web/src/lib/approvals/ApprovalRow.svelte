@@ -4,6 +4,7 @@
   import CallTitle from "#lib/tools/CallTitle.svelte";
   import { ignoreHeldKey, pressGuard } from "#lib/approvals/press.svelte.ts";
   import type { Standing } from "#lib/approvals/standing.ts";
+  import { decisionWords } from "#lib/approvals/decision-words.ts";
   import { failureOf, isUndecided } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import Age from "#lib/time/Age.svelte";
@@ -150,7 +151,10 @@
             !isApproved && "invisible",
           ]}
         >
-          {#if isApproved}<CheckIcon aria-hidden="true" class="size-3.5" />Approved{/if}
+          {#if isApproved}<CheckIcon
+              aria-hidden="true"
+              class="size-3.5"
+            />{decisionWords.approved}{/if}
         </p>
       </div>
     {/if}
