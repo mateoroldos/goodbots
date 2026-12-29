@@ -74,7 +74,7 @@ export const layer = (options: Options) =>
     SqliteActivityLog.layer,
   ).pipe(
     Layer.provide(SqliteActivityLog.Writer.layer),
-    Layer.provide(Drizzle.layer),
+    Layer.provide(Drizzle.layer(options)),
     Layer.provide(SqliteClient.layer(options)),
     Layer.provide(yoursAlone(options)),
     // Held before the file is opened, so a second goodbots changes nothing in it.
