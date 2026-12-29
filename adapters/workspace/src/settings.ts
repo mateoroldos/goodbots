@@ -15,6 +15,7 @@ import type { InstallRules } from "@goodbots/domain/rule";
 import { defaultModel, Model } from "@goodbots/domain/settings";
 import {
   Array,
+  DateTime,
   Effect,
   Equal,
   FileSystem,
@@ -33,7 +34,7 @@ import { isCollection, isMap, isNode, isScalar, LineCounter, parseDocument } fro
 import { WorkspaceAgents } from "./agents.ts";
 import { ConnectionLines } from "./connection-lines.ts";
 import { WorkspaceConnections } from "./connections.ts";
-import { ModelLine } from "./model-line.ts";
+import { SettingLine } from "./setting-line.ts";
 import { SettingsFormat } from "./settings-format.ts";
 import { Yaml } from "./yaml.ts";
 
@@ -618,32 +619,53 @@ export const layer = (options: Options) =>
           ),
       );
 
-      const chooseModel = Effect.fn("Settings.chooseModel")((model: string) =>
+      /** Writes `name: value`, when that line alone changes: a file written in an unusual way isn't goodbots' to rearrange. */
+      const setLine = (
+        name: "model" | "timezone",
+        value: string,
+        isSet: (after: ReturnType<typeof parse>) => boolean,
+      ) =>
         write((text) => {
           const before = parse(text);
-          const next = Option.getOrUndefined(ModelLine.written(text, model));
+          const next = Option.getOrUndefined(SettingLine.written(text, name, value));
 
           if (next === undefined) {
             return refused(
-              `${file} doesn't name one model on a line of its own. Write \`model: ${model}\` there yourself.`,
+              `${file} doesn't name one ${name} on a line of its own. Write \`${name}: ${value}\` there yourself.`,
             );
           }
 
           const after = parse(next);
 
-          // The line alone may change: a file written in an unusual way isn't goodbots' to rearrange.
-          return Equal.equals(after.model, Option.some(Array.of(model))) &&
+          return isSet(after) &&
             Equal.equals(after.rules, before.rules) &&
             Equal.equals(after.connections, before.connections)
             ? Effect.succeed(next)
-            : refused(`goodbots can't write in this ${file}. Add \`model: ${model}\` yourself.`);
-        }),
+            : refused(`goodbots can't write in this ${file}. Add \`${name}: ${value}\` yourself.`);
+        });
+
+      const chooseModel = Effect.fn("Settings.chooseModel")((model: string) =>
+        setLine("model", model, (after) => Equal.equals(after.model, Option.some(Array.of(model)))),
+      );
+
+      const setTimezone = Effect.fn("Settings.setTimezone")((timezone: DateTime.TimeZone.Named) =>
+        setLine(
+          "timezone",
+          DateTime.zoneToString(timezone),
+          (after) => "timezone" in after && Equal.equals(after.timezone, timezone),
+        ),
       );
 
       // Read once at start, so the log says what is wrong before the first turn.
       yield* current;
 
-      return Settings.Service.of({ current, addConnection, changeConnection, chooseModel });
+      return Settings.Service.of({
+        current,
+        addConnection,
+        changeConnection,
+        chooseModel,
+        setTimezone,
+      });
     }),
   );
 

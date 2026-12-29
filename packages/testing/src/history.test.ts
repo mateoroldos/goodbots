@@ -9,10 +9,10 @@ import { Action, ActivityId, Actor, agentRestored } from "@goodbots/domain/activ
 import { AddressNotPublic, ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
 import type { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
-import { Array, Effect, Layer, Option, Ref } from "effect";
+import { Array, DateTime, Effect, Layer, Option, Ref } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { AgentId } from "@goodbots/domain/agent";
-import { noConnections, agentsOnly, noon, randal, randalOnly, uuid } from "./fixtures.ts";
+import { noConnections, agentsOnly, install, noon, randal, randalOnly, uuid } from "./fixtures.ts";
 
 const older = CommitId.make("1".repeat(40));
 const same = CommitId.make("2".repeat(40));
@@ -97,6 +97,36 @@ it.effect(
         Array.take(named, 1),
       );
     }).pipe(Effect.provide(historyNoting(asked)));
+  },
+);
+
+const lima = DateTime.zoneMakeNamedUnsafe("America/Lima");
+
+const unreadable = {
+  field: "timezone",
+  line: 2,
+  message: "it must be a time zone's name",
+  hidesRules: false,
+  mayHoldSecret: false,
+};
+
+it.effect.each([
+  ["no time zone", {}, 1],
+  ["yours", { timezone: DateTime.zoneMakeNamedUnsafe("Europe/Madrid") }, 0],
+  ["one goodbots can't read", { warnings: [unreadable] }, 0],
+] as const)(
+  "takes your browser's time zone only where goodbots.yaml has none: %s",
+  ([, set, saves]) => {
+    const asked = Ref.makeUnsafe<ReadonlyArray<Attribution>>([]);
+
+    return Effect.gen(function* () {
+      const history = yield* History.Service;
+      const log = yield* ActivityLog.Service;
+
+      yield* history.learnTimezone(lima, Actor.cases.You.make({}));
+
+      assert.strictEqual((yield* log.latest(10)).length, saves);
+    }).pipe(Effect.provide(historyNoting(asked, Layer.merge(randalOnly, install(set)))));
   },
 );
 

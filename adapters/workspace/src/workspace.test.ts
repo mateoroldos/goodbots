@@ -1911,10 +1911,14 @@ exec ${Bun.which("git")} "$@"
     }),
   );
 
-  it.effect("saves the model you chose as a version by you, and tells it from the version", () =>
+  it.effect("saves a setting you chose as a version by you, and tells it from the version", () =>
     Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
       const folder = yield* folderWith({ "goodbots.yaml": "version: 1\n" });
       const model = "openrouter/anthropic/claude-x";
+      const timezone = DateTime.zoneMakeNamedUnsafe("America/Lima");
+      const chosen = WorkspaceSave.cases.ModelChosen.make({ model });
+      const set = WorkspaceSave.cases.TimezoneSet.make({ timezone, from: "browser" });
 
       yield* start(folder);
 
@@ -1922,19 +1926,34 @@ exec ${Bun.which("git")} "$@"
         const settings = yield* Settings.Service;
         const versions = yield* Versions.Service;
 
-        const made = yield* versions.save(
-          WorkspaceSave.cases.ModelChosen.make({ model }),
-          byYou,
-          settings.chooseModel(model),
-        );
+        const made = [
+          yield* versions.save(chosen, byYou, settings.chooseModel(model)),
+          yield* versions.save(set, byYou, settings.setTimezone(timezone)),
+        ];
 
-        return { made, recorded: yield* versions.recorded };
+        return { made: Array.getSomes(made), recorded: yield* versions.recorded };
       }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
 
-      assert.deepStrictEqual(yield* versions(folder), [`You: Chose ${model}`, ...firstVersion]);
+      assert.strictEqual(
+        yield* fileSystem.readFileString(`${folder}/goodbots.yaml`),
+        `version: 1\nmodel: ${model}\ntimezone: America/Lima\n`,
+      );
+      assert.deepStrictEqual(yield* versions(folder), [
+        "You: Set the time zone to America/Lima",
+        `You: Chose ${model}`,
+        ...firstVersion,
+      ]);
+
+      const [first, second] = made;
+
+      assert.isDefined(first);
+      assert.isDefined(second);
       assert.deepStrictEqual(
         Array.map(recorded, ({ action }) => action),
-        [Action.cases.ModelChosen.make({ model, version: Option.getOrThrow(made) })],
+        [
+          Action.cases.TimezoneSet.make({ timezone, from: "browser", version: second }),
+          Action.cases.ModelChosen.make({ model, version: first }),
+        ],
       );
     }),
   );

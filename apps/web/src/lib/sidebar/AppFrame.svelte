@@ -10,6 +10,7 @@
   import AppSidebar from "#lib/sidebar/AppSidebar.svelte";
   import PhoneHeader from "#lib/sidebar/PhoneHeader.svelte";
   import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
+  import { learnTimezone } from "#lib/time/timezone.remote.ts";
   import { SidebarInset, SidebarProvider } from "@goodbots/ui/ui/sidebar";
 
   let { children }: { children: Snippet } = $props();
@@ -41,6 +42,15 @@
   }
 
   onMount(() => void leaveOnceSignedOut());
+
+  // Only a browser knows where you are: a server's clock is often on UTC, and Telegram doesn't say. Unheard, the next
+  // page you load says it again.
+  onMount(
+    () =>
+      void learnTimezone(new Intl.DateTimeFormat().resolvedOptions().timeZone).catch(
+        () => undefined,
+      ),
+  );
 
   const listed = $derived(JSON.stringify(listAgents().current?.broken));
   const isBehind = $derived(listed !== undefined && listed !== JSON.stringify(followed.broken));

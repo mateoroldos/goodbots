@@ -19,7 +19,7 @@ import type {
 import type { RuleChange } from "@goodbots/domain/rule";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { SaveRefused, VersionNotFound } from "@goodbots/domain/version";
-import { Context, DateTime, Effect, Equal, Layer, Option, Record } from "effect";
+import { Array, Context, DateTime, Effect, Equal, Layer, Option, Record, Semaphore } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ActivityLog } from "../activity/activity-log.ts";
 import { Agents } from "../agents/agents.ts";
@@ -73,6 +73,14 @@ export interface Interface {
   ) => Effect.Effect<void, ConnectionNotFound | SaveRefused>;
   /** Writes the `model:` of `goodbots.yaml`, recorded as `actor`'s activity. */
   readonly chooseModel: (model: string, actor: Actor) => Effect.Effect<void, SaveRefused>;
+  /**
+   * Writes the zone your browser is in as the `timezone:` of `goodbots.yaml`, recorded as `actor`'s activity. Nothing
+   * when the file has one, even one goodbots can't read: that line is yours.
+   */
+  readonly learnTimezone: (
+    timezone: DateTime.TimeZone.Named,
+    actor: Actor,
+  ) => Effect.Effect<void, SaveRefused>;
   /**
    * Writes an agent's file as one of its versions left it, recorded as `actor`'s activity with the version it made.
    * Answers whether it made one: a file that already reads that way gets no version and no activity.
@@ -264,6 +272,27 @@ export const layer = Layer.effect(
       Effect.uninterruptible,
     );
 
+    // Every tab says its zone as it opens, so two can at once.
+    const learning = yield* Semaphore.make(1);
+
+    const learnTimezone = Effect.fn("History.learnTimezone")(
+      function* (timezone: DateTime.TimeZone.Named, actor: Actor) {
+        const { timezone: set, warnings } = yield* settings.current;
+
+        if (set !== undefined || Array.some(warnings, ({ field }) => field === "timezone")) {
+          return;
+        }
+
+        yield* save(
+          WorkspaceSave.cases.TimezoneSet.make({ timezone, from: "browser" }),
+          actor,
+          settings.setTimezone(timezone),
+        );
+      },
+      Effect.uninterruptible,
+      Semaphore.withPermit(learning),
+    );
+
     return Service.of({
       create,
       edit,
@@ -271,6 +300,7 @@ export const layer = Layer.effect(
       addConnection,
       changeConnection,
       chooseModel,
+      learnTimezone,
       restore,
     });
   }),

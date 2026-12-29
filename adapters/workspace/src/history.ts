@@ -1,5 +1,6 @@
 import {
   Array,
+  DateTime,
   Config,
   Effect,
   Equal,
@@ -723,6 +724,10 @@ const told = WorkspaceSave.match({
     subject: `${String.capitalize(change)} the connection ${connectionId}`,
   }),
   ModelChosen: ({ model }) => ({ file: WorkspaceSettings.file, subject: `Chose ${model}` }),
+  TimezoneSet: ({ timezone }) => ({
+    file: WorkspaceSettings.file,
+    subject: `Set the time zone to ${DateTime.zoneToString(timezone)}`,
+  }),
 });
 
 /** Whether git refused to add a file because the repository ignores it. */

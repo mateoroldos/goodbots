@@ -45,6 +45,12 @@ export const Actor = Schema.TaggedUnion({
 
 export type Actor = typeof Actor.Type;
 
+/** Your time zone, and what gave it: your browser, when you had set none, or you. */
+const TimezoneSet = {
+  timezone: Schema.TimeZoneNamedFromString,
+  from: Schema.Literals(["browser", "you"]),
+};
+
 /** What changed in the install, beyond the conversation itself. */
 export const Action = Schema.TaggedUnion({
   ProjectCreated: { projectId: ProjectId },
@@ -76,6 +82,8 @@ export const Action = Schema.TaggedUnion({
   },
   /** The `model:` of `goodbots.yaml` written in goodbots, which made the version `version`: none with History off. */
   ModelChosen: { model: ModelName, version: Schema.optionalKey(CommitId) },
+  /** The `timezone:` of `goodbots.yaml` written in goodbots, which made the version `version`: none with History off. */
+  TimezoneSet: { ...TimezoneSet, version: Schema.optionalKey(CommitId) },
   /** You saved the key of a model provider in goodbots, or deleted it. */
   ModelKeySaved: { provider: KeyedProvider },
   ModelKeyRemoved: { provider: KeyedProvider },
@@ -247,6 +255,7 @@ export const WorkspaceSave = Schema.TaggedUnion({
   AgentEdited: { agentId: AgentId },
   ConnectionChanged: { connectionId: ConnectionId, change: ConnectionChange },
   ModelChosen: { model: ModelName },
+  TimezoneSet,
 });
 
 export type WorkspaceSave = typeof WorkspaceSave.Type;
