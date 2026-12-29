@@ -221,8 +221,14 @@ export const wasDenied = ({ result }: typeof ToolResultPart.Type) => result === 
 
 const isUnknown = Schema.is(Schema.toEncoded(ToolSource.OutcomeUnknown));
 
-/** Your time zone: the one in `goodbots.yaml`, or else the machine's. */
-const zoneOf = ({ timezone }: Install) => timezone ?? DateTime.zoneMakeLocal();
+/**
+ * Your time zone: the one in `goodbots.yaml`, or else the machine's. None when that is UTC, as a server often is
+ * wherever you are.
+ */
+const zoneOf = ({ timezone }: Install) =>
+  timezone === undefined
+    ? Option.liftPredicate(DateTime.zoneMakeLocal(), ({ id }) => id !== "UTC" && id !== "Etc/UTC")
+    : Option.some(timezone);
 
 /** Whether a call has this result because goodbots can't tell what it did: it may have run. */
 export const mayHaveRun = ({ result }: typeof ToolResultPart.Type) =>
@@ -439,13 +445,7 @@ export const layer = Layer.effect(
           return Option.none();
         }
 
-        return Option.some({
-          // A server is often on UTC wherever you are: no guess at your zone.
-          zone:
-            install.timezone !== undefined
-              ? Option.some(install.timezone)
-              : Option.liftPredicate(zoneOf(install), ({ id }) => id !== "UTC" && id !== "Etc/UTC"),
-        });
+        return Option.some({ zone: zoneOf(install) });
       });
 
     /** What the turn runs on, which fails when the agent's file is gone. */

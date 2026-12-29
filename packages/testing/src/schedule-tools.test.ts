@@ -284,7 +284,7 @@ it("sends a strict provider plain lists, and what each kind and the zone are for
   assert.include(schema, "in 20 minutes");
 });
 
-it.effect("asks for your time zone when goodbots can't tell it", () =>
+it.effect("asks for your time zone when goodbots can't tell it, unless you gave a wait", () =>
   Effect.gen(function* () {
     const thread = yield* threadOf(1);
 
@@ -295,6 +295,12 @@ it.effect("asks for your time zone when goodbots can't tell it", () =>
     const lima = { ...trip, zone: "America/Lima" };
 
     assert.isFalse((yield* call(thread, "AddSchedule", lima, Option.none())).isFailure);
+
+    const waits = yield* Effect.forEach([{ inMinutes: 20 }, { everyMinutes: 60 }], (when) =>
+      call(thread, "AddSchedule", { ...trip, when }, Option.none()),
+    );
+
+    assert.isFalse(Array.some(waits, ({ isFailure }) => isFailure));
   }).pipe(Effect.provide(services)),
 );
 

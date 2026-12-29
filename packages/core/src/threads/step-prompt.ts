@@ -25,13 +25,28 @@ const told = (entry: Message, ...before: ReadonlyArray<string>) =>
     "\n\n",
   );
 
-/** When you sent a message, by your clocks. It is the same in every prompt, so it costs the provider's cache nothing. */
-const sentAt = ({ createdAt }: Message, zone: DateTime.TimeZone) =>
-  `[Sent ${DateTime.format(DateTime.setZone(createdAt, zone), {
-    locale: "en-GB",
-    dateStyle: "full",
-    timeStyle: "short",
-  })}, ${DateTime.zoneToString(zone)} time]`;
+/** Your time zone. None when goodbots can't tell it. */
+type YourZone = Option.Option<DateTime.TimeZone>;
+
+/**
+ * When you sent a message, by your clocks, or in UTC when goodbots can't tell your zone. It is the same in every prompt,
+ * so it costs the provider's cache nothing.
+ */
+const sentAt = ({ createdAt }: Message, zone: YourZone) => {
+  const time = DateTime.format(
+    DateTime.setZone(
+      createdAt,
+      Option.getOrElse(zone, () => DateTime.zoneMakeOffset(0)),
+    ),
+    { locale: "en-GB", dateStyle: "full", timeStyle: "short" },
+  );
+
+  return Option.match(zone, {
+    onNone: () =>
+      `[Sent ${time} UTC. That is not the user's clock: goodbots doesn't know their time zone. Ask which one they are in before you work with a time or day of theirs.]`,
+    onSome: (known) => `[Sent ${time}, ${DateTime.zoneToString(known)} time]`,
+  });
+};
 
 /** What a model reads of the files a message came with, then its text. */
 const withFiles = (entry: Message, text: string, shown: ShownFiles.Shown) => [
@@ -42,7 +57,7 @@ const withFiles = (entry: Message, text: string, shown: ShownFiles.Shown) => [
 /** A message as the model reads it. Each step of the agent's goes back as the model wrote it, its tool results after it. */
 const messagesOf = (
   entry: Message,
-  zone: DateTime.TimeZone,
+  zone: YourZone,
   shown: ShownFiles.Shown,
 ): ReadonlyArray<Prompt.MessageEncoded> =>
   Author.match(entry.author, {
@@ -93,7 +108,7 @@ const messagesOf = (
 const promptOf = (
   instructions: string,
   history: ReadonlyArray<Message>,
-  zone: DateTime.TimeZone,
+  zone: YourZone,
   shown: ShownFiles.Shown,
 ) => {
   const { previous, rest } = Summary.unsummarised(history);
@@ -136,7 +151,7 @@ const lastStep =
 export const of = (
   instructions: string,
   history: ReadonlyArray<Message>,
-  zone: DateTime.TimeZone,
+  zone: YourZone,
   shown: ShownFiles.Shown,
   last: boolean,
 ) => {

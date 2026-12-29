@@ -908,6 +908,47 @@ it.effect("asks no model to name a thread, and logs nothing, with titleModel off
   );
 });
 
+/** This machine's clock on UTC, as in a container, until the test ends. */
+const onUtc = Layer.effectDiscard(
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const before = process.env["TZ"];
+
+      process.env["TZ"] = "UTC";
+
+      return before;
+    }),
+    (before) =>
+      Effect.sync(() => {
+        if (before === undefined) {
+          delete process.env["TZ"];
+        } else {
+          process.env["TZ"] = before;
+        }
+      }),
+  ),
+);
+
+it.effect("never tells an agent that a server's UTC is your time zone", () =>
+  Effect.gen(function* () {
+    const thread = yield* startFlights;
+
+    yield* settled(thread.id, "Remind me at 18:30.");
+
+    const [asked] = yield* (yield* ScriptedModel.Service).prompts;
+
+    const text = Array.join(
+      Array.map(asked?.content ?? [], ({ role, content }) =>
+        role === "user" ? textIn(content) : "",
+      ),
+      "",
+    );
+
+    assert.include(text, "goodbots doesn't know their time zone");
+    assert.notInclude(text, "UTC time");
+  }).pipe(Effect.provide(threadsWith([Effect.succeed("Where are you?")])), Effect.provide(onUtc)),
+);
+
 it.effect("answers the first message though the title model fails, and keeps its title", () => {
   const lines: Array<string> = [];
 
