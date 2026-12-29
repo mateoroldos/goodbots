@@ -7,13 +7,18 @@
   import { Textarea } from "@goodbots/ui/ui/textarea";
   import { attempt } from "#lib/attempt.ts";
   import { nextMessageId } from "#lib/threads/message-id.ts";
+  import AddedFiles from "#lib/files/AddedFiles.svelte";
+  import AddFiles from "#lib/files/AddFiles.svelte";
   import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
   import type { Unsent } from "#lib/threads/unsent.svelte.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
     /** The form that sends it. */
-    form: Omit<RemoteForm<{ messageId: string; text: string }, unknown>, "for">;
+    form: Omit<
+      RemoteForm<{ messageId: string; text: string; files?: Array<string> }, unknown>,
+      "for"
+    >;
     draft: Unsent;
     label: string;
     placeholder: string;
@@ -41,7 +46,7 @@
     onsent,
   }: Props = $props();
 
-  const isEmpty = $derived((form.fields.text.value() ?? "").trim() === "");
+  const { isEmpty, files } = $derived(draft);
 
   let failure = $state<string>();
 
@@ -60,7 +65,7 @@
 
 <form
   {...form.enhance(async (sending) => {
-    if (isEmpty) {
+    if (isEmpty || files.isAdding) {
       return;
     }
 
@@ -80,54 +85,67 @@
   class="grid grid-cols-1 gap-2"
 >
   <input {...form.fields.messageId.as("hidden", draft.messageId)} />
+  {#each files.all as { key, id }, at (key)}
+    {#if id !== undefined}
+      <input {...form.fields.files[at]?.as("hidden", id)} />
+    {/if}
+  {/each}
   {@render children()}
 
   <div
-    class={[
-      "rounded-xl border bg-background shadow-sm transition-colors focus-within:border-ring dark:bg-input/30",
-      !under && "flex items-end",
-    ]}
+    class="rounded-xl border bg-background shadow-sm transition-colors focus-within:border-ring dark:bg-input/30"
   >
-    <Textarea
-      {...form.fields.text.as("text")}
-      aria-label={label}
-      {placeholder}
-      rows={1}
-      class={[
-        "max-h-80 min-w-0 resize-none border-0 bg-transparent px-4 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent placeholder:truncate",
-        under ? "pt-4 md:text-base" : "min-h-0 flex-1 py-3.5",
-      ]}
-      required
-      autocomplete="off"
-      {autofocus}
-      onkeydown={(event) =>
-        sendOnEnter(event, {
-          form: event.currentTarget.form,
-          canSend: !isEmpty && form.pending === 0,
-        })}
-    />
+    {#if files.all.length > 0}
+      <AddedFiles {files} ontakenoff={() => form.element?.querySelector("textarea")?.focus()} />
+    {/if}
+    <div class={[!under && "flex items-end"]}>
+      {#if !under}<div class="py-2 pl-2"><AddFiles {files} /></div>{/if}
+      <Textarea
+        {...form.fields.text.as("text")}
+        aria-label={label}
+        {placeholder}
+        rows={1}
+        class={[
+          "max-h-80 min-w-0 resize-none border-0 bg-transparent px-4 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent placeholder:truncate",
+          under ? "pt-4 md:text-base" : "min-h-0 flex-1 pl-2 py-3.5",
+        ]}
+        required={files.all.length === 0}
+        autocomplete="off"
+        {autofocus}
+        onkeydown={(event) =>
+          sendOnEnter(event, {
+            form: event.currentTarget.form,
+            canSend: !isEmpty && !files.isAdding && form.pending === 0,
+          })}
+      />
 
-    <div class="flex items-center gap-1 p-2">
-      {@render under?.()}
+      <div class="flex items-center gap-1 p-2">
+        {#if under}<AddFiles {files} />{/if}
+        {@render under?.()}
 
-      <div class="ml-auto flex items-center gap-2">
-        {@render beside?.()}
-        {#if !beside || !isEmpty}
-          <!-- Filled once there is something to send. -->
-          <WorkButton
-            type="submit"
-            size="icon"
-            variant={isEmpty ? "secondary" : "default"}
-            class="rounded-full max-md:size-11"
-            aria-label="Send"
-            isWorking={form.pending > 0}
-            ><ArrowUpIcon aria-hidden="true" weight="bold" /></WorkButton
-          >
-        {/if}
+        <div class="ml-auto flex items-center gap-2">
+          {@render beside?.()}
+          {#if !beside || !isEmpty}
+            <!-- Filled once there is something to send. -->
+            <WorkButton
+              type="submit"
+              size="icon"
+              variant={isEmpty ? "secondary" : "default"}
+              class="rounded-full max-md:size-11"
+              aria-label="Send"
+              isWorking={form.pending > 0}
+              isBlocked={files.isAdding}
+              ><ArrowUpIcon aria-hidden="true" weight="bold" /></WorkButton
+            >
+          {/if}
+        </div>
       </div>
     </div>
   </div>
 
+  {#each files.refused as why, at (at)}
+    <p role="alert" class="text-sm wrap-anywhere text-destructive">{why}</p>
+  {/each}
   {#each form.fields.allIssues() ?? [] as { message }, index (index)}
     <p class="text-sm text-destructive">{message}</p>
   {/each}

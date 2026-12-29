@@ -84,11 +84,11 @@
       .toSorted((one, other) => (one.id < other.id ? -1 : 1)),
   );
 
-  const lastOfYours = $derived(thread.lines.findLast(({ kind }) => kind === "yours")?.text ?? "");
+  const lastOfYours = $derived(thread.lines.findLast((line) => line.kind === "yours"));
 
-  const reply = untrack(() => unsentReply(threadId).form);
+  const { unsent } = untrack(() => unsentReply(threadId));
 
-  const isWriting = $derived((reply.fields.text.value() ?? "").trim() !== "");
+  const isWriting = $derived(!unsent.isEmpty);
 </script>
 
 <PageTitle title={thread.title} />

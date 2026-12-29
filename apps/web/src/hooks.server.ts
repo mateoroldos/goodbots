@@ -1,5 +1,5 @@
 import { GOODBOTS_HTTP_ORIGIN } from "$app/env/private";
-import type { Cookies } from "@sveltejs/kit";
+import type { Cookies, RequestEvent } from "@sveltejs/kit";
 import type { Handle, HandleServerError, ServerInit } from "@sveltejs/kit/hooks";
 import { Devices } from "@goodbots/core/devices";
 import { Cause, Effect, Option } from "effect";
@@ -48,6 +48,22 @@ const signedIn = (cookies: Cookies) =>
     ).pipe(Effect.map(Option.flatten)),
   );
 
+/** Answers a request that needs no device, unless it is too long. */
+const answerOpen = async (event: RequestEvent, resolve: Parameters<Handle>[0]["resolve"]) => {
+  const { request } = event;
+
+  if (request.body === null) {
+    return resolve(event);
+  }
+
+  const { method, signal } = request;
+  const body = await Gate.shortBody(request.body);
+
+  return body === undefined
+    ? new Response("This is too long.\n", { status: 413 })
+    : resolve({ ...event, request: new Request(request, { method, signal, body }) });
+};
+
 /**
  * What every request passes, in this order: its Host is the origin's, which stops DNS rebinding; no other site is behind
  * it; and it comes from a device that is signed in, but for the few paths `Gate` names.
@@ -61,7 +77,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   }
 
   if (Gate.isForAgents(request)) {
-    return guarded(await resolve(event));
+    return guarded(await answerOpen(event, resolve));
   }
 
   if (Gate.isForeign(request, GOODBOTS_HTTP_ORIGIN)) {
@@ -69,7 +85,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   }
 
   if (Gate.isOpen(request)) {
-    return guarded(await resolve(event));
+    return guarded(await answerOpen(event, resolve));
   }
 
   let device = await signedIn(cookies);

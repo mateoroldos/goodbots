@@ -54,3 +54,20 @@ it.each<[string, string, Record<string, string>, boolean]>([
 ])("%s is foreign: %s", (_, method, headers, expected) => {
   assert.strictEqual(Gate.isForeign(new Request(origin, { method, headers }), origin), expected);
 });
+
+it("takes 2 MB from who has no device, and stops reading a body that goes on", async () => {
+  let given = 0;
+
+  const endless = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull(controller) {
+      given += 1;
+      controller.enqueue(new Uint8Array(1024 * 1024));
+    },
+  });
+
+  const whole = new Blob([new Uint8Array(Gate.maxBytes)]).stream();
+
+  assert.strictEqual((await Gate.shortBody(whole))?.size, Gate.maxBytes);
+  assert.strictEqual(await Gate.shortBody(endless), undefined);
+  assert.isBelow(given, 5);
+});
