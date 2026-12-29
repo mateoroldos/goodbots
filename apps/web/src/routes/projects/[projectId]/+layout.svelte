@@ -27,6 +27,6 @@
     data-foot
     class="sticky bottom-0 z-10 mx-auto max-h-[calc(100dvh-3.5rem)] w-full max-w-272 overflow-y-auto bg-background px-8 pt-1 pb-5 max-sm:px-5 max-sm:pb-3"
   >
-    <NewThreadBox projectId={project.id} />
+    <NewThreadBox projectId={project.id} isInProject />
   </div>
 {/key}

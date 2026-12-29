@@ -30,7 +30,9 @@
     /** The hidden fields it is sent with. */
     children: Snippet;
     /** What you choose for it, under the text. Without it, the box is one line. */
-    under?: Snippet;
+    under?: Snippet | undefined;
+    /** What you choose for it, before the text of a box of one line. */
+    before?: Snippet | undefined;
     /** What takes Send's place until you write, then stands beside it. */
     beside?: Snippet | undefined;
     /** Runs once it is sent, unless you left meanwhile. */
@@ -46,6 +48,7 @@
     autofocus = false,
     children,
     under,
+    before,
     beside,
     onsent,
   }: Props = $props();
@@ -124,7 +127,7 @@
 
   <div
     class={[
-      "relative rounded-xl border bg-background shadow-sm transition-colors focus-within:border-ring dark:bg-input/30",
+      "@container relative rounded-xl border bg-background shadow-sm transition-colors focus-within:border-ring dark:bg-input/30",
       isDropping && "border-ring",
     ]}
   >
@@ -138,8 +141,13 @@
     {#if files.all.length > 0}
       <AddedFiles {files} ontakenoff={() => form.element?.querySelector("textarea")?.focus()} />
     {/if}
-    <div class={[!under && "flex items-end"]}>
-      {#if !under}<div class="py-2 pl-2"><AddFiles {files} {agentId} /></div>{/if}
+    <!-- One line, but where large text leaves it no room: there the text has a line of its own, over the rest. -->
+    <div class={[!under && "flex flex-wrap items-end"]}>
+      {#if !under}
+        <div class="flex items-center py-2 pl-2">
+          <AddFiles {files} {agentId} />{@render before?.()}
+        </div>
+      {/if}
       <Textarea
         {...form.fields.text.as("text")}
         aria-label={label}
@@ -147,7 +155,9 @@
         rows={1}
         class={[
           "max-h-80 min-w-0 resize-none border-0 bg-transparent px-4 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent placeholder:truncate",
-          under ? "pt-4 md:text-base" : "min-h-0 flex-1 pl-2 py-3.5",
+          under
+            ? "pt-4 md:text-base"
+            : "min-h-0 w-auto flex-1 pl-2 py-3.5 @max-[17rem]:order-first @max-[17rem]:basis-full @max-[17rem]:pl-4",
         ]}
         required={files.all.length === 0}
         autocomplete="off"
@@ -167,7 +177,7 @@
           })}
       />
 
-      <div class="flex items-center gap-1 p-2">
+      <div class={["flex items-center gap-1 p-2", !under && "ml-auto"]}>
         {#if under}<AddFiles {files} {agentId} />{/if}
         {@render under?.()}
 

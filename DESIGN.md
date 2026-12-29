@@ -39,7 +39,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
     A project's Board is the one page of parts to look over, so each has a white card: a heading inside it, and lines between its rows.
     In a list, what outside text may be behind stands in amber in its place, newest first like the rest. A row you pressed keeps its place until you leave the page, so nothing slides under the pointer.
 16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`. Only an approval takes two lines or wraps: the action, then who asks and what it reaches. Prose stays under 75 characters a line.
-    A page is 700 px wide. A project is one place: its tabs are 1024 px wide, share one left edge, and keep the box to write in at the foot of the screen, so going from one to another moves neither.
+    A page is 700 px wide. A project is one place: its tabs are 1024 px wide, share one left edge, and keep the box to write in at the foot of the screen, one line high, so going from one to another moves neither. That box starts a thread in the project, so it offers no other.
     A connection's row says one thing at its right: how many tools it gives, "Off", or the button it waits for. What is wrong is one sentence under it, always in sight, and what a button says isn't said again.
     It opens on its tools, ten at first, and then what you can do about it. It keeps its place whatever happens to it, and the headline counts: "2 connections need you".
 17. **Weight and colour before size.** Two weights, two text colours, and at most three sizes besides the title. On a project's Board: 16 px for a card's heading, 14 for a row, 12 for what stands beside it.
