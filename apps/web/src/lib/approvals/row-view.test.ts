@@ -8,14 +8,17 @@ import type { Policy } from "@goodbots/domain/rule";
 import { Given } from "@goodbots/domain/given";
 import { Origin } from "@goodbots/domain/origin";
 import { RuledBy } from "@goodbots/domain/rule";
-import { Weekday } from "@goodbots/domain/schedule";
-import { Schema } from "effect";
+import type { Rhythm } from "@goodbots/domain/schedule";
+import { ScheduleId, Weekday } from "@goodbots/domain/schedule";
+import { DateTime, Schema } from "effect";
 import type { Asked } from "#lib/tools/call-view.ts";
 import { callView } from "#lib/tools/call-view.ts";
 import { rowView } from "./row-view.ts";
 import { readable } from "#lib/text/agent-text.ts";
 
-const id = MemoryId.fromUuid("019b0000-0000-7000-8000-000000000000");
+const uuid = "019b0000-0000-7000-8000-000000000000";
+
+const id = MemoryId.fromUuid(uuid);
 
 const inRio = {
   project: { title: "Trip to Rio", status: "Looking" },
@@ -120,6 +123,7 @@ it("a short call to a tool goodbots knows can be approved on its row", () => {
     kind: "approve",
     detail: url,
     schedule: undefined,
+    was: undefined,
     isAddress: true,
     on: undefined,
   });
@@ -127,6 +131,7 @@ it("a short call to a tool goodbots knows can be approved on its row", () => {
     kind: "approve",
     detail: "Sofi flies at noon",
     schedule: undefined,
+    was: undefined,
     isAddress: false,
     on: "For every thread",
   });
@@ -143,6 +148,45 @@ it("a schedule's title has its own place on its row", () => {
     schedule: "Rio",
     on: "Every Monday at 07:00",
   });
+});
+
+it("a row that replaces a status shows both, and is opened first when they don't both fit", () => {
+  const asked = {
+    isOutside: false,
+    call: { name: "SetProjectStatus", params: { status: "Booked" } },
+    ruledBy: byRule,
+  };
+
+  const over = (status: string) => {
+    const project = { title: "Trip to Rio", status };
+
+    return rowView(asked, callView(asked, { ...inRio, project, isWaiting: true }), besideIt);
+  };
+
+  assert.include(over("Looking"), { kind: "approve", was: "Looking", detail: "Booked" });
+  assert.strictEqual(over("Looking. ".repeat(16).trim()).kind, "review");
+});
+
+it("a schedule that moves is opened first, to see when it ran before", () => {
+  const zone = DateTime.zoneMakeNamedUnsafe("Europe/Madrid");
+  const when = { days: ["monday"], times: ["07:00"] } as const;
+
+  const asked = {
+    isOutside: false,
+    call: {
+      name: "ChangeSchedule",
+      params: { id: ScheduleId.fromUuid(uuid), when, zone: "Europe/Madrid" },
+    },
+    ruledBy: byRule,
+  };
+
+  const over = (old: Rhythm) => {
+    const schedule = { title: "Rio", ask: "Check it.", when: old, zone };
+
+    return rowView(asked, callView(asked, { ...inRio, schedule, isWaiting: true }), besideIt).kind;
+  };
+
+  assert.deepStrictEqual([over({ everyMinutes: 60 }), over(when)], ["review", "approve"]);
 });
 
 it("a rule that asks, and nothing to warn about, leaves the button on the row", () => {

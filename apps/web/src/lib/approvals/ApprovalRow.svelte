@@ -12,8 +12,6 @@
 
   interface Props {
     approval: WaitingApproval;
-    /** The first that still waits, when its button is the page's one filled button. */
-    isFirst: boolean;
     /** Changes when the row moves, so a press meant for another row doesn't approve this one. */
     place: string;
     standing: Standing;
@@ -25,15 +23,7 @@
 
   const besideId = $props.id();
 
-  let {
-    approval,
-    isFirst,
-    place,
-    standing,
-    inProject = false,
-    onopen,
-    onapprove,
-  }: Props = $props();
+  let { approval, place, standing, inProject = false, onopen, onapprove }: Props = $props();
 
   const { call, row } = $derived(approval);
   const failure = $derived(failureOf(standing));
@@ -61,20 +51,14 @@
   }
 </script>
 
-<!-- The row has one surface, whichever of its two buttons the pointer is on. -->
+<!-- A line between two rows, inside the box they share. -->
 <li
   class={[
-    "group relative rounded-lg",
-    // A line as wide as the text, under each row but the last and the tinted one.
-    isFirst
-      ? "bg-brand/7 hover:bg-brand/12"
-      : [
-          "not-last:after:absolute not-last:after:inset-x-3 not-last:after:bottom-0 not-last:after:border-b not-last:after:border-border",
-          canDecide && "hover:bg-muted",
-        ],
+    "group relative rounded-lg not-first:before:absolute not-first:before:inset-x-3 not-first:before:-top-px not-first:before:border-t not-first:before:border-brand/10",
+    canDecide && "hover:bg-brand/2",
   ]}
 >
-  <div class="flex items-start">
+  <div class="flex max-sm:flex-col sm:items-center">
     <!-- Everything but the approving button is one button, so Enter on a row only ever opens it. -->
     <button
       type="button"
@@ -82,30 +66,24 @@
       aria-haspopup="dialog"
       disabled={!canDecide}
       onclick={onopen}
-      class="flex min-w-0 flex-1 items-baseline gap-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <span
         aria-hidden="true"
-        class={[
-          "size-1.5 shrink-0 -translate-y-0.5 rounded-full bg-brand",
-          !canDecide && "invisible",
-        ]}
+        class={["size-1.5 shrink-0 rounded-full bg-brand", !canDecide && "invisible"]}
       ></span>
-      <span
-        class={["min-w-0 flex-1 wrap-anywhere max-sm:grid", row.kind === "review" && "sm:truncate"]}
-      >
+      <!-- Never cut: it wraps. What a row to open leaves out, it opens on. -->
+      <span class="min-w-0 flex-1 wrap-anywhere">
         <span class={canDecide ? "font-medium" : undefined}><CallTitle {call} /></span>
-        {#if row.kind === "review" && row.about}<span><AgentText text={row.about} /></span>{/if}
-        <!-- An age keeps one width, so a row never grows or shrinks as it ticks. -->
-        <span class="text-muted-foreground max-sm:order-last"
+        <span class={["text-muted-foreground", row.kind === "review" && "block"]}
           ><span id={besideId}
-            >{#if row.kind === "approve" && row.on}<AgentText text={row.on} /> ·&nbsp;{/if}{#if approval.project && !inProject}<span
-                class="text-foreground"><AgentText text={approval.project.title} /></span
-              >,&nbsp;{/if}<AgentText text={approval.who} />{#if approval.isOutside}, outside
-              goodbots{/if}</span
-          ><span class="ml-1.5 inline-block w-8 text-xs sm:hidden"
-            ><Age at={approval.askedAt} /></span
-          ></span
+            ><AgentText text={approval.who} />{#if approval.isOutside}, outside goodbots{/if}{#if approval.project && !inProject},
+              <AgentText
+                text={approval.project.title}
+              />{/if}{#if row.kind === "approve" && row.on}&nbsp;· <AgentText
+                text={row.on}
+              />{/if}</span
+          >{#if row.kind === "review" && row.about}&nbsp;· <AgentText text={row.about} />{/if}</span
         >
         {#if row.kind === "approve"}
           {#if row.schedule !== undefined}
@@ -117,19 +95,23 @@
           {/if}
           <span
             class={[
-              "mt-0.5 block",
+              "block",
               row.isAddress ? "font-mono text-xs leading-5" : "font-serif text-base leading-snug",
               !canDecide && "text-muted-foreground",
-            ]}><AgentText text={row.detail} /></span
+            ]}
+            >{#if row.was !== undefined}<span class="mr-1 text-muted-foreground"
+                ><AgentText text={row.was} /> <span aria-hidden="true">→</span><span class="sr-only"
+                  >becomes</span
+                ></span
+              >{/if}<AgentText text={row.detail} /></span
           >
         {/if}
       </span>
-      <span class="w-8 shrink-0 text-right text-xs text-muted-foreground max-sm:hidden"
+      <span class="w-8 shrink-0 text-right text-xs text-muted-foreground"
         ><Age at={approval.askedAt} /></span
       >
       {#if row.kind === "review"}
-        <span
-          class="text-right font-medium text-muted-foreground group-hover:text-foreground sm:w-21"
+        <span class="ml-2 font-medium text-muted-foreground group-hover:text-foreground"
           >Review</span
         >
       {/if}
@@ -137,11 +119,13 @@
 
     {#if row.kind === "approve"}
       <!-- The button and its result share one cell, as wide and tall as the larger, so no row ever moves. -->
-      <div class="grid shrink-0 py-1.5 pr-3 *:col-start-1 *:row-start-1">
+      <div
+        class="grid shrink-0 *:col-start-1 *:row-start-1 max-sm:justify-items-start max-sm:pb-3 max-sm:pl-7.5 sm:py-1.5 sm:pr-3 sm:pl-2"
+      >
         <WorkButton
           bind:ref={button}
-          variant={isFirst ? "default" : "outline"}
-          class={["min-h-11 min-w-21 sm:min-h-7 sm:text-xs", !canDecide && "invisible"]}
+          variant="outline"
+          class={["min-h-11 sm:min-h-8", !canDecide && "invisible"]}
           aria-label="{call.approve}: {row.detail}"
           aria-describedby={besideId}
           isWorking={standing.kind === "deciding" && standing.decision === "approved"}
@@ -154,7 +138,7 @@
           tabindex="-1"
           role="status"
           class={[
-            "flex items-center -mr-1.5 justify-end gap-1.5 rounded-lg px-1.5 text-xs font-medium text-success outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            "flex items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium text-success outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:-ml-1.5 sm:-mr-1.5 sm:justify-end",
             !isApproved && "invisible",
           ]}
         >
@@ -172,7 +156,7 @@
       bind:this={note}
       tabindex="-1"
       role="alert"
-      class="outline-none px-3 pb-2.5 pl-7.5 text-destructive"
+      class="px-3 pb-2.5 pl-7.5 text-destructive outline-none"
     >
       {failure}
     </p>

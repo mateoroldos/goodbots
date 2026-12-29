@@ -23,6 +23,7 @@ const approval: WaitingApproval = {
     kind: "approve",
     detail: "Sofi flies at noon",
     schedule: undefined,
+    was: undefined,
     isAddress: false,
     on: undefined,
   },
@@ -40,7 +41,6 @@ const open = standingOf(undefined, true);
 
 const props = $state({
   approval,
-  isFirst: true,
   place: "second",
   standing: open,
   onopen: () => undefined,

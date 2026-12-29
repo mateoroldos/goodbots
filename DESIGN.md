@@ -13,7 +13,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 
 ## Agents you can trust
 
-1. **An approval shows exactly what will happen.** Without expanding: the action in words, who it reaches, everything that leaves, who asks, and the rule that made it ask. A message looks the way its reader will see it. The raw call is one click away, and a field the preview can't show is listed, never dropped. A row in a list approves only what it shows whole, in what takes about two lines on a desktop: the action, who asks and every field. Why it asks is one click away, unless that is a warning or allows more than the call: then it says Review.
+1. **An approval shows exactly what will happen.** Without expanding: the action in words, who it reaches, everything that leaves, who asks, and the rule that made it ask. A message looks the way its reader will see it. The raw call is one click away, and a field the preview can't show is listed, never dropped. A row in a list never cuts what it approves: it shows the action, who asks, every field and what a new status replaces, in about two lines on a desktop. A row that leaves anything out only opens the approval. Why it asks is one click away, unless that is a warning or allows more than the call: then it says Review.
 2. **Ask rarely.** Identical requests are one decision that lists every item. A tool asks only where your rule says so, for a page on a new site, and at every 10th change it makes with one tool in a turn.
 3. **Undo where it happened.** An inside change leaves a line in place that names it, with Undo, and is still there after a reload. A setting you changed yourself keeps its Undo only until you leave the page: it stays in sight to change back, and an agent's Versions hold it. Deleting for good is a separate action that confirms.
 4. **A run is always in one state, in words:** working, waiting on you, done, failed or stopped. Working names the step ("Reading the flights sheet"), not "thinking". Stop is on screen the whole time.
@@ -30,13 +30,14 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 
 ## Calm screens
 
-12. **One filled button per screen,** on its main action: the first approval, in a thread or on Home when its row can approve it; Send once you write. Navigation is the quietest part.
+12. **One filled button per screen,** on its main action: the first approval in a thread, or the one you opened; Send once you write. In a list of approvals no button is filled, as none comes before the others. Navigation is the quietest part.
 13. **The headline is the state,** not the page's name: "3 things happened today", not "Activity". Home leads with the work: where to write, then a channel that can't reach you, then what needs you, then how often agents went ahead without asking, then what you were doing. A part with nothing in it isn't there. A tab another service sends you back to has no sidebar: the wordmark, the headline, and what happens next in a sentence or two.
 14. **Leave it out** unless you decide or act on it here. Detail is one click away. No setting, filter or chart before a real use asks for it.
 15. **Space before lines, lines before boxes.** Never a card in a card. If removing a border changes nothing, remove it.
     In a thread, messages and finished steps have no box. What you can answer or take back sits in a bordered one, with a line on top that says what it is: an approval, what the agent remembered.
+    What needs you, on Home, a project and its own page, shares one pale blue box: a line between two rows, never a box around one. Oldest first, three on Home and a project, then "Show all 5".
     In a list, what outside text may be behind stands in amber in its place, newest first like the rest. A row you pressed keeps its place until you leave the page, so nothing slides under the pointer.
-16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`; only a row that approves wraps, to show it all. Prose stays under 75 characters a line.
+16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`. Only an approval takes two lines or wraps: the action, then who asks and what it reaches. Prose stays under 75 characters a line.
     A connection's row says one thing at its right: how many tools it gives, "Off", or the button it waits for. What is wrong is one sentence under it, always in sight, and what a button says isn't said again.
     It opens on its tools, ten at first, and then what you can do about it. It keeps its place whatever happens to it, and the headline counts: "2 connections need you".
 17. **Weight and colour before size.** Two weights, two text colours, and at most three sizes besides the title.

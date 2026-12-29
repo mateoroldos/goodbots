@@ -13,6 +13,8 @@ export interface Approve {
   readonly detail: string;
   /** The title of the schedule it is about, when `detail` doesn't say it. */
   readonly schedule: string | undefined;
+  /** What `detail` replaces, while the call waits. */
+  readonly was: string | undefined;
   /** Whether `detail` is an address, rather than words to read. */
   readonly isAddress: boolean;
   /** What the call acts on, when `detail` doesn't say it. */
@@ -55,7 +57,7 @@ const isRoutine = (ruledBy: RuledBy | undefined) =>
  */
 export const rowView = (
   asked: Asked,
-  { title, schedule, on, words, rest }: CallView,
+  { title, schedule, on, was, words, rest }: CallView,
   beside: { readonly project: string | undefined; readonly who: string },
 ): RowView => {
   const detail = words ?? schedule ?? on;
@@ -66,6 +68,7 @@ export const rowView = (
   const canApprove =
     !asked.isOutside &&
     rest.length === 0 &&
+    was?.on === undefined &&
     asked.read === undefined &&
     asked.given === undefined &&
     isRoutine(asked.ruledBy) &&
@@ -78,8 +81,18 @@ export const rowView = (
 
   return canApprove &&
     detail !== undefined &&
-    fits(most.detail, alsoSchedule === undefined ? detail : `${alsoSchedule} ${detail}`)
-    ? { kind: "approve", detail, schedule: alsoSchedule, isAddress, on: alsoOn }
+    fits(
+      most.detail,
+      Array.filter([alsoSchedule, was?.words, detail], Predicate.isNotUndefined).join(" "),
+    )
+    ? {
+        kind: "approve",
+        detail,
+        schedule: alsoSchedule,
+        was: was?.words,
+        isAddress,
+        on: alsoOn,
+      }
     : {
         kind: "review",
         about: aboutOf(words ?? schedule ?? on ?? jsonOf(asked.call.params)),
