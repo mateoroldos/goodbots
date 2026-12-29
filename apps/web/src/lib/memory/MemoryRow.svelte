@@ -63,7 +63,7 @@
   const canEdit = $derived(!isInThread && !isForgotten);
 
   const reading = $derived([
-    "font-serif leading-snug wrap-anywhere",
+    "max-w-prose font-serif leading-snug wrap-anywhere",
     isMarked ? "text-lg" : "text-base max-sm:text-lg",
   ]);
 </script>

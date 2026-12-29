@@ -2,6 +2,7 @@
   import type { ProjectId } from "@goodbots/domain/project";
   import { resolve } from "$app/paths";
   import { navigating, page } from "$app/state";
+  import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
   import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
@@ -19,19 +20,21 @@
       title: "Board",
       Icon: SquaresFourIcon,
       href: resolve("/projects/[projectId]", { projectId: project.id }),
-      waiting,
     },
     {
       title: "Threads",
       Icon: ChatCircleIcon,
       href: resolve("/projects/[projectId]/threads", { projectId: project.id }),
-      waiting: 0,
     },
     {
       title: "Schedules",
       Icon: CalendarBlankIcon,
       href: resolve("/projects/[projectId]/schedules", { projectId: project.id }),
-      waiting: 0,
+    },
+    {
+      title: "Memory",
+      Icon: BookmarkSimpleIcon,
+      href: resolve("/projects/[projectId]/memory", { projectId: project.id }),
     },
   ]);
 
@@ -50,7 +53,7 @@
   </p>
   <nav aria-label="Project">
     <ul class="flex flex-wrap gap-0.5">
-      {#each tabs as { title, Icon, href, waiting: count } (href)}
+      {#each tabs as { title, Icon, href } (href)}
         <li>
           <!-- eslint-disable svelte/no-navigation-without-resolve -- resolved above -->
           <a
@@ -62,9 +65,9 @@
             ]}
           >
             <Icon aria-hidden="true" class="size-4 shrink-0 max-md:hidden" />{title}
-            {#if count > 0}
+            {#if title === "Board" && waiting > 0}
               <span class="text-xs font-semibold text-brand tabular-nums"
-                >{count}<span class="sr-only">&nbsp;waiting</span></span
+                >{waiting}<span class="sr-only">&nbsp;waiting</span></span
               >
             {/if}
           </a>
