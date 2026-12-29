@@ -1,5 +1,6 @@
 import { ToolSource } from "@goodbots/core/tool-source";
 import { AgentId } from "@goodbots/domain/agent";
+import { FileContent, FileId } from "@goodbots/domain/file";
 import type { Part, ToolResultPart } from "@goodbots/domain/message";
 import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { ThreadId } from "@goodbots/domain/thread";
@@ -295,4 +296,24 @@ it("a call that got no answer reads as one that may have run, never as one that 
     reply !== undefined && "tools" in reply ? reply.tools[0]?.state : "",
     "unanswered",
   );
+});
+
+it("a photo you sent without a word is a row with only the photo, by the name it came with", () => {
+  const fileId = FileId.fromUuid(uuid(9));
+
+  const photo: Part = {
+    type: "file",
+    fileId,
+    name: "roof.jpg",
+    content: FileContent.cases.Picture.make({ mediaType: "image/jpeg", width: 1568, height: 1176 }),
+  };
+
+  const [sent] = lines([turn(1, "running")], [message(1, 1, you, photo)]);
+
+  assert.deepStrictEqual(sent, {
+    id: messageId(1),
+    kind: "yours",
+    text: "",
+    pictures: [{ id: fileId, name: "roof.jpg", width: 1568, height: 1176 }],
+  });
 });

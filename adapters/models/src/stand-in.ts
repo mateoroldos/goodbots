@@ -1,14 +1,20 @@
 /**
  * A model that runs on this machine and never thinks: it speaks OpenAI's chat completions, so goodbots runs whole
  * without a provider. It answers a tool's result with the result's start, a message holding lines such as
- * `call SetProjectStatus {"status":"Booked"}` with those tool calls, and anything else with what you said.
+ * `call SetProjectStatus {"status":"Booked"}` with those tool calls, and anything else with what you said, a picture as
+ * its type: `(image/webp)`.
  */
 import { Array, Predicate, Schema } from "effect";
 
 /** A message's text: providers send it as a string, as parts, or leave it out. */
 const Content = Schema.Union([
   Schema.String,
-  Schema.Array(Schema.Struct({ text: Schema.optional(Schema.String) })),
+  Schema.Array(
+    Schema.Struct({
+      text: Schema.optional(Schema.String),
+      image_url: Schema.optional(Schema.Struct({ url: Schema.String })),
+    }),
+  ),
   Schema.Null,
 ]);
 
@@ -28,7 +34,11 @@ const textOf = (content: typeof Content.Type | undefined) =>
   Predicate.isString(content)
     ? content
     : Array.join(
-        Array.map(content ?? [], ({ text }) => text ?? ""),
+        Array.map(
+          content ?? [],
+          ({ text, image_url }) =>
+            text ?? `(${image_url?.url.split(";")[0]?.slice("data:".length)})`,
+        ),
         "",
       );
 

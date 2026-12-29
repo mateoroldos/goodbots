@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import { Bubble, BubbleContent } from "@goodbots/ui/ui/bubble";
   import ReplyLine from "#lib/threads/ReplyLine.svelte";
+  import SentPictures from "#lib/threads/SentPictures.svelte";
   import type { Line, ToolLine } from "#lib/threads/lines.ts";
   import type { Draft } from "#lib/threads/threads.remote.ts";
 
@@ -31,11 +32,18 @@
 {#if "tools" in line}
   <ReplyLine {threadId} reply={line} {agent} {draft} {asking} />
 {:else if line.kind === "yours"}
-  <Bubble variant="muted" align="end" class="ml-auto max-w-[78%] max-md:max-w-[86%]">
-    <BubbleContent class="px-3.5 py-2.5 leading-normal whitespace-pre-wrap max-md:text-base"
-      >{line.text}</BubbleContent
-    >
-  </Bubble>
+  <div class="ml-auto grid w-fit max-w-[78%] grid-cols-1 gap-2 max-md:max-w-[86%]">
+    {#if line.pictures.length > 0}
+      <SentPictures pictures={line.pictures} />
+    {/if}
+    {#if line.text !== ""}
+      <Bubble variant="muted" align="end" class="max-w-full justify-self-end">
+        <BubbleContent class="px-3.5 py-2.5 leading-normal whitespace-pre-wrap max-md:text-base"
+          >{line.text}</BubbleContent
+        >
+      </Bubble>
+    {/if}
+  </div>
 {:else if line.kind === "sees"}
   {@render aside(`What ${agent} was told with this message`, line.text)}
 {:else}
