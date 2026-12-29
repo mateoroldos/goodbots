@@ -4,6 +4,7 @@ import type { AgentId } from "@goodbots/domain/agent";
 import type { ApprovalId, Decision } from "@goodbots/domain/approval";
 import type { ChannelId, PostId } from "@goodbots/domain/channel";
 import { LinkedChat, Received } from "@goodbots/domain/channel";
+import type { FileId } from "@goodbots/domain/file";
 import { MessageId } from "@goodbots/domain/message";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { unfinishedStatuses } from "@goodbots/domain/turn";
@@ -12,6 +13,7 @@ import {
   Clock,
   Context,
   DateTime,
+  Deferred,
   Duration,
   Effect,
   Layer,
@@ -25,6 +27,7 @@ import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ActivityLog } from "../activity/activity-log.ts";
 import { Agents } from "../agents/agents.ts";
 import { Approvals } from "../approvals/approvals.ts";
+import { Files } from "../files/files.ts";
 import { Threads } from "../threads/threads.ts";
 import { ChannelStore } from "./channel-store.ts";
 import { ChannelWords } from "./channel-words.ts";
@@ -36,6 +39,13 @@ const codeLasts = Duration.toMillis("10 minutes");
 
 /** How long goodbots waits after a bug before it tells a channel anything again. */
 const afterBug = "10 seconds";
+
+/** A file in a message, still at the service: nobody's but yours is fetched. */
+export interface Attached {
+  readonly name: string;
+  /** `big`: larger than goodbots takes. `lost`: the service didn't hand it over. */
+  readonly bytes: Effect.Effect<Uint8Array, "big" | "lost">;
+}
 
 /** A message as it came, from anyone. */
 export interface Arrived {
@@ -52,8 +62,9 @@ export interface Arrived {
   /** What they are called there. */
   readonly name: string;
   readonly text: string;
-  /** Whether it holds what isn't text, such as a photo, a voice message or a place. */
-  readonly hasFile: boolean;
+  readonly files: ReadonlyArray<Attached>;
+  /** Whether it holds what goodbots takes nothing of, such as a video or a place. */
+  readonly hasOther: boolean;
   /** Whether someone else wrote it, and it was only passed on. */
   readonly isForwarded: boolean;
 }
@@ -104,6 +115,21 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Channels") {}
 
+/** What your message says to the agent: words, files or both. */
+interface Said {
+  readonly text: string;
+  readonly files: ReadonlyArray<FileId>;
+}
+
+/** Ends the work on a message with what to answer it, as no agent gets it. */
+const answer = (markdown: string) => Effect.fail(Option.some(markdown));
+
+/** What ends a message still on its way: a `/stop`, and another link or none. */
+type Ending = Deferred.Deferred<void>;
+
+/** What you wrote yourself: words that came with a file someone else sent aren't yours, nor a command of yours. */
+const yoursIn = ({ text, isForwarded }: Arrived) => (isForwarded ? "" : text.trim());
+
 /** `/new book a flight` as its name and the rest. A service adds the bot's own name to some: `/new@my_bot`. */
 const commandOf = (text: string) => {
   const [, name, rest = ""] = /^\/([a-z]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i.exec(text) ?? [];
@@ -118,6 +144,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* ChannelStore.Service;
     const threads = yield* Threads.Service;
+    const files = yield* Files.Service;
     const approvals = yield* Approvals.Service;
     const agents = yield* Agents.Service;
     const words = yield* ChannelWords.Service;
@@ -126,8 +153,15 @@ export const layer = Layer.effect(
 
     const codes = yield* Ref.make<ReadonlyArray<Code>>([]);
 
-    // You write one message after another, so each finds the thread the one before it left the chat in.
+    // You write one message after another, so each finds the thread the one before it left the chat in, also when that
+    // one's files take long to come.
+    const inTurn = Semaphore.withPermit(yield* Semaphore.make(1));
+
+    /** One change to a chat at a time. Never held while a file comes, so a `/stop` or an unlink is never behind one. */
     const inOrder = Semaphore.withPermit(yield* Semaphore.make(1));
+
+    /** The messages on their way to an agent. Each ends early once its deferred is done. */
+    const underway = new Set<Ending>();
 
     /** Counts what you did in a chat, so what is owed there is tried at once. */
     const heard = yield* SubscriptionRef.make(0);
@@ -202,6 +236,22 @@ export const layer = Layer.effect(
           `This chat is linked to goodbots. Write here to talk to ${name}, and approve what needs you.\n\n${commands}`,
       );
 
+    /** The link of the chat that `arrived` came from, when it is yours. */
+    const mine = ({ channelId, userId, chatId }: Arrived) =>
+      Effect.map(
+        store.get(channelId),
+        Option.filter((link) => link.userId === userId && link.chatId === chatId),
+      );
+
+    /** Ends those of `endings` whose message is still on its way, and says whether any was. */
+    const end = Effect.fnUntraced(function* (endings: Iterable<Ending>) {
+      const left = Array.filter(endings, (ending) => underway.has(ending));
+
+      yield* Effect.forEach(left, (ending) => Deferred.succeed(ending, undefined));
+
+      return Array.isReadonlyArrayNonEmpty(left);
+    });
+
     /** Links the chat that opened a good link. */
     const linked = Effect.fnUntraced(function* (arrived: Arrived) {
       const link = LinkedChat.make({
@@ -234,62 +284,50 @@ export const layer = Layer.effect(
       );
     });
 
-    /** Puts `text` in the thread the message is for, or starts one with it. Done again, it changes nothing. */
-    const put = Effect.fnUntraced(function* (
-      { threadId, agentId, messageId }: Received,
-      text: string,
-    ) {
-      if (threadId === undefined) {
-        const thread = yield* threads.startWith({ agentId, messageId, text });
+    /** Puts what you said in the thread the message is for, or starts one with it. */
+    const put = Effect.fnUntraced(
+      function* ({ threadId, agentId, messageId }: Received, { text, files }: Said) {
+        yield* threadId === undefined
+          ? threads.startWith({ agentId, messageId, text, files })
+          : threads.post(threadId, messageId, text, files);
+      },
+      Effect.catchTag("AgentNotFound", ({ agentId }) =>
+        answer(
+          `The agent of this thread, ${agentId}, has no file goodbots can read. Write /new to go on with another.`,
+        ),
+      ),
+      // The id is goodbots' own, and it keeps every thread and project.
+      Effect.catchTags({
+        MessageIdTaken: Effect.die,
+        FileNotFound: Effect.die,
+        ThreadNotFound: Effect.die,
+        ProjectNotFound: Effect.die,
+      }),
+    );
 
-        return thread.id;
-      }
-
-      yield* threads.post(threadId, messageId, text);
-
-      return threadId;
-    });
-
-    /** Hears what you wrote to the agent: in `threadId`, or in a new thread with `agentId`. */
-    const post = Effect.fnUntraced(function* (
-      { channelId, key, postId }: Arrived,
-      to: Pick<Received, "agentId" | "threadId">,
-      text: string,
-    ) {
-      const received = yield* store.receive(
-        Received.make({
-          channelId,
-          key,
-          postId,
-          messageId: MessageId.fromUuid(yield* random.uuidV7()),
-          ...to,
-        }),
+    /** Fetches and keeps the files of a message of yours, and says why it couldn't keep some. */
+    const keep = Effect.fnUntraced(function* (attached: ReadonlyArray<Attached>) {
+      // One at a time, as each is whole in memory.
+      const kept = yield* Effect.forEach(attached, ({ name, bytes }) =>
+        bytes.pipe(
+          Effect.flatMap((all) => Effect.mapError(files.add(name, all), ({ why }) => why)),
+          Effect.mapBoth({
+            onFailure: (why) => words.notAdded(name, why),
+            onSuccess: ({ id }) => id,
+          }),
+          Effect.result,
+        ),
       );
 
-      return yield* put(received, text).pipe(
-        Effect.tap((threadId) => store.enter(channelId, threadId)),
-        Effect.flatMap((threadId) => isWaiting(threadId, received.messageId)),
-        Effect.map((isWaiting) =>
-          isWaiting
-            ? Option.some("The agent reads this once you decide on what it asked you.")
-            : Option.none<string>(),
-        ),
-        Effect.catchTag("AgentNotFound", ({ agentId }) =>
-          Effect.succeedSome(
-            `The agent of this thread, ${agentId}, has no file goodbots can read. Write /new to go on with another.`,
-          ),
-        ),
-        // The id is goodbots' own, and it keeps every thread and project.
-        Effect.catchTags({
-          MessageIdTaken: Effect.die,
-          FileNotFound: Effect.die,
-          ThreadNotFound: Effect.die,
-          ProjectNotFound: Effect.die,
-        }),
-      );
+      return { ids: Array.getSuccesses(kept), refused: Array.getFailures(kept) };
     });
 
-    const stop = Effect.fnUntraced(function* ({ threadId }: LinkedChat) {
+    const stop = Effect.fnUntraced(function* (
+      { threadId }: LinkedChat,
+      before: ReadonlyArray<Ending>,
+    ) {
+      const wasUnderway = yield* end(before);
+
       const turns =
         threadId === undefined ? [] : (yield* Effect.orDie(threads.conversation(threadId))).turns;
 
@@ -297,7 +335,8 @@ export const layer = Layer.effect(
         threadId === undefined ||
         !Array.some(turns, ({ status }) => Array.contains(unfinishedStatuses, status))
       ) {
-        return Option.some("Nothing runs in this thread.");
+        // One that was on its way says so itself.
+        return wasUnderway ? Option.none() : Option.some("Nothing runs in this thread.");
       }
 
       yield* Effect.orDie(threads.stop(threadId));
@@ -306,90 +345,224 @@ export const layer = Layer.effect(
       return Option.none<string>();
     });
 
-    /** Hears a message of yours, in the chat you linked. */
-    const heed = Effect.fnUntraced(
-      function* (link: LinkedChat, arrived: Arrived) {
-        const { channelId } = arrived;
-        const text = arrived.text.trim();
-        const { name, rest } = commandOf(text);
-
-        if (arrived.hasFile) {
-          return Option.some(
-            "goodbots reads only text here, so the agent didn't get this. Write it as text.",
-          );
-        }
-
-        // What you write is trusted as yours: an agent may open every address in it.
-        if (arrived.isForwarded) {
-          return Option.some(
-            "The agent didn't get this: goodbots takes only what you write yourself. To have the agent read it, copy it and paste it here.",
-          );
-        }
-
-        if (name === "stop") {
-          return yield* stop(link);
-        }
-
-        const agentId = yield* agentFor(Option.some(link));
-
-        if (Option.isNone(agentId)) {
-          return Option.some(noAgent);
-        }
-
-        if (name === "start" || name === "help") {
-          return Option.some(yield* hello(agentId.value));
-        }
-
-        if (name === "new") {
-          // Chosen from now on, so the thread is with the agent the answer names.
-          yield* store.leave(channelId, agentId.value);
-
-          return rest === ""
-            ? Option.some(
-                `What you write next starts a thread with ${yield* nameOf(agentId.value)}.`,
-              )
-            : yield* post(arrived, { agentId: agentId.value }, rest);
-        }
-
-        const to = { agentId: agentId.value, ...Struct.pick(link, ["threadId"]) };
-
-        return text === "" ? Option.none() : yield* post(arrived, to, text);
-      },
-      Effect.catchDefect((defect) =>
-        Effect.as(
-          Effect.logError("A message in a channel broke goodbots", defect),
-          Option.some(
-            "Something broke in goodbots, so the agent may not have got this. Look at the thread in goodbots, and send it again if it isn't there.",
-          ),
+    /** Changes your chat by what you wrote in it, one change at a time. None when the chat isn't yours. */
+    const inYours = <A, E>(arrived: Arrived, change: (link: LinkedChat) => Effect.Effect<A, E>) =>
+      inOrder(
+        Effect.flatMap(
+          mine(arrived),
+          Option.match({
+            onNone: () => Effect.succeedNone,
+            onSome: (link) => change(link).pipe(Effect.asSome, Effect.ensuring(noted)),
+          }),
         ),
-      ),
-      Effect.ensuring(noted),
-    );
+      );
 
-    const hear = Effect.fn("Channels.hear")(function* (arrived: Arrived) {
-      // Anyone else there could read what an agent writes.
-      if (!arrived.isPrivate) {
-        return Option.none();
+    /**
+     * Notes which thread a message of yours is for, and gives what is written in it. Fails with the answer, if any, to
+     * one that is for no agent.
+     */
+    const take = Effect.fnUntraced(function* (link: LinkedChat, arrived: Arrived) {
+      const { channelId, key, postId, isForwarded, hasOther } = arrived;
+      const text = yoursIn(arrived);
+      const { name, rest } = commandOf(text);
+      const hasFiles = Array.isReadonlyArrayNonEmpty(arrived.files);
+
+      if (hasOther && !hasFiles) {
+        return yield* answer(
+          "The agent didn't get this: goodbots takes words, pictures, PDFs and text files here.",
+        );
       }
 
-      const link = yield* store.get(arrived.channelId);
-      const { name, rest } = commandOf(arrived.text.trim());
+      // What you write is trusted as yours: an agent may open every address in it.
+      if (isForwarded && !hasFiles) {
+        return yield* answer(
+          "The agent didn't get this: goodbots takes only words you write yourself. To have the agent read it, copy it and paste it here.",
+        );
+      }
 
-      if (name === "start" && Array.some(yield* good, ({ code }) => code === rest)) {
+      const agentId = yield* agentFor(Option.some(link));
+
+      if (Option.isNone(agentId)) {
+        return yield* answer(noAgent);
+      }
+
+      if (name === "start" || name === "help") {
+        return yield* answer(yield* hello(agentId.value));
+      }
+
+      const isNew = name === "new";
+      const written = isNew ? rest : text;
+
+      if (isNew) {
+        // Chosen from now on, so the thread is with the agent the answer names.
+        yield* store.leave(channelId, agentId.value);
+      }
+
+      if (written === "" && !hasFiles) {
+        return yield* isNew
+          ? answer(`What you write next starts a thread with ${yield* nameOf(agentId.value)}.`)
+          : Effect.fail(Option.none());
+      }
+
+      const to = { agentId: agentId.value };
+
+      const received = yield* store.receive(
+        Received.make({
+          channelId,
+          key,
+          postId,
+          messageId: MessageId.fromUuid(yield* random.uuidV7()),
+          ...(isNew ? to : { ...to, ...Struct.pick(link, ["threadId"]) }),
+        }),
+      );
+
+      return { received, written };
+    });
+
+    /** Whether the message is in its thread already: the service sent it again. */
+    const isStored = (threadId: ThreadId, messageId: MessageId) =>
+      threads.history(threadId).pipe(
+        Effect.map(Array.some(({ id }) => id === messageId)),
+        Effect.catchTag("ThreadNotFound", () => Effect.succeed(false)),
+      );
+
+    /** Takes a message of yours to its agent, unless `ending` comes first, and gives what to answer. */
+    const pass = Effect.fnUntraced(
+      function* (arrived: Arrived, ending: Ending) {
+        const taken = yield* inYours(arrived, (link) => take(link, arrived));
+
+        if (Option.isNone(taken)) {
+          return Option.none();
+        }
+
+        const { received, written } = taken.value;
+        const { channelId, messageId, agentId } = received;
+        const threadId = received.threadId ?? Threads.startedBy(messageId);
+        // Its files are fetched, and paid for, once.
+        const isThere = yield* isStored(threadId, messageId);
+
+        const { ids, refused } = yield* Effect.raceFirst(
+          // First, so a message that waited until its end fetches nothing.
+          Effect.as(Deferred.await(ending), { ids: [], refused: [] }),
+          keep(isThere ? [] : arrived.files),
+        );
+
+        const notes = yield* inYours(
+          arrived,
+          Effect.fnUntraced(function* (link) {
+            if (!isThere) {
+              yield* Effect.when(
+                answer("Stopped. The agent didn't get your message, which was still on its way."),
+                Deferred.isDone(ending),
+              );
+
+              if (arrived.files.length > 0 && ids.length === 0) {
+                return yield* answer(
+                  Array.join([...refused, "The agent didn't get your message."], "\n\n"),
+                );
+              }
+
+              yield* put(received, { text: written, files: ids });
+            }
+
+            // You may have chosen another agent while its files came: what you write next is for that one.
+            if (
+              link.threadId === received.threadId &&
+              (link.agentId === undefined || link.agentId === agentId)
+            ) {
+              yield* store.enter(channelId, threadId);
+            }
+
+            return Array.join(
+              [
+                ...refused,
+                ...(arrived.hasOther
+                  ? ["The agent didn't get the rest: goodbots can't read it."]
+                  : []),
+                ...(arrived.isForwarded && arrived.text.trim() !== ""
+                  ? [
+                      "The agent got the file, not the words that came with it: goodbots takes only words you write yourself.",
+                    ]
+                  : []),
+                ...((yield* isWaiting(threadId, messageId))
+                  ? ["The agent reads this once you decide on what it asked you."]
+                  : []),
+              ],
+              "\n\n",
+            );
+          }),
+        );
+
+        return Option.filter(notes, (all) => all !== "");
+      },
+      Effect.catch(Effect.succeed<Option.Option<string>>),
+    );
+
+    /** Links the chat, if the message opens a good link. */
+    const opened = Effect.fnUntraced(function* (
+      arrived: Arrived,
+      code: string,
+      before: ReadonlyArray<Ending>,
+    ) {
+      if (Array.some(yield* good, (one) => one.code === code)) {
+        yield* end(before);
+
         return Option.some(yield* linked(arrived));
       }
 
-      if (Option.isNone(link)) {
-        // You found the bot without its link, or the link is too old: nothing here is anyone's yet.
-        return name === "start"
-          ? Option.some("This bot isn't linked to you. Open the link on the Channels page.")
-          : Option.none();
-      }
-
-      return link.value.userId === arrived.userId && link.value.chatId === arrived.chatId
-        ? yield* heed(link.value, arrived)
+      // You found the bot without its link, or the link is too old: nothing here is anyone's yet.
+      return Option.isNone(yield* store.get(arrived.channelId))
+        ? Option.some("This bot isn't linked to you. Open the link on the Channels page.")
         : Option.none();
-    }, inOrder);
+    });
+
+    const hear = Effect.fn("Channels.hear")(
+      function* (arrived: Arrived) {
+        // Anyone else there could read what an agent writes.
+        if (!arrived.isPrivate) {
+          return Option.none();
+        }
+
+        // Read as it comes, so a `/stop` ends nothing you write after it.
+        const before = [...underway];
+        const { name, rest } = commandOf(yoursIn(arrived));
+
+        if (name === "start") {
+          const answer = yield* inOrder(opened(arrived, rest, before));
+
+          if (Option.isSome(answer)) {
+            return answer;
+          }
+        }
+
+        if (name === "stop") {
+          return Option.flatten(yield* inYours(arrived, (link) => stop(link, before)));
+        }
+
+        return yield* Effect.acquireUseRelease(
+          Effect.sync(() => {
+            const ending: Ending = Deferred.makeUnsafe();
+
+            underway.add(ending);
+
+            return ending;
+          }),
+          (ending) => inTurn(pass(arrived, ending)),
+          (ending) => Effect.sync(() => underway.delete(ending)),
+        );
+      },
+      (hearing, arrived) =>
+        Effect.catchDefect(hearing, (defect) =>
+          Effect.logError("A message in a channel broke goodbots", defect).pipe(
+            Effect.andThen(mine(arrived)),
+            Effect.map(
+              Option.as(
+                "Something broke in goodbots, so the agent may not have got this. Look at the thread in goodbots, and send it again if it isn't there.",
+              ),
+            ),
+          ),
+        ),
+    );
 
     const press = Effect.fn("Channels.press")(function* ({
       channelId,
@@ -416,6 +589,7 @@ export const layer = Layer.effect(
     }, Effect.ensuring(noted));
 
     const unlink = Effect.fn("Channels.unlink")(function* (channelId: ChannelId, actor: Actor) {
+      yield* end(underway);
       yield* store.remove(channelId, yield* DateTime.now, yield* by(actor));
     }, inOrder);
 

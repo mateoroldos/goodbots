@@ -1,4 +1,5 @@
 import type { Approval } from "@goodbots/domain/approval";
+import type { FileRefused } from "@goodbots/domain/file";
 import type { Turn } from "@goodbots/domain/turn";
 import type { Effect } from "effect";
 import { Context } from "effect";
@@ -18,6 +19,8 @@ export interface Interface {
   readonly approval: (approval: Approval) => Effect.Effect<ApprovalText>;
   /** Why a turn failed, and what you can do. */
   readonly failure: (turn: Turn) => string;
+  /** Why the agent doesn't get a file, and what you can do. `lost`: the service didn't hand it over. */
+  readonly notAdded: (name: string, why: FileRefused["why"] | "lost") => string;
   /** The web app, by name: a link when it has an address your phone can open. */
   readonly app: string;
 }

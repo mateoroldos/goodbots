@@ -6,6 +6,7 @@ const Button = Schema.Struct({ text: Schema.String, callback_data: Schema.String
 
 /** What goodbots sends, as far as the stand-in reads it. */
 const Sent = Schema.Struct({
+  file_id: Schema.optionalKey(Schema.String),
   offset: Schema.optionalKey(Schema.Int),
   timeout: Schema.optionalKey(Schema.Finite),
   message_id: Schema.optionalKey(Schema.Int),
@@ -75,7 +76,8 @@ const isHit = (fault: Fault, method: string) =>
 /**
  * Telegram on this machine, with one bot and your chat with it, for tests and `dev:offline`. Write and press there
  * with what it returns, or from a terminal: `curl -d "Hello" <url>/chat`, `curl -X POST <url>/chat/101/Run` with
- * the button's own words,
+ * the button's own words, `curl --data-binary @photo.jpg <url>/send/photo.jpg?caption=Look` to send a file, with
+ * `&album=1` on each file of an album,
  * and `curl <url>/fault/shared` to have it go wrong, up to `curl <url>/fault/none`.
  */
 export const serve = (
@@ -108,13 +110,48 @@ export const serve = (
     wake = Promise.withResolvers();
   };
 
-  /** Writes to the bot, as you or as `from`. Gives the message's id. */
-  const write = (
-    text: string,
-    { from = you, hasPhoto = false }: { readonly from?: number; readonly hasPhoto?: boolean } = {},
+  /** What you sent, by the id its message gives it. */
+  const files = new Map<string, Uint8Array>();
+
+  /** Sends a file to the bot, a JPEG as a photo. One of an album has its name. Gives the message's id. */
+  const send = (
+    name: string,
+    bytes: Uint8Array,
+    {
+      caption,
+      album,
+    }: { readonly caption?: string | undefined; readonly album?: string | undefined } = {},
   ) => {
     const id = nextId();
-    const photo = [{ file_id: "photo", file_unique_id: "photo", width: 1, height: 1 }];
+    const file = { file_id: `file-${id}`, file_unique_id: `file-${id}`, file_size: bytes.length };
+
+    files.set(file.file_id, bytes);
+
+    arrive({
+      message: {
+        message_id: id,
+        date: Math.floor(Date.now() / 1000),
+        chat: chat(you),
+        from: person(you),
+        ...(caption !== undefined && { caption }),
+        ...(album !== undefined && { media_group_id: album }),
+        ...(name.endsWith(".jpg")
+          ? {
+              photo: [
+                { ...file, file_id: "thumbnail" },
+                { ...file, width: 1, height: 1 },
+              ],
+            }
+          : { document: { ...file, file_name: name } }),
+      },
+    });
+
+    return id;
+  };
+
+  /** Writes to the bot, as you or as `from`. Gives the message's id. */
+  const write = (text: string, { from = you }: { readonly from?: number } = {}) => {
+    const id = nextId();
 
     arrive({
       message: {
@@ -122,7 +159,7 @@ export const serve = (
         date: Math.floor(Date.now() / 1000),
         chat: chat(from),
         from: person(from),
-        ...(hasPhoto ? { photo, caption: text } : { text }),
+        text,
       },
     });
 
@@ -222,6 +259,25 @@ export const serve = (
         return fromTerminal(request, rest);
       }
 
+      if (first === "send") {
+        const { searchParams } = new URL(request.url);
+
+        const id = send(decodeURIComponent(rest[0] ?? ""), await request.bytes(), {
+          caption: searchParams.get("caption") ?? undefined,
+          album: searchParams.get("album") ?? undefined,
+        });
+
+        return new Response(`${id}\n`);
+      }
+
+      if (first === "file" && rest[0] === `bot${state.token}`) {
+        const bytes = files.get(rest[1] ?? "");
+
+        return bytes === undefined
+          ? refused(404, "Not Found")
+          : new Response(new Uint8Array(bytes));
+      }
+
       const [method = ""] = rest;
 
       if (first !== `bot${state.token}`) {
@@ -247,6 +303,10 @@ export const serve = (
           return keep(nextId(), sent);
         case "editMessageText":
           return keep(sent.message_id ?? 0, sent);
+        case "getFile":
+          return files.has(sent.file_id ?? "")
+            ? ok({ file_id: sent.file_id ?? "", file_path: sent.file_id ?? "" })
+            : refused(400, "Bad Request: invalid file_id");
         default:
           return ok(true);
       }
@@ -257,6 +317,7 @@ export const serve = (
     url: `http://127.0.0.1:${server.port}`,
     arrive,
     write,
+    send,
     press,
     stop: () => server.stop(true),
   });

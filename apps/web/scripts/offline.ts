@@ -85,7 +85,7 @@ const server = Bun.spawn(["bun", "./build"], {
 });
 
 process.stdout.write(
-  `offline: goodbots on ${origin}, its files in ${folder}; stop it with kill ${process.pid}\nTo try a tool there: GOODBOTS_WORKSPACE=${workspace} GOODBOTS_SECRETS=${join(folder, "secrets")} bun run tool\nTo try a channel there, connect the bot ${telegram.token} on /channels, link it with curl -d '/start <what follows start= in the page's link>' ${telegram.url}/chat, then write to it: curl -d Hello ${telegram.url}/chat\n`,
+  `offline: goodbots on ${origin}, its files in ${folder}; stop it with kill ${process.pid}\nTo try a tool there: GOODBOTS_WORKSPACE=${workspace} GOODBOTS_SECRETS=${join(folder, "secrets")} bun run tool\nTo try a channel there, connect the bot ${telegram.token} on /channels, link it with curl -d '/start <what follows start= in the page's link>' ${telegram.url}/chat, then write to it: curl -d Hello ${telegram.url}/chat, or send it a file: curl --data-binary @photo.jpg '${telegram.url}/send/photo.jpg?caption=Look'\n`,
 );
 
 process.on("SIGINT", () => server.kill("SIGINT"));

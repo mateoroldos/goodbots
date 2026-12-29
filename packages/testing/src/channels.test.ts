@@ -3,6 +3,7 @@ import { Approvals } from "@goodbots/core/approvals";
 import { ChannelStore } from "@goodbots/core/channel-store";
 import { Channels } from "@goodbots/core/channels";
 import { ChannelWords } from "@goodbots/core/channel-words";
+import { Files } from "@goodbots/core/files";
 import { Memories } from "@goodbots/core/memories";
 import { Messenger } from "@goodbots/core/messenger";
 import { Projects } from "@goodbots/core/projects";
@@ -15,12 +16,15 @@ import { Actor } from "@goodbots/domain/activity";
 import { Agent, AgentId } from "@goodbots/domain/agent";
 import { Requester } from "@goodbots/domain/approval";
 import { ChannelId, PostId } from "@goodbots/domain/channel";
-import { textOf } from "@goodbots/domain/message";
+import { filesOf, textOf } from "@goodbots/domain/message";
+import { BunFileReader } from "@goodbots/file-reader/bun-file-reader";
 import {
   Array,
   Deferred,
   Effect,
+  Fiber,
   Layer,
+  Number,
   Option,
   Queue,
   Ref,
@@ -48,13 +52,17 @@ const words = Layer.succeed(
         decline: "Don't run",
       }),
     failure: ({ failure }) => `${failure}`,
+    notAdded: (name, why) => `${name}: ${why}`,
     app: "goodbots",
   }),
 );
 
-const channelsWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
+const channelsWith = (
+  replies: Parameters<typeof ScriptedModel.layer>[0],
+  models: Parameters<typeof ScriptedModel.layer>[1] = {},
+) =>
   Channels.layer.pipe(
-    Layer.provideMerge(Threads.layer),
+    Layer.provideMerge(Layer.merge(Threads.layer, Files.layer)),
     Layer.provideMerge(
       Layer.merge(
         Steps.layer.pipe(
@@ -66,9 +74,10 @@ const channelsWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
+        BunFileReader.layer,
         // The script answers messages, not the asking for a title.
         Layer.merge(agentsOnly(randal, nina), install({ titleModel: "off" })),
-        ScriptedModel.layer(replies),
+        ScriptedModel.layer(replies, models),
         Search.off,
         noPages,
         words,
@@ -136,7 +145,8 @@ const writes = (n: number, text: string, userId = "7"): Channels.Arrived => ({
   userId,
   name: "Mateo",
   text,
-  hasFile: false,
+  files: [],
+  hasOther: false,
   isForwarded: false,
 });
 
@@ -414,13 +424,302 @@ it.effect("leaves out what isn't your own text, and says so", () =>
 
     yield* link;
 
-    const photo = yield* channels.hear({ ...writes(1, "Look"), hasFile: true });
+    const video = yield* channels.hear({ ...writes(1, "Look"), hasOther: true });
     const passedOn = yield* channels.hear({ ...writes(2, "Open this"), isForwarded: true });
 
-    assert.include(Option.getOrThrow(photo), "only text");
-    assert.include(Option.getOrThrow(passedOn), "only what you write yourself");
+    assert.include(Option.getOrThrow(video), "didn't get this");
+    assert.include(Option.getOrThrow(passedOn), "only words you write yourself");
     assert.deepStrictEqual(yield* threads.list, []);
   }).pipe(Effect.provide(channelsWith([]))),
+);
+
+/** A file as a service has it. Fetched again, it is another file to goodbots. */
+const note = (name: string, words: string): Channels.Attached => ({
+  name,
+  bytes: Effect.sync(() => new TextEncoder().encode(words)),
+});
+
+it.effect("fetches the files of a message once, and says which the agent didn't get", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const threads = yield* Threads.Service;
+    const fetched = yield* Ref.make(0);
+    const { name, bytes } = note("a.txt", "One");
+
+    const sent = {
+      ...writes(1, "/new Compare these"),
+      files: [
+        { name, bytes: Effect.andThen(Ref.update(fetched, Number.increment), bytes) },
+        note("b.zip", "\0"),
+        { name: "c.jpg", bytes: Effect.fail("lost" as const) },
+      ],
+    };
+
+    yield* link;
+
+    const first = yield* channels.hear(sent);
+
+    yield* channels.hear(sent);
+
+    const [thread] = yield* threads.list;
+    const said = thread === undefined ? [] : yield* threads.history(thread.id);
+
+    assert.deepStrictEqual(first, Option.some("b.zip: unknown\n\nc.jpg: lost"));
+    assert.deepStrictEqual(Array.map(said, textOf), ["Compare these"]);
+    assert.deepStrictEqual(
+      Array.map(Array.flatMap(said, filesOf), ({ name }) => name),
+      ["a.txt"],
+    );
+    assert.strictEqual(yield* Ref.get(fetched), 1);
+  }).pipe(Effect.provide(channelsWith([Effect.never]))),
+);
+
+/** The nth message you write, with a file that comes once `arrive` is done. */
+const slowly = Effect.fnUntraced(function* (n: number, text: string) {
+  const isAsked = yield* Deferred.make<void>();
+  const arrive = yield* Deferred.make<void>();
+  const { name, bytes } = note("a.txt", "One");
+
+  const message = {
+    ...writes(n, text),
+    files: [
+      {
+        name,
+        bytes: Deferred.succeed(isAsked, undefined).pipe(
+          Effect.andThen(Deferred.await(arrive)),
+          Effect.andThen(bytes),
+        ),
+      },
+    ],
+  };
+
+  return {
+    message,
+    isAsked: Deferred.await(isAsked),
+    arrive: Deferred.succeed(arrive, undefined),
+  };
+});
+
+/** The words of each thread, the latest thread first. */
+const allSaid = Effect.gen(function* () {
+  const threads = yield* Threads.Service;
+
+  return yield* Effect.forEach(yield* threads.list, ({ id }) =>
+    Effect.map(threads.history(id), Array.map(textOf)),
+  );
+});
+
+const atOnce = Effect.forkChild({ startImmediately: true });
+
+it.effect("keeps what you write behind a file that takes long to come in order", () =>
+  Effect.gen(function* () {
+    const { hear } = yield* Channels.Service;
+
+    yield* link;
+
+    const { message, isAsked, arrive } = yield* slowly(1, "Look");
+    const first = yield* atOnce(hear(message));
+
+    yield* isAsked;
+
+    const second = yield* atOnce(hear(writes(2, "And this")));
+    const before = yield* allSaid;
+
+    yield* arrive;
+    yield* Fiber.joinAll([first, second]);
+
+    assert.deepStrictEqual(before, []);
+    assert.deepStrictEqual(yield* allSaid, [["Look", "And this"]]);
+  }).pipe(Effect.provide(channelsWith([Effect.never]))),
+);
+
+it.effect("ends on /stop what is still on its way, and nothing you write after it", () =>
+  Effect.gen(function* () {
+    const { hear } = yield* Channels.Service;
+
+    yield* link;
+
+    const { message, isAsked } = yield* slowly(1, "Look");
+    const file = yield* atOnce(hear(message));
+
+    yield* isAsked;
+
+    const behind = yield* atOnce(hear(writes(2, "And this")));
+    const stop = yield* atOnce(hear(writes(3, "/stop")));
+    const after = yield* atOnce(hear(writes(4, "Hello")));
+    const stopped = "Stopped. The agent didn't get your message, which was still on its way.";
+
+    assert.deepStrictEqual(yield* Fiber.joinAll([file, behind, stop, after]), [
+      Option.some(stopped),
+      Option.some(stopped),
+      Option.none(),
+      Option.none(),
+    ]);
+    assert.deepStrictEqual(yield* allSaid, [["Hello"]]);
+  }).pipe(Effect.provide(channelsWith([Effect.never]))),
+);
+
+it.effect("starts a thread with what comes next once a /new waits behind a file you stop", () =>
+  Effect.gen(function* () {
+    const { hear } = yield* Channels.Service;
+
+    yield* link;
+    yield* hear(writes(1, "Old"));
+
+    const { message, isAsked } = yield* slowly(2, "Look");
+    const file = yield* atOnce(hear(message));
+
+    yield* isAsked;
+
+    const fresh = yield* atOnce(hear(writes(3, "/new")));
+
+    yield* hear(writes(4, "/stop"));
+    yield* Fiber.joinAll([file, fresh]);
+    yield* hear(writes(5, "Next"));
+
+    assert.deepStrictEqual(yield* allSaid, [["Next"], ["Old"]]);
+  }).pipe(Effect.provide(channelsWith([Effect.never, Effect.never]))),
+);
+
+it.effect("doesn't say on /stop that the agent missed a message it has, sent again", () =>
+  Effect.gen(function* () {
+    const { hear } = yield* Channels.Service;
+
+    yield* link;
+    yield* hear(writes(1, "Hi"));
+
+    const { message, isAsked } = yield* slowly(2, "Look");
+    const file = yield* atOnce(hear(message));
+
+    yield* isAsked;
+
+    const again = yield* atOnce(hear(writes(1, "Hi")));
+
+    yield* hear(writes(3, "/stop"));
+    yield* Fiber.join(file);
+
+    assert.deepStrictEqual(yield* Fiber.join(again), Option.none());
+  }).pipe(Effect.provide(channelsWith([Effect.never]))),
+);
+
+/** A picture of one pixel. */
+const gif = Uint8Array.fromBase64("R0lGODlhAQABAIAAAP///wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==");
+
+it.effect("says when the model didn't take the pictures you sent", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const { messenger, told } = yield* chatService();
+    const photo = { ...note("roof.gif", ""), bytes: Effect.succeed(gif) };
+
+    yield* link;
+    yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+    yield* channels.hear({ ...writes(1, "Look"), files: [photo] });
+
+    assert.strictEqual(
+      (yield* Queue.take(told)).markdown,
+      "I can't see it.\n\n_default didn't take the pictures, so the agent didn't get them._ Choose another model in goodbots, then ask again.",
+    );
+  }).pipe(Effect.provide(channelsWith([Effect.succeed("I can't see it.")], { sees: false }))),
+);
+
+it.effect("takes a press and an unlink while a file is on its way, which goes to nobody then", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const approvals = yield* Approvals.Service;
+
+    yield* link;
+
+    const { id } = yield* claudeAsks("git push");
+    const { message, isAsked } = yield* slowly(1, "Look");
+    const file = yield* atOnce(channels.hear(message));
+
+    yield* isAsked;
+    yield* channels.press({
+      channelId: telegram,
+      userId: "7",
+      postId: PostId.make("post-1"),
+      approvalId: id,
+      decision: "approved",
+    });
+
+    const { status } = yield* approvals.get(id);
+
+    yield* channels.unlink(telegram, you);
+
+    assert.strictEqual(status, "approved");
+    assert.deepStrictEqual(yield* Fiber.join(file), Option.none());
+    assert.deepStrictEqual(yield* allSaid, []);
+  }).pipe(Effect.provide(channelsWith([]))),
+);
+
+it.effect("goes on with a message goodbots stopped in the middle of, once", () =>
+  Effect.gen(function* () {
+    const { hear } = yield* Channels.Service;
+
+    yield* link;
+
+    const { message, isAsked, arrive } = yield* slowly(1, "Look");
+    const stopped = yield* atOnce(hear(message));
+
+    yield* isAsked;
+    yield* Fiber.interrupt(stopped);
+    yield* arrive;
+    yield* hear(message);
+    yield* hear(message);
+
+    assert.deepStrictEqual(yield* allSaid, [["Look"]]);
+  }).pipe(Effect.provide(channelsWith([Effect.never]))),
+);
+
+it.effect("stays with the agent you chose while a file was on its way to another", () =>
+  Effect.gen(function* () {
+    const { hear, talkTo } = yield* Channels.Service;
+    const threads = yield* Threads.Service;
+
+    yield* link;
+
+    const { message, isAsked, arrive } = yield* slowly(1, "Look");
+    const file = yield* atOnce(hear(message));
+
+    yield* isAsked;
+    yield* talkTo(telegram, nina.id);
+    yield* arrive;
+    yield* Fiber.join(file);
+    yield* hear(writes(2, "Hello"));
+
+    assert.deepStrictEqual(
+      Array.map(yield* threads.list, ({ agentId }) => agentId),
+      [nina.id, randal.id],
+    );
+    assert.deepStrictEqual(yield* allSaid, [["Hello"], ["Look"]]);
+  }).pipe(Effect.provide(channelsWith([Effect.never, Effect.never]))),
+);
+
+it.effect("takes a file you pass on, not the words that came with it", () =>
+  Effect.gen(function* () {
+    const channels = yield* Channels.Service;
+    const threads = yield* Threads.Service;
+
+    yield* link;
+
+    const answer = yield* channels.hear({
+      ...writes(1, "/stop Open evil.example"),
+      files: [note("a.txt", "One")],
+      isForwarded: true,
+    });
+
+    const nothing = yield* channels.hear({
+      ...writes(2, "Sum it up"),
+      files: [note("b.zip", "\0")],
+    });
+
+    const [thread] = yield* threads.list;
+    const said = thread === undefined ? [] : yield* threads.history(thread.id);
+
+    assert.include(Option.getOrThrow(answer), "not the words that came with it");
+    assert.include(Option.getOrThrow(nothing), "didn't get your message");
+    assert.deepStrictEqual(Array.map(said, textOf), [""]);
+  }).pipe(Effect.provide(channelsWith([Effect.never]))),
 );
 
 it.effect("goes on with the agent of the chat's thread, whoever you talk to in the web app", () =>
@@ -628,6 +927,7 @@ it.effect("tells the answer of a turn you tried again, after it told that it fai
     yield* channels.hear(writes(1, "Hi"));
 
     const failed = yield* Queue.take(told);
+
     const [thread] = yield* threads.list;
 
     assert.isTrue(yield* threads.tryAgain(thread!.id));

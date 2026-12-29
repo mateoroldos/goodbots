@@ -60,9 +60,19 @@ const answerOf = (turn: Turn, messages: ReadonlyArray<Message>, words: ChannelWo
     Array.some(parts, (part) => part.type === "text" && part.isCut === true),
   );
 
+  const blind = Array.findLast(
+    Array.flatMap(written, ({ parts }) => parts),
+    (part) => part.type === "unseen",
+  );
+
   return paragraphs(
     ...Array.map(written, (message) => textOf(message).trim()),
     isCut ? "_Cut short: the model reached its limit for one reply._" : undefined,
+    Option.match(blind, {
+      onNone: () => undefined,
+      onSome: ({ model }) =>
+        `_${model} didn't take the pictures, so the agent didn't get them._ Choose another model in ${words.app}, then ask again.`,
+    }),
     turn.status === "failed" ? `⚠️ ${words.failure(turn)}` : undefined,
     turn.status === "interrupted" ? "_Stopped._" : undefined,
   );

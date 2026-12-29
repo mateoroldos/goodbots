@@ -239,6 +239,9 @@ export const whyNotRun = ({ result }: typeof ToolResultPart.Type) => {
 /** The UUID in an id, for the id of another thing that goes by the same one. */
 const uuidOf = (id: MessageId | RunId) => id.slice(id.indexOf("_") + 1);
 
+/** The thread a first message starts. It takes the message's id, so the message sent again finds it. */
+export const startedBy = (messageId: MessageId) => ThreadId.fromUuid(uuidOf(messageId));
+
 /** The field that records `version`, left out when there is none. */
 const startedOn = Option.match({
   onNone: () => ({}),
@@ -1585,8 +1588,7 @@ export const layer = Layer.effect(
       files: added = [],
       ...input
     }: FirstMessage) {
-      // The thread takes its first message's id, so the message sent again finds the thread it started.
-      const threadId = ThreadId.fromUuid(uuidOf(messageId));
+      const threadId = startedBy(messageId);
 
       // Uninterruptible, so a request that ends early leaves no thread without its message.
       return yield* Effect.uninterruptible(
