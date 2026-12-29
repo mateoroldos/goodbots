@@ -36,12 +36,16 @@ const providers = (answer: (url: string, count: number) => Response) => {
   return { asked, sent, fetch };
 };
 
-/** The adapter on `fetch`, with placeholder keys and no file system. */
-const modelsWith = (fetch: typeof globalThis.fetch, settings: Record<string, string> = {}) =>
+/** The adapter on `fetch`, with placeholder keys, and no files but what `files` reads. */
+const modelsWith = (
+  fetch: typeof globalThis.fetch,
+  settings: Record<string, string> = {},
+  files: Partial<FileSystem.FileSystem> = {},
+) =>
   ProviderModels.layer.pipe(
     Layer.provide([
       Layer.succeed(FetchHttpClient.Fetch, fetch),
-      FileSystem.layerNoop({}),
+      FileSystem.layerNoop(files),
       ConfigProvider.layer(
         ConfigProvider.fromUnknown({
           ANTHROPIC_API_KEY: "sk-placeholder-not-a-key",
@@ -597,4 +601,44 @@ it.effect("has OpenAI write out a recording, and tells it nothing of the name it
     assert.include(form, 'name="file"; filename="recording.ogg"');
     assert.strictEqual(other.why, "goodbots can't ask this provider");
   }).pipe(Effect.provide(modelsWith(fetch)));
+});
+
+it.effect("has the ChatGPT plan you signed in to write out a recording, signed as goodbots", () => {
+  const signedFor: Array<string | null> = [];
+
+  const { asked, sent, fetch } = providers(() =>
+    Response.json({ text: "Two words", asset_ttl: "30d" }),
+  );
+
+  const signing = Object.assign(
+    (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      signedFor.push(new Headers(init?.headers).get("authorization"));
+
+      return fetch(url, init);
+    },
+    { preconnect: fetch.preconnect },
+  );
+
+  return Effect.gen(function* () {
+    const models = yield* Models.Service;
+    const recording = { bytes: Uint8Array.of(1, 2), format: "m4a" } as const;
+    const text = yield* models.transcribe("chatgpt/transcribe", recording);
+    const form = yield* Effect.promise(() => new Response(sent[0]).text());
+
+    assert.strictEqual(text, "Two words");
+    assert.deepStrictEqual(asked, ["https://chatgpt.com/backend-api/transcribe"]);
+    assert.deepStrictEqual(signedFor, ["Bearer not-a-token"]);
+    assert.include(form, 'name="file"; filename="recording.m4a"');
+  }).pipe(
+    Effect.provide(
+      modelsWith(
+        signing,
+        {},
+        {
+          readFileString: () =>
+            Effect.succeed(JSON.stringify({ accessToken: "not-a-token", refreshToken: "none" })),
+        },
+      ),
+    ),
+  );
 });

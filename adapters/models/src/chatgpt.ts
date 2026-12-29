@@ -1,5 +1,6 @@
 import {
   Array,
+  Cause,
   Config,
   Console,
   DateTime,
@@ -24,6 +25,11 @@ const clientId = "app_EMoamEEZ73f0CkXaXp7hrann";
 
 /** Where a ChatGPT plan's requests go: the Responses API that Codex uses. */
 export const apiUrl = "https://chatgpt.com/backend-api/codex";
+
+/** Where ChatGPT's own apps have a recording written out. It isn't in OpenAI's docs. */
+const transcribeUrl = "https://chatgpt.com/backend-api/transcribe";
+
+const Transcript = Schema.Struct({ text: Schema.String });
 
 const Tokens = Schema.Struct({ accessToken: Schema.String, refreshToken: Schema.String });
 
@@ -182,35 +188,58 @@ export const make = Effect.gen(function* () {
     Fiber.join,
   );
 
-  /**
-   * Signs a request to the ChatGPT plan, naming goodbots as the client. Without a sign-in the request goes
-   * unsigned, and the provider's refusal tells you to sign in.
-   */
-  const authorize = (request: HttpClientRequest.HttpClientRequest) =>
-    Effect.map(tokens, (signedIn) =>
-      Option.match(signedIn, {
-        onNone: () => request,
-        onSome: ({ accessToken }) =>
-          request.pipe(
-            HttpClientRequest.bearerToken(accessToken),
-            HttpClientRequest.setHeaders({
-              originator: "goodbots",
-              "User-Agent": "goodbots",
-              ...Option.match(
-                Option.flatMap(claimsOf(accessToken), (claims) =>
-                  Option.fromNullishOr(claims["https://api.openai.com/auth"]?.chatgpt_account_id),
-                ),
-                { onNone: () => ({}), onSome: (account) => ({ "ChatGPT-Account-ID": account }) },
+  /** Signs a request to the ChatGPT plan, naming goodbots as the client. None without a sign-in. */
+  const signed = (request: HttpClientRequest.HttpClientRequest) =>
+    Effect.map(
+      tokens,
+      Option.map(({ accessToken }) =>
+        request.pipe(
+          HttpClientRequest.bearerToken(accessToken),
+          HttpClientRequest.setHeaders({
+            originator: "goodbots",
+            "User-Agent": "goodbots",
+            ...Option.match(
+              Option.flatMap(claimsOf(accessToken), (claims) =>
+                Option.fromNullishOr(claims["https://api.openai.com/auth"]?.chatgpt_account_id),
               ),
-            }),
-          ),
-      }),
+              { onNone: () => ({}), onSome: (account) => ({ "ChatGPT-Account-ID": account }) },
+            ),
+          }),
+        ),
+      ),
     );
+
+  /** Signs a request. Without a sign-in it goes unsigned, and the provider's refusal tells you to sign in. */
+  const authorize = (request: HttpClientRequest.HttpClientRequest) =>
+    Effect.map(
+      signed(request),
+      Option.getOrElse(() => request),
+    );
+
+  /**
+   * What is said in `recording`, as the ChatGPT plan writes it out. It reads the format from the file's name. Without a
+   * sign-in the recording stays here.
+   */
+  const transcribe = (recording: Blob, fileName: string) => {
+    const form = new FormData();
+
+    form.append("file", recording, fileName);
+
+    return HttpClientRequest.post(transcribeUrl).pipe(
+      HttpClientRequest.bodyFormData(form),
+      signed,
+      Effect.flatMap(Effect.fromOption),
+      Effect.mapError(() => new Cause.NoSuchElementError("goodbots isn't signed in to ChatGPT")),
+      Effect.flatMap((request) => ask(request, Transcript)),
+      Effect.map(({ text }) => text),
+      Effect.provideService(HttpClient.HttpClient, client),
+    );
+  };
 
   /** Whether there is a sign-in to sign requests with. It isn't read, so it may have run out. */
   const isSignedIn = Effect.orElseSucceed(fileSystem.exists(path), () => false);
 
-  return { authorize, isSignedIn, save };
+  return { authorize, transcribe, isSignedIn, save };
 });
 
 const DeviceCode = Schema.Struct({

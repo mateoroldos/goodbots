@@ -11,11 +11,13 @@ const expiring = `header.${Buffer.from(JSON.stringify({ exp: 60 })).toString("ba
 const signedIn = Effect.gen(function* () {
   const asked = yield* Deferred.make<void>();
   const answer = Promise.withResolvers<Response>();
+  const urls: Array<string> = [];
   let stored = JSON.stringify({ accessToken: expiring, refreshToken: "refresh-1" });
   let written = "";
 
   const fetch: typeof globalThis.fetch = Object.assign(
-    () => {
+    (url: Parameters<typeof globalThis.fetch>[0]) => {
+      urls.push(url.toString());
       Deferred.doneUnsafe(asked, Effect.void);
 
       return answer.promise;
@@ -52,6 +54,9 @@ const signedIn = Effect.gen(function* () {
     answer: Effect.sync(() =>
       answer.resolve(Response.json({ access_token: "access-2", refresh_token: "refresh-2" })),
     ),
+    refuse: Effect.sync(() => answer.resolve(new Response(null, { status: 400 }))),
+    transcribe: account.transcribe(new Blob(["OggS"]), "recording.ogg"),
+    urls,
     stop: Scope.close(scope, Exit.void),
     stored: Effect.sync(() => stored),
   };
@@ -93,4 +98,17 @@ it.effect(
         assert.isUndefined(headers["authorization"]);
       }
     }),
+);
+
+it.effect("keeps a recording here when OpenAI doesn't refresh the sign-in", () =>
+  Effect.gen(function* () {
+    const { transcribe, refuse, urls } = yield* signedIn;
+
+    yield* refuse;
+
+    const { message } = yield* Effect.flip(transcribe);
+
+    assert.strictEqual(message, "goodbots isn't signed in to ChatGPT");
+    assert.deepStrictEqual(urls, ["https://auth.openai.com/oauth/token"]);
+  }),
 );

@@ -316,6 +316,17 @@ export const layer = Layer.effect(
       },
     );
 
+    /** The transcript a provider gives, or why it gave none. */
+    const tell = <E extends { readonly message: string }>(
+      transcript: Effect.Effect<string, E, HttpClient.HttpClient>,
+    ) =>
+      transcript.pipe(
+        Effect.timeout("2 minutes"),
+        Effect.mapError(({ message }) => new Models.NotTranscribed({ why: message })),
+        Effect.provideService(HttpClient.HttpClient, http),
+        Effect.provideService(ConfigProvider.ConfigProvider, config),
+      );
+
     return Models.Service.of({
       isSetUp: (name) =>
         Option.isSome(offline)
@@ -353,40 +364,41 @@ export const layer = Layer.effect(
           Effect.map(({ sees }) => Option.getOrElse(sees, () => true)),
           Effect.orElseSucceed(() => true),
         ),
-      transcribe: (name, { bytes, format }) =>
-        Option.match(
-          Option.match(offline, {
-            onNone: () => transcriptionModel(name),
-            onSome: (apiUrl) =>
-              Option.some(
-                OpenAiTranscriptionModel.layer({ model: name }).pipe(
-                  Layer.provide(OpenAiResponsesClient.layer({ apiUrl })),
-                ),
-              ),
-          }),
-          {
-            onNone: () =>
-              Effect.fail(new Models.NotTranscribed({ why: "goodbots can't ask this provider" })),
-            onSome: (model) =>
-              TranscriptionModel.transcribe({
-                // The name it came with can say more than the recording does, so it stays here.
-                audio: {
-                  mediaType: mediaTypes[format],
-                  fileName: `recording.${format}`,
-                  data: bytes,
-                },
-              }).pipe(
-                Effect.provide(model),
-                Effect.timeout("2 minutes"),
-                Effect.mapBoth({
-                  onSuccess: ({ text }) => text,
-                  onFailure: ({ message }) => new Models.NotTranscribed({ why: message }),
-                }),
-                Effect.provideService(HttpClient.HttpClient, http),
-                Effect.provideService(ConfigProvider.ConfigProvider, config),
-              ),
-          },
-        ),
+      transcribe: (name, { bytes, format }) => {
+        // The name it came with can say more than the recording does, so it stays here.
+        const fileName = `recording.${format}`;
+        const mediaType = mediaTypes[format];
+
+        const through = <E extends { readonly message: string }>(
+          model: Layer.Layer<TranscriptionModel.TranscriptionModel, E, HttpClient.HttpClient>,
+        ) =>
+          tell(
+            TranscriptionModel.transcribe({ audio: { mediaType, fileName, data: bytes } }).pipe(
+              Effect.map(({ text }) => text),
+              Effect.provide(model),
+            ),
+          );
+
+        if (Option.isSome(offline)) {
+          return through(
+            OpenAiTranscriptionModel.layer({ model: name }).pipe(
+              Layer.provide(OpenAiResponsesClient.layer({ apiUrl: offline.value })),
+            ),
+          );
+        }
+
+        if (String.startsWith("chatgpt/")(name)) {
+          return tell(
+            chatGpt.transcribe(new Blob([new Uint8Array(bytes)], { type: mediaType }), fileName),
+          );
+        }
+
+        return Option.match(transcriptionModel(name), {
+          onNone: () =>
+            Effect.fail(new Models.NotTranscribed({ why: "goodbots can't ask this provider" })),
+          onSome: through,
+        });
+      },
       ownServer: Config.option(Config.String("OPENAI_BASE_URL")).pipe(
         Effect.map(Option.flatMap((address) => Option.fromNullishOr(URL.parse(address)?.host))),
         Effect.map(Option.filter((host) => host !== "api.openai.com")),
