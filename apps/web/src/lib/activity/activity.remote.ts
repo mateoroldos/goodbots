@@ -173,6 +173,10 @@ export const activity = query(
               ConnectionChanged: ({ connectionId, change }) =>
                 Effect.succeed({ did: `${change} the connection ${connectionId}` }),
               ModelChosen: ({ model }) => Effect.succeed({ did: `chose ${model} for your agents` }),
+              TimezoneSet: ({ timezone, from }) =>
+                Effect.succeed({
+                  did: `set the time zone to ${DateTime.zoneToString(timezone)}${from === "browser" ? ", from your browser" : ""}`,
+                }),
               ModelKeySaved: ({ provider }) =>
                 Effect.succeed({ did: `saved a key for ${providerName(provider)}` }),
               ModelKeyRemoved: ({ provider }) =>

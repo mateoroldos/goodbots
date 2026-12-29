@@ -10,7 +10,7 @@ import { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
 import type { Change, VersionDiff, VersionPage } from "@goodbots/domain/version";
 import { Version, VersionNotFound } from "@goodbots/domain/version";
-import { Array, Effect, Option, Record, Schema, String } from "effect";
+import { Array, DateTime, Effect, Option, Record, Schema, String } from "effect";
 
 /** Runs git in the workspace and answers what it printed. */
 type Git = (args: ReadonlyArray<string>) => Effect.Effect<string, { readonly message: string }>;
@@ -28,6 +28,8 @@ export const trailersOf = WorkspaceSave.match({
   ConnectionChanged: ({ _tag, connectionId, change }) =>
     `Change: ${_tag}\nConnection: ${connectionId}\nDid: ${change}`,
   ModelChosen: ({ _tag, model }) => `Change: ${_tag}\nModel: ${model}`,
+  TimezoneSet: ({ _tag, timezone, from }) =>
+    `Change: ${_tag}\nTimezone: ${DateTime.zoneToString(timezone)}\nFrom: ${from}`,
 });
 
 const decodeVersion = Schema.decodeUnknownOption(Version);
@@ -184,7 +186,7 @@ export const recorded = (git: Git) =>
     `--max-count=${lookBack}`,
     "--grep=^Activity: act_",
     "--name-only",
-    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,valueonly,separator=)%x00%(trailers:key=Change,valueonly,separator=)%x00%(trailers:key=Connection,valueonly,separator=)%x00%(trailers:key=Did,valueonly,separator=)%x00%(trailers:key=Model,valueonly,separator=)%x00",
+    "--format=tformat:%x01%H%x00%an%x00%ae%x00%aI%x00%(trailers:key=Activity,valueonly,separator=)%x00%(trailers:key=Restores,valueonly,separator=)%x00%(trailers:key=Change,valueonly,separator=)%x00%(trailers:key=Connection,valueonly,separator=)%x00%(trailers:key=Did,valueonly,separator=)%x00%(trailers:key=Model,valueonly,separator=)%x00%(trailers:key=Timezone,valueonly,separator=)%x00%(trailers:key=From,valueonly,separator=)%x00",
     "HEAD",
   ]).pipe(
     Effect.map((printed) =>
@@ -201,6 +203,8 @@ export const recorded = (git: Git) =>
             connectionId,
             change,
             model,
+            timezone,
+            from,
             files = "",
           ] = String.split(entry, "\0");
 
@@ -215,7 +219,7 @@ export const recorded = (git: Git) =>
             did:
               tag === ""
                 ? { restored, agentId }
-                : { _tag: tag, agentId, connectionId, change, model },
+                : { _tag: tag, agentId, connectionId, change, model, timezone, from },
           });
 
           return Option.flatMap(told, (change) =>

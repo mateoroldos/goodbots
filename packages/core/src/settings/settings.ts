@@ -7,7 +7,7 @@ import type {
 } from "@goodbots/domain/connection";
 import type { Settings } from "@goodbots/domain/settings";
 import type { SaveRefused } from "@goodbots/domain/version";
-import type { Effect } from "effect";
+import type { DateTime, Effect } from "effect";
 import { Context } from "effect";
 
 /** The install's settings, read from the workspace on every call. A turn reads them once, with its agent. */
@@ -25,6 +25,8 @@ export interface Interface {
   ) => Effect.Effect<void, ConnectionNotFound | SaveRefused>;
   /** Writes `model` as the one agents think with when their file names none. Refused where the file has a list of them. */
   readonly chooseModel: (model: string) => Effect.Effect<void, SaveRefused>;
+  /** Writes `timezone` as yours. */
+  readonly setTimezone: (timezone: DateTime.TimeZone.Named) => Effect.Effect<void, SaveRefused>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Settings") {}
