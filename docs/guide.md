@@ -85,7 +85,7 @@ Add files to a message with the + in its box, or paste or drop them: up to ten, 
 
 The provider of the agent's model gets what the agent gets. What a file says counts as text from outside goodbots, so your rules that ask after outside text ask in that thread. When the agent's model doesn't take pictures, the thread says so.
 
-Delete a file from its thread, and goodbots wipes it and the text it took from it. The thread keeps its name, your messages, with the words of a voice note, and what the agent wrote about it. What the agent remembered stays too, until you delete the memory. What a provider was sent already, and the copy Telegram has of a file you sent there, are not goodbots' to delete.
+The Files page lists every file you sent, by project, each with its thread. Delete one there or in its thread, and goodbots wipes it and the text it took from it. The thread keeps its name, your messages, with the words of a voice note, and what the agent wrote about it. What the agent remembered stays too, until you delete the memory. What a provider was sent already, and the copy Telegram has of a file you sent there, are not goodbots' to delete.
 
 ## Schedules
 

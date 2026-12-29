@@ -22,6 +22,7 @@ goodbots is a self-hosted personal agent. Give it a project; it moves it forward
 - **You set the rules.** Each tool runs on its own, asks you first, or never runs.
 - **Approve from anywhere.** In the app, or in Telegram.
 - **Work that repeats.** Ask for "every weekday at 7, check my trip", and [each run](docs/guide.md#schedules) is a thread of its own.
+- **Send it files.** Photos, PDFs, recordings and text, in the app or in Telegram.
 - **Any model.** Anthropic, OpenAI, OpenRouter, or your ChatGPT plan.
 - **Your tools.** The web, services that speak MCP such as Linear and Notion, or [a file you write](docs/guide.md#your-own-tools).
 - **Nothing hidden.** Read and forget what an agent remembers. Restore any version of it.

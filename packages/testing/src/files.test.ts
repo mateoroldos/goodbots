@@ -140,28 +140,36 @@ it.effect("takes a message sent again with its files once, and no file of anothe
   }).pipe(Effect.provide(layer([Effect.succeed("Nice."), Effect.succeed("Nice.")]))),
 );
 
-it.effect("deletes a file you never sent after a day, and keeps the ones you sent", () =>
-  Effect.gen(function* () {
-    const files = yield* Files.Service;
-    const [sent, unsent] = [yield* add("sent.gif"), yield* add("unsent.gif")];
+it.effect(
+  "deletes a file you never sent after a day, and lists the ones you sent, the last first",
+  () =>
+    Effect.gen(function* () {
+      const files = yield* Files.Service;
+      const sent = yield* add("sent.gif");
+      const later = yield* add("later.gif");
+      const unsent = yield* add("unsent.gif");
 
-    yield* Threads.Service.use((threads) =>
-      threads.startWith({
-        agentId: randal.id,
-        messageId: messageId(1),
-        text: "Keep this",
-        files: [sent.id],
-      }),
-    );
+      yield* Threads.Service.use((threads) =>
+        threads.startWith({
+          agentId: randal.id,
+          messageId: messageId(1),
+          text: "Keep this",
+          files: [sent.id, later.id],
+        }),
+      );
 
-    yield* TestClock.adjust("26 hours");
+      yield* TestClock.adjust("26 hours");
 
-    const gone = new FileNotFound({ fileId: unsent.id });
+      const gone = new FileNotFound({ fileId: unsent.id });
 
-    assert.deepStrictEqual(yield* files.original(sent.id), gif);
-    assert.deepStrictEqual(yield* untilGone(unsent.id), gone);
-    assert.deepStrictEqual(yield* Effect.flip(files.original(unsent.id)), gone);
-  }).pipe(Effect.provide(layer([Effect.succeed("Kept.")]))),
+      assert.deepStrictEqual(yield* files.original(sent.id), gif);
+      assert.deepStrictEqual(yield* untilGone(unsent.id), gone);
+      assert.deepStrictEqual(yield* Effect.flip(files.original(unsent.id)), gone);
+      assert.deepStrictEqual(
+        Array.map(yield* files.sent, ({ name }) => name),
+        ["later.gif", "sent.gif"],
+      );
+    }).pipe(Effect.provide(layer([Effect.succeed("Kept.")]))),
 );
 
 it.effect("cuts a long name before a character it can't keep whole", () =>

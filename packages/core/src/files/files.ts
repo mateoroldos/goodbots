@@ -35,6 +35,8 @@ export interface Interface {
   readonly original: (fileId: FileId) => Effect.Effect<Uint8Array, FileNotFound>;
   /** One of the pictures a model is shown, counted from 0. */
   readonly picture: (fileId: FileId, at: number) => Effect.Effect<Uint8Array, FileNotFound>;
+  /** Every file you sent, in any thread, the last first, without the deleted. */
+  readonly sent: Effect.Effect<ReadonlyArray<StoredFile>>;
   /** The files sent in `threadId`, the first first, without the deleted. */
   readonly sentIn: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<StoredFile>>;
   /**
@@ -174,6 +176,7 @@ export const layer = Layer.effect(
       get: store.get,
       original: store.original,
       picture: store.picture,
+      sent: store.sent,
       sentIn: store.sentIn,
       delete: remove,
     });

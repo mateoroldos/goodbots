@@ -23,6 +23,8 @@ export interface Interface {
   readonly picture: (fileId: FileId, at: number) => Effect.Effect<Uint8Array, FileNotFound>;
   /** Its text, whole. */
   readonly text: (fileId: FileId) => Effect.Effect<string, FileNotFound>;
+  /** Every file you sent, the last first. */
+  readonly sent: Effect.Effect<ReadonlyArray<StoredFile>>;
   /** The files sent in `threadId`, the first first. */
   readonly sentIn: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<StoredFile>>;
   /**

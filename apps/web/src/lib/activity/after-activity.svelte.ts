@@ -93,6 +93,17 @@ export const afterBot = (
     return at && `${changes(at)}/${at.bot}`;
   });
 
+/** `afterActivity` for what comes with a message you send: it changes as an agent goes to work, and as it stops, too. */
+export const afterTurns = (
+  reads: () => ReadonlyArray<Read>,
+  followed: () => Followed | undefined = () => followInstall().current,
+) =>
+  after(reads, () => {
+    const at = followed();
+
+    return at && `${changes(at)}/${at.working.toSorted().join()}`;
+  });
+
 /** `afterActivity` for what says how schedules stand: a date that starts nothing, and a run that ends, have no activity. */
 export const afterDates = (
   reads: () => ReadonlyArray<Read>,

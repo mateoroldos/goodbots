@@ -21,16 +21,19 @@
     /** How the button that opens it looks, and what is on it. */
     class: ClassValue;
     children: Snippet;
+    /** Runs as you say yes, for a list to keep its row. */
+    ondelete?: () => void;
     /** Runs once the file is gone, and that button may be too. */
     ondeleted: () => void;
   }
 
-  let { file, class: className, children, ondeleted }: Props = $props();
+  let { file, class: className, children, ondelete, ondeleted }: Props = $props();
 
   let isOpen = $state(false);
   let isDone = false;
 
   const deleting = action(async () => {
+    ondelete?.();
     await deleteFile(file.id);
 
     isDone = true;

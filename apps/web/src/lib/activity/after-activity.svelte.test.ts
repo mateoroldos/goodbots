@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { flushSync, settled } from "svelte";
 import { assert, it } from "vitest";
-import { afterActivity, afterBot, afterDates, afterTries } from "./after-activity.svelte.ts";
+import {
+  afterActivity,
+  afterBot,
+  afterDates,
+  afterTries,
+  afterTurns,
+} from "./after-activity.svelte.ts";
 
 /** Follows a count that starts at 1, over a read that is `ready` when the page still has it, and gives how often it refreshed. */
 const following = (ready = false, after = afterActivity) => {
@@ -66,6 +72,16 @@ it("reads how a connection stands again after each try", () => {
 
   flushSync();
   flushSync(() => (install.tries = 1));
+  assert.strictEqual(refreshes(), 1);
+
+  stop();
+});
+
+it("reads what comes with a message again once an agent goes to work", () => {
+  const { install, stop, refreshes } = following(false, afterTurns);
+
+  flushSync();
+  flushSync(() => (install.working = ["thr_1"]));
   assert.strictEqual(refreshes(), 1);
 
   stop();
