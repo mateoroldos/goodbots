@@ -16,12 +16,17 @@ import type { ThreadId } from "@goodbots/domain/thread";
 import { BunFileReader } from "@goodbots/file-reader/bun-file-reader";
 import { Array, Effect, Layer, Schedule, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
+import type { Prompt } from "effect/ai";
+import { AiError } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { noPages, randal, randalOnly, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Files and threads on one database, the model answering `replies` in order. */
-const layer = (...replies: ReadonlyArray<string>) =>
+const layer = (
+  replies: ReadonlyArray<Effect.Effect<string, AiError.AiError>>,
+  models: { readonly sees?: boolean } = {},
+) =>
   Layer.merge(Files.layer, Threads.layer).pipe(
     Layer.provideMerge(
       Layer.merge(
@@ -36,7 +41,7 @@ const layer = (...replies: ReadonlyArray<string>) =>
         SqliteDatabase.layer({ filename: ":memory:" }),
         BunFileReader.layer,
         randalOnly,
-        ScriptedModel.layer(Array.map(replies, (reply) => Effect.succeed(reply))),
+        ScriptedModel.layer(replies, models),
         Search.off,
         noPages,
         layerWebCrypto,
@@ -98,7 +103,7 @@ it.effect("shows an agent the photo you sent without a word, and marks its threa
       "image/webp",
       "[Sent]",
     ]);
-  }).pipe(Effect.provide(layer("A roof."))),
+  }).pipe(Effect.provide(layer([Effect.succeed("A roof.")]))),
 );
 
 it.effect("takes a message sent again with its files once, and no file of another thread", () =>
@@ -122,7 +127,7 @@ it.effect("takes a message sent again with its files once, and no file of anothe
       Array.map(yield* threads.list, ({ id }) => id),
       [thread.id],
     );
-  }).pipe(Effect.provide(layer("Nice.", "Nice."))),
+  }).pipe(Effect.provide(layer([Effect.succeed("Nice."), Effect.succeed("Nice.")]))),
 );
 
 it.effect("deletes a file you never sent after a day, and keeps the ones you sent", () =>
@@ -146,7 +151,7 @@ it.effect("deletes a file you never sent after a day, and keeps the ones you sen
     assert.deepStrictEqual(yield* files.original(sent.id), gif);
     assert.deepStrictEqual(yield* untilGone(unsent.id), gone);
     assert.deepStrictEqual(yield* Effect.flip(files.original(unsent.id)), gone);
-  }).pipe(Effect.provide(layer("Kept."))),
+  }).pipe(Effect.provide(layer([Effect.succeed("Kept.")]))),
 );
 
 it.effect("cuts a long name before a character it can't keep whole", () =>
@@ -155,7 +160,7 @@ it.effect("cuts a long name before a character it can't keep whole", () =>
     const { id } = yield* files.add(`${"a".repeat(199)}🏠.gif`, gif);
 
     assert.strictEqual((yield* files.get(id)).name, "a".repeat(199));
-  }).pipe(Effect.provide(layer())),
+  }).pipe(Effect.provide(layer([]))),
 );
 
 it.effect("refuses an empty file, and one larger than 20 MB", () =>
@@ -167,5 +172,69 @@ it.effect("refuses an empty file, and one larger than 20 MB", () =>
 
     assert.strictEqual(yield* whyNot(0), "empty");
     assert.strictEqual(yield* whyNot(maxFileBytes + 1), "big");
-  }).pipe(Effect.provide(layer())),
+  }).pipe(Effect.provide(layer([]))),
+);
+
+/** What a model was sent, a picture as its type. */
+const sentTo = (prompt: Prompt.Prompt | undefined) => {
+  const asked = prompt?.content.at(-1);
+
+  return Array.map(asked?.role === "user" ? asked.content : [], (part) =>
+    part.type === "file" ? part.mediaType : part.text,
+  );
+};
+
+const unseen =
+  '[File "roof.gif": a picture. The model you run on didn\'t take it, so you got only its name: say so if it matters.]';
+
+it.effect("gives a model that takes no pictures their names, and its reply says so", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const { id } = yield* add("roof.gif");
+    const thread = yield* threads.start({ agentId: randal.id, title: "Roof" });
+
+    yield* threads.post(thread.id, messageId(1), "Look", [id]);
+    yield* quiet(thread.id);
+
+    const [prompt] = yield* (yield* ScriptedModel.Service).prompts;
+    const parts = Array.flatMap(yield* threads.history(thread.id), ({ parts }) => parts);
+
+    assert.strictEqual(sentTo(prompt)[0], unseen);
+    assert.deepStrictEqual(
+      Array.filter(parts, ({ type }) => type === "unseen"),
+      [{ type: "unseen", model: "default" }],
+    );
+  }).pipe(Effect.provide(layer([Effect.succeed("I can't see it.")], { sees: false }))),
+);
+
+it.effect("asks a model that refuses a picture once more without it", () =>
+  Effect.gen(function* () {
+    const threads = yield* Threads.Service;
+    const { id } = yield* add("roof.gif");
+    const thread = yield* threads.start({ agentId: randal.id, title: "Roof" });
+
+    yield* threads.post(thread.id, messageId(1), "Look", [id]);
+    yield* quiet(thread.id);
+
+    const prompts = yield* (yield* ScriptedModel.Service).prompts;
+
+    assert.deepStrictEqual(
+      Array.map(prompts, (prompt) => sentTo(prompt)[1]?.startsWith("[Sent")),
+      [false, true],
+    );
+    assert.strictEqual(sentTo(prompts[1])[0], unseen);
+  }).pipe(
+    Effect.provide(
+      layer([
+        Effect.fail(
+          AiError.make({
+            module: "test",
+            method: "streamText",
+            reason: new AiError.InvalidRequestError({ description: "No image input" }),
+          }),
+        ),
+        Effect.succeed("I can't see it."),
+      ]),
+    ),
+  ),
 );

@@ -6,6 +6,7 @@ import {
   Message,
   MessageId,
   MessageIdTaken,
+  filesOf,
   textOf,
   callIdIn,
 } from "@goodbots/domain/message";
@@ -261,6 +262,9 @@ interface AgentRead {
   readonly version: Option.Option<CommitId>;
 }
 
+/** The name of the model a step asks, as `provider/model`. */
+class Asked extends Context.Service<Asked, string>()("@goodbots/core/Threads/Asked") {}
+
 /**
  * What a turn runs on: its thread, and the agent, the install's settings and the tools from outside goodbots, as read
  * once when it starts or resumes. Every step takes the same one.
@@ -276,9 +280,13 @@ interface Snapshot {
   readonly scheduling: ThreadTools.On["scheduling"];
   /** What a model cut short had written, until a step is stored: the next model may write its own reply instead. */
   readonly unkept: Ref.Ref<string>;
+  /** The models that refused the thread's pictures in this turn. */
+  readonly blind: Ref.Ref<ReadonlySet<string>>;
   /** When the models were first asked for the step the turn is on, in milliseconds, and how often again. */
   readonly asked: Ref.Ref<{ readonly at: number; readonly waited: number }>;
 }
+
+const holdsFiles = (message: Message) => Array.isReadonlyArrayNonEmpty(filesOf(message));
 
 /** The agent's steps in a turn, oldest first, summaries left out. */
 const stepsIn = (history: ReadonlyArray<Message>, turnId: TurnId) =>
@@ -466,6 +474,7 @@ export const layer = Layer.effect(
           listed,
           scheduling: yield* schedulingIn(thread, turnId, install),
           unkept: yield* Ref.make(""),
+          blind: yield* Ref.make<ReadonlySet<string>>(new Set()),
           asked: yield* Ref.make({ at: 0, waited: 0 }),
         };
       });
@@ -744,7 +753,7 @@ export const layer = Layer.effect(
     ) => Effect.Effect<
       "done" | "waiting",
       ThreadNotFound | TurnFailed | EmptyReply,
-      LanguageModel.LanguageModel
+      LanguageModel.LanguageModel | Asked
     > = Effect.fnUntraced(function* (snapshot: Snapshot, n: number) {
       const { thread, agent, instructions, turnId, install, listed, scheduling } = snapshot;
       const last = agent.steps !== undefined && n >= agent.steps;
@@ -756,12 +765,19 @@ export const layer = Layer.effect(
 
       yield* compact(snapshot, false);
 
+      const model = yield* Asked;
+
+      const sees = Effect.gen(function* () {
+        return !(yield* Ref.get(snapshot.blind)).has(model) && (yield* models.sees(model));
+      });
+
       // Whether the model streamed anything: a refused prompt streams nothing, so asking again repeats nothing.
       const heard = yield* Ref.make(false);
 
       const request = Effect.gen(function* () {
         const { history, stored } = yield* readable(snapshot);
-        const shown = yield* ShownFiles.load(files, Summary.unsummarised(history).rest);
+        const { rest } = Summary.unsummarised(history);
+        const shown = yield* ShownFiles.load(files, rest, yield* sees);
 
         return steps
           .stream({
@@ -845,6 +861,21 @@ export const layer = Layer.effect(
             return summarised ? yield* ask : yield* error;
           }),
         ),
+        // One that may refuse the thread's pictures is asked once more, without them.
+        Effect.catchIf(Failures.mayNotSee, (error) =>
+          Effect.gen(function* () {
+            const { rest } = Summary.unsummarised(yield* store.history(thread.id));
+            const hadPictures = (yield* sees) && Array.some(rest, holdsFiles);
+
+            if ((yield* Ref.get(heard)) || !hadPictures) {
+              return yield* error;
+            }
+
+            yield* Ref.update(snapshot.blind, (blind) => new Set([...blind, model]));
+
+            return yield* ask;
+          }),
+        ),
       );
 
       const { text, isCut, calls, answered, asked, usage } = StepParts.settle(parts, { last });
@@ -861,10 +892,19 @@ export const layer = Layer.effect(
       const read = OutsideOrigins.readBy(before);
       const given = OutsideOrigins.givenTo(before);
 
+      // Only where your message in this turn held one: the thread needn't say it again below every reply.
+      const isUnseen =
+        !(yield* sees) &&
+        Array.some(
+          yield* store.history(thread.id),
+          (message) => message.turnId === turnId && holdsFiles(message),
+        );
+
       const stored = yield* agentStep(
         thread,
         turnId,
         [
+          ...(isUnseen ? [{ type: "unseen" as const, model }] : []),
           ...(text === "" ? [] : [{ type: "text" as const, text, ...(isCut && { isCut }) }]),
           ...calls,
           ...answered,
@@ -1008,10 +1048,14 @@ export const layer = Layer.effect(
         // The next model answers when one fails; a turn fails only when the last one does.
         Effect.withExecutionPlan(
           ExecutionPlan.make(
-            ...Array.map(models.chain(modelsOf(snapshot.agent, snapshot.install)), (provide) => ({
-              provide,
-              while: Failures.providerFailed,
-            })),
+            ...Array.zipWith(
+              models.chain(modelsOf(snapshot.agent, snapshot.install)),
+              modelsOf(snapshot.agent, snapshot.install),
+              (layer, name) => ({
+                provide: Layer.merge(layer, Layer.succeed(Asked, name)),
+                while: Failures.providerFailed,
+              }),
+            ),
           ),
         ),
         Effect.catch((error) =>
