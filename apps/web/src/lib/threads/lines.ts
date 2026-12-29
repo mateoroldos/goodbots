@@ -1,7 +1,7 @@
 import { Threads } from "@goodbots/core/threads";
 import { ToolSource } from "@goodbots/core/tool-source";
 import type { Message, ToolResultPart } from "@goodbots/domain/message";
-import { Author, callIdIn, contextOf, textOf } from "@goodbots/domain/message";
+import { Author, callIdIn, contextOf, filesOf, textOf } from "@goodbots/domain/message";
 import type { Project } from "@goodbots/domain/project";
 import type { Turn } from "@goodbots/domain/turn";
 import { Array, DateTime, Match, Option, Result } from "effect";
@@ -55,10 +55,26 @@ const failureOf = (result: ToolResultPart) => {
   return said === "" ? "It didn't say why." : `It said: ${readable(startOf(said, whyChars))}`;
 };
 
-/** What you wrote, what the agent was told with it, or a summary the agent reads in place of the rows before it. */
+/** A picture you sent, as the agent sees it. */
+export interface Picture {
+  readonly id: string;
+  readonly name: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** What you sent: words, files or both. */
+export interface Yours {
+  readonly id: string;
+  readonly kind: "yours";
+  readonly text: string;
+  readonly pictures: ReadonlyArray<Picture>;
+}
+
+/** What the agent was told with your message, or a summary it reads in place of the rows before it. */
 export interface Note {
   readonly id: string;
-  readonly kind: "yours" | "sees" | "summary";
+  readonly kind: "sees" | "summary";
   readonly text: string;
 }
 
@@ -86,7 +102,7 @@ export interface Reply {
 }
 
 /** One row of the conversation as the page shows it. */
-export type Line = Note | Reply;
+export type Line = Yours | Note | Reply;
 
 /** How far a call is: its result says, or its turn while it has none. */
 const stateOf = ({ status }: Turn, result: ToolResultPart | undefined): ToolLine["state"] => {
@@ -311,7 +327,20 @@ const yoursOf = (message: Message): ReadonlyArray<Row> => [
     line: { id: `${message.id}/sees`, kind: "sees" as const, text },
     shows: [message],
   })),
-  { line: { id: message.id, kind: "yours", text: textOf(message) }, shows: [message] },
+  {
+    line: {
+      id: message.id,
+      kind: "yours",
+      text: textOf(message),
+      pictures: Array.map(filesOf(message), ({ fileId, name, content: { width, height } }) => ({
+        id: fileId,
+        name: readable(name),
+        width,
+        height,
+      })),
+    },
+    shows: [message],
+  },
 ];
 
 /**
