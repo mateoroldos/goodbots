@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { ApprovalStore } from "@goodbots/core/approval-store";
+import { FileStore } from "@goodbots/core/file-store";
 import { MemoryStore } from "@goodbots/core/memory-store";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { ThreadStore } from "@goodbots/core/thread-store";
@@ -14,8 +15,9 @@ import {
   changeStartedUnasked,
 } from "@goodbots/domain/activity";
 import { Approval, ApprovalId, CallIdTaken, Requester } from "@goodbots/domain/approval";
+import { FileContent, FileId, StoredFile } from "@goodbots/domain/file";
 import { Memory, MemoryId } from "@goodbots/domain/memory";
-import { Author, Message, MessageId } from "@goodbots/domain/message";
+import { Author, callIdIn, Message, MessageId } from "@goodbots/domain/message";
 import { Origin } from "@goodbots/domain/origin";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
@@ -1240,4 +1242,55 @@ it.effect(
       assert.isFalse(Array.some(bytes, (text) => text.includes("alarm code")));
       assert.isTrue(Array.some(bytes, (text) => text.includes("Sofi is vegetarian.")));
     }),
+);
+
+it.effect("keeps nothing a tool answers of a file deleted while it was read", () =>
+  Effect.gen(function* () {
+    const threads = yield* ThreadStore.Service;
+    const files = yield* FileStore.Service;
+    const fileId = FileId.fromUuid(uuid(1));
+    const codes = { name: "codes.txt", content: FileContent.cases.Text.make({ chars: 4 }) };
+    const agent = Author.cases.Agent.make({ agentId: randal.id });
+
+    const sent = Message.make({
+      ...message(1, ""),
+      parts: [{ type: "file", fileId, ...codes }],
+    });
+
+    const read = (n: number, name: string, params: Record<string, string | number>) =>
+      Message.make({
+        ...message(n, ""),
+        author: agent,
+        parts: [
+          { type: "tool-call", id: "c1", name, params },
+          { type: "tool-result", id: "c1", name, isFailure: false, result: "4417" },
+        ],
+        createdAt: DateTime.add(noon, { seconds: n }),
+      });
+
+    const first = read(2, "ReadFile", { file: fileId, from: 0 });
+
+    yield* Effect.flatMap(ProjectStore.Service, (projects) => projects.add(project, byYou(1)));
+    yield* threads.add(older, byYou(2));
+    yield* files.add(
+      StoredFile.make({ id: fileId, ...codes, size: 4, createdAt: noon }),
+      new TextEncoder().encode("4417"),
+      { pictures: [], text: "4417" },
+    );
+    yield* threads.queue(queued, sent);
+    yield* files.delete(fileId, byYou(3));
+    yield* threads.append(first);
+    yield* threads.append(read(3, "ReadResult", { result: callIdIn(first.id, "c1"), from: 0 }));
+    yield* threads.append(read(4, "ReadResult", { result: "another", from: 0 }));
+
+    const results = Array.flatMap(yield* threads.history(older.id), ({ parts }) =>
+      Array.filterMap(parts, (part) =>
+        part.type === "tool-result" ? Result.succeed(part.result) : Result.failVoid,
+      ),
+    );
+
+    const deleted = "[The user deleted this file.]";
+
+    assert.deepStrictEqual(results, [deleted, deleted, "4417"]);
+  }).pipe(Effect.provide(database)),
 );

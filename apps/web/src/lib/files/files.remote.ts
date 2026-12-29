@@ -1,3 +1,4 @@
+import { error } from "@sveltejs/kit";
 import { command } from "$app/server";
 import { Files } from "@goodbots/core/files";
 import { AgentId } from "@goodbots/domain/agent";
@@ -6,6 +7,7 @@ import { Effect, Schema } from "effect";
 import { noteOf } from "#lib/files/note-of.ts";
 import { whyNotAdded } from "#lib/files/why-not-added.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
+import { conversation } from "#lib/threads/threads.remote.ts";
 
 const Outcome = Schema.TaggedUnion({
   Added: { id: FileId, isPicture: Schema.Boolean, note: Schema.optional(Schema.String) },
@@ -37,3 +39,15 @@ export const addFile = command(
     );
   },
 );
+
+/** Deletes a file and its text for good. */
+export const deleteFile = command(Schema.toStandardSchemaV1(FileId), async (fileId) => {
+  const { threadId } = await CoreRuntime.run(
+    Files.Service.use((files) => Effect.tap(files.get(fileId), files.delete(fileId))),
+    () => error(404, "This file was deleted already."),
+  );
+
+  if (threadId !== undefined) {
+    await conversation(threadId).refresh();
+  }
+});

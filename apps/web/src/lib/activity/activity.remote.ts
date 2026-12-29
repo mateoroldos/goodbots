@@ -199,6 +199,11 @@ export const activity = query(
               MemoryUnchecked: () =>
                 Effect.succeed({ did: "took back “It’s correct” for a memory" }),
               MemoryDeleted: () => Effect.succeed({ did: "deleted a memory for good" }),
+              FileDeleted: ({ name, threadId }) =>
+                Effect.map(
+                  threadId === undefined ? Effect.succeed(undefined) : threadOf(threadId),
+                  (thread) => ({ did: `deleted ${name} for good`, thread }),
+                ),
               ScheduleChanged: ({ change, title }) =>
                 Effect.succeed({ did: `${scheduleWords[change]} the schedule ${title}` }),
             });

@@ -165,7 +165,11 @@ export const parts = (
   shown: Shown,
 ): ReadonlyArray<Prompt.UserMessagePartEncoded> => {
   const quoted = `"${OutsideText.plain(name).replaceAll('"', "'")}"`;
-  const file = shown.get(fileId);
+
+  // Its words are the text of the message, so they outlast it.
+  const file = FileContent.guards.VoiceNote(content)
+    ? { pictures: [], text: "" }
+    : shown.get(fileId);
 
   if (file === undefined) {
     return [said(`[File ${quoted}: deleted, so nobody can read it.]`)];

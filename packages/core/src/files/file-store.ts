@@ -1,4 +1,6 @@
+import type { Attribution } from "@goodbots/domain/activity";
 import type { FileId, FileNotFound, StoredFile } from "@goodbots/domain/file";
+import type { ThreadId } from "@goodbots/domain/thread";
 import type { DateTime, Effect } from "effect";
 import { Context } from "effect";
 import type { FileReader } from "./file-reader.ts";
@@ -21,6 +23,13 @@ export interface Interface {
   readonly picture: (fileId: FileId, at: number) => Effect.Effect<Uint8Array, FileNotFound>;
   /** Its text, whole. */
   readonly text: (fileId: FileId) => Effect.Effect<string, FileNotFound>;
+  /** The files sent in `threadId`, the first first. */
+  readonly sentIn: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<StoredFile>>;
+  /**
+   * Deletes a file for good, with its text, also where `ReadFile` answered with it in the thread. The message it was
+   * sent in keeps its name, and what the agent wrote stays.
+   */
+  readonly delete: (fileId: FileId, by: Attribution) => Effect.Effect<void, FileNotFound>;
   /** Deletes for good the files added before `before` and never sent. */
   readonly dropUnsent: (before: DateTime.Utc) => Effect.Effect<void>;
 }

@@ -64,6 +64,8 @@ export interface SentFile {
   /** What is worth knowing of it, such as how many pages it has. */
   readonly note: string | undefined;
   readonly picture: { readonly width: number; readonly height: number } | undefined;
+  /** You deleted it since: only its name is left. */
+  readonly isDeleted: boolean;
 }
 
 /** What you sent: words, files or both. */
@@ -334,7 +336,7 @@ const withSummaries = (rows: ReadonlyArray<Row>, messages: ReadonlyArray<Message
 const isYours = ({ author }: Message) => !Author.guards.Agent(author);
 
 /** Your message as a row, after what the agent was told about the project with it, word for word. */
-const yoursOf = (message: Message): ReadonlyArray<Row> => [
+const yoursOf = (message: Message, kept: ReadonlySet<string>): ReadonlyArray<Row> => [
   ...Array.map(Option.toArray(contextOf(message)), ({ text }) => ({
     line: { id: `${message.id}/sees`, kind: "sees" as const, text },
     shows: [message],
@@ -351,6 +353,7 @@ const yoursOf = (message: Message): ReadonlyArray<Row> => [
         picture: FileContent.guards.Picture(content)
           ? { width: content.width, height: content.height }
           : undefined,
+        isDeleted: !kept.has(fileId),
       })),
     },
     shows: [message],
@@ -359,12 +362,13 @@ const yoursOf = (message: Message): ReadonlyArray<Row> => [
 
 /**
  * Each turn's messages from you and what the agent answered, in the order they happened, with each summary before the
- * rows it didn't cover. A row keeps its id from when it shows, a reply's from "working" to done, so the page changes
+ * rows it didn't cover. `kept` holds the files that aren't deleted. A row keeps its id from when it shows, a reply's from "working" to done, so the page changes
  * it in place: the scroller jumps to the top when one row replaces another.
  */
 export const linesOf = (
   { messages, turns }: Pick<Threads.Conversation, "messages" | "turns">,
   project: Project | undefined,
+  kept: ReadonlySet<string>,
 ) => {
   // Each turn's messages, found once, so a long thread costs one pass rather than one per turn.
   const byTurn = Array.groupBy(messages, ({ turnId }) => turnId);
@@ -381,7 +385,7 @@ export const linesOf = (
 
     return Array.flatMap(parts, (part, i): ReadonlyArray<Row> =>
       Option.exists(Array.head(part), isYours)
-        ? Array.flatMap(part, yoursOf)
+        ? Array.flatMap(part, (message) => yoursOf(message, kept))
         : Array.map(
             Option.toArray(
               replyOf(
