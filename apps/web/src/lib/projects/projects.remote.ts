@@ -14,6 +14,7 @@ import { statusOutside } from "#lib/outside/outside-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 import { problemOf } from "#lib/threads/lines.ts";
+import { callLine } from "#lib/tools/call-view.ts";
 
 /** Your projects, oldest first, each with the sentence that says where it stands. */
 export const listProjects = query(() =>
@@ -78,7 +79,14 @@ export const aboutStatus = query(Schema.toStandardSchemaV1(ProjectId), (projectI
         },
         saidAgain: statusSaidAgain && saidBy(statusSaidAgain),
         unheard: unheard && {
+          call: callLine(
+            { call: unheard.answer.call, isOutside: false },
+            { project: undefined, memory: undefined, schedule: undefined },
+          ),
+          decision:
+            unheard.answer.status === "denied" ? ("denied" as const) : ("approved" as const),
           isAfterStatus: unheard.isAfterStatus,
+          isOpen: unheard.isOpen,
           waiting: unheard.waiting && {
             who: readable(agentName(agents, unheard.waiting.agentId)),
             left: unheard.waiting.left,

@@ -8,26 +8,30 @@
   import Headline from "#lib/page/Headline.svelte";
   import { aboutStatus, checkStatus } from "#lib/projects/projects.remote.ts";
   import type { getProject } from "#lib/projects/projects.remote.ts";
-  import { sinceWords } from "#lib/projects/status-words.ts";
+  import { endedWords, unheardWords } from "#lib/projects/status-words.ts";
   import { dateWords } from "#lib/schedules/schedule-words.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import { unsentReply } from "#lib/threads/drafts.svelte.ts";
   import { clock } from "#lib/time/clock.ts";
+  import CallTitle from "#lib/tools/CallTitle.svelte";
 
   interface Props {
     project: Awaited<ReturnType<typeof getProject>>;
+    /** Whether it has a thread, so it isn't new any more. */
+    hasThread: boolean;
     /** The status itself, for the page to give it the focus. */
     headline: HTMLElement | undefined;
   }
 
-  let { project, headline = $bindable() }: Props = $props();
+  let { project, hasThread, headline = $bindable() }: Props = $props();
 
   // Before the read below, so a change while it loads reads it again. A turn that ends has no activity.
   afterTurns(() => [aboutStatus(project.id)]);
 
   const about = $derived(await aboutStatus(project.id));
-  const { written, saidAgain } = $derived(about);
-  const since = $derived(sinceWords(about));
+  const { written, saidAgain, unheard } = $derived(about);
+  const words = $derived(unheard && unheardWords(unheard));
+  const ended = $derived(endedWords(about.ended));
 
   /** Opens a message to the agent that wrote it, in its thread, or in a new one when it was written in none. */
   async function correct() {
@@ -52,10 +56,12 @@
 </script>
 
 <div class="grid grid-cols-1 gap-3">
-  <!-- Grey once it may miss an answer of yours, as the words under it tell. A thread that ended leaves it. -->
+  <!-- Grey while the turn that heard your answer may still say more, or was cut off, as the words under it tell. -->
   <Headline bind:ref={headline}
-    ><span class={[since.unheard && "text-muted-foreground"]}
-      ><AgentText text={project.status} /></span
+    ><span class={[unheard?.isOpen && "text-muted-foreground"]}
+      >{#if written === undefined && hasThread}No status yet.{:else}<AgentText
+          text={project.status}
+        />{/if}</span
     ></Headline
   >
   {#if written}
@@ -81,12 +87,11 @@
       >
     </div>
   {/if}
-  <p
-    role="status"
-    class={["text-sm text-muted-foreground", !since.unheard && !since.ended && "hidden"]}
-  >
-    {#if since.unheard}<span class="font-medium text-foreground">{since.unheard}</span>{/if}
-    {since.ended}
+  <p role="status" class={["text-sm text-muted-foreground", !unheard && !ended && "hidden"]}>
+    {#if unheard && words}<span class={[unheard.isOpen && "font-medium text-foreground"]}
+        >{words.before} <CallTitle call={unheard.call} />. {words.after}</span
+      >{/if}
+    {ended}
   </p>
   {#if project.outside}
     <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

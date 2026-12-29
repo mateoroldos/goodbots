@@ -18,9 +18,10 @@
   const threads = $derived(await listThreads());
   const waiting = $derived(await waitingOnYou());
 
+  const hasThread = $derived(threads.some(({ projectId }) => projectId === project.id));
+
   const isNew = $derived(
-    threads.every(({ projectId }) => projectId !== project.id) &&
-      waiting.every((approval) => approval.project?.id !== project.id),
+    !hasThread && waiting.every((approval) => approval.project?.id !== project.id),
   );
 
   let headline = $state<HTMLElement>();
@@ -30,7 +31,7 @@
 
 <PageColumn isWide>
   <div class="grid grid-cols-1 gap-4">
-    <ProjectStatus {project} bind:headline />
+    <ProjectStatus {project} {hasThread} bind:headline />
     <Offline />
     <ProjectWork projectId={project.id} {headline} />
   </div>

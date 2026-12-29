@@ -1,4 +1,4 @@
-const words = ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+import { countWords } from "#lib/text/count-words.ts";
 
 /** How many things need you, in words up to ten. */
 export const needsYou = (count: number) => {
@@ -6,5 +6,5 @@ export const needsYou = (count: number) => {
     return "Nothing needs you";
   }
 
-  return count === 1 ? "One thing needs you" : `${words[count - 2] ?? count} things need you`;
+  return `${countWords(count)} ${count === 1 ? "thing needs" : "things need"} you`;
 };

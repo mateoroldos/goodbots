@@ -1,47 +1,34 @@
 import { assert, it } from "vitest";
-import { sinceWords } from "./status-words.ts";
-
-const written = {};
+import { endedWords, unheardWords } from "./status-words.ts";
 
 it.each([
   [
-    { written, unheard: undefined, ended: 0 },
-    { unheard: undefined, ended: undefined },
+    { decision: "denied", isAfterStatus: true, waiting: undefined },
+    { before: "Written before you declined", after: undefined },
   ],
   [
-    { written, unheard: { isAfterStatus: true, waiting: { who: "Randal", left: 2 } }, ended: 0 },
+    { decision: "approved", isAfterStatus: true, waiting: { who: "Randal", left: 1 } },
     {
-      unheard: "Written before your latest answer. Randal goes on once you answer the others.",
-      ended: undefined,
+      before: "Written before you approved",
+      after: "Randal goes on once you answer the other one.",
     },
   ],
   [
-    { written, unheard: { isAfterStatus: true, waiting: { who: "Randal", left: 1 } }, ended: 1 },
+    { decision: "denied", isAfterStatus: false, waiting: { who: "Randal", left: 2 } },
     {
-      unheard: "Written before your latest answer. Randal goes on once you answer the other one.",
-      ended: "One thread ended since.",
+      before: "May leave out that you declined",
+      after: "Randal goes on once you answer the others.",
     },
   ],
-  [
-    { written, unheard: { isAfterStatus: false, waiting: undefined }, ended: 9 },
-    { unheard: "May leave out an answer you gave.", ended: "Nine threads ended since." },
-  ],
-  [
-    { written, unheard: undefined, ended: 10 },
-    { unheard: undefined, ended: "10 threads ended since." },
-  ],
-  [
-    { written: undefined, unheard: undefined, ended: 0 },
-    { unheard: undefined, ended: undefined },
-  ],
-  [
-    { written: undefined, unheard: undefined, ended: 2 },
-    { unheard: undefined, ended: "No agent has set a status yet." },
-  ],
-  [
-    { written: undefined, unheard: { isAfterStatus: true, waiting: undefined }, ended: 2 },
-    { unheard: "No agent has set a status yet.", ended: undefined },
-  ],
-])("says what happened since a status, and no more: %o", (since, words) => {
-  assert.deepStrictEqual(sinceWords(since), words);
+] as const)("says which answer a status may miss: %o", (unheard, words) => {
+  assert.deepStrictEqual(unheardWords(unheard), words);
+});
+
+it.each([
+  [0, undefined],
+  [1, "One thread ended since."],
+  [10, "Ten threads ended since."],
+  [11, "11 threads ended since."],
+])("says how many threads ended since a status: %i", (ended, words) => {
+  assert.strictEqual(endedWords(ended), words);
 });

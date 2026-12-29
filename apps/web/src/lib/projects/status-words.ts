@@ -1,50 +1,30 @@
+import { decisionWords } from "#lib/approvals/decision-words.ts";
 import type { aboutStatus } from "#lib/projects/projects.remote.ts";
+import { countWords } from "#lib/text/count-words.ts";
 
 type About = Awaited<ReturnType<typeof aboutStatus>>;
 
-const counts = ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
-
 /**
- * What happened since a status was said, in sentences. Never what it says or leaves out: goodbots can't tell.
- * `unheard` is there when it may miss an answer of yours, `ended` when threads ended.
+ * An answer of yours that a status may miss: the words `before` the title of its call, and the sentence `after` it when
+ * its agent waits for more.
  */
-export const sinceWords = ({
-  written,
-  unheard,
-  ended,
-}: {
-  readonly written: unknown;
-  readonly unheard: About["unheard"];
-  readonly ended: number;
-}) => {
-  if (written === undefined) {
-    const unwritten = "No agent has set a status yet.";
+export const unheardWords = ({
+  decision,
+  isAfterStatus,
+  waiting,
+}: Pick<NonNullable<About["unheard"]>, "decision" | "isAfterStatus" | "waiting">) => {
+  const decided = `you ${decisionWords[decision].toLowerCase()}`;
 
-    return {
-      unheard: unheard && unwritten,
-      ended: !unheard && ended > 0 ? unwritten : undefined,
-    };
-  }
-
-  return { unheard: unheard && unheardWords(unheard), ended: endedWords(ended) };
+  return {
+    before: isAfterStatus ? `Written before ${decided}` : `May leave out that ${decided}`,
+    after:
+      waiting &&
+      `${waiting.who} goes on once you answer ${waiting.left === 1 ? "the other one" : "the others"}.`,
+  };
 };
 
-const unheardWords = ({ isAfterStatus, waiting }: NonNullable<About["unheard"]>) => {
-  const missing = isAfterStatus
-    ? "Written before your latest answer."
-    : "May leave out an answer you gave.";
-
-  return waiting
-    ? `${missing} ${waiting.who} goes on once you answer ${waiting.left === 1 ? "the other one" : "the others"}.`
-    : missing;
-};
-
-const endedWords = (ended: number) => {
-  if (ended === 0) {
-    return undefined;
-  }
-
-  return ended === 1
-    ? "One thread ended since."
-    : `${counts[ended - 2] ?? ended} threads ended since.`;
-};
+/** How many threads ended since a status was said, when any did. */
+export const endedWords = (ended: number) =>
+  ended === 0
+    ? undefined
+    : `${countWords(ended)} ${ended === 1 ? "thread" : "threads"} ended since.`;

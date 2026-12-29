@@ -162,6 +162,13 @@ const scheduled = Effect.fnUntraced(function* (projectId: ProjectId) {
   return schedule;
 });
 
+/** What a project's status can't speak of, with what you decided for the answer. */
+const unheardOf = (projectId: ProjectId) =>
+  Effect.map(
+    Projects.Service.use((projects) => projects.sinceStatus(projectId)),
+    ({ unheard }) => unheard && { ...unheard, answer: unheard.answer.status },
+  );
+
 it.effect(
   "tells that a status was written before your answer, until the turn that asked or one started since says it, even in the same words",
   () =>
@@ -169,7 +176,7 @@ it.effect(
       const projects = yield* Projects.Service;
       const approvals = yield* Approvals.Service;
       const { id } = yield* projects.create({ title: "Trip to Rio" });
-      const unheard = Effect.map(projects.sinceStatus(id), (since) => since.unheard);
+      const unheard = unheardOf(id);
 
       const answer = (approvalId: Parameters<typeof approvals.decide>[0], as: Decision) =>
         Effect.andThen(approvals.decide(approvalId, as, you), later);
@@ -190,6 +197,11 @@ it.effect(
 
       const answeredAll = yield* unheard;
 
+      // It ended by itself, so it had its chance to say so.
+      yield* asking.finish;
+
+      const hadChance = yield* unheard;
+
       yield* older.say("The hotel is found.");
 
       const byOlder = yield* unheard;
@@ -204,7 +216,7 @@ it.effect(
 
       const byOutside = yield* unheard;
 
-      yield* asking.say("All is found.");
+      yield* (yield* working(id, 3)).say("All is found.");
 
       const saidAgain = yield* unheard;
 
@@ -225,60 +237,65 @@ it.effect(
 
       const answeredOlder = yield* unheard;
 
-      yield* (yield* working(id, 3)).say("All is paid.");
+      yield* (yield* working(id, 4)).say("All is paid.");
 
       const byNewer = yield* unheard;
 
       const waiting = undefined;
+      const denied = { answer: "denied", isAfterStatus: true, isOpen: true, waiting };
 
       assert.deepStrictEqual(
-        [asked, answeredOne, answeredAll, byOlder, byOutside, saidAgain],
+        [asked, answeredOne, answeredAll, hadChance, byOlder, byOutside, saidAgain],
         [
           undefined,
-          { isAfterStatus: true, waiting: { agentId: randal.id, left: 1 } },
-          { isAfterStatus: true, waiting },
-          { isAfterStatus: false, waiting },
+          { ...denied, answer: "approved", waiting: { agentId: randal.id, left: 1 } },
+          denied,
+          { ...denied, isOpen: false },
+          { ...denied, isOpen: false, isAfterStatus: false },
           undefined,
           undefined,
         ],
       );
       assert.deepStrictEqual(
         [outsideAfter, answeredOlder, byNewer],
-        [undefined, { isAfterStatus: true, waiting }, undefined],
+        [undefined, { ...denied, answer: "approved" }, undefined],
       );
     }).pipe(Effect.provide(projectsLayer)),
 );
 
 it.effect.each([
-  { name: "an approval whose turn was stopped after it", decided: ["approved"], isMissing: true },
-  { name: "a denial whose turn went on, then stopped", decided: ["denied"], isMissing: true },
-  { name: "what Stop denied", decided: [], isMissing: false },
-] as const)("of $name, says a status may miss it: $isMissing", ({ decided, isMissing }) =>
-  Effect.gen(function* () {
-    const projects = yield* Projects.Service;
-    const approvals = yield* Approvals.Service;
-    const { id } = yield* projects.create({ title: "Trip to Rio" });
-    const turn = yield* working(id, 1);
+  { name: "an approval, then stopped", decided: ["approved"], end: "stop", isMissing: true },
+  { name: "a denial, then stopped", decided: ["denied"], end: "stop", isMissing: true },
+  { name: "a denial, then failed", decided: ["denied"], end: "fail", isMissing: true },
+  { name: "only what Stop denied", decided: [], end: "stop", isMissing: false },
+] as const)(
+  "a turn that heard $name leaves a status open: $isMissing",
+  ({ decided, end, isMissing }) =>
+    Effect.gen(function* () {
+      const projects = yield* Projects.Service;
+      const approvals = yield* Approvals.Service;
+      const { id } = yield* projects.create({ title: "Trip to Rio" });
+      const turn = yield* working(id, 1);
 
-    yield* turn.say("The flights are found.");
+      yield* turn.say("The flights are found.");
 
-    const asked = yield* turn.ask();
+      const asked = yield* turn.ask();
 
-    yield* Effect.forEach(decided, (decision) => approvals.decide(asked.id, decision, you));
-    yield* later;
-    yield* turn.stop;
+      yield* Effect.forEach(decided, (decision) => approvals.decide(asked.id, decision, you));
+      yield* later;
+      yield* turn[end];
 
-    if (decided.length === 0) {
-      yield* approvals.decide(asked.id, "denied", you);
-    }
+      if (decided.length === 0) {
+        yield* approvals.decide(asked.id, "denied", you);
+      }
 
-    const { unheard } = yield* projects.sinceStatus(id);
-
-    assert.deepStrictEqual(
-      unheard,
-      isMissing ? { isAfterStatus: true, waiting: undefined } : undefined,
-    );
-  }).pipe(Effect.provide(projectsLayer)),
+      assert.deepStrictEqual(
+        yield* unheardOf(id),
+        isMissing
+          ? { answer: decided[0], isAfterStatus: true, isOpen: true, waiting: undefined }
+          : undefined,
+      );
+    }).pipe(Effect.provide(projectsLayer)),
 );
 
 it.effect('leaves out what "Stop here" denied before it stopped the turn', () =>
@@ -320,11 +337,10 @@ it.effect.each(["approved", "denied"] as const)(
 );
 
 it.effect(
-  "leaves out what Stop denied, and counts the threads that ended since a status was last said, without the turn that said it and the runs you wrote nothing in",
+  "counts the threads that ended since a status was last said, without the turn that said it and the runs you wrote nothing in",
   () =>
     Effect.gen(function* () {
       const projects = yield* Projects.Service;
-      const approvals = yield* Approvals.Service;
       const { id } = yield* projects.create({ title: "Trip to Rio" });
       const elsewhere = yield* projects.create({ title: "Lima" });
 
@@ -340,10 +356,7 @@ it.effect(
 
       const nothing = yield* projects.sinceStatus(id);
 
-      const { id: approvalId } = yield* stopped.ask();
-
       yield* stopped.stop;
-      yield* approvals.decide(approvalId, "denied", you);
       yield* (yield* working(elsewhere.id, 4)).finish;
       yield* working(id, 5);
 
@@ -372,6 +385,32 @@ it.effect(
         ],
       );
     }).pipe(Effect.provide(projectsLayer)),
+);
+
+it.effect("names the answer that leaves its status open before a later one that doesn't", () =>
+  Effect.gen(function* () {
+    const projects = yield* Projects.Service;
+    const approvals = yield* Approvals.Service;
+    const { id } = yield* projects.create({ title: "Trip to Rio" });
+    const [first, second] = [yield* working(id, 1), yield* working(id, 2)];
+
+    yield* (yield* working(id, 3)).say("The flights are found.");
+    yield* approvals.decide((yield* first.ask()).id, "denied", you);
+    yield* later;
+    yield* approvals.decide((yield* second.ask()).id, "approved", you);
+    yield* second.finish;
+
+    const open = yield* unheardOf(id);
+
+    yield* first.finish;
+
+    const latest = yield* unheardOf(id);
+
+    assert.deepStrictEqual(
+      [open?.answer, open?.isOpen, latest?.answer, latest?.isOpen],
+      ["denied", true, "approved", false],
+    );
+  }).pipe(Effect.provide(projectsLayer)),
 );
 
 /** The numbers of a project's threads at work, and of those that failed. */
