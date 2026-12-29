@@ -26,4 +26,6 @@ export const variables = defineEnvVars({
       return origin;
     },
   },
+  /** What goes before a command goodbots shows, where it runs in a container: `docker compose exec goodbots`. */
+  GOODBOTS_COMMAND_PREFIX: { public: true, schema: (value = "") => value },
 });
