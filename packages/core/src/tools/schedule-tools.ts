@@ -43,7 +43,7 @@ const title = Plan.fields.title.annotate({
 
 const ask = Plan.fields.ask.annotate({
   description:
-    "What you are asked at each run, in the user's words where you can. A run knows nothing of this thread, so it must read alone. It can hold a web address only when the user wrote it in this thread or a search gave it.",
+    "What you are asked at each run, in the user's words where you can. A run knows nothing of this thread and can't read its files, so it must read alone. It can hold a web address only when the user wrote it in this thread or a search gave it.",
 });
 
 /** One date said as a wait, so a model needn't work it out: a week at most. */

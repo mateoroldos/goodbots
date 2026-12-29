@@ -36,7 +36,12 @@
 
     if (!isAnswering && !isWriting && unanswered !== undefined) {
       reply.fields.text.set(unanswered.text);
-      unsent.files.all = unanswered.pictures.map(({ id, name }) => ({ key: id, id, name }));
+      unsent.files.all = unanswered.files.map(({ id, name, picture }) => ({
+        key: id,
+        id,
+        name,
+        isPicture: picture !== undefined,
+      }));
       isInBox = true;
     }
 

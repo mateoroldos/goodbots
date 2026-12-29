@@ -5,8 +5,8 @@ import { Origin } from "@goodbots/domain/origin";
 import type { Thread } from "@goodbots/domain/thread";
 import { Array, Effect, Option, Result, Schema } from "effect";
 import { Begun } from "../threads/begun.ts";
+import { Results } from "../threads/results.ts";
 import type { ThreadStore } from "../threads/thread-store.ts";
-import { ResultTools } from "./result-tools.ts";
 import { WebTools } from "./web-tools.ts";
 
 /** A page read's params, when they are what the page tool takes. */
@@ -19,12 +19,8 @@ const inMessage = ({ parts }: Message) =>
       return Result.succeed(Origin.cases.File.make({ fileId: part.fileId, name: part.name }));
     }
 
-    // ReadResult repeats a result the thread holds, which has its own origin.
-    if (
-      part.type !== "tool-result" ||
-      part.readOutside !== true ||
-      part.name === ResultTools.ReadResult.name
-    ) {
+    // ReadResult and ReadFile repeat what the thread holds, which has its own origin.
+    if (part.type !== "tool-result" || part.readOutside !== true || Results.readsAgain(part.name)) {
       return Result.failVoid;
     }
 

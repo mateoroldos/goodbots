@@ -11,7 +11,7 @@ const keep = async ({ name }: File) => {
 
   return name === "trip.heic"
     ? { _tag: "Refused" as const, why: "trip.heic wasn’t added: save it as a JPEG." }
-    : { _tag: "Added" as const, id };
+    : { _tag: "Added" as const, id, isPicture: true };
 };
 
 const file = (name: string, size = 1) => new File([new Uint8Array(size)], name);

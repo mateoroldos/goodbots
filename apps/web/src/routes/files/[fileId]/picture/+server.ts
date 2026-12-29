@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 import { Files } from "@goodbots/core/files";
-import { FileContent, FileId } from "@goodbots/domain/file";
+import { FileContent, FileId, FileNotFound } from "@goodbots/domain/file";
 import { Effect, Option, Schema } from "effect";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import type { RequestHandler } from "./$types";
@@ -14,8 +14,10 @@ export const GET: RequestHandler = async ({ params }) => {
   const { mediaType, bytes } = await CoreRuntime.run(
     Files.Service.use((files) =>
       Effect.all({
-        mediaType: Effect.map(files.get(fileId), ({ content }) =>
-          FileContent.match(content, { Picture: ({ mediaType }) => mediaType }),
+        mediaType: Effect.flatMap(files.get(fileId), ({ content }) =>
+          FileContent.guards.Picture(content)
+            ? Effect.succeed(content.mediaType)
+            : new FileNotFound({ fileId }),
         ),
         bytes: files.picture(fileId, 0),
       }),

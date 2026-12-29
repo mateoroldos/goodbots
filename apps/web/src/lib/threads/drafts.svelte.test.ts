@@ -77,8 +77,8 @@ it("what you are writing is there after a reload, with all it is sent with, unti
   before.fields.agentId.set("randal");
   before.first.projectId = "prj_rio";
   before.first.files.all = [
-    { key: "1", id: "fil_1", name: "roof.jpg" },
-    { key: "2", id: undefined, name: "wall.jpg" },
+    { key: "1", id: "fil_1", name: "roof.jpg", isPicture: true },
+    { key: "2", id: undefined, name: "wall.jpg", isPicture: false },
   ];
   before.reply.form.fields.text.set("And a car");
   await tick();
@@ -93,7 +93,9 @@ it("what you are writing is there after a reload, with all it is sent with, unti
     [after.first.messageId, after.first.projectId],
     [before.first.messageId, "prj_rio"],
   );
-  assert.deepStrictEqual(after.first.files.all, [{ key: "fil_1", id: "fil_1", name: "roof.jpg" }]);
+  assert.deepStrictEqual(after.first.files.all, [
+    { key: "fil_1", id: "fil_1", name: "roof.jpg", isPicture: true },
+  ]);
   assert.strictEqual(after.reply.form.fields.text.value(), "And a car");
   assert.strictEqual(after.reply.unsent.messageId, before.reply.unsent.messageId);
 

@@ -1,6 +1,7 @@
+import { isUtf8 } from "node:buffer";
 import { FileReader } from "@goodbots/core/file-reader";
 import { FileContent, FileRefused } from "@goodbots/domain/file";
-import { Effect, Layer, Match, Predicate, Semaphore } from "effect";
+import { Effect, Layer, Match, Option, Predicate, Semaphore } from "effect";
 
 /** The longest side of a picture a model is shown: about 2,400 tokens at most, and small print still reads. */
 const side = 1568;
@@ -50,6 +51,51 @@ const whyNot = Match.type<string>().pipe(
   Match.orElse(() => "broken" as const),
 );
 
+/** What no text holds, and nearly every other file does. */
+// oxlint-disable-next-line eslint/no-control-regex -- they are what it looks for.
+const controls = /[\0-\u0008\u000E-\u001A\u001C-\u001F]/;
+
+/**
+ * How the text in `bytes` is written. One bad byte, such as where a file was cut, doesn't make UTF-8 something else:
+ * it is while more of its letters read right than wrong. The rest is read as older Windows programs write it.
+ */
+const encodingOf = (bytes: Uint8Array): Bun.Encoding => {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return "utf-16le";
+  }
+
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return "utf-16be";
+  }
+
+  if (isUtf8(bytes)) {
+    return "utf8";
+  }
+
+  const text = new TextDecoder().decode(bytes);
+  let [right, wrong] = [0, 0];
+
+  for (let at = 0; at < text.length; at += 1) {
+    const letter = text.charCodeAt(at);
+
+    wrong += letter === 0xff_fd ? 1 : 0;
+    right += letter > 0x7f && letter !== 0xff_fd ? 1 : 0;
+  }
+
+  return wrong <= right ? "utf8" : "windows-1252";
+};
+
+/** The text of `bytes`, unless they aren't text. */
+const textOf = (bytes: Uint8Array) => {
+  const encoding = encodingOf(bytes);
+  // Any bytes read as UTF-16 nearly always hold half a pair somewhere, and few controls to tell them by.
+  const fatal = encoding.startsWith("utf-16");
+
+  return Option.liftThrowable(() => new TextDecoder(encoding, { fatal }).decode(bytes))().pipe(
+    Option.filter((text) => !controls.test(text)),
+  );
+};
+
 /** The picture upright, small enough for a model, and without what the camera wrote beside it, such as where it was. */
 const picture = Effect.fnUntraced(function* (bytes: Uint8Array) {
   if (scansOf(bytes) > maxScans) {
@@ -90,11 +136,22 @@ export const layer = Layer.effect(
 
     return FileReader.Service.of({
       read: Effect.fn("BunFileReader.read")(
-        function* (bytes) {
-          const { content, shown } = yield* picture(bytes);
-
-          return { content, pictures: [shown] };
-        },
+        (bytes) =>
+          picture(bytes).pipe(
+            Effect.map(({ content, shown }) => ({ content, pictures: [shown], text: "" })),
+            // A text can start as some picture does, such as one whose first word is "BMW".
+            Effect.catch((error) =>
+              Option.match(textOf(bytes), {
+                onNone: () => Effect.fail(error),
+                onSome: (text) =>
+                  Effect.succeed({
+                    content: FileContent.cases.Text.make({ chars: text.length }),
+                    pictures: [],
+                    text,
+                  }),
+              }),
+            ),
+          ),
         (reading) => one.withPermit(reading),
       ),
     });

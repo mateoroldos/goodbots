@@ -43,7 +43,7 @@ export const layer = Layer.effect(
         return yield* new FileRefused({ why: "big" });
       }
 
-      const { content, pictures } = yield* reader.read(bytes);
+      const { content, ...read } = yield* reader.read(bytes);
 
       const file = StoredFile.make({
         id: FileId.fromUuid(yield* random.uuidV7()),
@@ -53,7 +53,7 @@ export const layer = Layer.effect(
         createdAt: yield* DateTime.now,
       });
 
-      yield* store.add(file, bytes, pictures);
+      yield* store.add(file, bytes, read);
 
       return file;
     });

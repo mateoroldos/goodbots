@@ -1,6 +1,7 @@
 <script lang="ts">
   import XIcon from "phosphor-svelte/lib/XIcon";
   import { resolve } from "$app/paths";
+  import FileChip from "#lib/files/FileChip.svelte";
   import type { UnsentFiles } from "#lib/files/unsent-files.svelte.ts";
   import Working from "#lib/page/Working.svelte";
 
@@ -13,9 +14,9 @@
   let { files, ontakenoff }: Props = $props();
 </script>
 
-<ul class="flex flex-wrap gap-3 px-3 pt-3" aria-label="Files to send">
-  {#each files.all as { key, name, id } (key)}
-    <li class={["relative", id !== undefined && "size-16"]}>
+<ul class="flex flex-wrap items-end gap-3 px-3 pt-3" aria-label="Files to send">
+  {#each files.all as { key, name, id, isPicture } (key)}
+    <li class={["relative", isPicture && "size-16"]}>
       {#if id === undefined}
         <span
           class="flex h-16 max-w-60 items-center gap-2 rounded-lg border bg-muted pr-4 pl-3 text-sm text-muted-foreground"
@@ -24,6 +25,8 @@
           <span class="sr-only">Adding</span>
           <span class="truncate" title={name}>{name}</span>
         </span>
+      {:else if !isPicture}
+        <FileChip {name} />
       {:else}
         <img
           src={resolve("/files/[fileId]/picture", { fileId: id })}

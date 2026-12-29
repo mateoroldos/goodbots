@@ -4,6 +4,7 @@ import type { WebKey } from "@goodbots/domain/web";
 import { FetchFailed, keyOf, urlsIn, WebUrl } from "@goodbots/domain/web";
 import type { Approval } from "@goodbots/domain/approval";
 import { RuledBy } from "@goodbots/domain/rule";
+import { Results } from "../threads/results.ts";
 import { Array, Data, Option, Result, Schema } from "effect";
 
 /** The tools whose results goodbots frames: what the web wrote is between the markers, the rest is goodbots' own. */
@@ -95,7 +96,7 @@ export interface Addresses {
  *
  * Nothing the model wrote counts, or it could hold any address by writing it: not its text, its calls, a summary, a
  * failure (which repeats the address asked for), a result of a tool that reads nothing outside (which repeats what
- * it was given), or the page of a result ReadResult gives again.
+ * it was given), or what ReadResult and ReadFile give again.
  *
  * A search made in a turn after that turn read a page holds its results, and trusts no site for them: the page may
  * have asked for the search, with words only its author's site answers. Where a fetch stopped at a redirect, the
@@ -131,7 +132,7 @@ export const of = (history: ReadonlyArray<Message>, allowed: Iterable<string> = 
         return [];
       }
 
-      if (part.name === "ReadResult") {
+      if (Results.readsAgain(part.name)) {
         // More of a page, perhaps: the search after it trusts no site.
         read.add(turnId);
 

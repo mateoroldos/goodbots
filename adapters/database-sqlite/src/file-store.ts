@@ -54,7 +54,7 @@ export const layer = (
       const add: FileStore.Interface["add"] = Effect.fn("FileStore.add")(function* (
         value,
         original,
-        pictures,
+        { pictures, text },
       ) {
         const row = yield* toRow(value);
         const own = folderOf(value.id);
@@ -69,6 +69,8 @@ export const layer = (
           yield* Effect.forEach(pictures, (picture, at) =>
             write(path.join(own, `picture-${at}`), picture),
           );
+
+          yield* write(path.join(own, "text"), new TextEncoder().encode(text));
         }).pipe(Effect.onError(() => Effect.ignoreCause(remove(value.id))));
       }, Effect.orDie);
 
@@ -87,6 +89,8 @@ export const layer = (
         }),
         original: (fileId) => read(fileId, "original"),
         picture: (fileId, at) => read(fileId, `picture-${at}`),
+        text: (fileId) =>
+          Effect.map(read(fileId, "text"), (bytes) => new TextDecoder().decode(bytes)),
         dropUnsent: Effect.fn("FileStore.dropUnsent")(function* (before) {
           yield* database
             .update(file)

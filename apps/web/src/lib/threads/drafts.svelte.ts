@@ -12,7 +12,9 @@ const Kept = Schema.fromJsonString(
     text: Schema.String,
     agentId: Schema.optional(Schema.String),
     projectId: Schema.optional(Schema.String),
-    files: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+    files: Schema.Array(
+      Schema.Struct({ id: Schema.String, name: Schema.String, isPicture: Schema.Boolean }),
+    ),
   }),
 );
 
@@ -32,7 +34,7 @@ const keep = (name: string, draft: Unsent, fields: { text: Words; agentId?: Word
 
       draft.messageId = messageId;
       draft.projectId = projectId;
-      draft.files.all = files.map(({ id, name }) => ({ key: id, id, name }));
+      draft.files.all = files.map((file) => ({ ...file, key: file.id }));
       fields.text.set(text);
 
       if (agentId !== undefined) {
@@ -47,8 +49,8 @@ const keep = (name: string, draft: Unsent, fields: { text: Words; agentId?: Word
       const text = fields.text.value() ?? "";
       const agentId = fields.agentId?.value();
 
-      const files = draft.files.all.flatMap(({ id, name }) =>
-        id === undefined ? [] : [{ id, name }],
+      const files = draft.files.all.flatMap(({ id, name, isPicture }) =>
+        id === undefined ? [] : [{ id, name, isPicture }],
       );
 
       try {

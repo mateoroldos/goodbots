@@ -77,8 +77,8 @@ it("a project chosen while a message is on its way stays for the next one", asyn
 
 it("a file added while a message is on its way stays for the next one, and the ones sent go", async () => {
   const { draft } = writing("");
-  const roof = { key: "1", name: "roof.jpg", id: "fil_1" };
-  const wall = { key: "2", name: "wall.jpg", id: "fil_2" };
+  const roof = { key: "1", name: "roof.jpg", id: "fil_1", isPicture: true };
+  const wall = { key: "2", name: "wall.jpg", id: "fil_2", isPicture: true };
   draft.files.all = [roof];
 
   await draft.send(async () => {

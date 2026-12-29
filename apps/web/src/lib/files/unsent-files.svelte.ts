@@ -9,6 +9,7 @@ interface UnsentFile {
   readonly key: string;
   readonly name: string;
   readonly id: string | undefined;
+  readonly isPicture: boolean;
 }
 
 /** Has goodbots read and keep one file. */
@@ -49,7 +50,7 @@ export class UnsentFiles {
 
     this.all = [
       ...this.all,
-      ...added.map(({ key, file: { name } }) => ({ key, name, id: undefined })),
+      ...added.map(({ key, file: { name } }) => ({ key, name, id: undefined, isPicture: false })),
     ];
 
     // One at a time: ten large ones at once would fill the server's memory.
@@ -76,8 +77,8 @@ export class UnsentFiles {
 
     const failure = await attempt(async () => {
       Match.valueTags(await this.#keep(file), {
-        Added: ({ id }) => {
-          this.all = this.all.map((one) => (one.key === key ? { ...one, id } : one));
+        Added: ({ id, isPicture }) => {
+          this.all = this.all.map((one) => (one.key === key ? { ...one, id, isPicture } : one));
         },
         Refused: ({ why }) => this.#refuse(key, why),
       });

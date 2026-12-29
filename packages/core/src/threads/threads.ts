@@ -60,7 +60,6 @@ import { Models } from "../models/models.ts";
 import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
 import { OutsideOrigins } from "../tools/origins.ts";
-import { ResultTools } from "../tools/result-tools.ts";
 import { ThreadTools } from "../tools/thread-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
 import { ToolSource } from "../tools/tool-source.ts";
@@ -286,7 +285,12 @@ interface Snapshot {
   readonly asked: Ref.Ref<{ readonly at: number; readonly waited: number }>;
 }
 
-const holdsFiles = (message: Message) => Array.isReadonlyArrayNonEmpty(filesOf(message));
+/** Whether a message came with a file `ReadFile` reads. */
+const holdsText = (message: Message) =>
+  Array.some(filesOf(message), ({ content }) => ShownFiles.charsOf(content) > 0);
+
+const holdsPictures = (message: Message) =>
+  Array.some(filesOf(message), ({ content }) => ShownFiles.picturesOf(content) > 0);
 
 /** The agent's steps in a turn, oldest first, summaries left out. */
 const stepsIn = (history: ReadonlyArray<Message>, turnId: TurnId) =>
@@ -775,9 +779,9 @@ export const layer = Layer.effect(
       const heard = yield* Ref.make(false);
 
       const request = Effect.gen(function* () {
-        const { history, stored } = yield* readable(snapshot);
+        const { history, window, stored } = yield* readable(snapshot);
         const { rest } = Summary.unsummarised(history);
-        const shown = yield* ShownFiles.load(files, rest, yield* sees);
+        const shown = yield* ShownFiles.load(files, rest, { sees: yield* sees, window });
 
         return steps
           .stream({
@@ -793,6 +797,7 @@ export const layer = Layer.effect(
             // From the thread as stored: an address the model's cut left out is held all the same.
             held: yield* heldIn(thread, stored),
             listed,
+            hasText: Array.some(stored, holdsText),
             scheduling,
             made: CallsMade.inSteps(
               stepsIn(stored, turnId),
@@ -865,7 +870,7 @@ export const layer = Layer.effect(
         Effect.catchIf(Failures.mayNotSee, (error) =>
           Effect.gen(function* () {
             const { rest } = Summary.unsummarised(yield* store.history(thread.id));
-            const hadPictures = (yield* sees) && Array.some(rest, holdsFiles);
+            const hadPictures = (yield* sees) && Array.some(rest, holdsPictures);
 
             if ((yield* Ref.get(heard)) || !hadPictures) {
               return yield* error;
@@ -897,7 +902,7 @@ export const layer = Layer.effect(
         !(yield* sees) &&
         Array.some(
           yield* store.history(thread.id),
-          (message) => message.turnId === turnId && holdsFiles(message),
+          (message) => message.turnId === turnId && holdsPictures(message),
         );
 
       const stored = yield* agentStep(
@@ -1141,7 +1146,7 @@ export const layer = Layer.effect(
                 {
                   name: call.name,
                   changes: true,
-                  serves: call.name === ResultTools.ReadResult.name,
+                  serves: Results.readsAgain(call.name),
                 },
               );
 
@@ -1157,6 +1162,7 @@ export const layer = Layer.effect(
                             thread,
                             turnId,
                             listed,
+                            hasText: Array.some(stored, holdsText),
                             scheduling,
                             held: yield* heldIn(thread, stored),
                           },

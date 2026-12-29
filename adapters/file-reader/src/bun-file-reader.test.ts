@@ -100,6 +100,26 @@ it.layer(BunFileReader.layer)((it) => {
   );
 
   it.effect.each([
+    ["the usual encoding", new TextEncoder().encode("\uFEFFAño,Tomi\n"), "Año,Tomi\n"],
+    [
+      "it with a byte that broke",
+      Uint8Array.of(...new TextEncoder().encode("Año, Tomás"), 0xc3),
+      "Año, Tomás\uFFFD",
+    ],
+    ["older Windows programs'", Uint8Array.of(0x41, 0xf1, 0x6f, 0x0d, 0x0a), "Año\r\n"],
+    ["Windows' UTF-16", Uint8Array.of(0xff, 0xfe, 0x41, 0, 0xf1, 0), "Añ"],
+    ["what starts like a bitmap", new TextEncoder().encode("BMW, 2019"), "BMW, 2019"],
+  ] as const)("reads text in %s", ([, bytes, text]) =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* read(bytes), {
+        content: FileContent.cases.Text.make({ chars: text.length }),
+        pictures: [],
+        text,
+      });
+    }),
+  );
+
+  it.effect.each([
     ["a photo cut short", new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16]), "broken"],
     ["a picture with too many pixels", huge, "big"],
     ["a zip", new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0]), "unknown"],
