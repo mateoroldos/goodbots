@@ -35,6 +35,14 @@ export const load = Effect.fnUntraced(function* (
   return shown;
 });
 
+/** About how many tokens a model reads a file as. Providers count a picture by its size; each its own way, about this. */
+export const tokensOf = FileContent.match({
+  Picture: ({ width, height }) => Math.ceil((width * height) / 750),
+});
+
+/** How many pictures a model is shown of a file. */
+export const picturesOf = FileContent.match({ Picture: () => 1 });
+
 /** A file as a model reads it: goodbots' own words that name it, then what is in it. */
 export const parts = (
   { fileId, name, content }: FilePart,
