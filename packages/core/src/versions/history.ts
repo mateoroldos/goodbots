@@ -73,6 +73,11 @@ export interface Interface {
   ) => Effect.Effect<void, ConnectionNotFound | SaveRefused>;
   /** Writes the `model:` of `goodbots.yaml`, recorded as `actor`'s activity. */
   readonly chooseModel: (model: string, actor: Actor) => Effect.Effect<void, SaveRefused>;
+  /** Writes the `timezone:` of `goodbots.yaml`, recorded as `actor`'s activity. Nothing when it is that one already. */
+  readonly setTimezone: (
+    timezone: DateTime.TimeZone.Named,
+    actor: Actor,
+  ) => Effect.Effect<void, SaveRefused>;
   /**
    * Writes the zone your browser is in as the `timezone:` of `goodbots.yaml`, recorded as `actor`'s activity. Nothing
    * when the file has one, even one goodbots can't read: that line is yours.
@@ -275,6 +280,23 @@ export const layer = Layer.effect(
     // Every tab says its zone as it opens, so two can at once.
     const learning = yield* Semaphore.make(1);
 
+    const setTimezone = Effect.fn("History.setTimezone")(function* (
+      timezone: DateTime.TimeZone.Named,
+      actor: Actor,
+    ) {
+      const { timezone: before } = yield* settings.current;
+
+      if (Equal.equals(before, timezone)) {
+        return;
+      }
+
+      yield* save(
+        WorkspaceSave.cases.TimezoneSet.make({ timezone, from: "you" }),
+        actor,
+        settings.setTimezone(timezone),
+      );
+    }, Effect.uninterruptible);
+
     const learnTimezone = Effect.fn("History.learnTimezone")(
       function* (timezone: DateTime.TimeZone.Named, actor: Actor) {
         const { timezone: set, warnings } = yield* settings.current;
@@ -300,6 +322,7 @@ export const layer = Layer.effect(
       addConnection,
       changeConnection,
       chooseModel,
+      setTimezone,
       learnTimezone,
       restore,
     });
