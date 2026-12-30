@@ -8,6 +8,7 @@
   import ProjectNext from "#lib/projects/ProjectNext.svelte";
   import ProjectStatus from "#lib/projects/ProjectStatus.svelte";
   import ProjectThreads from "#lib/projects/ProjectThreads.svelte";
+  import ProjectWork from "#lib/projects/ProjectWork.svelte";
   import { getProject } from "#lib/projects/projects.remote.ts";
   import { listThreads } from "#lib/threads/threads.remote.ts";
 
@@ -28,7 +29,10 @@
 <PageTitle title={project.title} />
 
 <PageColumn isWide>
-  <ProjectStatus {project} {hasThread} bind:headline />
+  <div class="grid grid-cols-1 gap-4">
+    <ProjectStatus {project} {hasThread} bind:headline />
+    <ProjectWork projectId={project.id} {headline} />
+  </div>
 
   {#if isNew}
     <EmptyScreen isAlone={false}

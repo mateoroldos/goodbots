@@ -14,6 +14,7 @@ import { agentName } from "#lib/agents/agent-name.ts";
 import { statusOutside } from "#lib/outside/outside-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
+import { problemOf } from "#lib/threads/lines.ts";
 import { callLine } from "#lib/tools/call-view.ts";
 
 /** Your projects, oldest first, each with the sentence that says where it stands. */
@@ -100,6 +101,33 @@ export const aboutStatus = query(Schema.toStandardSchemaV1(ProjectId), (projectI
       };
     }),
     () => error(404, "This project doesn't exist."),
+  ),
+);
+
+/** The threads where an agent works, the first to start first, and those where one failed, the newest first. */
+export const projectWork = query(Schema.toStandardSchemaV1(ProjectId), (projectId) =>
+  CoreRuntime.run(
+    Effect.gen(function* () {
+      const { working, failed } = yield* Projects.Service.use((projects) =>
+        projects.work(projectId),
+      );
+
+      const agents = yield* Agents.Service.use((agents) => agents.list);
+
+      const inThread = ({ thread }: (typeof working)[number]) => ({
+        threadId: thread.id,
+        title: readable(thread.title),
+        agent: readable(agentName(agents, thread.agentId)),
+      });
+
+      return {
+        working: Array.map(working, (last) => ({
+          ...inThread(last),
+          since: DateTime.formatIso(last.turn.updatedAt),
+        })),
+        failed: Array.map(failed, (last) => ({ ...inThread(last), why: problemOf(last.turn) })),
+      };
+    }),
   ),
 );
 
