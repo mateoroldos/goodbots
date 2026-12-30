@@ -17,13 +17,13 @@
 
   interface Props {
     project: Awaited<ReturnType<typeof getProject>>;
-    /** Whether it has a thread, so it isn't new any more. */
-    hasThread: boolean;
+    /** Whether nothing is in it yet. */
+    isNew: boolean;
     /** The status itself, for the page to give it the focus. */
     headline: HTMLElement | undefined;
   }
 
-  let { project, hasThread, headline = $bindable() }: Props = $props();
+  let { project, isNew, headline = $bindable() }: Props = $props();
 
   // Before the read below, so a change while it loads reads it again. A turn that ends has no activity.
   afterTurns(() => [aboutStatus(project.id)]);
@@ -58,7 +58,7 @@
   <!-- Grey while the turn that heard your answer may still say more, or was cut off, as the words under it tell. -->
   <Headline bind:ref={headline}
     ><span class={[missed?.isUnsettled && "text-muted-foreground"]}
-      >{#if written === undefined && hasThread}No status yet.{:else}<AgentText
+      >{#if written === undefined && !isNew}No status yet.{:else}<AgentText
           text={project.status}
         />{/if}</span
     ></Headline

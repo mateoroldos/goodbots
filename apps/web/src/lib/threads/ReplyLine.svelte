@@ -4,6 +4,7 @@
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import { decisionWords } from "#lib/approvals/decision-words.ts";
   import RememberedHere from "#lib/memory/RememberedHere.svelte";
+  import BoardChangedHere from "#lib/projects/BoardChangedHere.svelte";
   import ScheduledHere from "#lib/schedules/ScheduledHere.svelte";
   import { offline } from "#lib/page/offline.svelte.ts";
   import AgentText from "#lib/text/AgentText.svelte";
@@ -128,6 +129,7 @@
   {#if reply.isLastOfTurn}
     <ScheduledHere turnId={reply.turnId} />
     <RememberedHere turnId={reply.turnId} />
+    <BoardChangedHere {threadId} turnId={reply.turnId} />
   {/if}
 
   <!-- After what the agent said, which says what it asks for. -->

@@ -16,6 +16,7 @@
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { Decisions } from "#lib/approvals/decisions.svelte.ts";
   import { isUndecided } from "#lib/approvals/standing.ts";
+  import { listLinks } from "#lib/links/links.remote.ts";
   import { listMemories } from "#lib/memory/memory.remote.ts";
   import { listChanged } from "#lib/schedules/schedules.remote.ts";
   import type { ToolLine } from "#lib/threads/lines.ts";
@@ -51,8 +52,15 @@
   // One you delete in another tab goes here too.
   afterActivity(() => (thread.hasFiles ? [conversation(threadId)] : []));
 
-  // What its agent remembers, and the schedules it changes, show under the turn that did.
-  afterActivity(() => [listMemories(), listChanged()]);
+  // On its own, so what follows is read again for another project only, not each time the thread is.
+  const projectId = $derived(thread.project?.id);
+
+  // What its agent remembers, and the schedules and the Board it changes, show under the turn that did.
+  afterActivity(() => [
+    listMemories(),
+    listChanged(),
+    ...(projectId ? [listLinks(projectId)] : []),
+  ]);
 
   // The draft can go before the stored reply shows. A turn's row keeps its last draft until then, instead of falling
   // back to "thinking".
