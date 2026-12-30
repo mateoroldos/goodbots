@@ -1,4 +1,5 @@
 import type { Every, Monthly, Once, Rhythm, Weekday, Weekly } from "@goodbots/domain/schedule";
+import type { Outcome } from "#lib/schedules/run-outcome.ts";
 
 const names: Record<Weekday, string> = {
   monday: "Monday",
@@ -163,3 +164,27 @@ export const dateWords = (iso: string, now: number) => {
 
 /** With a capital, to start a line. */
 export const starting = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
+/** What a list of schedules says first: how many need you, else how many are coming up. */
+export const schedulesHeadline = ({
+  coming,
+  paused,
+  ended,
+}: Record<
+  "coming" | "paused" | "ended",
+  ReadonlyArray<{ readonly last: Pick<Outcome, "kind"> | undefined }>
+>) => {
+  const needing = [...coming, ...paused, ...ended].filter(({ last }) => last?.kind === "you");
+
+  if (needing.length > 0) {
+    return needing.length === 1 ? "One schedule needs you" : `${needing.length} schedules need you`;
+  }
+
+  if (coming.length === 0) {
+    return "Nothing is coming up";
+  }
+
+  return coming.length === 1
+    ? "One schedule is coming up"
+    : `${coming.length} schedules are coming up`;
+};
