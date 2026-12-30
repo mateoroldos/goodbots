@@ -17,7 +17,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 2. **Ask rarely.** Identical requests are one decision that lists every item. A tool asks only where your rule says so, for a page on a new site, and at every 10th change it makes with one tool in a turn.
 3. **Undo where it happened.** An inside change leaves a line in place that names it, with Undo, and is still there after a reload. A setting you changed yourself keeps its Undo only until you leave the page: it stays in sight to change back, and an agent's Versions hold it. Deleting for good is a separate action that confirms.
 4. **A run is always in one state, in words:** working, waiting on you, done, failed or stopped. Working names the step ("Reading the flights sheet"), not "thinking". Stop is on screen the whole time.
-5. **Everything an agent did says who, when and why,** and links to its thread.
+5. **Everything an agent did says who, when and why,** and links to its thread. Under a project's status stand the answer of yours that whoever wrote it couldn't know of, and how many threads finished since. The status is grey until the agent you answered ends its turn by itself, as it may still write another; goodbots can't tell when one it doesn't run ends, so your answer to that one leaves it black. Until an agent sets one, a project with a thread has "No status yet."
 6. **A thread shows the outcome, with the work folded.** Finished steps fold into one line. What failed or waits stays open. A call of a tool goodbots didn't write opens on its exact name, what it was given and what came back, as plain text. You decide an approval where you read it, without leaving the thread.
 7. **What you need to find again has a page.** Status, approvals, memories and rules never live only in a chat message.
 
@@ -63,6 +63,7 @@ Sentence case and the vision's nouns. A button names its result, and the result 
 | Keep going, Stop here  | answering the 10th change with one tool in a turn    |
 | Undo                   | taking back an inside change                         |
 | It’s correct           | your word that a memory or a status is true          |
+| Not right?             | telling the agent what is wrong with its status      |
 | Forget, Delete forever | hiding a memory, wiping it                           |
 
 ## Before a screen is done
