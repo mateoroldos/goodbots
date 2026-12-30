@@ -32,7 +32,7 @@
         href={resolve("/projects/[projectId]", { projectId: approval.project.id })}
         class="underline-offset-4 hover:text-foreground hover:underline"
         ><AgentText text={approval.project.title} /></a
-      >{/if}&nbsp;· <Age at={approval.askedAt} />
+      >{/if}&nbsp;·&nbsp;<Age at={approval.askedAt} />
   </p>
 
   <div class="min-h-0 overflow-y-auto overscroll-contain scroll-pb-24 px-5 pt-1.5 md:px-6">

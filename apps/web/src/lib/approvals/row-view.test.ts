@@ -123,6 +123,7 @@ it("a short call to a tool goodbots knows can be approved on its row", () => {
     kind: "approve",
     detail: url,
     schedule: undefined,
+    was: undefined,
     isAddress: true,
     on: undefined,
   });
@@ -130,6 +131,7 @@ it("a short call to a tool goodbots knows can be approved on its row", () => {
     kind: "approve",
     detail: "Sofi flies at noon",
     schedule: undefined,
+    was: undefined,
     isAddress: false,
     on: "For every thread",
   });
@@ -146,6 +148,23 @@ it("a schedule's title has its own place on its row", () => {
     schedule: "Rio",
     on: "Every Monday at 07:00, in your time zone",
   });
+});
+
+it("a row that replaces a status shows both, and is opened first when they don't both fit", () => {
+  const asked = {
+    isOutside: false,
+    call: { name: "SetProjectStatus", params: { status: "Booked" } },
+    ruledBy: byRule,
+  };
+
+  const over = (status: string) => {
+    const project = { title: "Trip to Rio", status };
+
+    return rowView(asked, callView(asked, { ...inRio, project, isWaiting: true }), besideIt);
+  };
+
+  assert.include(over("Looking"), { kind: "approve", was: "Looking", detail: "Booked" });
+  assert.strictEqual(over("Looking. ".repeat(16).trim()).kind, "review");
 });
 
 /** The row of a change to a schedule that ran by `old`. */
@@ -170,6 +189,16 @@ const changing = (
   return rowView(asked, callView(asked, { ...inRio, schedule, isWaiting: true }), besideIt);
 };
 
+it("a schedule that moves is opened first, to see when it ran before", () => {
+  const when = { days: ["monday"], times: ["07:00"] } as const;
+  const params = { when, zone: "Europe/Madrid" };
+
+  assert.deepStrictEqual(
+    [changing(params, { everyMinutes: 60 }).kind, changing(params, when).kind],
+    ["review", "approve"],
+  );
+});
+
 it("a schedule's title never passes for what changes", () => {
   const title = "Every Friday at 09:00";
   const when = { days: ["monday"], times: ["07:00"] } as const;
@@ -179,6 +208,10 @@ it("a schedule's title never passes for what changes", () => {
     detail: "Every Monday at 07:00, in the schedule's own time zone",
     schedule: title,
     on: undefined,
+  });
+  assert.include(changing({ when }, { everyMinutes: 60 }, title), {
+    kind: "review",
+    about: `Schedule: ${title}`,
   });
   // It changes nothing.
   assert.strictEqual(changing({}, when, title).kind, "review");
@@ -198,7 +231,7 @@ it.each([
       ask: "Check it.",
       when: {
         days: Weekday.literals,
-        times: ["07:00", "09:00", "11:00", "13:00", "15:00", "17:00", "19:00"],
+        times: ["07:00", "09:00", "11:00", "13:00", "15:00", "17:00", "19:00", "21:00", "23:00"],
       },
     }),
   ],
@@ -256,8 +289,8 @@ it.each([
   [
     "the ends of a long path",
     "Edit",
-    { file_path: "/home/sofi/projects/goodbots/apps/web/src/lib/threads/threads.remote.ts" },
-    "/home/sofi/proje…reads/threads.remote.ts",
+    { file_path: `/home/sofi/${"projects/".repeat(12)}threads.remote.ts` },
+    `/home/sofi/${"projects/".repeat(4)}p…${"projects/".repeat(6)}threads.remote.ts`,
   ],
   ["a text further in", "Create", { count: 2, event: { title: "Dinner" } }, "Dinner"],
   ["one line of many", "Bash", { command: "ls\n\n  -la" }, "ls -la"],
