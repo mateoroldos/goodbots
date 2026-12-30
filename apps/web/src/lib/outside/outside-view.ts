@@ -101,6 +101,12 @@ export const statusOutside = (origins: Origins): OutsideView => ({
   } ${ifCorrect}`,
 });
 
+/** For what an agent put on a project's Board. */
+export const boardOutside = (origins: Origins): OutsideView => ({
+  label: labelOf(origins),
+  why: `An agent wrote this after reading ${textFrom(origins)}. Check it before you rely on it.`,
+});
+
 /** For what a schedule asks, which `who` wrote. */
 export const scheduleOutside = (who: string, origins: Origins): OutsideView => ({
   label: labelOf(origins),

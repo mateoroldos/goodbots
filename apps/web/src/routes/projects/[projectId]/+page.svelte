@@ -6,6 +6,8 @@
   import Offline from "#lib/page/Offline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
+  import { listLinks } from "#lib/links/links.remote.ts";
+  import ProjectLinks from "#lib/projects/ProjectLinks.svelte";
   import ProjectNext from "#lib/projects/ProjectNext.svelte";
   import ProjectStatus from "#lib/projects/ProjectStatus.svelte";
   import ProjectThreads from "#lib/projects/ProjectThreads.svelte";
@@ -15,13 +17,19 @@
 
   // Kept current by the layouts.
   const project = $derived(await getProject(page.params.projectId ?? ""));
+
+  // On its own, so the parts below read again for another project only, not each time this one is read.
+  const projectId = $derived(project.id);
+
   const threads = $derived(await listThreads());
   const waiting = $derived(await waitingOnYou());
 
-  const hasThread = $derived(threads.some(({ projectId }) => projectId === project.id));
+  const hasLinks = $derived((await listLinks(projectId)).some(({ isRemoved }) => !isRemoved));
+
+  const hasThread = $derived(threads.some((thread) => thread.projectId === projectId));
 
   const isNew = $derived(
-    !hasThread && waiting.every((approval) => approval.project?.id !== project.id),
+    !hasThread && !hasLinks && waiting.every((approval) => approval.project?.id !== projectId),
   );
 
   let headline = $state<HTMLElement>();
@@ -31,9 +39,9 @@
 
 <PageColumn isWide>
   <div class="grid grid-cols-1 gap-4">
-    <ProjectStatus {project} {hasThread} bind:headline />
+    <ProjectStatus {project} {isNew} bind:headline />
     <Offline />
-    <ProjectWork projectId={project.id} {headline} />
+    <ProjectWork {projectId} {headline} />
   </div>
 
   {#if isNew}
@@ -44,8 +52,9 @@
   {/if}
 
   <div class="grid grid-cols-1 gap-5">
-    <WaitingOnYou projectId={project.id} {headline} />
-    <ProjectNext projectId={project.id} />
-    <ProjectThreads projectId={project.id} />
+    <WaitingOnYou {projectId} {headline} />
+    <ProjectNext {projectId} />
+    <ProjectLinks {projectId} />
+    <ProjectThreads {projectId} />
   </div>
 </PageColumn>
