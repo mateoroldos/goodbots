@@ -2,6 +2,7 @@
   import type { ProjectId } from "@goodbots/domain/project";
   import { resolve } from "$app/paths";
   import { navigating, page } from "$app/state";
+  import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
   import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import SquaresFourIcon from "phosphor-svelte/lib/SquaresFourIcon";
@@ -24,6 +25,12 @@
       title: "Threads",
       Icon: ChatCircleIcon,
       href: resolve("/projects/[projectId]/threads", { projectId: project.id }),
+      waiting: 0,
+    },
+    {
+      title: "Schedules",
+      Icon: CalendarBlankIcon,
+      href: resolve("/projects/[projectId]/schedules", { projectId: project.id }),
       waiting: 0,
     },
   ]);
