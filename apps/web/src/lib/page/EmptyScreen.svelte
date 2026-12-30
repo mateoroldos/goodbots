@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
 
   interface Props {
-    /** Whether only the headline stands beside it. */
+    /** Whether only the headline stands beside it. Not on a project's tabs, whose headline keeps its place. */
     isAlone?: boolean;
     /** What goes here, in a sentence. */
     children: Snippet;
