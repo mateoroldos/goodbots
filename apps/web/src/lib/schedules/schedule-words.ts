@@ -121,11 +121,16 @@ export const rhythmHere = ({
 /** The day `at` is on in your time zone, as `2026-06-01`. */
 const dayOf = (at: number) => new Intl.DateTimeFormat("en-CA", { dateStyle: "short" }).format(at);
 
+const yearOf = (at: number) => new Intl.DateTimeFormat("en-GB", { year: "numeric" }).format(at);
+
 /** How many days on your calendar from `now` to `at`. */
 const daysTo = (at: number, now: number) =>
   Math.round((Date.parse(dayOf(at)) - Date.parse(dayOf(now))) / 86_400_000);
 
-/** A date in your time zone, whatever the schedule's: "tomorrow at 07:00". Past a week away it has its date. */
+/**
+ * A date in your time zone, whatever the schedule's: "tomorrow at 07:00". Past a week away it has its date, with the
+ * year when that is another.
+ */
 export const dateWords = (iso: string, now: number) => {
   const at = Date.parse(iso);
   const days = daysTo(at, now);
@@ -149,7 +154,11 @@ export const dateWords = (iso: string, now: number) => {
 
   return days > 1 && days < 7
     ? `${said({ weekday: "long" })} at ${time}`
-    : `${said({ day: "numeric", month: "long" })} at ${time}`;
+    : `${said({
+        day: "numeric",
+        month: "long",
+        ...(yearOf(at) !== yearOf(now) && { year: "numeric" }),
+      })} at ${time}`;
 };
 
 /** With a capital, to start a line. */

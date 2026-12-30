@@ -52,6 +52,7 @@ it.each([
   ["2026-06-08T05:00:00Z", "Europe/Madrid", "8 June at 07:00"],
   ["2026-05-31T05:00:00Z", "Europe/Madrid", "yesterday at 07:00"],
   ["2026-05-30T05:00:00Z", "Europe/Madrid", "30 May at 07:00"],
+  ["2025-12-30T06:00:00Z", "Europe/Madrid", "30 December 2025 at 07:00"],
 ])("says a date by the clocks where you are: %s in %s", (at, zone, words) => {
   vi.stubEnv("TZ", zone);
 
