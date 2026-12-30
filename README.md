@@ -14,7 +14,7 @@
   <a href="https://github.com/mateoroldos/goodbots/issues">Issues</a>
 </p>
 
-![A project in goodbots: its status, one thing waiting on you, its threads, and what its agent remembers](.github/readme/project.png)
+![A project in goodbots: its tabs, its status, one thing waiting on you, its tasks, its links and its threads](.github/readme/project.png)
 
 goodbots is a self-hosted personal agent. Give it a project; it moves it forward and asks you only when it needs to. It is [pre-alpha](#status).
 
