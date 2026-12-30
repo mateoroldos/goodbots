@@ -16,7 +16,7 @@ import { MemoryId } from "./memory.ts";
 import type { Passkey } from "./passkey.ts";
 import { PasskeyId } from "./passkey.ts";
 import type { Project } from "./project.ts";
-import { ProjectId } from "./project.ts";
+import { ProjectId } from "./project-id.ts";
 import { KeyedProvider } from "./provider.ts";
 import { RuledBy } from "./rule.ts";
 import type { Schedule } from "./schedule.ts";

@@ -1,11 +1,9 @@
 import { Schema } from "effect";
-import { PrefixedId } from "./id.ts";
 import { Origins } from "./origin.ts";
+import { ProjectId } from "./project-id.ts";
 import { Text } from "./text.ts";
 
-export const ProjectId = PrefixedId("prj", "ProjectId");
-
-export type ProjectId = typeof ProjectId.Type;
+export { ProjectId } from "./project-id.ts";
 
 /** The one sentence that says where a project stands; agents read its description when they set it. */
 export const ProjectStatus = Text.check(

@@ -4,7 +4,7 @@ import { FileContent } from "./file.ts";
 import { FileId, FileName } from "./file-id.ts";
 import { AllGiven } from "./given.ts";
 import { PrefixedId } from "./id.ts";
-import { ProjectId } from "./project.ts";
+import { ProjectId } from "./project-id.ts";
 import { ThreadId } from "./thread.ts";
 import { TurnId } from "./turn.ts";
 
