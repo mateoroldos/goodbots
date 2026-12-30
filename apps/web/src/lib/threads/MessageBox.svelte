@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
   import type { RemoteForm } from "$app/server";
-  import { navigating } from "$app/state";
+  import { navigating, page } from "$app/state";
   import { Textarea } from "@goodbots/ui/ui/textarea";
   import { attempt } from "#lib/attempt.ts";
   import { nextMessageId } from "#lib/threads/message-id.ts";
@@ -101,11 +101,19 @@
 
     failure = undefined;
 
+    const from = page.url.pathname;
+
     // A send that fails stays here to send again, where Kit would otherwise replace the page with its error page.
     failure = await attempt(async () => {
       const isSent = await draft.send(() => sending.submit());
 
-      if (isSent && sending.element.isConnected && navigating.to === null) {
+      // The box can stay while you go to another tab of its project.
+      if (
+        isSent &&
+        sending.element.isConnected &&
+        page.url.pathname === from &&
+        navigating.to === null
+      ) {
         // Send can go with the words it sent.
         sending.element.querySelector("textarea")?.focus();
         await onsent?.();

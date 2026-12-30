@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from "$app/paths";
   import { agentName } from "#lib/agents/agent-name.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import PageSection from "#lib/page/PageSection.svelte";
@@ -6,6 +7,9 @@
   import { listThreads } from "#lib/threads/threads.remote.ts";
 
   let { projectId }: { projectId: string } = $props();
+
+  /** How many it shows before it sends you to their tab. */
+  const most = 5;
 
   const threads = $derived(
     (await listThreads()).filter((thread) => thread.projectId === projectId),
@@ -17,9 +21,16 @@
 {#if threads.length > 0}
   <PageSection title="Threads">
     <ul class="divide-y text-sm">
-      {#each threads as thread (thread.id)}
+      {#each threads.slice(0, most) as thread (thread.id)}
         <ThreadRow {thread} agent={agentName(agents, thread.agentId)} />
       {/each}
     </ul>
+    {#if threads.length > most}
+      <a
+        href={resolve("/projects/[projectId]/threads", { projectId })}
+        class="mt-1 justify-self-start rounded-sm py-1.5 text-sm font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-3"
+        >All {threads.length}</a
+      >
+    {/if}
   </PageSection>
 {/if}
