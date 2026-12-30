@@ -47,7 +47,16 @@ const groups = [
       ListSchedules: "Look at its own",
     },
   },
-  { kind: "projects", title: "Projects", words: { SetProjectStatus: "Set the status" } },
+  {
+    kind: "projects",
+    title: "Projects",
+    words: {
+      SetProjectStatus: "Set the status",
+      ReadBoard: "Look at the Board",
+      AddLink: "Add a link",
+      RemoveLink: "Remove a link",
+    },
+  },
 ] as const;
 
 /** Each rule in words. */

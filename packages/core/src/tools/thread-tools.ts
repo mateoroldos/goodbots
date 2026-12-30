@@ -9,12 +9,14 @@ import { Toolkit } from "effect/ai";
 import type { SecureRandom } from "effect/crypto/SecureRandom";
 import type { FileStore } from "../files/file-store.ts";
 import type { Memories } from "../memory/memories.ts";
+import type { Links } from "../projects/links.ts";
 import type { Projects } from "../projects/projects.ts";
 import type { Schedules } from "../schedules/schedules.ts";
 import type { ThreadStore } from "../threads/thread-store.ts";
 import { Held } from "../web/held.ts";
 import type { Search } from "../web/search.ts";
 import type { Web } from "../web/web.ts";
+import { BoardTools } from "./board-tools.ts";
 import { MemoryTools } from "./memory-tools.ts";
 import { ProjectTools } from "./project-tools.ts";
 import { ResultTools } from "./result-tools.ts";
@@ -63,6 +65,7 @@ export interface On {
 /** What the tools' handlers need. */
 export type Services =
   | Projects.Service
+  | Links.Service
   | Memories.Service
   | Schedules.Service
   | ThreadStore.Service
@@ -115,6 +118,13 @@ const others = (
           Layer.unwrap(
             Effect.map(Effect.orDie(Effect.fromNullishOr(thread.projectId)), (id) =>
               ProjectTools.handlers(id, thread, turnId, askedAt),
+            ),
+          ),
+        ),
+        kit(BoardTools.toolkit(policy), (thread, turnId) =>
+          Layer.unwrap(
+            Effect.map(Effect.orDie(Effect.fromNullishOr(thread.projectId)), (id) =>
+              BoardTools.handlers(id, thread, turnId),
             ),
           ),
         ),

@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Approvals } from "@goodbots/core/approvals";
+import { Links } from "@goodbots/core/links";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Search } from "@goodbots/core/search";
@@ -124,7 +125,7 @@ const servicesWith = (
 ) =>
   Layer.mergeAll(
     Steps.layer.pipe(
-      Layer.provide(Layer.mergeAll(Projects.layer, Memories.layer, Schedules.layer)),
+      Layer.provide(Layer.mergeAll(Projects.layer, Links.layer, Memories.layer, Schedules.layer)),
     ),
     Approvals.layer,
     Layer.effect(

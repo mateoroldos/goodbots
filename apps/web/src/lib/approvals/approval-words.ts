@@ -1,3 +1,4 @@
+import type { Links } from "@goodbots/core/links";
 import type { Memories } from "@goodbots/core/memories";
 import type { Schedules } from "@goodbots/core/schedules";
 import type { Agent } from "@goodbots/domain/agent";
@@ -7,9 +8,9 @@ import type { Connection } from "@goodbots/domain/connection";
 import { Reach, partsOf } from "@goodbots/domain/connection";
 import { Given } from "@goodbots/domain/given";
 import type { Memory, MemoryId } from "@goodbots/domain/memory";
-import type { Project } from "@goodbots/domain/project";
+import type { Project, ProjectId } from "@goodbots/domain/project";
 import type { Settings } from "@goodbots/domain/settings";
-import { Array, Effect, Option } from "effect";
+import { Array, Effect, Option, Schema } from "effect";
 import { agentName } from "#lib/agents/agent-name.ts";
 import { oneLine, quotedName, readable, startOf } from "#lib/text/agent-text.ts";
 import type { Asked, CallView } from "#lib/tools/call-view.ts";
@@ -22,6 +23,7 @@ export interface Known {
   readonly projects: ReadonlyArray<Project>;
   readonly memories: Memories.Interface;
   readonly schedules: Schedules.Interface;
+  readonly links: Links.Interface;
   /** As `goodbots.yaml` has them now, which is where an approved call goes. */
   readonly settings: Pick<Settings, "connections">;
 }
@@ -98,6 +100,20 @@ const addressOf = (name: string, connections: ReadonlyArray<Connection>) =>
     Option.getOrUndefined,
   );
 
+const naming = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }));
+
+/** What a call names by its id of those on its project's Board, by `list`: none for a call that names anything else. */
+const onBoard = <Item extends { readonly id: string }>(
+  { projectId, call }: Approval,
+  list: (projectId: ProjectId) => Effect.Effect<ReadonlyArray<Item>>,
+) => {
+  const named = naming(call.params);
+
+  return Option.isSome(named) && projectId !== undefined
+    ? Effect.map(list(projectId), (items) => items.find(({ id }) => id === named.value.id))
+    : Effect.succeed(undefined);
+};
+
 export const approvalWords = (approval: Approval, known: Known) =>
   Effect.gen(function* () {
     const notes = yield* known.memories.readableIn(approval.projectId);
@@ -110,6 +126,8 @@ export const approvalWords = (approval: Approval, known: Known) =>
     const memory = Option.flatMap(forgets(approval), (memoryId) =>
       Array.findFirst(notes, ({ id }) => id === memoryId),
     );
+
+    const link = yield* onBoard(approval, known.links.list);
 
     const asked = {
       call: approval.call,
@@ -131,6 +149,7 @@ export const approvalWords = (approval: Approval, known: Known) =>
         project,
         memory: Option.getOrUndefined(memory),
         schedule,
+        link,
         isWaiting: approval.status === "pending",
         address: addressOf(approval.call.name, known.settings.connections),
       }),

@@ -1,4 +1,5 @@
 import type { ActivityId, Attribution } from "@goodbots/domain/activity";
+import type { Link, LinkChange, LinkId, LinkNotFound } from "@goodbots/domain/link";
 import type { Origins } from "@goodbots/domain/origin";
 import type {
   Project,
@@ -7,10 +8,10 @@ import type {
   StatusChanged,
   StatusWriting,
 } from "@goodbots/domain/project";
-import type { Effect } from "effect";
+import type { Effect, Option } from "effect";
 import { Context } from "effect";
 
-/** Where projects are kept. Inserts never overwrite; a duplicate id is a defect. */
+/** Where projects are kept, with the links on their Boards. Inserts never overwrite; a duplicate id is a defect. */
 export interface Interface {
   /** Records who created it in the activity log, in the same write. */
   readonly add: (project: Project, by: Attribution) => Effect.Effect<void>;
@@ -40,6 +41,19 @@ export interface Interface {
   readonly get: (projectId: ProjectId) => Effect.Effect<Project, ProjectNotFound>;
   /** Oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Project>>;
+  /** A project's links, those removed too, oldest first. */
+  readonly links: (projectId: ProjectId) => Effect.Effect<ReadonlyArray<Link>>;
+  /** Records who added it in the activity log, in the same write. */
+  readonly addLink: (link: Link, by: Attribution) => Effect.Effect<void, ProjectNotFound>;
+  /**
+   * Keeps what `change` makes of the link as it stands, and records it in the activity log, in the same write. Answers
+   * the link. None changes nothing, and records nothing.
+   */
+  readonly changeLink: (
+    linkId: LinkId,
+    change: (held: Link) => Option.Option<{ readonly to: Link; readonly change: LinkChange }>,
+    by: Attribution,
+  ) => Effect.Effect<Link, LinkNotFound>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/ProjectStore") {}

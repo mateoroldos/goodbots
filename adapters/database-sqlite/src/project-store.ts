@@ -1,23 +1,27 @@
 import { ProjectStore } from "@goodbots/core/project-store";
 import type { ActivityId, Attribution } from "@goodbots/domain/activity";
 import {
+  linkChanged,
   projectCreated,
   projectStatusChecked,
   projectStatusSet,
   projectStatusSetAgain,
   projectStatusUnchecked,
 } from "@goodbots/domain/activity";
+import type { LinkChange, LinkId } from "@goodbots/domain/link";
+import { Link, LinkNotFound } from "@goodbots/domain/link";
 import { Origins } from "@goodbots/domain/origin";
 import type { ProjectId, StatusWriting } from "@goodbots/domain/project";
 import { Project, ProjectNotFound, StatusChanged } from "@goodbots/domain/project";
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
+import type { Option } from "effect";
 import { Data, DateTime, Effect, Layer, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
-import { withoutNulls } from "./rows.ts";
-import { project as table } from "./schema.ts";
+import { requireProject, withoutNulls } from "./rows.ts";
+import { link as linkTable, project as table } from "./schema.ts";
 
-/** The status stands as asked for already, or isn't the one that was read. */
+/** What a write asks for stands already, or isn't what was read: it writes nothing. */
 class Raced extends Data.TaggedError("Raced") {}
 
 /** A project row: the domain project with its status's origins, and who wrote it, as JSON text. */
@@ -30,6 +34,16 @@ const ProjectRow = Schema.Struct({
 const toRow = Schema.encodeEffect(ProjectRow);
 
 const fromRow = Schema.decodeUnknownEffect(ProjectRow);
+
+/** A link row: the domain link with its origins as JSON text. */
+const LinkRow = Schema.Struct({
+  ...Link.fields,
+  origins: Schema.optionalKey(Schema.fromJsonString(Origins)),
+});
+
+const linkToRow = Schema.encodeEffect(LinkRow);
+
+const linkFromRow = Schema.decodeUnknownEffect(LinkRow);
 
 /** Who wrote a status, once `writing` writes it again. One you approved late may have been written before the last. */
 const writtenAgain = (
@@ -168,7 +182,87 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }).pipe(Effect.orDie, Effect.withSpan("ProjectStore.list"));
 
-    return ProjectStore.Service.of({ add, get, setStatus, checkStatus, list });
+    const links = Effect.fn("ProjectStore.links")(function* (projectId: ProjectId) {
+      const rows = yield* database
+        .select()
+        .from(linkTable)
+        .where(eq(linkTable.projectId, projectId))
+        .orderBy(asc(linkTable.id));
+
+      return yield* Effect.forEach(rows, (row) => linkFromRow(withoutNulls(row)));
+    }, Effect.orDie);
+
+    const addLink = Effect.fn("ProjectStore.addLink")(function* (link: Link, by: Attribution) {
+      const row = yield* linkToRow(link).pipe(Effect.orDie);
+
+      yield* write(
+        linkChanged(link, "added", link.createdAt, by),
+        Effect.gen(function* () {
+          yield* requireProject(database, link.projectId);
+          yield* database.insert(linkTable).values(row).pipe(Effect.orDie);
+        }),
+      );
+    });
+
+    const getLink = Effect.fnUntraced(function* (linkId: LinkId) {
+      const [row] = yield* database
+        .select()
+        .from(linkTable)
+        .where(eq(linkTable.id, linkId))
+        .pipe(Effect.orDie);
+
+      if (row === undefined) {
+        return yield* new LinkNotFound({ linkId });
+      }
+
+      return yield* linkFromRow(withoutNulls(row)).pipe(Effect.orDie);
+    });
+
+    const changeLink = Effect.fn("ProjectStore.changeLink")(function* (
+      linkId: LinkId,
+      change: (held: Link) => Option.Option<{ readonly to: Link; readonly change: LinkChange }>,
+      by: Attribution,
+    ) {
+      const at = yield* DateTime.now;
+
+      return yield* write(
+        ({ to, change }) => linkChanged(to, change, at, by),
+        Effect.gen(function* () {
+          const changed = yield* Effect.fromOption(change(yield* getLink(linkId))).pipe(
+            Effect.mapError(() => new Raced()),
+          );
+
+          const {
+            origins = null,
+            changedIn = null,
+            removedAt = null,
+            ...row
+          } = yield* linkToRow(changed.to).pipe(Effect.orDie);
+
+          yield* database
+            .update(linkTable)
+            .set({ ...row, origins, changedIn, removedAt })
+            .where(eq(linkTable.id, linkId))
+            .pipe(Effect.orDie);
+
+          return changed;
+        }),
+      ).pipe(
+        Effect.map(({ to }) => to),
+        Effect.catchTag("Raced", () => getLink(linkId)),
+      );
+    });
+
+    return ProjectStore.Service.of({
+      add,
+      get,
+      setStatus,
+      checkStatus,
+      list,
+      links,
+      addLink,
+      changeLink,
+    });
   }),
 );
 

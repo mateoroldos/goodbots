@@ -1,5 +1,6 @@
 import { Agents } from "@goodbots/core/agents";
 import { ChannelWords } from "@goodbots/core/channel-words";
+import { Links } from "@goodbots/core/links";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Schedules } from "@goodbots/core/schedules";
@@ -22,6 +23,7 @@ export const layer = Layer.effect(
     const projects = yield* Projects.Service;
     const memories = yield* Memories.Service;
     const schedules = yield* Schedules.Service;
+    const links = yield* Links.Service;
     const settings = yield* Settings.Service;
     const origin = yield* Config.option(Config.URL("GOODBOTS_HTTP_ORIGIN"));
 
@@ -32,6 +34,7 @@ export const layer = Layer.effect(
           projects: yield* projects.list,
           memories,
           schedules,
+          links,
           settings: yield* settings.current,
         };
 

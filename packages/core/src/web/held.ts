@@ -90,8 +90,9 @@ export interface Addresses {
   readonly sites: ReadonlySet<string>;
 }
 
-/** Whether `name` gives back what a model may have written: more of a result, or a schedule. */
-const givesBack = (name: string) => Results.readsAgain(name) || name === "ListSchedules";
+/** Whether `name` gives back what a model may have written: more of a result, a schedule, or what is on a Board. */
+const givesBack = (name: string) =>
+  Results.readsAgain(name) || name === "ListSchedules" || name === "ReadBoard";
 
 /**
  * What a thread holds: the addresses you wrote, or its schedule asks with, which its tools take only from you or a
@@ -100,7 +101,7 @@ const givesBack = (name: string) => Results.readsAgain(name) || name === "ListSc
  *
  * Nothing the model wrote counts, or it could hold any address by writing it: not its text, its calls, a summary, a
  * failure (which repeats the address asked for), a result of a tool that reads nothing outside (which repeats what
- * it was given), or what a tool gives back that a model may have written, as ReadFile and ListSchedules do.
+ * it was given), or what a tool gives back that a model may have written, as ReadFile and ReadBoard do.
  *
  * A search made in a turn after that turn read a page holds its results, and trusts no site for them: the page may
  * have asked for the search, with words only its author's site answers. Where a fetch stopped at a redirect, the

@@ -21,6 +21,7 @@ const text = (value: string): Shown => ({ kind: "text", text: value });
 const calls = new Map<string, Schema.JsonObject>([
   ["ReadResult", { result: "res_1" }],
   ["SetProjectStatus", { status: "Booked" }],
+  ["AddLink", { title: "Flights", url: "https://example.org/flights" }],
   ["Remember", { text: "Sofi flies at noon" }],
   ["Forget", { id: MemoryId.fromUuid(uuid) }],
   [
@@ -252,6 +253,16 @@ it("an outside agent's tool never takes the words of goodbots' tool with the sam
   assert.strictEqual(title, "Run");
   assert.deepStrictEqual(others, { name: "SetProjectStatus", inTitle: false });
   assert.deepStrictEqual(rest, [{ label: "Status", value: { kind: "text", text: "Booked" } }]);
+});
+
+it("a link to a look-alike site names it as a browser reads it", () => {
+  // The first letter is Cyrillic.
+  const params = { title: "Our place", url: "https://аirbnb.com/rooms/1" };
+
+  assert.strictEqual(
+    callView({ isOutside: false, call: { name: "AddLink", params } }, alone).title,
+    "Add a link to xn--irbnb-3ve.com",
+  );
 });
 
 /** What the button that approves says, for a tool of the connection at `address`. */

@@ -1,3 +1,4 @@
+import { BoardTools } from "@goodbots/core/board-tools";
 import { MemoryTools } from "@goodbots/core/memory-tools";
 import { ProjectTools } from "@goodbots/core/project-tools";
 import { ResultTools } from "@goodbots/core/result-tools";
@@ -12,6 +13,12 @@ const own = new Map<string, (count: number) => string>([
     ProjectTools.SetProjectStatus.name,
     (count) =>
       count === 1 ? "set the project's status" : `set the project's status ${count} times`,
+  ],
+  [BoardTools.ReadBoard.name, () => "looked at the Board"],
+  [BoardTools.AddLink.name, (count) => (count === 1 ? "added a link" : `added ${count} links`)],
+  [
+    BoardTools.RemoveLink.name,
+    (count) => (count === 1 ? "removed a link" : `removed ${count} links`),
   ],
   [WebTools.WebFetch.name, (count) => (count === 1 ? "read a page" : `read ${count} pages`)],
   ["WebSearch", (count) => (count === 1 ? "searched the web" : `searched the web ${count} times`)],

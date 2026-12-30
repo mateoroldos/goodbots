@@ -1,5 +1,6 @@
 import type { Origins } from "@goodbots/domain/origin";
 import type { AllGiven } from "@goodbots/domain/given";
+import { BoardTools } from "@goodbots/core/board-tools";
 import { MemoryTools } from "@goodbots/core/memory-tools";
 import { ProjectTools } from "@goodbots/core/project-tools";
 import { ResultTools } from "@goodbots/core/result-tools";
@@ -7,6 +8,7 @@ import { ScheduleTools } from "@goodbots/core/schedule-tools";
 import { WebTools } from "@goodbots/core/web-tools";
 import type { Approval, ToolCall } from "@goodbots/domain/approval";
 import { partsOf } from "@goodbots/domain/connection";
+import type { Link } from "@goodbots/domain/link";
 import type { Memory } from "@goodbots/domain/memory";
 import type { Project } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
@@ -122,11 +124,12 @@ export interface Asked {
   readonly given?: AllGiven | undefined;
 }
 
-/** What the words need besides the call: its project, and the memory or the schedule it names, as they stand now. */
+/** What the words need besides the call: its project, and what it names, as they stand now. */
 export interface Around {
   readonly project: Pick<Project, "title" | "status"> | undefined;
   readonly memory: Pick<Memory, "text"> | undefined;
   readonly schedule: Pick<Schedule, "title" | "ask" | "when" | "zone" | "endedAt"> | undefined;
+  readonly link?: Pick<Link, "title" | "url"> | undefined;
   /** Whether the call still waits: once it ran, what stands now would be its own words. */
   readonly isWaiting?: boolean;
   /** Where the connection its tool is of leads, when that is on the web. */
@@ -202,7 +205,7 @@ const own = (
   name: string,
   params: Schema.Json,
   ruledBy: RuledBy | undefined,
-  { project, memory, schedule, isWaiting = false }: Around,
+  { project, memory, schedule, link, isWaiting = false }: Around,
 ): Option.Option<CallView> => {
   const hasEnded = isWaiting && schedule?.endedAt !== undefined;
   // One that ended runs no more, so a call changes nothing of it.
@@ -226,6 +229,41 @@ const own = (
           decline: "Don't set",
         }),
       ),
+    ),
+    Match.when(BoardTools.ReadBoard.name, () =>
+      Option.some<CallView>({
+        title: "Look at the Board",
+        doing: "Looking at the Board",
+        rest: restOf(params),
+        approve: "Look",
+        decline: "Don't look",
+      }),
+    ),
+    Match.when(BoardTools.AddLink.name, () =>
+      Option.map(
+        Schema.decodeUnknownOption(BoardTools.AddLink.parametersSchema)(params),
+        ({ title, url }): CallView => ({
+          // Its site as a browser reads it, so no letter of another alphabet passes for one you know.
+          title: `Add a link to ${new URL(url).host}`,
+          doing: "Adding a link",
+          on: readable(url),
+          words: readable(title),
+          rest: restOf(params, ["title", "url"]),
+          approve: "Add link",
+          decline: "Don't add",
+        }),
+      ),
+    ),
+    Match.when(BoardTools.RemoveLink.name, () =>
+      Option.some<CallView>({
+        title: "Remove a link",
+        doing: "Removing a link",
+        on: link && readable(link.url),
+        words: link && readable(link.title),
+        rest: restOf(params, link === undefined ? [] : ["id"]),
+        approve: "Remove link",
+        decline: "Keep it",
+      }),
     ),
     Match.when(WebTools.WebFetch.name, () =>
       Option.map(
