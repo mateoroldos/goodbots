@@ -36,7 +36,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 15. **Space before lines, lines before boxes.** Never a card in a card. If removing a border changes nothing, remove it.
     In a thread, messages and finished steps have no box. What you can answer or take back sits in a bordered one, with a line on top that says what it is: an approval, what the agent remembered.
     What needs you, on Home, a project and its own page, shares one pale blue box: a line between two rows, never a box around one. Oldest first, three on Home and a project, then "Show all 5".
-    A project's Board is the one page of parts to look over, so each has a white card: a heading inside it, and lines between its rows.
+    A project's Board is the one page of parts to look over, so each has a white card: a heading inside it, and lines between its rows. Its tasks in columns are three cards side by side, never cards in one.
     In a list, what outside text may be behind stands in amber in its place, newest first like the rest. A row you pressed keeps its place until you leave the page, so nothing slides under the pointer.
 16. **Dense to scan, open to read.** A list is one-line rows of one height, with aligned columns and `tabular-nums`. Only an approval takes two lines or wraps: the action, then who asks and what it reaches. Prose stays under 75 characters a line.
     A page is 700 px wide. A project is one place: its tabs are 1024 px wide, share one left edge, and keep the box to write in at the foot of the screen, one line high, so going from one to another moves neither. That box starts a thread in the project, so it offers no other.

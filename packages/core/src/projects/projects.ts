@@ -7,6 +7,7 @@ import type {
   ProjectNotFound,
   StatusChanged,
   StatusWriting,
+  TaskLayout,
 } from "@goodbots/domain/project";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
@@ -90,6 +91,11 @@ export interface Interface {
     status: string,
     isCorrect: boolean,
   ) => Effect.Effect<Project, ProjectNotFound | StatusChanged>;
+  /** Keeps how its tasks stand on its Board. */
+  readonly setTaskLayout: (
+    projectId: ProjectId,
+    layout: TaskLayout,
+  ) => Effect.Effect<void, ProjectNotFound>;
   /** What happened that the status of `project` may not say. Nothing while it is the one goodbots gave a new project. */
   readonly sinceStatus: (project: Project) => Effect.Effect<Since>;
   /** What its agents do now, and what failed, in every thread of it: runs of schedules too. */
@@ -311,6 +317,7 @@ export const layer = Layer.effect(
     return Service.of({
       create,
       get: store.get,
+      setTaskLayout: store.setTaskLayout,
       list: store.list,
       setStatus,
       checkStatus,

@@ -62,7 +62,7 @@
 
   <div class="grid grid-cols-1 gap-5">
     <WaitingOnYou {projectId} {headline} />
-    <ProjectTasks {projectId} />
+    <ProjectTasks {projectId} layout={project.taskLayout} />
     <ProjectNext {projectId} />
     <ProjectLinks {projectId} />
     <ProjectThreads {projectId} />

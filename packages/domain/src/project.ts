@@ -31,6 +31,11 @@ export const StatusWriting = Schema.Union([
 
 export type StatusWriting = typeof StatusWriting.Type;
 
+/** How a project's tasks stand on its Board: under each other, or in a column for each stage. */
+export const TaskLayout = Schema.Literals(["list", "columns"]);
+
+export type TaskLayout = typeof TaskLayout.Type;
+
 /** A goal an agent moves forward; `status` is the one sentence that says where it stands. */
 export const Project = Schema.Struct({
   id: ProjectId,
@@ -47,6 +52,8 @@ export const Project = Schema.Struct({
   statusWritten: Schema.optionalKey(
     Schema.Struct({ first: StatusWriting, again: Schema.optionalKey(StatusWriting) }),
   ),
+  /** Absent until you choose one: then they are a list. */
+  taskLayout: Schema.optionalKey(TaskLayout),
   createdAt: Schema.DateTimeUtcFromString,
 });
 

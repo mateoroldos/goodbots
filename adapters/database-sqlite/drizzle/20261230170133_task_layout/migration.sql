@@ -1,0 +1,1 @@
+ALTER TABLE `project` ADD `task_layout` text;

@@ -7,6 +7,7 @@ import type {
   ProjectNotFound,
   StatusChanged,
   StatusWriting,
+  TaskLayout,
 } from "@goodbots/domain/project";
 import type { Task, TaskChange, TaskId, TaskNotFound } from "@goodbots/domain/task";
 import type { Effect, Option } from "effect";
@@ -39,6 +40,11 @@ export interface Interface {
     isCorrect: boolean,
     by: Attribution,
   ) => Effect.Effect<Project, ProjectNotFound | StatusChanged>;
+  /** Keeps how its tasks stand on its Board. It is how you look at them, not a change to them, so no activity says it. */
+  readonly setTaskLayout: (
+    projectId: ProjectId,
+    layout: TaskLayout,
+  ) => Effect.Effect<void, ProjectNotFound>;
   readonly get: (projectId: ProjectId) => Effect.Effect<Project, ProjectNotFound>;
   /** Oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Project>>;
