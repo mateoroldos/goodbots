@@ -5,6 +5,7 @@ import { Projects } from "@goodbots/core/projects";
 import { Schedules } from "@goodbots/core/schedules";
 import { Config, Effect, Layer, Option } from "effect";
 import { approvalWords } from "#lib/approvals/approval-words.ts";
+import { decisionWords } from "#lib/approvals/decision-words.ts";
 import { approvalPost } from "#lib/channels/approval-post.ts";
 import { isThisMachine } from "#lib/connections/return-address.ts";
 import { whyNotAdded } from "#lib/files/why-not-added.ts";
@@ -33,6 +34,7 @@ export const layer = Layer.effect(
 
         return approvalPost(yield* approvalWords(approval, known));
       }),
+      decision: (decision) => decisionWords[decision],
       failure: (turn) => plain(readable(problemOf(turn))),
       notAdded: (name, why) =>
         plain(

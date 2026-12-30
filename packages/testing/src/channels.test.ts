@@ -51,6 +51,7 @@ const words = Layer.succeed(
         approve: "Run",
         decline: "Don't run",
       }),
+    decision: (decision) => decision,
     failure: ({ failure }) => `${failure}`,
     notAdded: (name, why) => `${name}: ${why}`,
     app: "goodbots",
@@ -337,13 +338,13 @@ it.effect(
       assert.deepStrictEqual(pressed, {
         chatId: "7",
         edits: PostId.make("post-1"),
-        markdown: "Bash git push\n\n✅ **You approved it.**",
+        markdown: "Bash git push\n\n✅ **approved**",
       });
       assert.deepStrictEqual(again, pressed);
       assert.deepStrictEqual(elsewhere, {
         chatId: "7",
         edits: PostId.make("post-2"),
-        markdown: "Bash rm -rf dist\n\n❌ **You declined it.**",
+        markdown: "Bash rm -rf dist\n\n❌ **denied**",
       });
     }).pipe(Effect.provide(channelsWith([]))),
 );
@@ -892,7 +893,7 @@ it.effect("shows a decision on a message from before the chat was linked again",
     const { edits, markdown } = yield* Queue.take(told);
 
     assert.strictEqual(edits, PostId.make("post-1"));
-    assert.include(markdown, "You declined it");
+    assert.include(markdown, "**denied**");
   }).pipe(Effect.provide(channelsWith([]))),
 );
 
@@ -1011,7 +1012,7 @@ it.effect(
         chatId: "7",
         markdown: "Bash\n\nIt can't all be shown here. Read it and decide in goodbots.",
       });
-      assert.strictEqual(shown.markdown, "Bash\n\n✅ **You approved it.**");
+      assert.strictEqual(shown.markdown, "Bash\n\n✅ **approved**");
     }).pipe(Effect.provide(channelsWith([]))),
 );
 

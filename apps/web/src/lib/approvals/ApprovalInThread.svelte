@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import ApprovalCard from "#lib/approvals/ApprovalCard.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
+  import { decisionWords } from "#lib/approvals/decision-words.ts";
   import type { Standing } from "#lib/approvals/standing.ts";
   import { isUndecided } from "#lib/approvals/standing.ts";
   import type { CallLine as Call } from "#lib/tools/call-view.ts";
@@ -25,7 +26,7 @@
 
   const says = $derived.by(() => {
     if (standing?.kind === "decided") {
-      return standing.decision === "approved" ? "Approved:" : "Denied:";
+      return `${decisionWords[standing.decision]}:`;
     }
 
     // One decided before you came to this page never showed its card here, and one you tried to decide may be yours.
