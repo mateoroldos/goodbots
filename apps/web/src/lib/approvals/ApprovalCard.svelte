@@ -87,25 +87,26 @@
     />
   {/if}
 
-  {#if approval.call.was?.words}
-    <div class="grid gap-0.5 text-muted-foreground">
-      <p class="text-xs">Was</p>
-      <p class="font-serif text-base leading-snug wrap-anywhere whitespace-pre-wrap">
-        <AgentText text={approval.call.was.words} />
-      </p>
-      <p class="mt-2 text-xs">Becomes</p>
-    </div>
-  {/if}
-
   {#if approval.call.words}
-    <p
-      class={[
-        "rounded-lg bg-muted px-3.5 py-3 font-serif text-base leading-snug wrap-anywhere whitespace-pre-wrap",
-        inThread && "max-md:text-lg",
-      ]}
-    >
-      <AgentText text={approval.call.words} />
-    </p>
+    <div class="grid gap-0.5">
+      {#if approval.call.was?.words}
+        <p class="text-xs text-muted-foreground">Was</p>
+        <p
+          class="font-serif text-base leading-snug wrap-anywhere whitespace-pre-wrap text-muted-foreground"
+        >
+          <AgentText text={approval.call.was.words} />
+        </p>
+        <p class="mt-2 text-xs text-muted-foreground">Becomes</p>
+      {/if}
+      <p
+        class={[
+          "font-serif text-base leading-snug wrap-anywhere whitespace-pre-wrap",
+          inThread && "max-md:text-lg",
+        ]}
+      >
+        <AgentText text={approval.call.words} />
+      </p>
+    </div>
   {/if}
 
   {#if approval.call.rest.length > 0}
@@ -169,6 +170,13 @@
   <div
     class={["grid justify-items-start gap-1 text-sm text-muted-foreground", !inThread && "pb-4"]}
   >
+    {#if approval.thread && !inThread}
+      <a
+        href={resolve("/threads/[threadId]", { threadId: approval.thread.id })}
+        class="py-1 wrap-anywhere underline-offset-4 hover:text-foreground hover:underline"
+        >Open the thread, <AgentText text={approval.thread.title} /></a
+      >
+    {/if}
     <details class="w-full">
       <summary class="w-fit cursor-pointer py-1 max-md:py-3 hover:text-foreground"
         >Exact call</summary
@@ -178,13 +186,6 @@
           dir="ltr">{approval.exactCall}</bdo
         ></pre>
     </details>
-    {#if approval.thread && !inThread}
-      <a
-        href={resolve("/threads/[threadId]", { threadId: approval.thread.id })}
-        class="py-1 wrap-anywhere underline-offset-4 hover:text-foreground hover:underline"
-        >Open the thread, <AgentText text={approval.thread.title} /></a
-      >
-    {/if}
   </div>
 
   {#if isPhone.current && !inThread}

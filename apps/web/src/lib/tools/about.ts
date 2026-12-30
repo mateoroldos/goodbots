@@ -4,7 +4,7 @@ import { readable, startOf } from "#lib/text/agent-text.ts";
 import { isFields, isItems } from "#lib/tools/params.ts";
 
 /** Params that say what will run, and those that only tell of it, in the agent's own words. */
-const runs = /^(?:command|cmd|code|script)$/i;
+export const runs = /^(?:command|cmd|code|script)$/i;
 const tells = /^(?:description|explanation|reason)$/i;
 
 const byUse = Order.mapInput(Order.Number, ([key]: readonly [string, Schema.Json]) =>
