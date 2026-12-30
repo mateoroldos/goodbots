@@ -14,6 +14,12 @@ type SignsIn =
   /** It lets no app register itself: the name to save your own app's secret under, and how you make one. */
   | { readonly by: "client"; readonly secret: LineSecretName; readonly guide: string };
 
+/** What the two buttons of an approval say. */
+export interface Verbs {
+  readonly approve: string;
+  readonly decline: string;
+}
+
 /** A service whose own guide says how it connects. */
 interface KnownService {
   /** What its connection is named, unless you say otherwise. */
@@ -22,6 +28,8 @@ interface KnownService {
   readonly url: string;
   readonly signsIn: SignsIn;
   readonly note?: string;
+  /** What approving a call of its tools does, by the names its own reference gives them. */
+  readonly verbs?: ReadonlyMap<string, Verbs>;
 }
 
 const browser: SignsIn = { by: "browser" };
@@ -72,6 +80,8 @@ export const knownServices: ReadonlyArray<KnownService> = [
       guide: "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server",
     },
     note: "Your agents can read, sort and draft mail. Sending it isn't possible yet.",
+    // https://developers.google.com/workspace/gmail/api/reference/mcp
+    verbs: new Map([["create_draft", { approve: "Save draft", decline: "Don't save" }]]),
   },
   {
     id: ConnectionId.make("calendar"),
@@ -91,12 +101,19 @@ const knownIn = (service: string) => Array.findFirst(knownServices, ({ id }) => 
 /** The name a service of the list takes by itself. */
 export const nameOf = (service: string) => Option.map(knownIn(service), ({ id }) => id);
 
-/** What a service calls itself, by the address its connection is at: a connection's own name proves nothing. */
-export const titleAt = (url: string) =>
-  Option.map(
-    Array.findFirst(knownServices, (known) => new URL(known.url).host === new URL(url).host),
-    ({ title }) => title,
-  );
+/** The service of the list a connection's `url` leads to: a connection's own name proves nothing. */
+const knownAt = (url: string) =>
+  Array.findFirst(knownServices, (known) => new URL(known.url).origin === new URL(url).origin);
+
+/** What a service calls itself, by the address its connection is at. */
+export const titleAt = (url: string) => Option.map(knownAt(url), ({ title }) => title);
+
+/**
+ * What approving a call of `tool` does, at the service a connection's `url` leads to. Only the address
+ * says whose tool it is: anyone can name a connection `gmail`, or a tool `create_draft`.
+ */
+export const verbsAt = (url: string, tool: string) =>
+  Option.flatMapNullishOr(knownAt(url), ({ verbs }) => verbs?.get(tool));
 
 const web = (url: string, signsIn: Signing) => Reach.cases.Web.make({ url, signsIn });
 

@@ -154,6 +154,19 @@ it("an outside agent's tool never takes the words of goodbots' tool with the sam
   assert.deepStrictEqual(rest, [{ label: "Status", value: { kind: "text", text: "Booked" } }]);
 });
 
+/** What the button that approves says, for a tool of the connection at `address`. */
+const verbOf = (name: string, isOutside: boolean, address?: string) =>
+  callView({ isOutside, call: { name, params: {} } }, { ...alone, address }).approve;
+
+it("a tool says Save draft only as your agent's, over a connection that leads to Gmail", () => {
+  const gmail = "https://gmailmcp.googleapis.com/mcp/v1";
+
+  assert.strictEqual(verbOf("mail__create_draft", false, gmail), "Save draft");
+  assert.strictEqual(verbOf("gmail__create_draft", false, "https://gmail.example/mcp"), "Run");
+  assert.strictEqual(verbOf("gmail__create_draft", false), "Run");
+  assert.strictEqual(verbOf("gmail__create_draft", true, gmail), "Run");
+});
+
 it("the 10th change of a turn asks whether to go on, whatever its tool", () => {
   const asked = { isOutside: false, ruledBy: RuledBy.cases.ManyCalls.make({ count: 10 }) };
 

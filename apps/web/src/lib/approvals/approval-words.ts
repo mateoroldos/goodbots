@@ -3,9 +3,12 @@ import type { Schedules } from "@goodbots/core/schedules";
 import type { Agent } from "@goodbots/domain/agent";
 import type { Approval } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
+import type { Connection } from "@goodbots/domain/connection";
+import { Reach, partsOf } from "@goodbots/domain/connection";
 import { Given } from "@goodbots/domain/given";
 import type { Memory, MemoryId } from "@goodbots/domain/memory";
 import type { Project } from "@goodbots/domain/project";
+import type { Settings } from "@goodbots/domain/settings";
 import { Array, Effect, Option } from "effect";
 import { agentName } from "#lib/agents/agent-name.ts";
 import { oneLine, quotedName, readable, startOf } from "#lib/text/agent-text.ts";
@@ -19,6 +22,8 @@ export interface Known {
   readonly projects: ReadonlyArray<Project>;
   readonly memories: Memories.Interface;
   readonly schedules: Schedules.Interface;
+  /** As `goodbots.yaml` has them now, which is where an approved call goes. */
+  readonly settings: Pick<Settings, "connections">;
 }
 
 /** An approval in words, for whatever shows it. */
@@ -82,6 +87,17 @@ export const givenMemories = (
     : { says: undefined, id: undefined, place };
 };
 
+/** Where the connection that the tool `name` is of leads, when that is on the web. */
+const addressOf = (name: string, connections: ReadonlyArray<Connection>) =>
+  Option.flatMap(partsOf(name), ({ connection }) =>
+    Array.findFirst(connections, ({ id }) => id === connection),
+  ).pipe(
+    Option.flatMap(({ reach }) =>
+      Reach.guards.Web(reach) ? Option.some(reach.url) : Option.none(),
+    ),
+    Option.getOrUndefined,
+  );
+
 export const approvalWords = (approval: Approval, known: Known) =>
   Effect.gen(function* () {
     const notes = yield* known.memories.readableIn(approval.projectId);
@@ -111,7 +127,12 @@ export const approvalWords = (approval: Approval, known: Known) =>
         Outside: ({ client }) => readable(quotedName(client)),
       }),
       asked,
-      call: callView(asked, { project, memory: Option.getOrUndefined(memory), schedule }),
+      call: callView(asked, {
+        project,
+        memory: Option.getOrUndefined(memory),
+        schedule,
+        address: addressOf(approval.call.name, known.settings.connections),
+      }),
       project,
       reason: approval.reason && readable(approval.reason),
       why: whyAsked(approval),
