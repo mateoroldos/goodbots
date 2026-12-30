@@ -171,6 +171,8 @@ export interface Interface {
   readonly get: (threadId: ThreadId) => Effect.Effect<Thread, ThreadNotFound>;
   /** Newest first, without the runs of schedules you haven't written in. */
   readonly list: Effect.Effect<ReadonlyArray<Thread>>;
+  /** The threads whose last turn failed, runs of schedules too. */
+  readonly failed: Effect.Effect<ReadonlyArray<ThreadId>>;
   /**
    * The tools a thread in a project has for this agent now, each with its rule: also those it never allows. With the
    * warnings of the settings those rules come from.
@@ -1709,6 +1711,7 @@ export const layer = Layer.effect(
       }),
       get: store.get,
       list: store.list,
+      failed: store.failed,
       tools: Effect.fn("Threads.tools")(function* (agentId: AgentId) {
         const { agent } = yield* agents.get(agentId);
         const install = yield* settings.current;

@@ -1085,6 +1085,36 @@ it.effect("keeps who wrote a status last when you approve one written before tha
   }).pipe(Effect.provide(database)),
 );
 
+it.effect("lists the threads whose last turn failed, whichever project they are in", () =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectStore.Service;
+    const threads = yield* ThreadStore.Service;
+
+    /** The nth turn, in `threadId`, started and then moved by `event`. */
+    const run = Effect.fnUntraced(function* (n: number, threadId: ThreadId, event: Event) {
+      const turn = Turn.make({ ...queued, id: TurnId.fromUuid(uuid(n)), threadId });
+
+      yield* threads.queue(turn, { ...message(n, "Book Sofi."), threadId, turnId: turn.id });
+      yield* threads.advance(turn.id, Event.cases.Start.make({}));
+      yield* threads.advance(turn.id, event);
+    });
+
+    const fail = Event.cases.Fail.make({ reason: "unreachable" });
+
+    yield* projects.add(project, byYou(1));
+    yield* threads.add(older, byYou(2));
+    yield* threads.add(newer, byYou(3));
+    yield* run(1, newer.id, fail);
+    yield* run(2, older.id, fail);
+
+    const both = yield* threads.failed;
+
+    yield* run(3, newer.id, Event.cases.Finish.make({}));
+
+    assert.deepStrictEqual([both, yield* threads.failed], [[newer.id, older.id], [older.id]]);
+  }).pipe(Effect.provide(database)),
+);
+
 it.effect("knows a status set at the same time as another for the same words", () =>
   Effect.gen(function* () {
     const projects = yield* ProjectStore.Service;
