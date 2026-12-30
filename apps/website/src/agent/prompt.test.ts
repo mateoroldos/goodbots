@@ -7,7 +7,8 @@ const face: Face = { kind: "human", skin: "tan", tee: "red", background: "blue",
 it("asks for the agent's file as goodbots reads it, under the name goodbots would give it", () => {
   const prompt = promptOf({ name: " Élan  Vital ", instructions: "Be brief. ", face });
 
-  expect(prompt).toContain(`data/workspace/agents/elan-vital.md:
+  expect(prompt)
+    .toContain(`/data/workspace/agents/elan-vital.md. "With Docker" in docs/guide.md says how to put a file in:
 
 ---
 name: Élan Vital
@@ -32,5 +33,5 @@ it.each(["42", "7 of Nine", "Yes", "null"])(
 );
 
 it("names an agent whose letters no file name takes", () => {
-  expect(promptOf({ name: "日本", instructions: "", face })).toContain("agents/agent.md:");
+  expect(promptOf({ name: "日本", instructions: "", face })).toContain("agents/agent.md.");
 });

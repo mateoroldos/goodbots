@@ -50,11 +50,11 @@ export const promptOf = ({ name: typed, face, instructions }: Yours) => {
 https://github.com/mateoroldos/goodbots
 
 1. Read "Run it" in the README. Tell me what you'll install and where, then wait for my OK.
-2. Clone it and set it up. Skip the example agent and the API key. Overwrite nothing.
-3. Save exactly this as data/workspace/agents/${fileOf(name)}:
+2. Set it up with Docker, as it says there, and overwrite nothing. If I have no Docker, or port 4321 is taken, ask me what to do.
+3. Save exactly this in the container, as /data/workspace/agents/${fileOf(name)}. "With Docker" in docs/guide.md says how to put a file in:
 
 ${agentFile(name, face, instructions)}
 
-4. Start it with "bun run dev". Once it says how to sign in, run "bun run open" in a second terminal and give me the link it prints. I'll connect a model myself: never ask me for a key.
-5. Ask me what I'd like to change in goodbots, and help me do it.`;
+4. Run "docker compose exec goodbots bun run open" and give me the link it prints. I'll connect a model myself: never ask me for a key.
+5. Ask me what I'd like to change in goodbots, and help me do it. Its code needs a clone, in another folder, with data of its own.`;
 };
