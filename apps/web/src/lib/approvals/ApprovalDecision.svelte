@@ -3,6 +3,7 @@
   import { ignoreHeldKey, pressGuard } from "#lib/approvals/press.svelte.ts";
   import type { Standing } from "#lib/approvals/standing.ts";
   import { failureOf } from "#lib/approvals/standing.ts";
+  import { offline } from "#lib/page/offline.svelte.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
 
   interface Props {
@@ -19,8 +20,8 @@
 
   const failure = $derived(failureOf(standing));
 
-  // Its decision is on its way, or made and about to close the sheet.
-  const isBusy = $derived(standing.kind !== "open");
+  // Its decision is on its way, or made and about to close the sheet. Offline, none would get there.
+  const isBusy = $derived(standing.kind !== "open" || offline.current);
 
   /** The one you pressed, while its answer is on its way. */
   const deciding = $derived(standing.kind === "deciding" ? standing.decision : undefined);
@@ -46,9 +47,15 @@
 
 <!-- Never pinned: it comes after all it decides on, so you pass that to reach it. -->
 <div class={["grid gap-2", !inThread && "max-md:pt-1 max-md:pb-6"]}>
-  {#if failure !== undefined}
+  <!-- Offline, the words under it say the same. -->
+  {#if failure !== undefined && !offline.current}
     <p role="alert" class="wrap-anywhere text-destructive">{failure}</p>
   {/if}
+
+  <p role="status" class="empty:hidden">
+    {#if offline.current && standing.kind === "open"}Can’t reach goodbots. You can answer once it’s
+      back.{/if}
+  </p>
 
   {#if standing.kind !== "gone"}
     <div bind:this={buttons} class="flex gap-2">

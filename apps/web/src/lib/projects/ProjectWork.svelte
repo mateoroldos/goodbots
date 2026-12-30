@@ -1,9 +1,10 @@
 <script lang="ts">
   import { afterTurns } from "#lib/activity/after-activity.svelte.ts";
+  import { offline } from "#lib/page/offline.svelte.ts";
   import ThreadFailed from "#lib/projects/ThreadFailed.svelte";
   import ThreadWorking from "#lib/projects/ThreadWorking.svelte";
   import { projectWork } from "#lib/projects/projects.remote.ts";
-  import { followInstall } from "#lib/threads/threads.remote.ts";
+  import { lastFollowed } from "#lib/threads/last-followed.ts";
 
   interface Props {
     projectId: string;
@@ -17,10 +18,12 @@
   afterTurns(() => [projectWork(projectId)]);
 
   const { working, failed } = $derived(await projectWork(projectId));
-  const followed = $derived(await followInstall());
+  const followed = $derived(await lastFollowed());
 
-  // One that stopped leaves at once, not when the page has read it.
-  const atWork = $derived(working.filter(({ threadId }) => followed.working.includes(threadId)));
+  // One that stopped leaves at once, not when the page has read it. Offline, nobody knows who works, and Stop stops none.
+  const atWork = $derived(
+    offline.current ? [] : working.filter(({ threadId }) => followed.working.includes(threadId)),
+  );
 </script>
 
 {#if atWork.length > 0 || failed.length > 0}

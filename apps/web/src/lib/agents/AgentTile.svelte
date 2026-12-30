@@ -4,7 +4,8 @@
   import AgentFace from "#lib/agents/AgentFace.svelte";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { needsYou } from "#lib/approvals/needs-you.ts";
-  import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
+  import { lastFollowed } from "#lib/threads/last-followed.ts";
+  import { listThreads } from "#lib/threads/threads.remote.ts";
 
   interface Props {
     agent: { readonly id: string; readonly name: string; readonly face?: Face | undefined };
@@ -13,7 +14,7 @@
   let { agent }: Props = $props();
 
   const threads = $derived((await listThreads()).filter(({ agentId }) => agentId === agent.id));
-  const following = $derived((await followInstall()).working);
+  const following = $derived((await lastFollowed()).working);
   const approvals = $derived(await waitingOnYou());
 
   const working = $derived(threads.find(({ id }) => following.includes(id)));

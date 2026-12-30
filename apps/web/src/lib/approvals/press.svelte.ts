@@ -1,6 +1,7 @@
 import { on } from "svelte/events";
 import { createSubscriber } from "svelte/reactivity";
 import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
+import { offline } from "#lib/page/offline.svelte.ts";
 
 /** Where `element` is on the screen. None while something covers its middle, or that is out of sight. */
 const placeOf = (element: HTMLElement) => {
@@ -85,8 +86,10 @@ export const pressGuard = (
     }
   };
 
+  // Once goodbots is back, what the approval would replace may be about to change.
   $effect(() => {
     void said;
+    void offline.current;
     since = performance.now();
   });
 
