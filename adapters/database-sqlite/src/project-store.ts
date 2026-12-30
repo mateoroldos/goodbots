@@ -12,7 +12,7 @@ import {
 import type { LinkChange, LinkId } from "@goodbots/domain/link";
 import { Link, LinkNotFound } from "@goodbots/domain/link";
 import { Origins } from "@goodbots/domain/origin";
-import type { ProjectId, StatusWriting } from "@goodbots/domain/project";
+import type { ProjectId, StatusWriting, TaskLayout } from "@goodbots/domain/project";
 import { Project, ProjectNotFound, StatusChanged } from "@goodbots/domain/project";
 import type { TaskChange, TaskId } from "@goodbots/domain/task";
 import { Task, TaskNotFound } from "@goodbots/domain/task";
@@ -125,7 +125,7 @@ export const layer = Layer.effect(
           const project = isAgain
             ? Project.make({ ...current, statusWritten: writtenAgain(statusWritten, writing) })
             : Project.make({
-                ...Struct.pick(current, ["id", "title", "createdAt"]),
+                ...Struct.pick(current, ["id", "title", "taskLayout", "createdAt"]),
                 status,
                 statusWritten: { first: writing },
                 ...(origins !== undefined && { statusOrigins: origins }),
@@ -188,6 +188,19 @@ export const layer = Layer.effect(
       const current = yield* get(projectId);
 
       return current.status === status ? current : yield* new StatusChanged({ projectId });
+    });
+
+    const setTaskLayout = Effect.fn("ProjectStore.setTaskLayout")(function* (
+      projectId: ProjectId,
+      layout: TaskLayout,
+    ) {
+      yield* requireProject(database, projectId);
+
+      yield* database
+        .update(table)
+        .set({ taskLayout: layout })
+        .where(eq(table.id, projectId))
+        .pipe(Effect.orDie);
     });
 
     const list = Effect.gen(function* () {
@@ -347,6 +360,7 @@ export const layer = Layer.effect(
       get,
       setStatus,
       checkStatus,
+      setTaskLayout,
       list,
       links,
       addLink,

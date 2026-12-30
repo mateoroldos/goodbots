@@ -15,6 +15,7 @@ export const project = sqliteTable("project", {
   statusOrigins: text("status_origins"),
   statusCheckedAt: text("status_checked_at"),
   statusWritten: text("status_written"),
+  taskLayout: text("task_layout"),
   createdAt: text("created_at").notNull(),
 });
 

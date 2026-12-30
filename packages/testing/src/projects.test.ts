@@ -49,6 +49,24 @@ it.effect("creates a project that says it hasn't started, recorded as your activ
   }).pipe(Effect.provide(projectsLayer)),
 );
 
+it.effect("keeps how a project's tasks stand, through a new status, as no activity", () =>
+  Effect.gen(function* () {
+    const projects = yield* Projects.Service;
+    const { id } = yield* projects.create({ title: "Trip to Rio" });
+
+    yield* projects.setTaskLayout(id, "columns");
+    yield* projects.setStatus(id, "Booked.", undefined, {
+      by: Actor.cases.Outside.make({ client: "claude-code" }),
+      at: yield* DateTime.now,
+    });
+
+    const { status, taskLayout } = yield* projects.get(id);
+
+    assert.deepStrictEqual([status, taskLayout], ["Booked.", "columns"]);
+    assert.lengthOf(yield* (yield* ActivityLog.Service).latest(10), 2);
+  }).pipe(Effect.provide(projectsLayer)),
+);
+
 const you = Actor.cases.You.make({});
 
 /** Lets a minute pass, so what follows is later than what came before. */

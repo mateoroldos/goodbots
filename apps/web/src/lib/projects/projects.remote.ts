@@ -5,7 +5,7 @@ import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import { Actor } from "@goodbots/domain/activity";
 import { Requester } from "@goodbots/domain/approval";
-import { CreateProject, ProjectId } from "@goodbots/domain/project";
+import { CreateProject, ProjectId, TaskLayout } from "@goodbots/domain/project";
 import type { StatusWriting } from "@goodbots/domain/project";
 import { error, redirect } from "@sveltejs/kit";
 import { Array, DateTime, Effect, Match, Option, Schema } from "effect";
@@ -22,7 +22,7 @@ export const listProjects = query(() =>
   CoreRuntime.run(
     Projects.Service.use((projects) => projects.list).pipe(
       Effect.map(
-        Array.map(({ id, title, status, statusOrigins, statusCheckedAt }) => ({
+        Array.map(({ id, title, status, statusOrigins, statusCheckedAt, taskLayout = "list" }) => ({
           id,
           title,
           status: readable(status),
@@ -31,6 +31,7 @@ export const listProjects = query(() =>
           /** The outside text that may be behind its status, and whether you said it is correct. */
           outside: statusOrigins && statusOutside(statusOrigins),
           isChecked: statusCheckedAt !== undefined,
+          taskLayout,
         })),
       ),
     ),
@@ -154,5 +155,15 @@ export const checkStatus = command(
           StatusChanged: () =>
             error(409, "An agent set another status since. Read that one first."),
         }),
+    ).then(() => Promise.all([listProjects().refresh(), getProject(projectId).refresh()])),
+);
+
+/** Keeps how a project's tasks stand on its Board. */
+export const setTaskLayout = command(
+  Schema.toStandardSchemaV1(Schema.Struct({ projectId: ProjectId, layout: TaskLayout })),
+  ({ projectId, layout }) =>
+    CoreRuntime.run(
+      Projects.Service.use((projects) => projects.setTaskLayout(projectId, layout)),
+      () => error(404, "This project doesn't exist."),
     ).then(() => Promise.all([listProjects().refresh(), getProject(projectId).refresh()])),
 );
