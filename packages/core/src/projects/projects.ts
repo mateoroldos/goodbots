@@ -1,4 +1,6 @@
 import { ActivityId, Actor } from "@goodbots/domain/activity";
+import type { AgentId } from "@goodbots/domain/agent";
+import type { Approval, Decision } from "@goodbots/domain/approval";
 import type { Origins } from "@goodbots/domain/origin";
 import type {
   CreateProject,
@@ -7,13 +9,53 @@ import type {
   StatusWriting,
 } from "@goodbots/domain/project";
 import { Project, ProjectId } from "@goodbots/domain/project";
-import { Context, DateTime, Effect, Layer } from "effect";
+import { RuledBy } from "@goodbots/domain/rule";
+import { unfinishedStatuses } from "@goodbots/domain/turn";
+import { Array, Context, DateTime, Effect, Layer, Option, Result } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
+import { ApprovalStore } from "../approvals/approval-store.ts";
+import { ThreadStore } from "../threads/thread-store.ts";
 import { ProjectStore } from "./project-store.ts";
+
+/** The name of the tool an agent sets a status with. */
+export const statusTool = "SetProjectStatus";
+
+/** An agent that goes on once you decide the `left` calls its turn still waits for. */
+export interface Waiting {
+  readonly agentId: AgentId;
+  readonly left: number;
+}
+
+/**
+ * An answer of yours that neither the first nor the last who wrote a status knew of: the latest unsettled one or, when
+ * none is, the latest.
+ */
+export interface Missed {
+  readonly approval: Approval;
+  readonly decision: Decision;
+  /** Whether you gave it after the status was last written. If not, it was written since, by a turn that couldn't know. */
+  readonly isAfterStatus: boolean;
+  /**
+   * Whether neither the turn that heard it nor a later one of its thread ended by itself: it runs or waits, so it may
+   * still say more, or it was stopped or failed. One that ended had its chance. Of an agent goodbots doesn't run nothing
+   * is known, so it settles at once.
+   */
+  readonly isUnsettled: boolean;
+  /** The agent of a turn that heard one, when it waits for more. */
+  readonly waiting: Waiting | undefined;
+}
+
+/** What happened that a project's status may not say. */
+export interface Since {
+  readonly missed: Missed | undefined;
+  /** How many threads finished since it was last written, but for the turn that wrote it and the runs you wrote nothing in. */
+  readonly finishedThreads: number;
+}
 
 export interface Interface {
   /** Creates it with a first status that says nothing is done yet, recorded as your activity. */
   readonly create: (input: CreateProject) => Effect.Effect<Project>;
+  readonly get: (projectId: ProjectId) => Effect.Effect<Project, ProjectNotFound>;
   /** Oldest first. */
   readonly list: Effect.Effect<ReadonlyArray<Project>>;
   /**
@@ -37,14 +79,109 @@ export interface Interface {
     status: string,
     isCorrect: boolean,
   ) => Effect.Effect<Project, ProjectNotFound | StatusChanged>;
+  /** What happened that the status of `project` may not say. Nothing while it is the one goodbots gave a new project. */
+  readonly sinceStatus: (project: Project) => Effect.Effect<Since>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/Projects") {}
+
+/** The turn a status was written in, when goodbots knows it. */
+const turnOf = (writing: StatusWriting) => ("turnId" in writing ? writing.turnId : undefined);
+
+/** A call you decided. */
+interface Answered extends ApprovalStore.Summary {
+  readonly status: Decision;
+  readonly decidedAt: DateTime.Utc;
+}
+
+const isAnswered = (one: ApprovalStore.Summary): one is Answered => one.decidedAt !== undefined;
+
+/** Whether its thread hasn't ended a turn by itself since you answered. */
+const isUnsettled = ({ turn, wentOn }: Answered) =>
+  turn !== undefined && turn.status !== "done" && !wentOn;
+
+/** Whether you decided whether its turn goes on after many calls, not on the call itself. */
+const isAfterMany = ({ ruledBy }: Answered) =>
+  ruledBy !== undefined && RuledBy.guards.ManyCalls(ruledBy);
+
+/**
+ * Your answers in `asked`, the latest first, that none of the `writings` of a status could know of. None is what Stop
+ * denied, an answer to setting a status, or one to whether to go on after many calls.
+ */
+const missedIn = (
+  asked: ReadonlyArray<ApprovalStore.Summary>,
+  writings: ReadonlyArray<StatusWriting>,
+): ReadonlyArray<Answered> => {
+  const answered = Array.filter(asked, isAnswered);
+
+  // "Stop here" is itself a denial. The latest comes first, so a turn keeps its first, which denies the others.
+  const stoppedHere = new Map(
+    Array.filterMap(answered, (one) =>
+      isAfterMany(one) && one.status === "denied"
+        ? Result.succeed([one.turn?.id, one.decidedAt] as const)
+        : Result.failVoid,
+    ),
+  );
+
+  /** Whether Stop denied it in your name, once it ended the turn. */
+  const isDeniedByStop = ({ turn, status, decidedAt }: Answered) => {
+    const stoppedAt =
+      stoppedHere.get(turn?.id) ?? (turn?.status === "interrupted" ? turn.updatedAt : undefined);
+
+    return (
+      turn !== undefined &&
+      status === "denied" &&
+      stoppedAt !== undefined &&
+      DateTime.isGreaterThanOrEqualTo(decidedAt, stoppedAt)
+    );
+  };
+
+  return Array.filter(
+    answered,
+    (one) =>
+      one.tool !== statusTool &&
+      !isAfterMany(one) &&
+      !isDeniedByStop(one) &&
+      // A turn that wrote it knew what you had answered it.
+      Array.every(
+        writings,
+        (writing) =>
+          one.turn?.id !== turnOf(writing) ||
+          DateTime.isGreaterThanOrEqualTo(one.decidedAt, writing.at),
+      ),
+  );
+};
+
+/** The first agent of the turns that heard one of `missed` and wait for more. */
+const waitingIn = (
+  asked: ReadonlyArray<ApprovalStore.Summary>,
+  missed: ReadonlyArray<Answered>,
+): Waiting | undefined => {
+  const heard = new Set(Array.map(missed, ({ turn }) => turn?.id));
+
+  const left = Array.filterMap(asked, ({ status, turn }) =>
+    status === "pending" &&
+    turn !== undefined &&
+    Array.contains(unfinishedStatuses, turn.status) &&
+    heard.has(turn.id)
+      ? Result.succeed(turn)
+      : Result.failVoid,
+  );
+
+  return Option.getOrUndefined(
+    Option.map(Array.head(left), ({ id, agentId }) => ({
+      agentId,
+      left: Array.countBy(left, (other) => other.id === id),
+    })),
+  );
+};
 
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* ProjectStore.Service;
+    const approvals = yield* ApprovalStore.Service;
+    const threads = yield* ThreadStore.Service;
     const random = yield* SecureRandom;
 
     const create = Effect.fn("Projects.create")(function* (input: CreateProject) {
@@ -85,7 +222,57 @@ export const layer = Layer.effect(
       });
     });
 
-    return Service.of({ create, list: store.list, setStatus, checkStatus });
+    /**
+     * Until when whoever wrote a status could know what you answered: a turn of yours, until it started. Of any other
+     * writer nothing is known, so until it was written.
+     */
+    const knownUntil = Effect.fnUntraced(function* (writing: StatusWriting) {
+      if (!("turnId" in writing)) {
+        return writing.at;
+      }
+
+      const turns = yield* threads.turns(writing.threadId).pipe(Effect.orDie);
+      const turn = Array.findFirst(turns, ({ id }) => id === writing.turnId);
+
+      return (yield* Effect.orDie(Effect.fromOption(turn))).createdAt;
+    });
+
+    const sinceStatus = Effect.fn("Projects.sinceStatus")(function* ({
+      id,
+      statusWritten,
+    }: Project) {
+      if (statusWritten === undefined) {
+        return { missed: undefined, finishedThreads: 0 };
+      }
+
+      const { first, again: last = first } = statusWritten;
+      const known = yield* Effect.all([knownUntil(first), knownUntil(last)]);
+      const asked = yield* approvals.pendingOrDecidedSince(id, Array.max(known, DateTime.Order));
+      const missed = missedIn(asked, [first, last]);
+      const named = Option.orElse(Array.findFirst(missed, isUnsettled), () => Array.head(missed));
+
+      return {
+        missed: Option.isNone(named)
+          ? undefined
+          : {
+              approval: yield* Effect.orDie(approvals.get(named.value.id)),
+              decision: named.value.status,
+              isAfterStatus: DateTime.isGreaterThanOrEqualTo(named.value.decidedAt, last.at),
+              isUnsettled: isUnsettled(named.value),
+              waiting: waitingIn(asked, missed),
+            },
+        finishedThreads: yield* threads.countFinishedSince(id, last.at, turnOf(last)),
+      };
+    });
+
+    return Service.of({
+      create,
+      get: store.get,
+      list: store.list,
+      setStatus,
+      checkStatus,
+      sinceStatus,
+    });
   }),
 );
 

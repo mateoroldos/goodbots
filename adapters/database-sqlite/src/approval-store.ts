@@ -13,13 +13,17 @@ import {
 } from "@goodbots/domain/approval";
 import { AllGiven } from "@goodbots/domain/given";
 import { Origins } from "@goodbots/domain/origin";
+import type { ProjectId } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
-import { and, asc, eq } from "drizzle-orm";
-import { Array, Data, DateTime, Effect, Equal, Layer, Schema } from "effect";
+import { Thread } from "@goodbots/domain/thread";
+import { Turn } from "@goodbots/domain/turn";
+import { and, asc, desc, eq, exists, gt, gte, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import { Array, Data, DateTime, Effect, Equal, Layer, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
-import { approval as table } from "./schema.ts";
+import { approval as table, turn } from "./schema.ts";
 
 /** An approval row: the domain value, checked as one, with its requester, call, what ruled it and what its thread had read and been given as JSON text. */
 const Row = Schema.Struct({
@@ -34,6 +38,21 @@ const Row = Schema.Struct({
 const toRow = Schema.encodeEffect(Row);
 
 const fromRow = Schema.decodeUnknownEffect(Row);
+
+/** The columns of an approval that `Summary` has, and those of the turn that asked, if goodbots runs its agent. */
+const SummaryRow = Schema.Struct({
+  ...Struct.pick(Row.fields, ["id", "ruledBy", "status", "decidedAt"]),
+  tool: Schema.String,
+  turn: Schema.optionalKey(
+    Schema.Struct({
+      ...Struct.pick(Turn.fields, ["id", "status", "updatedAt"]),
+      agentId: Thread.fields.agentId,
+    }),
+  ),
+  wentOn: Schema.Boolean,
+});
+
+const summaryFromRow = Schema.decodeUnknownEffect(SummaryRow);
 
 /** Its requester used this call id already: the write rolls back, and the first approval answers. */
 class AskedAlready extends Data.TaggedError("AskedAlready")<{ readonly callId: string }> {}
@@ -169,6 +188,54 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }).pipe(Effect.orDie, Effect.withSpan("ApprovalStore.pending"));
 
+    const later = alias(turn, "later");
+
+    /** Whether a later turn of the same thread ended by itself. */
+    const wentOn = exists(
+      database
+        .select({ id: later.id })
+        .from(later)
+        .where(
+          and(eq(later.threadId, turn.threadId), gt(later.id, turn.id), eq(later.status, "done")),
+        ),
+    );
+
+    const pendingOrDecidedSince = Effect.fn("ApprovalStore.pendingOrDecidedSince")(function* (
+      projectId: ProjectId,
+      since: DateTime.Utc,
+    ) {
+      // An agent goodbots doesn't run has none. What you haven't decided has no date, so it comes last.
+      const isInTurn = eq(turn.id, sql`json_extract(${table.requester}, '$.turnId')`);
+
+      const rows = yield* database
+        .select({
+          id: table.id,
+          tool: sql<string>`json_extract(${table.call}, '$.name')`,
+          ruledBy: table.ruledBy,
+          status: table.status,
+          decidedAt: table.decidedAt,
+          turn: {
+            id: turn.id,
+            status: turn.status,
+            updatedAt: turn.updatedAt,
+            agentId: sql<string>`json_extract(${table.requester}, '$.agentId')`,
+          },
+          wentOn: wentOn.mapWith(Boolean),
+        })
+        .from(table)
+        .leftJoin(turn, isInTurn)
+        .where(
+          and(
+            eq(table.projectId, projectId),
+            or(eq(table.status, "pending"), gte(table.decidedAt, DateTime.formatIso(since))),
+          ),
+        )
+        .orderBy(desc(table.decidedAt), asc(table.createdAt))
+        .limit(500);
+
+      return yield* Effect.forEach(rows, (row) => summaryFromRow(withoutNulls(row)));
+    }, Effect.orDie);
+
     const encodeRequester = Schema.encodeEffect(Schema.fromJsonString(Requester));
 
     const requestedBy = Effect.fn("ApprovalStore.requestedBy")(function* (requester: Requester) {
@@ -181,7 +248,14 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => fromRow(withoutNulls(row)));
     }, Effect.orDie);
 
-    return ApprovalStore.Service.of({ request, decide, get, pending, requestedBy });
+    return ApprovalStore.Service.of({
+      request,
+      decide,
+      get,
+      pending,
+      pendingOrDecidedSince,
+      requestedBy,
+    });
   }),
 );
 
