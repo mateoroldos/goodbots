@@ -1,7 +1,6 @@
 ---
 import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
 import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
-import ClockIcon from "phosphor-svelte/lib/ClockIcon";
 import CodeIcon from "phosphor-svelte/lib/CodeIcon";
 import CpuIcon from "phosphor-svelte/lib/CpuIcon";
 import FolderIcon from "phosphor-svelte/lib/FolderIcon";
@@ -65,7 +64,6 @@ const facts = [
 
 // Nothing here is built. What is moves to the page above.
 const next = [
-  { icon: ClockIcon, title: "Schedules", text: "Work that starts on its own, such as every Monday." },
   { icon: SquaresFourIcon, title: "A project board", text: "Tables, lists and notes, kept under the status." },
   { icon: PencilSimpleIcon, title: "Suggested changes", text: "An agent proposes an edit to its own file, and you accept it or not." },
 ];
@@ -140,7 +138,7 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
           <p class="text-balance text-muted-foreground">Copy one prompt, and your coding agent sets it up on your machine.</p>
         </div>
         <MakeAgent client:load />
-        <p class="text-center text-sm text-balance text-muted-foreground">goodbots is pre-alpha: early, and built in the open.</p>
+        <p class="text-center text-sm text-balance text-muted-foreground">goodbots is pre-alpha: early, and built in the open. No coding agent? <a href={links.install} class="text-link">Install it with Docker</a>.</p>
       </div>
     </section>
 
@@ -161,7 +159,7 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
           <p class="max-w-[58ch] text-lg text-pretty text-muted-foreground">The status lives on the project, not buried in a thread. Read one sentence, and spend your attention on what needs you.</p>
         </div>
         <Status />
-        <Facts facts={["Agents write the status as they work.", "Threads and memory stay with their project.", "Many threads, one status."]} class="grid gap-x-8 gap-y-2 md:grid-cols-3" />
+        <Facts facts={["Agents write the status as they work.", "Threads and memory stay with their project.", "Many threads, one status.", "Ask for “every weekday at 7”, and it runs without you."]} class="grid gap-x-8 gap-y-2 md:grid-cols-2" />
       </div>
     </section>
 
