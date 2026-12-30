@@ -11,6 +11,7 @@ import { Requester } from "@goodbots/domain/approval";
 import type { LinkChange } from "@goodbots/domain/link";
 import type { Project, ProjectId } from "@goodbots/domain/project";
 import type { ScheduleChange } from "@goodbots/domain/schedule";
+import type { TaskChange } from "@goodbots/domain/task";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Number, Option, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
@@ -22,6 +23,7 @@ import { callLine } from "#lib/tools/call-view.ts";
 import { providerName } from "#lib/models/provider-name.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
+import { stageWords } from "#lib/tasks/stage-words.ts";
 import { whyAsked, whyUnasked } from "#lib/tools/why-asked.ts";
 
 /** One entry of the activity, as a sentence: who, and what they did. */
@@ -52,11 +54,14 @@ const scheduleWords: Record<ScheduleChange, string> = {
   broughtBack: "brought back",
 };
 
-/** What was done to a link. */
-const boardWords: Record<LinkChange, string> = {
+/** What was done to a task, and to a link. */
+const boardWords: Record<TaskChange | LinkChange, string> = {
   added: "added",
+  renamed: "renamed",
+  moved: "moved",
   removed: "removed",
   broughtBack: "brought back",
+  undone: "undid a change to",
 };
 
 /** What stands for the title of a project or thread once it is gone. */
@@ -223,6 +228,10 @@ export const activity = query(
                 Effect.succeed({ did: `${scheduleWords[change]} the schedule ${title}` }),
               LinkChanged: ({ change, title }) =>
                 Effect.succeed({ did: `${boardWords[change]} the link ${title}` }),
+              TaskChanged: ({ change, title, stage }) =>
+                Effect.succeed({
+                  did: `${boardWords[change]} the task ${title}${change === "moved" ? ` to ${stageWords[stage]}` : ""}`,
+                }),
             });
 
             // A project's own entry names it already.

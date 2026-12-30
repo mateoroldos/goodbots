@@ -25,6 +25,7 @@
     "./schedules": "./src/schedules/schedules.ts",
     "./schedule-store": "./src/schedules/schedule-store.ts",
     "./links": "./src/projects/links.ts",
+    "./tasks": "./src/projects/tasks.ts",
     "./project-store": "./src/projects/project-store.ts",
     "./projects": "./src/projects/projects.ts",
     "./thread-store": "./src/threads/thread-store.ts",

@@ -15,6 +15,7 @@ You don't ask an assistant one question at a time. You give an agent a project: 
 | Project    | A goal with its status, tasks, people, rules, files and activity                                                      |
 | Board      | A project's first tab: where it stands, who works now, what needs you, what's next, its links, and its recent threads |
 | Link       | A page on a project's Board that you or an agent keep at hand                                                         |
+| Task       | Something to do in a project, on its Board: to do, doing or done                                                      |
 | Agent      | An instruction file you write, with the connections and permissions it may use                                        |
 | Thread     | A conversation between you and an agent, usually inside a project                                                     |
 | Schedule   | Work an agent does at a later date, once or again and again, each time in a thread of its own                         |
@@ -35,7 +36,7 @@ When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights s
 - Agents act on their own. A tool asks first where a rule you wrote says so, and reading a page on a new site asks too.
 - Every 10th time in a turn that an agent changes something outside goodbots with one tool, it asks whether to go on.
 - What stays inside goodbots and you can undo, such as what an agent remembers or schedules, shows where it happened, with Undo.
-- A thread that has read outside text, such as a web page, keeps that mark: a tool you set to ask after outside text asks there from then on. Without that rule, someone else's words can make an agent act. A memory or a status saved in such a thread passes the mark to each thread that is given it, until you say it is correct.
+- A thread that has read outside text, such as a web page, keeps that mark: a tool you set to ask after outside text asks there from then on. Without that rule, someone else's words can make an agent act. What such a thread saves, such as a memory, a status or a task, passes the mark to each thread that is given it, until you write it yourself or say it is correct.
 - An approval says what it allows, never expires, and acts once however many times you approve it.
 - Any agent can ask you through goodbots, not only yours: Claude Code or another harness sends its tool call and waits on your answer.
 - Agents are text files you write. They learn by proposing a diff; they never edit themselves.

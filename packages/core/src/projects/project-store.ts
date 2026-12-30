@@ -8,10 +8,11 @@ import type {
   StatusChanged,
   StatusWriting,
 } from "@goodbots/domain/project";
+import type { Task, TaskChange, TaskId, TaskNotFound } from "@goodbots/domain/task";
 import type { Effect, Option } from "effect";
 import { Context } from "effect";
 
-/** Where projects are kept, with the links on their Boards. Inserts never overwrite; a duplicate id is a defect. */
+/** Where projects are kept, with the links and tasks on their Boards. Inserts never overwrite; a duplicate id is a defect. */
 export interface Interface {
   /** Records who created it in the activity log, in the same write. */
   readonly add: (project: Project, by: Attribution) => Effect.Effect<void>;
@@ -54,6 +55,16 @@ export interface Interface {
     change: (held: Link) => Option.Option<{ readonly to: Link; readonly change: LinkChange }>,
     by: Attribution,
   ) => Effect.Effect<Link, LinkNotFound>;
+  /** A project's tasks, those removed too, oldest first. */
+  readonly tasks: (projectId: ProjectId) => Effect.Effect<ReadonlyArray<Task>>;
+  /** Records who added it in the activity log, in the same write. */
+  readonly addTask: (task: Task, by: Attribution) => Effect.Effect<void, ProjectNotFound>;
+  /** As `changeLink`, for a task. */
+  readonly changeTask: (
+    taskId: TaskId,
+    change: (held: Task) => Option.Option<{ readonly to: Task; readonly change: TaskChange }>,
+    by: Attribution,
+  ) => Effect.Effect<Task, TaskNotFound>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/ProjectStore") {}

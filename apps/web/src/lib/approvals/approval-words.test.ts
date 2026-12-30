@@ -3,6 +3,7 @@ import { Links } from "@goodbots/core/links";
 import { Memories } from "@goodbots/core/memories";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Schedules } from "@goodbots/core/schedules";
+import { Tasks } from "@goodbots/core/tasks";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
@@ -79,7 +80,7 @@ const you = Actor.cases.You.make({});
 
 const inTokyo = DateTime.zoneMakeNamedUnsafe("Asia/Tokyo");
 
-const services = Layer.mergeAll(Memories.layer, Schedules.layer, Links.layer).pipe(
+const services = Layer.mergeAll(Memories.layer, Schedules.layer, Links.layer, Tasks.layer).pipe(
   Layer.provideMerge(Layer.merge(SqliteDatabase.layer({ filename: ":memory:" }), layerWebCrypto)),
 );
 
@@ -93,6 +94,7 @@ const wordsOf = (
     const memories = yield* Memories.Service;
     const schedules = yield* Schedules.Service;
     const links = yield* Links.Service;
+    const tasks = yield* Tasks.Service;
     const agentId = AgentId.make("randal");
     const turnId = TurnId.fromUuid(uuid);
 
@@ -136,6 +138,7 @@ const wordsOf = (
       memories,
       schedules,
       links,
+      tasks,
       settings: {
         connections: [
           Connection.make({

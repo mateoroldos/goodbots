@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Approvals } from "@goodbots/core/approvals";
 import { Links } from "@goodbots/core/links";
+import { Tasks } from "@goodbots/core/tasks";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { ScheduleClock } from "@goodbots/core/schedule-clock";
@@ -27,7 +28,7 @@ const servicesWith = (replies: Parameters<typeof ScriptedModel.layer>[0]) =>
   Threads.layer.pipe(
     Layer.provide(Layer.merge(Steps.layer, Approvals.layer)),
     Layer.provideMerge(Schedules.layer),
-    Layer.provide(Layer.mergeAll(Projects.layer, Links.layer, Memories.layer)),
+    Layer.provide(Layer.mergeAll(Projects.layer, Links.layer, Tasks.layer, Memories.layer)),
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),

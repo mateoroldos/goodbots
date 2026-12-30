@@ -53,6 +53,9 @@ const groups = [
     words: {
       SetProjectStatus: "Set the status",
       ReadBoard: "Look at the Board",
+      AddTasks: "Add tasks",
+      ChangeTask: "Change a task",
+      RemoveTask: "Remove a task",
       AddLink: "Add a link",
       RemoveLink: "Remove a link",
     },

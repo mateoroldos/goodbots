@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { Approvals } from "@goodbots/core/approvals";
 import { ProjectStore } from "@goodbots/core/project-store";
 import { Links } from "@goodbots/core/links";
+import { Tasks } from "@goodbots/core/tasks";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Schedules } from "@goodbots/core/schedules";
@@ -81,7 +82,13 @@ const threadsWith = (
       Layer.mergeAll(
         Steps.layer.pipe(
           Layer.provide(
-            Layer.mergeAll(Projects.layer, Links.layer, Memories.layer, Schedules.layer),
+            Layer.mergeAll(
+              Projects.layer,
+              Links.layer,
+              Tasks.layer,
+              Memories.layer,
+              Schedules.layer,
+            ),
           ),
         ),
         Approvals.layer,

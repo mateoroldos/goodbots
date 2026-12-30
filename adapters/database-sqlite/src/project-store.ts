@@ -1,5 +1,5 @@
 import { ProjectStore } from "@goodbots/core/project-store";
-import type { ActivityId, Attribution } from "@goodbots/domain/activity";
+import type { Activity, ActivityId, Attribution } from "@goodbots/domain/activity";
 import {
   linkChanged,
   projectCreated,
@@ -7,19 +7,22 @@ import {
   projectStatusSet,
   projectStatusSetAgain,
   projectStatusUnchecked,
+  taskChanged,
 } from "@goodbots/domain/activity";
 import type { LinkChange, LinkId } from "@goodbots/domain/link";
 import { Link, LinkNotFound } from "@goodbots/domain/link";
 import { Origins } from "@goodbots/domain/origin";
 import type { ProjectId, StatusWriting } from "@goodbots/domain/project";
 import { Project, ProjectNotFound, StatusChanged } from "@goodbots/domain/project";
+import type { TaskChange, TaskId } from "@goodbots/domain/task";
+import { Task, TaskNotFound } from "@goodbots/domain/task";
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Option } from "effect";
 import { Data, DateTime, Effect, Layer, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
 import { requireProject, withoutNulls } from "./rows.ts";
-import { link as linkTable, project as table } from "./schema.ts";
+import { link as linkTable, project as table, task as taskTable } from "./schema.ts";
 
 /** What a write asks for stands already, or isn't what was read: it writes nothing. */
 class Raced extends Data.TaggedError("Raced") {}
@@ -44,6 +47,17 @@ const LinkRow = Schema.Struct({
 const linkToRow = Schema.encodeEffect(LinkRow);
 
 const linkFromRow = Schema.decodeUnknownEffect(LinkRow);
+
+/** A task row: the domain task with its origins and what Undo gives back as JSON text. */
+const TaskRow = Schema.Struct({
+  ...Task.fields,
+  origins: Schema.optionalKey(Schema.fromJsonString(Origins)),
+  undo: Schema.optionalKey(Schema.fromJsonString(Task.fields.undo.schema)),
+});
+
+const taskToRow = Schema.encodeEffect(TaskRow);
+
+const taskFromRow = Schema.decodeUnknownEffect(TaskRow);
 
 /** Who wrote a status, once `writing` writes it again. One you approved late may have been written before the last. */
 const writtenAgain = (
@@ -204,6 +218,31 @@ export const layer = Layer.effect(
       );
     });
 
+    /** Saves what `change` makes of what `read` answers, and records it, in one write. None writes nothing. */
+    const changing = <Item, Change, E>(
+      read: Effect.Effect<Item, E>,
+      change: (held: Item) => Option.Option<{ readonly to: Item; readonly change: Change }>,
+      save: (to: Item) => Effect.Effect<void>,
+      entry: (to: Item, change: Change) => Activity,
+    ) =>
+      write(
+        ({ to, change }) => entry(to, change),
+        Effect.gen(function* () {
+          const held = yield* read;
+
+          const changed = yield* Effect.fromOption(change(held)).pipe(
+            Effect.mapError(() => new Raced()),
+          );
+
+          yield* save(changed.to);
+
+          return changed;
+        }),
+      ).pipe(
+        Effect.map(({ to }) => to),
+        Effect.catchTag("Raced", () => read),
+      );
+
     const getLink = Effect.fnUntraced(function* (linkId: LinkId) {
       const [row] = yield* database
         .select()
@@ -225,31 +264,81 @@ export const layer = Layer.effect(
     ) {
       const at = yield* DateTime.now;
 
-      return yield* write(
-        ({ to, change }) => linkChanged(to, change, at, by),
-        Effect.gen(function* () {
-          const changed = yield* Effect.fromOption(change(yield* getLink(linkId))).pipe(
-            Effect.mapError(() => new Raced()),
-          );
-
+      return yield* changing(
+        getLink(linkId),
+        change,
+        Effect.fnUntraced(function* (to) {
           const {
             origins = null,
             changedIn = null,
             removedAt = null,
             ...row
-          } = yield* linkToRow(changed.to).pipe(Effect.orDie);
+          } = yield* linkToRow(to);
 
           yield* database
             .update(linkTable)
             .set({ ...row, origins, changedIn, removedAt })
-            .where(eq(linkTable.id, linkId))
-            .pipe(Effect.orDie);
+            .where(eq(linkTable.id, linkId));
+        }, Effect.orDie),
+        (to, change) => linkChanged(to, change, at, by),
+      );
+    });
 
-          return changed;
+    const tasks = Effect.fn("ProjectStore.tasks")(function* (projectId: ProjectId) {
+      const rows = yield* database
+        .select()
+        .from(taskTable)
+        .where(eq(taskTable.projectId, projectId))
+        .orderBy(asc(taskTable.id));
+
+      return yield* Effect.forEach(rows, (row) => taskFromRow(withoutNulls(row)));
+    }, Effect.orDie);
+
+    const addTask = Effect.fn("ProjectStore.addTask")(function* (task: Task, by: Attribution) {
+      const row = yield* taskToRow(task).pipe(Effect.orDie);
+
+      yield* write(
+        taskChanged(task, "added", task.createdAt, by),
+        Effect.gen(function* () {
+          yield* requireProject(database, task.projectId);
+          yield* database.insert(taskTable).values(row).pipe(Effect.orDie);
         }),
-      ).pipe(
-        Effect.map(({ to }) => to),
-        Effect.catchTag("Raced", () => getLink(linkId)),
+      );
+    });
+
+    const getTask = Effect.fnUntraced(function* (taskId: TaskId) {
+      const [row] = yield* database
+        .select()
+        .from(taskTable)
+        .where(eq(taskTable.id, taskId))
+        .pipe(Effect.orDie);
+
+      if (row === undefined) {
+        return yield* new TaskNotFound({ taskId });
+      }
+
+      return yield* taskFromRow(withoutNulls(row)).pipe(Effect.orDie);
+    });
+
+    const changeTask = Effect.fn("ProjectStore.changeTask")(function* (
+      taskId: TaskId,
+      change: (held: Task) => Option.Option<{ readonly to: Task; readonly change: TaskChange }>,
+      by: Attribution,
+    ) {
+      const at = yield* DateTime.now;
+
+      return yield* changing(
+        getTask(taskId),
+        change,
+        Effect.fnUntraced(function* (to) {
+          const { origins = null, undo = null, removedAt = null, ...row } = yield* taskToRow(to);
+
+          yield* database
+            .update(taskTable)
+            .set({ ...row, origins, undo, removedAt })
+            .where(eq(taskTable.id, taskId));
+        }, Effect.orDie),
+        (to, change) => taskChanged(to, change, at, by),
       );
     });
 
@@ -262,6 +351,9 @@ export const layer = Layer.effect(
       links,
       addLink,
       changeLink,
+      tasks,
+      addTask,
+      changeTask,
     });
   }),
 );
