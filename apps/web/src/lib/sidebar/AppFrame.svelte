@@ -6,18 +6,24 @@
   import { afterActivity, afterTurns } from "#lib/activity/after-activity.svelte.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import { watchConnection } from "#lib/page/offline.svelte.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import AppSidebar from "#lib/sidebar/AppSidebar.svelte";
   import PhoneHeader from "#lib/sidebar/PhoneHeader.svelte";
+  import { lastFollowed } from "#lib/threads/last-followed.ts";
   import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
   import { learnTimezone } from "#lib/time/timezone.remote.ts";
   import { SidebarInset, SidebarProvider } from "@goodbots/ui/ui/sidebar";
 
   let { children }: { children: Snippet } = $props();
 
+  // Held for as long as the page is open: Kit forgets a query that failed once nothing holds it, and what was tried to
+  // open again with it.
+  const install = followInstall();
+
   // Live, over the tab's one connection: an agent renamed, a project or thread made anywhere, or a request of an agent,
   // shows at once.
-  const followed = $derived(await followInstall());
+  const followed = $derived(await lastFollowed());
 
   afterActivity(
     () => [listAgents(), listProjects(), waitingOnYou()],
@@ -30,14 +36,22 @@
     () => followed,
   );
 
+  let isKept = false;
+
   /**
-   * Waits until this browser is signed out, from here or another one, or its time is up. Read again, the page sends you to
-   * sign in, or shows itself when this browser signed in anew. An `$effect` on the query's `error` never runs: the
-   * `await` above fails with it.
+   * Keeps the connection for as long as the page is open, and leaves once this browser is signed out, from here or
+   * another one, or its time is up. Read again, the page sends you to sign in, or shows itself when this browser signed
+   * in anew.
    */
-  async function leaveOnceSignedOut() {
+  const keep = async () => {
+    if (isKept) {
+      return;
+    }
+
+    isKept = true;
+
     try {
-      for await (const _ of followInstall()) {
+      for await (const _ of install) {
         // Only its end matters here.
       }
     } catch (error) {
@@ -45,9 +59,21 @@
         location.reload();
       }
     }
-  }
 
-  onMount(() => void leaveOnceSignedOut());
+    isKept = false;
+  };
+
+  onMount(() => void keep());
+
+  // A try that fails can end the connection again, which `keep` then sees.
+  watchConnection(
+    () =>
+      install
+        .reconnect()
+        .catch(() => undefined)
+        .finally(() => void keep()),
+    () => install.connected,
+  );
 
   // Only a browser knows where you are: a server's clock is often on UTC, and Telegram doesn't say. Unheard, the next
   // page you load says it again.

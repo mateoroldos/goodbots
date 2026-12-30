@@ -35,14 +35,15 @@
   import { isNewThreadKey, newThreadHref } from "#lib/sidebar/new-thread.ts";
   import SidebarLink from "#lib/sidebar/SidebarLink.svelte";
   import Wordmark from "#lib/sidebar/Wordmark.svelte";
-  import { followInstall, listThreads, startThread } from "#lib/threads/threads.remote.ts";
+  import { lastFollowed } from "#lib/threads/last-followed.ts";
+  import { listThreads, startThread } from "#lib/threads/threads.remote.ts";
   import Age from "#lib/time/Age.svelte";
 
   const sidebar = useSidebar();
 
   // Kept current by the layout: the counts change as your agents ask and as you decide, from any tab.
   const waiting = $derived(await waitingOnYou());
-  const working = $derived((await followInstall()).working);
+  const working = $derived((await lastFollowed()).working);
   const { agents } = $derived(await listAgents());
   const projects = $derived(await listProjects());
   const threads = $derived(await listThreads());

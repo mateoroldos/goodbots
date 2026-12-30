@@ -19,7 +19,8 @@
   import { listMemories } from "#lib/memory/memory.remote.ts";
   import { listChanged } from "#lib/schedules/schedules.remote.ts";
   import type { ToolLine } from "#lib/threads/lines.ts";
-  import { conversation, followInstall } from "#lib/threads/threads.remote.ts";
+  import { lastFollowed } from "#lib/threads/last-followed.ts";
+  import { conversation } from "#lib/threads/threads.remote.ts";
   import { afterRevision } from "#lib/threads/after-revision.svelte.ts";
   import ConnectInThread from "#lib/threads/ConnectInThread.svelte";
   import InView from "#lib/threads/InView.svelte";
@@ -33,7 +34,7 @@
   const thread = $derived(await conversation(threadId));
 
   // Live, over the tab's one connection: each thread's revision, and the reply its agent is writing.
-  const followed = $derived(await followInstall());
+  const followed = $derived(await lastFollowed());
 
   // A change from anywhere, this tab or another.
   afterRevision(

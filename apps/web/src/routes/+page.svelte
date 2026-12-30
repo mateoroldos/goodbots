@@ -10,6 +10,7 @@
   import { isFirstRun } from "#lib/first-run/is-first-run.ts";
   import FirstRun from "#lib/first-run/FirstRun.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import Offline from "#lib/page/Offline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
   import RecentThreads from "#lib/threads/RecentThreads.svelte";
@@ -46,6 +47,7 @@
       {/if}
     </div>
 
+    <Offline />
     <ChannelTrouble />
     <WaitingOnYou {headline} />
     <UnaskedToday />

@@ -2,7 +2,7 @@
   import { resolve } from "$app/paths";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import type { listThreads } from "#lib/threads/threads.remote.ts";
-  import { followInstall } from "#lib/threads/threads.remote.ts";
+  import { lastFollowed } from "#lib/threads/last-followed.ts";
   import Age from "#lib/time/Age.svelte";
 
   interface Props {
@@ -19,7 +19,7 @@
   let { thread, agent, project }: Props = $props();
 
   const waiting = $derived(await waitingOnYou());
-  const working = $derived((await followInstall()).working);
+  const working = $derived((await lastFollowed()).working);
 </script>
 
 <li>
