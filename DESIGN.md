@@ -44,7 +44,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
     It opens on its tools, ten at first, and then what you can do about it. It keeps its place whatever happens to it, and the headline counts: "2 connections need you".
 17. **Weight and colour before size.** Two weights, two text colours, and at most three sizes besides the title. On a project's Board: 16 px for a card's heading, 14 for a row, 12 for what stands beside it.
 18. **Three voices.** Geist is the interface. Newsreader is the headline and what an agent or a person wrote. Geist Mono is files, commands and exact calls, never a label.
-19. **Colour is a signal.** Blue waits on you, green is working or done, red failed or destroys, amber may have outside text behind it (it says where from, and opens to why it matters). Everything else is neutral, and a word or icon always says it too.
+19. **Colour is a signal.** Blue waits on you, green is working or done, red failed or destroys, amber may have outside text behind it (it says where from, and opens to why it matters). Everything else is neutral, except a service's logo, and a word or icon always says it too.
 
 ## Fast and reachable
 
