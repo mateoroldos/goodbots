@@ -34,10 +34,9 @@
   }
 
   // A name can be as long as a host's, so a label wraps instead of leaving the card.
-  const button = "h-auto min-h-11 min-w-0 py-1.5 wrap-anywhere whitespace-normal md:min-h-9";
-
-  /** On a phone the two fill the card. */
-  const sized = "max-md:min-h-12 max-md:flex-1 max-md:text-[0.9375rem]";
+  // On a phone the two fill the width.
+  const button =
+    "h-auto min-h-9 min-w-0 py-1.5 wrap-anywhere whitespace-normal max-md:min-h-12 max-md:flex-1 max-md:text-[0.9375rem]";
 </script>
 
 <div
@@ -51,11 +50,7 @@
     <div class="flex gap-2">
       <WorkButton
         variant={isFilled ? "default" : "outline"}
-        class={[
-          button,
-          inThread ? sized : "flex-1",
-          isFilled && "bg-brand text-brand-foreground hover:bg-brand/90",
-        ]}
+        class={[button, isFilled && "bg-brand text-brand-foreground hover:bg-brand/90"]}
         isWorking={deciding === "approved"}
         isBlocked={isBusy}
         onkeydown={ignoreHeldKey}
@@ -63,7 +58,7 @@
       >
       <WorkButton
         variant="outline"
-        class={[button, inThread ? sized : "flex-1"]}
+        class={button}
         isWorking={deciding === "denied"}
         isBlocked={isBusy}
         onkeydown={ignoreHeldKey}
