@@ -26,7 +26,11 @@ interface Followed {
 const changes = ({ run, activity, broken }: Followed) =>
   `${run}/${activity}/${JSON.stringify(broken)}`;
 
-/** Reads `reads` again when `now` gives something else, and when the page turns to one it still has. */
+/**
+ * Reads `reads` again when `now` gives something else, and when the page turns to one it still has. Where `reads`
+ * depends on what one of them holds, take that value through a `$derived` first: each read makes a new object, so a
+ * field taken straight from it (`thread.hasFiles`) reads again without end.
+ */
 const after = (reads: () => ReadonlyArray<Read>, now: () => string | undefined) => {
   let seen = untrack(now);
 

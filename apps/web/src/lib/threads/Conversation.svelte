@@ -43,12 +43,13 @@
   );
 
   const isGone = $derived(thread.agentIsGone);
+  const hasFiles = $derived(thread.hasFiles);
 
   // Until its agent's file is one goodbots can read again.
   afterActivity(() => (isGone ? [conversation(threadId)] : []));
 
   // One you delete in another tab goes here too.
-  afterActivity(() => (thread.hasFiles ? [conversation(threadId)] : []));
+  afterActivity(() => (hasFiles ? [conversation(threadId)] : []));
 
   // What its agent remembers, and the schedules it changes, show under the turn that did.
   afterActivity(() => [listMemories(), listChanged()]);
