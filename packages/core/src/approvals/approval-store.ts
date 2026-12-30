@@ -1,4 +1,5 @@
 import type { ActivityId, Attribution } from "@goodbots/domain/activity";
+import type { AgentId } from "@goodbots/domain/agent";
 import type {
   Approval,
   ApprovalConflict,
@@ -8,9 +9,20 @@ import type {
   Decision,
   Requester,
 } from "@goodbots/domain/approval";
-import type { ProjectNotFound } from "@goodbots/domain/project";
-import type { Effect } from "effect";
+import type { ProjectId, ProjectNotFound } from "@goodbots/domain/project";
+import type { Turn } from "@goodbots/domain/turn";
+import type { DateTime, Effect } from "effect";
 import { Context } from "effect";
+
+/** A call an agent asked you about, without what it takes to show it. */
+export interface Summary extends Pick<Approval, "id" | "ruledBy" | "status" | "decidedAt"> {
+  /** The turn that asked, with its agent. None when an agent goodbots doesn't run asked. */
+  readonly turn?: Pick<Turn, "id" | "status" | "updatedAt"> & { readonly agentId: AgentId };
+  /** Whether a later turn of its thread ended by itself. */
+  readonly wentOn: boolean;
+  /** The name of the tool it calls. */
+  readonly tool: string;
+}
 
 /** Where approvals are kept, each with the activity that asked for it and the one that decided it. */
 export interface Interface {
@@ -33,6 +45,14 @@ export interface Interface {
   readonly get: (approvalId: ApprovalId) => Effect.Effect<Approval, ApprovalNotFound>;
   /** Oldest first. */
   readonly pending: Effect.Effect<ReadonlyArray<Approval>>;
+  /**
+   * The calls agents asked you about in a project that you decided from `since` on, the latest first, then those you
+   * haven't decided yet, oldest first. At most 500, so a status nobody writes for months stays quick to check.
+   */
+  readonly pendingOrDecidedSince: (
+    projectId: ProjectId,
+    since: DateTime.Utc,
+  ) => Effect.Effect<ReadonlyArray<Summary>>;
   /** Every approval `requester` asked for, in any status, oldest first. */
   readonly requestedBy: (requester: Requester) => Effect.Effect<ReadonlyArray<Approval>>;
 }

@@ -5,6 +5,7 @@ import { threadNamed, threadStarted } from "@goodbots/domain/activity";
 import { FileNotFound } from "@goodbots/domain/file";
 import { filesOf, Message, MessageIdTaken, textOf } from "@goodbots/domain/message";
 import type { MessageId, ToolResultPart } from "@goodbots/domain/message";
+import type { ProjectId } from "@goodbots/domain/project";
 import type { ThreadId } from "@goodbots/domain/thread";
 import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
 import {
@@ -18,7 +19,21 @@ import {
   next,
   unfinishedStatuses,
 } from "@goodbots/domain/turn";
-import { and, asc, desc, eq, exists, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNull,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { Array, DateTime, Effect, Equal, Layer, Option, Schema, Struct } from "effect";
 import { SqliteActivityLog } from "./activity-log.ts";
 import { Drizzle } from "./drizzle.ts";
@@ -139,27 +154,28 @@ export const layer = Layer.effect(
       return Option.as(written, named);
     });
 
+    /** Leaves out a schedule's run until you write in it. */
+    const isYours = or(
+      isNull(thread.scheduleId),
+      exists(
+        database
+          .select({ id: message.id })
+          .from(message)
+          .where(
+            and(
+              eq(message.threadId, thread.id),
+              eq(sql`json_extract(${message.author}, '$._tag')`, "You"),
+            ),
+          ),
+      ),
+    );
+
     const list = Effect.gen(function* () {
       // A thread takes its first message's id, which follows the page's clock; the server's time orders them.
       const rows = yield* database
         .select()
         .from(thread)
-        .where(
-          or(
-            isNull(thread.scheduleId),
-            exists(
-              database
-                .select({ id: message.id })
-                .from(message)
-                .where(
-                  and(
-                    eq(message.threadId, thread.id),
-                    eq(sql`json_extract(${message.author}, '$._tag')`, "You"),
-                  ),
-                ),
-            ),
-          ),
-        )
+        .where(isYours)
         .orderBy(desc(thread.createdAt), desc(thread.id));
 
       return yield* Effect.forEach(rows, (row) => threadFromRow(withoutNulls(row)));
@@ -466,6 +482,39 @@ export const layer = Layer.effect(
       return yield* Effect.forEach(rows, (row) => turnFromRow(withoutNulls(row)));
     }).pipe(Effect.orDie, Effect.withSpan("ThreadStore.unfinished"));
 
+    const later = alias(turn, "later");
+
+    /** Whether a turn is its thread's last. */
+    const isLast = notExists(
+      database
+        .select({ id: later.id })
+        .from(later)
+        .where(and(eq(later.threadId, turn.threadId), gt(later.id, turn.id))),
+    );
+
+    const countFinishedSince = Effect.fn("ThreadStore.countFinishedSince")(function* (
+      projectId: ProjectId,
+      since: DateTime.Utc,
+      except: TurnId | undefined,
+    ) {
+      const finished = yield* database
+        .select({ id: turn.id })
+        .from(turn)
+        .innerJoin(thread, eq(thread.id, turn.threadId))
+        .where(
+          and(
+            eq(thread.projectId, projectId),
+            isYours,
+            gt(turn.updatedAt, DateTime.formatIso(since)),
+            except && ne(turn.id, except),
+            eq(turn.status, "done"),
+            isLast,
+          ),
+        );
+
+      return finished.length;
+    }, Effect.orDie);
+
     return ThreadStore.Service.of({
       add,
       get,
@@ -480,6 +529,7 @@ export const layer = Layer.effect(
       take,
       advance,
       unfinished,
+      countFinishedSince,
       turns,
     });
   }),

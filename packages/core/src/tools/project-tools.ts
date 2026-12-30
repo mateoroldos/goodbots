@@ -13,7 +13,7 @@ import { OutsideOrigins } from "./origins.ts";
 import { ToolRules } from "./tool-rules.ts";
 
 /** A tool's failure goes back to the model as its result, so the model can try again or say what went wrong. */
-export const SetProjectStatus = Tool.make("SetProjectStatus", {
+export const SetProjectStatus = Tool.make(Projects.statusTool, {
   description:
     "Sets the one sentence that says where this thread's project stands. Set it when the project moves forward or gets stuck.",
   parameters: Schema.Struct({
