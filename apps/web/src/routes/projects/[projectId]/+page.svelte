@@ -30,7 +30,8 @@
 {#key project.id}
   <PageColumn>
     <hgroup class="grid grid-cols-1 gap-1.5">
-      <p class="flex items-center gap-2 text-sm font-medium">
+      <!-- On a phone the header says it. -->
+      <p class="flex items-center gap-2 text-sm font-medium max-md:hidden">
         <FolderIcon aria-hidden="true" class="size-4 shrink-0" /><span class="min-w-0 wrap-anywhere"
           >{project.title}</span
         >
