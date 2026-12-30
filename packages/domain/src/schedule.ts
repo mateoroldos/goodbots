@@ -1,6 +1,7 @@
 import { Array, Cron, DateTime, Option, Order, Schema, Struct } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
+import { listOf } from "./list.ts";
 import { Origins } from "./origin.ts";
 import { ProjectId } from "./project-id.ts";
 import { ScheduleId } from "./schedule-id.ts";
@@ -31,15 +32,6 @@ export type Weekday = typeof Weekday.Type;
 export const LocalTime = Schema.String.check(
   Schema.isPattern(/^(?:[01]\d|2[0-3]):[0-5]\d$/, { expected: "a time as 07:00, up to 23:59" }),
 );
-
-/**
- * One to `most` of `item`. Not a `NonEmptyArray`, which a strict provider is sent as an object with the keys `0` and
- * `__rest__`: this one is a plain list to every model.
- */
-const listOf = <Item extends Schema.Constraint>(item: Item, most: number) =>
-  Schema.Array(item)
-    .check(Schema.isBetweenLength(1, most))
-    .pipe(Schema.refine(Array.isReadonlyArrayNonEmpty));
 
 /** The days of the week and the times of those days a schedule runs at: 24 at most, as each run costs. */
 export const Weekly = Schema.Struct({
