@@ -18,9 +18,9 @@
     titleProps?: HTMLAttributes<HTMLHeadingElement>;
     /**
      * In its thread, where the agent's words stand above it and other cards beside it. Only the first has the filled
-     * button, and `place` changes when it moves, so a press meant for another card doesn't decide this one.
+     * button.
      */
-    inThread?: { readonly isFirst: boolean; readonly place: string };
+    inThread?: { readonly isFirst: boolean };
   }
 
   let { approval, standing, ondecide, titleProps, inThread }: Props = $props();

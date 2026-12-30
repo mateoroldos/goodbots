@@ -44,7 +44,11 @@ const titles = () =>
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
+
+const approveFirst = () =>
+  document.querySelector<HTMLButtonElement>("button[aria-label^='Remember']");
 
 const showAll = () =>
   [...document.querySelectorAll("button")].find(({ textContent }) =>
@@ -86,11 +90,14 @@ it("one approved from its row keeps its place, and makes room for the next", asy
     onleave: () => undefined,
   });
 
+  // The page has no layout here: the button is in sight.
+  vi.spyOn(document, "elementFromPoint").mockImplementation(approveFirst);
+
   const list = mount(ApprovalList, { target: document.body, props });
 
   flushSync();
   vi.advanceTimersByTime(500);
-  document.querySelector<HTMLButtonElement>("button[aria-label^='Remember']")?.click();
+  approveFirst()?.click();
   props.waiting = props.waiting.slice(1);
 
   await vi.waitFor(() => {

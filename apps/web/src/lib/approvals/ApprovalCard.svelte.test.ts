@@ -35,7 +35,7 @@ const props = $state({
   approval,
   standing: standingOf(undefined, true),
   ondecide: (decision: string) => void (decided = [...decided, decision]),
-  inThread: { isFirst: false, place: "second" },
+  inThread: { isFirst: false },
 });
 
 let card: Record<string, never>;
@@ -48,10 +48,19 @@ const press = () => {
   return decided;
 };
 
+/** Puts the buttons at `top` on the screen, with nothing over them. */
+const place = (top: number) => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, top, 80, 32),
+  );
+  vi.spyOn(document, "elementFromPoint").mockImplementation(() => document.querySelector("button"));
+};
+
 beforeEach(() => {
   vi.useFakeTimers();
+  place(0);
   props.standing = standingOf(undefined, true);
-  props.inThread = { isFirst: false, place: "second" };
+  props.inThread = { isFirst: false };
   props.approval = approval;
   card = mount(ApprovalCard, { target: document.body, props });
   flushSync();
@@ -60,6 +69,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmount(card);
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 /** What each filled button says. */
@@ -94,12 +104,11 @@ it("a card that just opened takes no decision, and takes one half a second later
 
 it("a card that just moved takes no decision, and one that only becomes first does", () => {
   vi.advanceTimersByTime(500);
-  props.inThread = { isFirst: true, place: "second" };
+  props.inThread = { isFirst: true };
   flushSync();
   assert.deepStrictEqual(press(), ["approved", "denied"]);
 
-  props.inThread = { isFirst: true, place: "first" };
-  flushSync();
+  place(24);
   assert.deepStrictEqual(press(), []);
 });
 
@@ -125,7 +134,7 @@ it("a key held since elsewhere presses neither button, and a fresh one does", ()
 it("only the first card in a thread has the filled button, which approves", () => {
   assert.deepStrictEqual(filled(), []);
 
-  props.inThread = { isFirst: true, place: "second" };
+  props.inThread = { isFirst: true };
   flushSync();
   assert.deepStrictEqual(filled(), ["Run"]);
 });

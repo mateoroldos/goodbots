@@ -12,8 +12,6 @@
 
   interface Props {
     approval: WaitingApproval;
-    /** Changes when the row moves, so a press meant for another row doesn't approve this one. */
-    place: string;
     standing: Standing;
     /** The page is its project's own, so the row leaves the name out. */
     inProject?: boolean;
@@ -23,16 +21,20 @@
 
   const descriptionId = $props.id();
 
-  let { approval, place, standing, inProject = false, onopen, onapprove }: Props = $props();
+  let { approval, standing, inProject = false, onopen, onapprove }: Props = $props();
 
   const { call, row } = $derived(approval);
   const failure = $derived(failureOf(standing));
   const canDecide = $derived(isUndecided(standing));
   const isApproved = $derived(standing.kind === "decided" && standing.decision === "approved");
 
-  const isMeant = pressGuard(() => place);
-
   let button = $state<HTMLElement | null>(null);
+
+  const isMeant = pressGuard(
+    () => approval,
+    () => button,
+  );
+
   let result = $state<HTMLElement>();
 
   let note = $state<HTMLElement>();
@@ -44,8 +46,8 @@
     }
   });
 
-  function approve() {
-    if (standing.kind === "open" && isMeant()) {
+  function approve(event: MouseEvent) {
+    if (standing.kind === "open" && isMeant(event)) {
       onapprove();
     }
   }

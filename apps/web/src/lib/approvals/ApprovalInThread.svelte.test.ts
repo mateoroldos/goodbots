@@ -42,7 +42,6 @@ const focusAfter = async (standing: Standing, isLast: boolean) => {
     approval,
     standing: standingOf(undefined, true),
     isFirst: true,
-    place: "",
     isLast,
     ondecide: () => undefined,
   });

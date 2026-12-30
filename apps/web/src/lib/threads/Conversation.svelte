@@ -15,7 +15,7 @@
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { Decisions } from "#lib/approvals/decisions.svelte.ts";
-  import { isUndecided, placeUnder } from "#lib/approvals/standing.ts";
+  import { isUndecided } from "#lib/approvals/standing.ts";
   import { listMemories } from "#lib/memory/memory.remote.ts";
   import { listChanged } from "#lib/schedules/schedules.remote.ts";
   import type { ToolLine } from "#lib/threads/lines.ts";
@@ -158,7 +158,6 @@
         approval={found?.approval}
         standing={found?.standing}
         isFirst={!isWriting && above.length === 0}
-        place={placeUnder(above)}
         isLast={open.length === 0}
         ondecide={(decision) => found && void decisions.decide(found.id, decision)}
       />
