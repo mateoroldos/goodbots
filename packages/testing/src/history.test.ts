@@ -1,5 +1,7 @@
+import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import { ActivityLog } from "@goodbots/core/activity-log";
+import { Agents } from "@goodbots/core/agents";
 import { Connections } from "@goodbots/core/connections";
 import { History } from "@goodbots/core/history";
 import { Versions } from "@goodbots/core/versions";
@@ -9,7 +11,8 @@ import { Action, ActivityId, Actor, agentRestored } from "@goodbots/domain/activ
 import { AddressNotPublic, ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
 import type { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
-import { Array, DateTime, Effect, Layer, Option, Ref } from "effect";
+import { GitWorkspace } from "@goodbots/workspace/workspace";
+import { Array, DateTime, Effect, FileSystem, Layer, Option, Ref } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { AgentId } from "@goodbots/domain/agent";
 import { noConnections, agentsOnly, install, noon, randal, randalOnly, uuid } from "./fixtures.ts";
@@ -300,4 +303,68 @@ it.effect(
         ),
       ),
     ),
+);
+
+it.effect("undoes the last change to an agent's file, and none once the file changed again", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const folder = yield* fileSystem.makeTempDirectoryScoped();
+    const file = `${folder}/agents/trip-planner.md`;
+
+    yield* Effect.gen(function* () {
+      const history = yield* History.Service;
+      const agents = yield* Agents.Service;
+      const versions = yield* Versions.Service;
+      const log = yield* ActivityLog.Service;
+      const you = Actor.cases.You.make({});
+      const agentId = yield* history.create(draft, you);
+
+      /** The agent gives itself other instructions. Answers the version it made. */
+      const change = Effect.fnUntraced(function* (instructions: string) {
+        const { digest } = yield* agents.open(agentId);
+
+        yield* history.edit(
+          agentId,
+          { ...draft, instructions },
+          digest,
+          Actor.cases.Agent.make({ agentId }),
+        );
+
+        return yield* Effect.fromOption(yield* versions.current);
+      });
+
+      const brief = yield* change("Be brief.");
+
+      yield* history.undo(agentId, brief, you);
+
+      const undone = (yield* agents.get(agentId)).instructions.trim();
+      const [last] = yield* log.latest(1);
+      const again = yield* Effect.flip(history.undo(agentId, brief, you));
+
+      const kind = yield* change("Be kind.");
+
+      yield* fileSystem.writeFileString(file, "---\nname: Trip planner\n---\n\nBy hand.\n");
+
+      const late = yield* Effect.flip(history.undo(agentId, kind, you));
+      const kept = (yield* agents.get(agentId)).instructions.trim();
+
+      assert.strictEqual(undone, draft.instructions);
+      assert.deepStrictEqual([last?.actor, last?.action._tag], [you, "AgentRestored"]);
+      assert.deepStrictEqual([again._tag, late._tag], ["AgentChanged", "AgentChanged"]);
+      assert.strictEqual(kept, "By hand.");
+    }).pipe(
+      Effect.provide(
+        History.layer.pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              SqliteDatabase.layer({ filename: ":memory:" }),
+              layerWebCrypto,
+              GitWorkspace.layer({ folder }),
+              publicOnly(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
 );

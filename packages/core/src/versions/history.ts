@@ -18,7 +18,8 @@ import type {
 } from "@goodbots/domain/connection";
 import type { RuleChange } from "@goodbots/domain/rule";
 import type { CommitId } from "@goodbots/domain/thread";
-import type { SaveRefused, VersionNotFound } from "@goodbots/domain/version";
+import type { SaveRefused } from "@goodbots/domain/version";
+import { VersionNotFound } from "@goodbots/domain/version";
 import { Array, Context, DateTime, Effect, Equal, Layer, Option, Record, Semaphore } from "effect";
 import { SecureRandom } from "effect/crypto/SecureRandom";
 import { ActivityLog } from "../activity/activity-log.ts";
@@ -95,6 +96,15 @@ export interface Interface {
     versionId: CommitId,
     actor: Actor,
   ) => Effect.Effect<boolean, VersionNotFound | SaveRefused>;
+  /**
+   * Takes back what the version `versionId` changed in an agent's file, by restoring the one before it. Refused once the
+   * file changed again, here or in another program, as that change would go too.
+   */
+  readonly undo: (
+    agentId: AgentId,
+    versionId: CommitId,
+    actor: Actor,
+  ) => Effect.Effect<void, AgentChanged | VersionNotFound | SaveRefused>;
 }
 
 export class Service extends Context.Service<Service, Interface>()("@goodbots/core/History") {}
@@ -133,6 +143,28 @@ export const layer = Layer.effect(
 
       return true;
     }, Effect.uninterruptible);
+
+    const undo = Effect.fn("History.undo")(function* (
+      agentId: AgentId,
+      versionId: CommitId,
+      actor: Actor,
+    ) {
+      // An edit made outside goodbots becomes a version, so it counts as one.
+      yield* versions.current;
+
+      const [last, before] = (yield* versions.of(agentId)).versions;
+
+      if (last?.id !== versionId) {
+        return yield* new AgentChanged({ agentId });
+      }
+
+      // The version that made the file has none before it.
+      if (before === undefined) {
+        return yield* new VersionNotFound({ versionId });
+      }
+
+      yield* restore(agentId, before.id, actor);
+    });
 
     const create = Effect.fn("History.create")(function* (draft: AgentDraft, actor: Actor) {
       const by = { activityId: ActivityId.fromUuid(yield* random.uuidV7()), actor };
@@ -325,6 +357,7 @@ export const layer = Layer.effect(
       setTimezone,
       learnTimezone,
       restore,
+      undo,
     });
   }),
 );
