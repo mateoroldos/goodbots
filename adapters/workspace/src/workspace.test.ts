@@ -593,6 +593,10 @@ it.layer(BunServices.layer)((it) => {
       ],
     },
     { case: "a key goodbots doesn't know", config: () => [["later.program", "true"]] },
+    {
+      case: "a branch's key goodbots doesn't know",
+      config: () => [["branch.main.mergeProgram", "true"]],
+    },
     { case: "a program for ssh", config: (ran: string) => [["core.sshCommand", `touch ${ran}`]] },
   ])("runs no command the repository's config names through $case, and saves nothing", (given) =>
     Effect.gen(function* () {
@@ -649,6 +653,8 @@ it.layer(BunServices.layer)((it) => {
           ["remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"],
           ["branch.main.remote", "origin"],
           ["branch.main.merge", "refs/heads/main"],
+          ["branch.t3/plan.t3-merge-base", "main"],
+          ["branch.t3/plan.t3-pull-request", "https://example.com/you/workspace/pull/1"],
           ["core.ignoreCase", "true"],
           ["alias.co", "!touch never-run"],
           ["credential.helper", "store"],
