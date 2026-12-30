@@ -7,6 +7,12 @@ import type { Event, Turn, TurnConflict, TurnId, TurnNotFound } from "@goodbots/
 import type { DateTime, Effect, Option } from "effect";
 import { Context } from "effect";
 
+/** A thread, with its last turn. */
+export interface LastTurn {
+  readonly thread: Thread;
+  readonly turn: Turn;
+}
+
 /** Where threads, their messages and their turns are kept. Inserts never overwrite; a duplicate id is a defect. */
 export interface Interface {
   /** Records who started it in the activity log, in the same write. */
@@ -80,6 +86,14 @@ export interface Interface {
     since: DateTime.Utc,
     except: TurnId | undefined,
   ) => Effect.Effect<number>;
+  /**
+   * The last turn of each of a project's threads, runs of schedules too, that moved after `since`: the oldest turn
+   * first.
+   */
+  readonly lastTurns: (
+    projectId: ProjectId,
+    since: DateTime.Utc,
+  ) => Effect.Effect<ReadonlyArray<LastTurn>>;
   /** Oldest first. */
   readonly turns: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<Turn>, ThreadNotFound>;
   /** Oldest first. */
