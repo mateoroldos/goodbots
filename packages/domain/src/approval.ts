@@ -3,7 +3,7 @@ import { AgentId } from "./agent.ts";
 import { AllGiven } from "./given.ts";
 import { PrefixedId } from "./id.ts";
 import { Origins } from "./origin.ts";
-import { ProjectId } from "./project.ts";
+import { ProjectId } from "./project-id.ts";
 import { RuledBy } from "./rule.ts";
 import { ThreadId } from "./thread.ts";
 import { TurnId } from "./turn.ts";

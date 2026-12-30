@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { PrefixedId } from "./id.ts";
 import { Origins } from "./origin.ts";
-import { ProjectId } from "./project.ts";
+import { ProjectId } from "./project-id.ts";
 import { Text } from "./text.ts";
 import { ThreadId } from "./thread.ts";
 import { TurnId } from "./turn.ts";

@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { ActivityId, Actor } from "./activity.ts";
 import { MemoryId, MemorySource, MemoryText } from "./memory.ts";
 import { Origins } from "./origin.ts";
-import { ProjectId } from "./project.ts";
+import { ProjectId } from "./project-id.ts";
 
 /**
  * One state a memory was in, from the change that gave it this text and project until the next: who made the change,

@@ -1,7 +1,7 @@
 import { Array, Schema } from "effect";
 import { AgentId } from "./agent.ts";
 import { PrefixedId } from "./id.ts";
-import { ProjectId } from "./project.ts";
+import { ProjectId } from "./project-id.ts";
 import { ScheduleId } from "./schedule-id.ts";
 import { Text } from "./text.ts";
 
