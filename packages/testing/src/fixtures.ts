@@ -8,9 +8,15 @@ import { Versions } from "@goodbots/core/versions";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Web } from "@goodbots/core/web";
 import { noon, randal, uuid } from "@goodbots/database-sqlite/test-fixtures";
-import type { Agent } from "@goodbots/domain/agent";
+import { ThreadStore } from "@goodbots/core/thread-store";
+import { ActivityId, Actor } from "@goodbots/domain/activity";
+import type { Agent, AgentId } from "@goodbots/domain/agent";
 import { AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
 import { AddressNotPublic } from "@goodbots/domain/connection";
+import { Author, Message, MessageId } from "@goodbots/domain/message";
+import type { ProjectId } from "@goodbots/domain/project";
+import { Thread, ThreadId } from "@goodbots/domain/thread";
+import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
 import { Array, Effect, Layer, Stream } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 
@@ -117,3 +123,81 @@ export const noScheduling = {
   EndSchedule: "never",
   ListSchedules: "never",
 } as const;
+
+/** Stores the `n`th thread, of `agentId`, whose one turn has the messages you wrote and what a page said. */
+export const threadOf = Effect.fnUntraced(function* (
+  n: number,
+  {
+    agentId = randal.id,
+    projectId,
+    wrote = "Hi",
+    page,
+    tool = "read-mail",
+  }: {
+    readonly agentId?: AgentId;
+    readonly projectId?: ProjectId;
+    readonly wrote?: string;
+    readonly page?: string;
+    readonly tool?: string;
+  } = {},
+) {
+  const store = yield* ThreadStore.Service;
+  const turnId = TurnId.fromUuid(uuid(n));
+
+  const thread = Thread.make({
+    id: ThreadId.fromUuid(uuid(n)),
+    agentId,
+    title: "Trip",
+    named: "you",
+    createdAt: noon,
+    ...(projectId !== undefined && { projectId }),
+  });
+
+  const message = { threadId: thread.id, turnId, createdAt: noon };
+
+  yield* store.add(thread, {
+    activityId: ActivityId.fromUuid(uuid(n)),
+    actor: Actor.cases.You.make({}),
+  });
+  yield* store.queue(
+    Turn.make({
+      id: turnId,
+      threadId: thread.id,
+      trigger: Trigger.cases.You.make({}),
+      status: "queued",
+      createdAt: noon,
+      updatedAt: noon,
+    }),
+    Message.make({
+      ...message,
+      id: MessageId.fromUuid(uuid(n)),
+      author: Author.cases.You.make({}),
+      parts: [{ type: "text", text: wrote }],
+    }),
+  );
+
+  yield* store.advance(turnId, Event.cases.Start.make({}));
+
+  if (page !== undefined) {
+    yield* store.append(
+      Message.make({
+        ...message,
+        id: MessageId.fromUuid(uuid(n + 4)),
+        author: Author.cases.Agent.make({ agentId }),
+        parts: [
+          { type: "tool-call", id: "a", name: tool, params: {} },
+          {
+            type: "tool-result",
+            id: "a",
+            name: tool,
+            isFailure: false,
+            result: page,
+            readOutside: true,
+          },
+        ],
+      }),
+    );
+  }
+
+  return thread;
+});

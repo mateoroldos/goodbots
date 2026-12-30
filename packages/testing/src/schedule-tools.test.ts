@@ -6,19 +6,17 @@ import { Schedules } from "@goodbots/core/schedules";
 import { Steps } from "@goodbots/core/steps";
 import { ThreadStore } from "@goodbots/core/thread-store";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
-import { ActivityId, Actor } from "@goodbots/domain/activity";
+import { Actor } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
-import { Author, Message, MessageId } from "@goodbots/domain/message";
 import { Origin } from "@goodbots/domain/origin";
-import type { ProjectId } from "@goodbots/domain/project";
 import { ScheduleNotFound } from "@goodbots/domain/schedule";
-import { Thread, ThreadId } from "@goodbots/domain/thread";
-import { Event, Trigger, Turn, TurnId } from "@goodbots/domain/turn";
+import type { Thread } from "@goodbots/domain/thread";
+import { TurnId } from "@goodbots/domain/turn";
 import { Array, DateTime, Effect, Layer, Option, Schema } from "effect";
 import { OpenAiStructuredOutput, Tool } from "effect/ai";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { TestClock } from "effect/testing";
-import { noon, randal, uuid } from "./fixtures.ts";
+import { noon, threadOf, uuid } from "./fixtures.ts";
 
 const services = Layer.mergeAll(Schedules.layer, Projects.layer).pipe(
   Layer.provideMerge(
@@ -33,81 +31,6 @@ const madrid = DateTime.zoneMakeNamedUnsafe("Europe/Madrid");
 const mornings = { days: ["monday"], times: ["07:00"] };
 
 const trip = { title: "Trip check", ask: "Check my trip.", when: mornings };
-
-/** Stores the `n`th thread, of `agentId`, whose one turn has the messages you wrote and what a page said. */
-const threadOf = Effect.fnUntraced(function* (
-  n: number,
-  {
-    agentId = randal.id,
-    projectId,
-    wrote = "Hi",
-    page,
-    tool = "read-mail",
-  }: {
-    readonly agentId?: AgentId;
-    readonly projectId?: ProjectId;
-    readonly wrote?: string;
-    readonly page?: string;
-    readonly tool?: string;
-  } = {},
-) {
-  const store = yield* ThreadStore.Service;
-  const turnId = TurnId.fromUuid(uuid(n));
-
-  const thread = Thread.make({
-    id: ThreadId.fromUuid(uuid(n)),
-    agentId,
-    title: "Trip",
-    named: "you",
-    createdAt: noon,
-    ...(projectId !== undefined && { projectId }),
-  });
-
-  const message = { threadId: thread.id, turnId, createdAt: noon };
-
-  yield* store.add(thread, { activityId: ActivityId.fromUuid(uuid(n)), actor: you });
-  yield* store.queue(
-    Turn.make({
-      id: turnId,
-      threadId: thread.id,
-      trigger: Trigger.cases.You.make({}),
-      status: "queued",
-      createdAt: noon,
-      updatedAt: noon,
-    }),
-    Message.make({
-      ...message,
-      id: MessageId.fromUuid(uuid(n)),
-      author: Author.cases.You.make({}),
-      parts: [{ type: "text", text: wrote }],
-    }),
-  );
-
-  yield* store.advance(turnId, Event.cases.Start.make({}));
-
-  if (page !== undefined) {
-    yield* store.append(
-      Message.make({
-        ...message,
-        id: MessageId.fromUuid(uuid(n + 4)),
-        author: Author.cases.Agent.make({ agentId }),
-        parts: [
-          { type: "tool-call", id: "a", name: tool, params: {} },
-          {
-            type: "tool-result",
-            id: "a",
-            name: tool,
-            isFailure: false,
-            result: page,
-            readOutside: true,
-          },
-        ],
-      }),
-    );
-  }
-
-  return thread;
-});
 
 /** Calls a schedule tool in `thread`, where goodbots takes `zone` for yours. */
 const call = Effect.fnUntraced(function* (
