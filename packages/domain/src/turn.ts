@@ -41,6 +41,7 @@ export const unfinishedStatuses: ReadonlyArray<Status> = ["queued", "running", "
  * - `emptyReply`: the agent answered with nothing.
  * - `agentMissing`: the thread's agent has no file goodbots can read.
  * - `modelUnknown`: the agent's model isn't one goodbots knows.
+ * - `cutOff`: goodbots stopped or restarted while it ran.
  * - `bug`: a bug in goodbots; the log has it.
  */
 export const TurnFailure = Schema.Literals([
@@ -51,6 +52,7 @@ export const TurnFailure = Schema.Literals([
   "emptyReply",
   "agentMissing",
   "modelUnknown",
+  "cutOff",
   "bug",
 ]);
 
@@ -71,8 +73,6 @@ export const Event = Schema.TaggedUnion({
   TryAgain: {},
   /** You stopped it. */
   Cancel: {},
-  /** goodbots stopped it: a dropped request or a restart. */
-  Interrupt: {},
 });
 
 export type Event = typeof Event.Type;
@@ -120,12 +120,10 @@ export type Turn = typeof Turn.Type;
 const moves = [
   ["queued", "Start", "running"],
   ["queued", "Cancel", "interrupted"],
-  ["queued", "Interrupt", "interrupted"],
   ["running", "Wait", "waiting"],
   ["running", "Finish", "done"],
   ["running", "Fail", "failed"],
   ["running", "Cancel", "interrupted"],
-  ["running", "Interrupt", "interrupted"],
   ["waiting", "Resume", "running"],
   ["waiting", "Cancel", "interrupted"],
   ["failed", "TryAgain", "queued"],

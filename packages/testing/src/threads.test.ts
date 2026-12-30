@@ -994,7 +994,7 @@ it.effect("refuses to start a thread with an unknown agent or in a missing proje
 );
 
 it.effect(
-  "runs posted turns on their own, one at a time, and interrupts them when goodbots stops",
+  "runs posted turns on their own, one at a time; when goodbots stops, cuts off the one running and keeps the one behind it for its next start",
   () =>
     Effect.gen(function* () {
       const store = yield* ThreadStore.Service;
@@ -1017,12 +1017,15 @@ it.effect(
         return started;
       }).pipe(Effect.provide(Threads.layer));
 
-      assert.deepStrictEqual(yield* statuses(thread.id), ["interrupted", "interrupted"]);
+      assert.deepStrictEqual(Array.map(yield* store.turns(thread.id), outcome), [
+        "failed cutOff",
+        "queued ",
+      ]);
     }).pipe(Effect.provide(servicesWith([Effect.never]))),
 );
 
 it.effect(
-  "on start, ends a turn left running as interrupted without asking again, and answers the queued ones in order",
+  "on start, ends a turn left running as cut off without asking again, and answers the queued ones in order",
   () =>
     Effect.gen(function* () {
       const store = yield* ThreadStore.Service;
@@ -1080,10 +1083,7 @@ it.effect(
         Author.guards.Agent(author),
       );
 
-      assert.deepStrictEqual(
-        Array.map(turns, ({ status }) => status),
-        ["interrupted", "done"],
-      );
+      assert.deepStrictEqual(Array.map(turns, outcome), ["failed cutOff", "done "]);
       const [prompt] = yield* (yield* ScriptedModel.Service).prompts;
 
       assert.deepStrictEqual(Array.map(replies, textOf), ["Both."]);
@@ -1361,7 +1361,7 @@ it.effect("keeps what the agent wrote when goodbots stops", () =>
       ["You", "Is Sofi booked?"],
       ["Agent", "Sofi flies"],
     ]);
-    assert.deepStrictEqual(Array.map(yield* store.turns(id), outcome), ["interrupted "]);
+    assert.deepStrictEqual(Array.map(yield* store.turns(id), outcome), ["failed cutOff"]);
   }).pipe(Effect.provide(servicesWith([cutAfter("Sofi flies ", "hangs")]))),
 );
 

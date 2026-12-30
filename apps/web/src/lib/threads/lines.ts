@@ -214,6 +214,7 @@ export const problemOf = ({ failure, failureDetail }: Turn) =>
         ? "The model couldn't answer. Try again."
         : `The model couldn't answer: ${failureDetail}`,
     ),
+    Match.when("cutOff", () => "Cut off when goodbots restarted. Write in the thread to go on."),
     Match.when("bug", () => "Something broke in goodbots. The server log has it."),
     Match.exhaustive,
   );
