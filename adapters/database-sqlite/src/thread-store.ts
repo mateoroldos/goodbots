@@ -515,6 +515,31 @@ export const layer = Layer.effect(
       return finished.length;
     }, Effect.orDie);
 
+    const lastTurns = Effect.fn("ThreadStore.lastTurns")(function* (
+      projectId: ProjectId,
+      since: DateTime.Utc,
+    ) {
+      const rows = yield* database
+        .select({ thread, turn })
+        .from(turn)
+        .innerJoin(thread, eq(thread.id, turn.threadId))
+        .where(
+          and(
+            eq(thread.projectId, projectId),
+            gt(turn.updatedAt, DateTime.formatIso(since)),
+            isLast,
+          ),
+        )
+        .orderBy(asc(turn.id));
+
+      return yield* Effect.forEach(rows, (row) =>
+        Effect.all({
+          thread: threadFromRow(withoutNulls(row.thread)),
+          turn: turnFromRow(withoutNulls(row.turn)),
+        }),
+      );
+    }, Effect.orDie);
+
     return ThreadStore.Service.of({
       add,
       get,
@@ -530,6 +555,7 @@ export const layer = Layer.effect(
       advance,
       unfinished,
       countFinishedSince,
+      lastTurns,
       turns,
     });
   }),

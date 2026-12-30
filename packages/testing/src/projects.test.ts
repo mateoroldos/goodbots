@@ -147,12 +147,12 @@ const working = Effect.fnUntraced(function* (
   };
 });
 
-/** Randal's schedule in a project. */
-const scheduled = Effect.fnUntraced(function* (projectId: ProjectId) {
+/** Randal's nth schedule in a project. */
+const scheduled = Effect.fnUntraced(function* (projectId: ProjectId, n = 1) {
   const createdAt = yield* DateTime.now;
 
   const schedule = Schedule.make({
-    id: ScheduleId.fromUuid(uuid(1)),
+    id: ScheduleId.fromUuid(uuid(n)),
     agentId: randal.id,
     projectId,
     title: "Fares",
@@ -164,7 +164,7 @@ const scheduled = Effect.fnUntraced(function* (projectId: ProjectId) {
   });
 
   yield* (yield* ScheduleStore.Service).add(schedule, {
-    activityId: ActivityId.fromUuid(uuid(20)),
+    activityId: ActivityId.fromUuid(uuid(20 + n)),
     actor: you,
   });
 
@@ -599,5 +599,100 @@ it.effect("names the answer that leaves its status open before a later one that 
       [open?.decision, open?.isUnsettled, latest?.decision, latest?.isUnsettled],
       ["denied", true, "approved", false],
     );
+  }).pipe(Effect.provide(projectsLayer)),
+);
+
+/** The numbers of a project's threads at work, and of those that failed. */
+const workIn = Effect.fnUntraced(function* (projectId: ProjectId) {
+  const { working, failed } = yield* (yield* Projects.Service).work(projectId);
+
+  const numbers = (all: typeof working) =>
+    Array.map(all, ({ thread }) => Number(thread.id.slice(-2)));
+
+  return [numbers(working), numbers(failed)];
+});
+
+it.effect(
+  "tells which of its threads work and which failed, until they go on or a week passed, and not what waits, ended or is elsewhere",
+  () =>
+    Effect.gen(function* () {
+      const projects = yield* Projects.Service;
+      const { id } = yield* projects.create({ title: "Trip to Rio" });
+      const elsewhere = yield* projects.create({ title: "Lima" });
+
+      yield* working(id, 1);
+      yield* working(id, 2);
+      yield* (yield* working(id, 3)).wait;
+      yield* (yield* working(id, 4)).finish;
+      yield* (yield* working(id, 5)).stop;
+      yield* working(elsewhere.id, 6);
+
+      const failing = yield* working(id, 7);
+
+      yield* failing.fail;
+      yield* (yield* working(id, 8)).fail;
+
+      const goingOn = yield* working(id, 10);
+
+      yield* goingOn.fail;
+
+      const failed = yield* workIn(id);
+
+      yield* failing.tryAgain;
+      yield* goingOn.goOn;
+
+      const again = yield* workIn(id);
+
+      yield* TestClock.adjust("7 days");
+      yield* working(id, 9);
+
+      const weekLater = yield* workIn(id);
+
+      assert.deepStrictEqual(
+        [failed, again, weekLater],
+        [
+          [
+            [1, 2],
+            [10, 8, 7],
+          ],
+          [[1, 2, 7], [8]],
+          [[9], []],
+        ],
+      );
+    }).pipe(Effect.provide(projectsLayer)),
+);
+
+it.effect("tells that a schedule's run failed until its next run starts, not another's", () =>
+  Effect.gen(function* () {
+    const { id } = yield* (yield* Projects.Service).create({ title: "Trip to Rio" });
+    const { id: scheduleId } = yield* scheduled(id);
+    const other = yield* scheduled(id, 2);
+
+    yield* (yield* working(id, 1, scheduleId)).fail;
+    yield* (yield* working(id, 3, other.id)).finish;
+
+    const failed = yield* workIn(id);
+
+    yield* (yield* working(id, 4, scheduleId)).finish;
+
+    assert.deepStrictEqual(
+      [failed, yield* workIn(id)],
+      [
+        [[], [1]],
+        [[], []],
+      ],
+    );
+  }).pipe(Effect.provide(projectsLayer)),
+);
+
+it.effect("tells that a schedule's run failed though the one before it went well", () =>
+  Effect.gen(function* () {
+    const { id } = yield* (yield* Projects.Service).create({ title: "Trip to Rio" });
+    const { id: scheduleId } = yield* scheduled(id);
+
+    yield* (yield* working(id, 1, scheduleId)).finish;
+    yield* (yield* working(id, 2, scheduleId)).fail;
+
+    assert.deepStrictEqual(yield* workIn(id), [[], [2]]);
   }).pipe(Effect.provide(projectsLayer)),
 );
