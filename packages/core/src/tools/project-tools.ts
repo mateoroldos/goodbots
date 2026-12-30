@@ -4,7 +4,8 @@ import { ProjectNotFound, ProjectStatus } from "@goodbots/domain/project";
 import type { ProjectId } from "@goodbots/domain/project";
 import { Text } from "@goodbots/domain/text";
 import type { Thread } from "@goodbots/domain/thread";
-import { Effect, Schema } from "effect";
+import type { TurnId } from "@goodbots/domain/turn";
+import { DateTime, Effect, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 import { Projects } from "../projects/projects.ts";
 import { ThreadStore } from "../threads/thread-store.ts";
@@ -27,19 +28,31 @@ export const SetProjectStatus = Tool.make("SetProjectStatus", {
 /** goodbots' own tools for a thread in a project, as its agent may use them under `policy`. */
 export const toolkit = (policy: Policy) => Toolkit.make(ToolRules.apply(SetProjectStatus, policy));
 
-/** Runs them on `projectId`, the project of `thread`, as its agent. */
-export const handlers = (projectId: ProjectId, thread: Thread) =>
+/**
+ * Runs them on `projectId`, the project of `thread`, as its agent, in the turn `turnId`, which a status keeps. A call
+ * you approved was made at `askedAt`: that is when its status was written, not when it runs.
+ */
+export const handlers = (
+  projectId: ProjectId,
+  thread: Thread,
+  turnId: TurnId,
+  askedAt?: DateTime.Utc,
+) =>
   Toolkit.make(SetProjectStatus).toLayer(
     Effect.gen(function* () {
       const projects = yield* Projects.Service;
       const store = yield* ThreadStore.Service;
-      const actor = Actor.cases.Agent.make({ agentId: thread.agentId });
+      const by = Actor.cases.Agent.make({ agentId: thread.agentId });
 
       return {
         SetProjectStatus: ({ status }) =>
-          Effect.flatMap(OutsideOrigins.ofThread(store, thread), (origins) =>
-            projects.setStatus(projectId, status, origins, actor),
-          ).pipe(Effect.map((project) => project.status)),
+          Effect.gen(function* () {
+            const origins = yield* OutsideOrigins.ofThread(store, thread);
+            const at = askedAt ?? (yield* DateTime.now);
+            const writing = { by, at, threadId: thread.id, turnId };
+
+            return (yield* projects.setStatus(projectId, status, origins, writing)).status;
+          }),
       };
     }),
   );

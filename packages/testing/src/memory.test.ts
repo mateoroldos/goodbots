@@ -201,7 +201,7 @@ it.effect(
             name: "SetProjectStatus",
             params: { status },
           });
-        }).pipe(Effect.provide(ProjectTools.handlers(thread.projectId ?? rio.id, thread)));
+        }).pipe(Effect.provide(ProjectTools.handlers(thread.projectId ?? rio.id, thread, turnId)));
 
       yield* setStatus(inRio, "Sofi has a flight.");
       yield* setStatus(threadIn(3, lima.id), "Office found.");

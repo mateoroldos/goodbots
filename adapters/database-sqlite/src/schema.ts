@@ -7,13 +7,14 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-/** `status_origins` holds JSON. */
+/** `status_origins` and `status_written` hold JSON. */
 export const project = sqliteTable("project", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   status: text("status").notNull(),
   statusOrigins: text("status_origins"),
   statusCheckedAt: text("status_checked_at"),
+  statusWritten: text("status_written"),
   createdAt: text("created_at").notNull(),
 });
 

@@ -19,6 +19,7 @@ import { FileContent, FileId, StoredFile } from "@goodbots/domain/file";
 import { Memory, MemoryId } from "@goodbots/domain/memory";
 import { Author, callIdIn, Message, MessageId } from "@goodbots/domain/message";
 import { Origin } from "@goodbots/domain/origin";
+import type { StatusWriting } from "@goodbots/domain/project";
 import { Project, ProjectId } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
 import { CommitId, Thread, ThreadId } from "@goodbots/domain/thread";
@@ -166,50 +167,120 @@ it.effect(
     }).pipe(Effect.provide(database)),
 );
 
+/** Moves the clock to `hours` after noon. */
+const at = (hours: number) =>
+  TestClock.setTime(DateTime.toEpochMillis(DateTime.add(noon, { hours })));
+
+/** claude-code writes a status over MCP, `hours` after noon. */
+const byOutside = (hours: number) => ({
+  by: Actor.cases.Outside.make({ client: "claude-code" }),
+  at: DateTime.add(noon, { hours }),
+});
+
+/** The nth activity's id. */
+const activity = (n: number) => ActivityId.fromUuid(uuid(n));
+
 it.effect(
-  "sets a project's status with the activity that set it, and refuses a missing project",
+  "sets a project's status with who wrote it, when, and in which turn, keeps who wrote it first when it is set again, and refuses a missing project",
   () =>
     Effect.gen(function* () {
       const projects = yield* ProjectStore.Service;
       const log = yield* ActivityLog.Service;
+      const origins = [Origin.cases.Client.make({ client: "claude-code" })] as const;
 
-      const byRandal = {
-        activityId: ActivityId.fromUuid(uuid(4)),
-        actor: Actor.cases.Agent.make({ agentId: randal.id }),
+      const byAgent = {
+        by: byRandal(4).actor,
+        at: DateTime.add(noon, { hours: 4 }),
+        threadId: ThreadId.fromUuid(uuid(4)),
+        turnId: TurnId.fromUuid(uuid(4)),
       };
+
+      const set = (status: string, writing: StatusWriting, n: number) =>
+        projects.setStatus(project.id, status, undefined, writing, activity(n));
 
       yield* projects.add(project, byYou(1));
 
-      const origins = [Origin.cases.Client.make({ client: "claude-code" })] as const;
-
-      const marked = yield* projects.setStatus(project.id, "Two booked.", origins, byYou(3));
-      const repeated = yield* projects.setStatus(project.id, "Two booked.", undefined, byYou(5));
-
-      const changed = yield* projects.setStatus(
+      const written = yield* projects.setStatus(
         project.id,
-        "All three booked.",
-        undefined,
-        byRandal,
+        "Two booked.",
+        origins,
+        byOutside(1),
+        activity(3),
       );
+
+      // You approved it an hour after its agent wrote it.
+      yield* at(5);
+
+      const again = yield* set("Two booked.", byAgent, 4);
+      const changed = yield* set("All three booked.", byOutside(6), 5);
 
       const missing = yield* Effect.flip(
-        projects.setStatus(ProjectId.fromUuid(uuid(9)), "Done.", undefined, byRandal),
+        projects.setStatus(
+          ProjectId.fromUuid(uuid(9)),
+          "Done.",
+          undefined,
+          byOutside(6),
+          activity(6),
+        ),
       );
 
-      const [latest] = yield* log.latest(10);
-
-      assert.deepStrictEqual(yield* projects.list, [changed]);
-      assert.strictEqual(changed.status, "All three booked.");
+      assert.deepStrictEqual(written, {
+        ...project,
+        status: "Two booked.",
+        statusOrigins: origins,
+        statusWritten: { first: byOutside(1) },
+      });
       // An agent that repeats the words it was given clears nothing.
-      assert.deepStrictEqual(repeated, marked);
-      assert.deepStrictEqual([marked.statusOrigins, changed.statusOrigins], [origins, undefined]);
+      assert.deepStrictEqual(again, {
+        ...written,
+        statusWritten: { first: byOutside(1), again: byAgent },
+      });
+      assert.deepStrictEqual(changed, {
+        ...project,
+        status: "All three booked.",
+        statusWritten: { first: byOutside(6) },
+      });
+      assert.deepStrictEqual(yield* projects.list, [changed]);
       assert.strictEqual(missing._tag, "ProjectNotFound");
-      assert.deepStrictEqual(latest && [latest.actor, latest.action, latest.projectId], [
-        byRandal.actor,
-        Action.cases.ProjectStatusSet.make({ projectId: project.id, status: "All three booked." }),
-        project.id,
-      ]);
-      assert.strictEqual((yield* log.latest(10)).length, 3);
+      assert.deepStrictEqual(
+        Array.map(yield* log.latest(3), ({ id, actor, action, projectId, createdAt }) => [
+          id,
+          actor,
+          action,
+          projectId,
+          createdAt,
+        ]),
+        [
+          [
+            activity(5),
+            byOutside(6).by,
+            Action.cases.ProjectStatusSet.make({
+              projectId: project.id,
+              status: "All three booked.",
+            }),
+            project.id,
+            DateTime.add(noon, { hours: 5 }),
+          ],
+          [
+            activity(4),
+            byAgent.by,
+            Action.cases.ProjectStatusSetAgain.make({
+              projectId: project.id,
+              status: "Two booked.",
+            }),
+            project.id,
+            DateTime.add(noon, { hours: 5 }),
+          ],
+          [
+            activity(3),
+            byOutside(1).by,
+            Action.cases.ProjectStatusSet.make({ projectId: project.id, status: "Two booked." }),
+            project.id,
+            DateTime.makeUnsafe(0),
+          ],
+        ],
+      );
+      assert.strictEqual((yield* log.latest(10)).length, 4);
     }).pipe(Effect.provide(database)),
 );
 
@@ -994,6 +1065,47 @@ it.effect(
     }).pipe(Effect.provide(database)),
 );
 
+it.effect("keeps who wrote a status last when you approve one written before that", () =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectStore.Service;
+
+    const setAt = (hours: number, n: number) =>
+      projects.setStatus(project.id, "Two booked.", undefined, byOutside(hours), activity(n));
+
+    yield* projects.add(project, byYou(1));
+
+    const first = yield* setAt(2, 2);
+    const beforeFirst = yield* setAt(1, 3);
+    const again = yield* setAt(4, 4);
+    const beforeAgain = yield* setAt(3, 5);
+
+    assert.deepStrictEqual(beforeFirst, first);
+    assert.deepStrictEqual(again.statusWritten, { first: byOutside(2), again: byOutside(4) });
+    assert.deepStrictEqual(beforeAgain, again);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("knows a status set at the same time as another for the same words", () =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectStore.Service;
+    const log = yield* ActivityLog.Service;
+
+    yield* projects.add(project, byYou(1));
+
+    yield* Effect.all(
+      Array.map([2, 3], (n) =>
+        projects.setStatus(project.id, "Two booked.", undefined, byOutside(n), activity(n)),
+      ),
+      { concurrency: "unbounded" },
+    ).pipe(interleaved);
+
+    assert.deepStrictEqual(
+      Array.map(yield* log.latest(2), ({ action }) => action._tag),
+      ["ProjectStatusSetAgain", "ProjectStatusSet"],
+    );
+  }).pipe(Effect.provide(database)),
+);
+
 it.effect(
   "keeps your word that a status is correct for the status you read alone, once, until you take it back or another is set",
   () =>
@@ -1002,7 +1114,7 @@ it.effect(
       const log = yield* ActivityLog.Service;
 
       yield* projects.add(project, byYou(1));
-      yield* projects.setStatus(project.id, "Two booked.", origins, byYou(2));
+      yield* projects.setStatus(project.id, "Two booked.", origins, byOutside(1), activity(2));
 
       const checked = yield* projects.checkStatus(project.id, "Two booked.", true, byYou(3));
       const twice = yield* projects.checkStatus(project.id, "Two booked.", true, byYou(4));
@@ -1010,8 +1122,23 @@ it.effect(
 
       yield* projects.checkStatus(project.id, "Two booked.", true, byYou(6));
 
-      const repeated = yield* projects.setStatus(project.id, "Two booked.", undefined, byYou(9));
-      const set = yield* projects.setStatus(project.id, "All booked.", origins, byYou(7));
+      const repeated = yield* projects.setStatus(
+        project.id,
+        "Two booked.",
+        undefined,
+        byOutside(2),
+        activity(7),
+      );
+
+      const kept = yield* projects.get(project.id);
+
+      const set = yield* projects.setStatus(
+        project.id,
+        "All booked.",
+        origins,
+        byOutside(3),
+        activity(9),
+      );
 
       const late = yield* Effect.flip(
         projects.checkStatus(project.id, "Two booked.", true, byYou(8)),
@@ -1023,6 +1150,7 @@ it.effect(
       assert.isUndefined(unchecked.statusCheckedAt);
       // The same words set again are the ones you spoke of.
       assert.isDefined(repeated.statusCheckedAt);
+      assert.deepStrictEqual(kept, repeated);
       assert.deepStrictEqual(repeated.statusOrigins, origins);
       assert.isUndefined(set.statusCheckedAt);
       assert.strictEqual(late._tag, "StatusChanged");
@@ -1031,6 +1159,7 @@ it.effect(
         Array.map(yield* log.latest(10), ({ action }) => action._tag),
         [
           "ProjectStatusSet",
+          "ProjectStatusSetAgain",
           "ProjectStatusChecked",
           "ProjectStatusUnchecked",
           "ProjectStatusChecked",
