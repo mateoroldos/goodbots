@@ -4,6 +4,7 @@
   import { IsMobile } from "@goodbots/ui/hooks/is-mobile.svelte.js";
   import ApprovalDecision from "#lib/approvals/ApprovalDecision.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
+  import { memoryPage } from "#lib/memory/memory-page.ts";
   import CallTitle from "#lib/tools/CallTitle.svelte";
   import ParamValue from "#lib/tools/ParamValue.svelte";
   import type { Standing } from "#lib/approvals/standing.ts";
@@ -26,9 +27,9 @@
   let { approval, standing, ondecide, titleProps, inThread }: Props = $props();
 
   /** Where the memories `why` names are, and which one it is when there is one. */
-  const memoryPage = $derived.by(() => {
+  const memoriesPage = $derived.by(() => {
     const { place, id } = approval.memories ?? {};
-    const page = place === undefined ? resolve("/memory") : resolve("/memory/[place]", { place });
+    const page = place === undefined ? resolve("/memory") : memoryPage(place);
 
     return id === undefined ? page : `${page}#${id}`;
   });
@@ -144,9 +145,9 @@
               “<AgentText text={approval.memories.says} />”
             </p>
           {/if}
-          <!-- eslint-disable svelte/no-navigation-without-resolve -- `memoryPage` is resolved -->
+          <!-- eslint-disable svelte/no-navigation-without-resolve -- `memoriesPage` is resolved -->
           <a
-            href={memoryPage}
+            href={memoriesPage}
             class="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-2"
             >{approval.memories.id === undefined ? "See the memories" : "See the memory"}</a
           >
