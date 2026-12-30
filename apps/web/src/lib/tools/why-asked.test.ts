@@ -78,7 +78,7 @@ it.each<{ given: AllGiven; said: string }>([
   { given: [memory(1)], said: "a memory saved after reading text from a web search" },
   {
     given: [status, memory(1), memory(2)],
-    said: "2 memories saved after reading text from a web search, and a status that may come from claude-code, outside goodbots",
+    said: '2 memories saved after reading text from a web search, and a status that may come from "claude-code", outside goodbots',
   },
 ])(
   "says what gave a thread outside text, and that it read some when it did: $said",
