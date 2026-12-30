@@ -30,6 +30,7 @@
   import AgentFace from "#lib/agents/AgentFace.svelte";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import { offline } from "#lib/page/offline.svelte.ts";
   import CreateProjectDialog from "#lib/projects/CreateProjectDialog.svelte";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import { isNewThreadKey, newThreadHref } from "#lib/sidebar/new-thread.ts";
@@ -145,7 +146,7 @@
                         name: thread.agentId,
                       }}
                     />
-                    {#if working.includes(thread.id)}
+                    {#if working.includes(thread.id) && !offline.current}
                       <span
                         class="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-success ring-2 ring-sidebar"
                         ><span class="sr-only">Working:</span></span

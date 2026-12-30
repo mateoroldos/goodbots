@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import { offline } from "#lib/page/offline.svelte.ts";
   import type { listThreads } from "#lib/threads/threads.remote.ts";
   import { lastFollowed } from "#lib/threads/last-followed.ts";
   import Age from "#lib/time/Age.svelte";
@@ -37,7 +38,8 @@
       {#if waiting.some((approval) => approval.thread?.id === thread.id)}
         <span class="shrink-0 font-medium text-brand">Needs you</span>
       {:else if working.includes(thread.id)}
-        <span class="shrink-0 font-medium text-success">Working</span>
+        <!-- Offline, nobody knows whether it still does. -->
+        {#if !offline.current}<span class="shrink-0 font-medium text-success">Working</span>{/if}
       {:else if thread.hasFailed}
         <span class="shrink-0 font-medium text-destructive">Failed</span>
       {/if}
