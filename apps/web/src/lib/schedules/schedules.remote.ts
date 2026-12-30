@@ -45,6 +45,16 @@ export interface ScheduleView {
   readonly canResume: boolean;
 }
 
+/** A schedule with its last run, as a list shows it. */
+export type ListedSchedule = ScheduleView & { readonly last: RunView | undefined };
+
+/** Schedules by how they stand. */
+export interface ListedSchedules {
+  readonly coming: ReadonlyArray<ListedSchedule>;
+  readonly paused: ReadonlyArray<ListedSchedule>;
+  readonly ended: ReadonlyArray<ListedSchedule>;
+}
+
 const runView = (run: Run) =>
   Effect.gen(function* () {
     const threadId = Became.guards.Started(run.became) ? run.became.threadId : undefined;
@@ -113,7 +123,7 @@ export const listSchedules = query(() =>
         ended: all
           .filter(({ endedAt }) => endedAt !== undefined)
           .toSorted((one, other) => ((one.endedAt ?? "") > (other.endedAt ?? "") ? -1 : 1)),
-      };
+      } satisfies ListedSchedules;
     }),
   ),
 );

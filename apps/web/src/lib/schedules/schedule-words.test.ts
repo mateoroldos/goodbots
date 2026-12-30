@@ -1,6 +1,6 @@
 import type { Rhythm } from "@goodbots/domain/schedule";
 import { afterEach, assert, it, vi } from "vitest";
-import { dateWords, rhythmHere, rhythmWords } from "./schedule-words.ts";
+import { dateWords, rhythmHere, rhythmWords, schedulesHeadline } from "./schedule-words.ts";
 
 afterEach(() => void vi.unstubAllEnvs());
 
@@ -68,4 +68,17 @@ it("names a schedule's zone where yours is another", () => {
     ),
     ["Every day at 09:00", "Every day at 09:00, Asia/Tokyo time"],
   );
+});
+
+const due = { last: undefined };
+const asking = { last: { kind: "you" } } as const;
+
+it.each([
+  ["Nothing is coming up", { coming: [], paused: [due], ended: [due] }],
+  ["One schedule is coming up", { coming: [due], paused: [due], ended: [] }],
+  ["2 schedules are coming up", { coming: [due, due], paused: [], ended: [] }],
+  ["One schedule needs you", { coming: [due, due], paused: [], ended: [asking] }],
+  ["2 schedules need you", { coming: [asking], paused: [asking], ended: [] }],
+])("a list of schedules leads with what needs you: %s", (words, schedules) => {
+  assert.strictEqual(schedulesHeadline(schedules), words);
 });
