@@ -22,7 +22,7 @@ import { exact, readable } from "#lib/text/agent-text.ts";
 /** One approval waiting on you, as the page shows it. */
 export interface WaitingApproval {
   readonly id: string;
-  /** Who asks: your agent's name, or the outside agent's, such as claude-code. */
+  /** Who asks: your agent's name, or the outside agent's in quotes, such as "claude-code". */
   readonly who: string;
   /** It isn't one of your agents: it chose its own name, which may be one of theirs. */
   readonly isOutside: boolean;
