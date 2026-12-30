@@ -6,7 +6,13 @@
   import AgentText from "#lib/text/AgentText.svelte";
   import { clock } from "#lib/time/clock.ts";
 
-  let { schedule }: { schedule: ListedSchedule } = $props();
+  interface Props {
+    schedule: ListedSchedule;
+    /** It stands on its project's page, so it doesn't name it. */
+    inProject: boolean;
+  }
+
+  let { schedule, inProject }: Props = $props();
 </script>
 
 <li>
@@ -20,7 +26,9 @@
       >
       <span class="ml-1 text-muted-foreground"
         >{schedule.agent.name}
-        {#if schedule.project}in <AgentText text={schedule.project.title} />{/if}</span
+        {#if schedule.project && !inProject}in <AgentText
+            text={schedule.project.title}
+          />{/if}</span
       >
     </span>
     <span class="flex items-baseline gap-4 text-xs">
