@@ -11,14 +11,12 @@
     memories: ReadonlyArray<MemoryView>;
     /** Whether what it finds says where it belongs. */
     showsPlace?: boolean;
-    /** What the field says: "Find a memory". */
-    label: string;
     headline: Snippet;
     /** The page while you look for nothing. */
     children: Snippet;
   }
 
-  let { memories, showsPlace = false, label, headline, children }: Props = $props();
+  let { memories, showsPlace = false, headline, children }: Props = $props();
 
   let words = $state("");
 
@@ -35,8 +33,8 @@
       />
       <Input
         type="search"
-        aria-label={label}
-        placeholder={label}
+        aria-label="Find a memory"
+        placeholder="Find a memory"
         class="pl-8 max-sm:h-11"
         bind:value={words}
       />

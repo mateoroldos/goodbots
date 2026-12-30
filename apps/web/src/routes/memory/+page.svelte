@@ -21,7 +21,7 @@
 <PageTitle title="Memory" />
 
 <PageColumn>
-  <MemoryFinder {memories} showsPlace label="Find a memory">
+  <MemoryFinder {memories} showsPlace>
     {#snippet headline()}
       <Headline>
         {#if memories.length === 0}
@@ -41,7 +41,7 @@
           <EmptyScreen isAlone={forgotten.length === 0}>
             Tell an agent something that will matter again, and it keeps it here for later threads.
             Or <a
-              href={resolve("/memory/[place]", { place: "everywhere" })}
+              href={resolve("/memory/everywhere")}
               class="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               >write it yourself</a
             >.

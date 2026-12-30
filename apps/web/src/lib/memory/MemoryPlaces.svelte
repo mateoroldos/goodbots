@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { resolve } from "$app/paths";
   import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
+  import { memoryPage } from "#lib/memory/memory-page.ts";
   import { listMemories } from "#lib/memory/memory.remote.ts";
   import PageSection from "#lib/page/PageSection.svelte";
   import { listProjects } from "#lib/projects/projects.remote.ts";
@@ -28,8 +28,9 @@
       {@const isEverywhere = id === "everywhere"}
       {@const Icon = isEverywhere ? GlobeIcon : FolderIcon}
       <li>
+        <!-- eslint-disable svelte/no-navigation-without-resolve -- `memoryPage` resolves it -->
         <a
-          href={resolve("/memory/[place]", { place: id })}
+          href={memoryPage(id)}
           class="group flex items-center gap-3 rounded-sm py-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-3"
         >
           <Icon aria-hidden="true" class="size-4 shrink-0" />
@@ -42,6 +43,7 @@
           <span class="text-muted-foreground tabular-nums">{count}</span>
           <CaretRightIcon aria-hidden="true" class="size-3 shrink-0 text-muted-foreground" />
         </a>
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
       </li>
     {/each}
   </ul>
