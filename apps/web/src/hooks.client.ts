@@ -1,22 +1,15 @@
 import type { HandleClientError } from "@sveltejs/kit/hooks";
-import { resolve } from "$app/paths";
+import { isAway, isReached } from "#lib/attempt.ts";
 
-/** Whether goodbots answers this browser, whatever it says. */
-const answers = () =>
-  fetch(resolve("/api/health"), { signal: AbortSignal.timeout(3000) }).then(
-    () => true,
-    () => false,
-  );
+const unreached = { status: 503, message: "Couldn't reach goodbots." };
 
 /** Says what happened to a page that couldn't open: a request goodbots never answered reads as any other bug. */
 export const handleError: HandleClientError = async ({ kind, error }) => {
   if (kind !== "unknown") {
-    return;
+    return isAway(error.status) ? unreached : undefined;
   }
 
   reportError(error);
 
-  return (await answers())
-    ? { message: "This page broke." }
-    : { status: 503, message: "Couldn't reach goodbots." };
+  return (await isReached()) ? { message: "This page broke." } : unreached;
 };

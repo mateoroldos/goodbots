@@ -2,6 +2,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { Button } from "@goodbots/ui/ui/button";
+  import { isReached } from "#lib/attempt.ts";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
@@ -16,6 +17,21 @@
       ? `This ${named} doesn't exist.`
       : (page.error?.message ?? ""),
   );
+
+  // The page you wanted opens by itself once goodbots answers. What you were writing is kept through a reload.
+  $effect(() => {
+    if (page.status !== 503) {
+      return undefined;
+    }
+
+    const again = setInterval(async () => {
+      if (await isReached()) {
+        location.reload();
+      }
+    }, 3000);
+
+    return () => clearInterval(again);
+  });
 </script>
 
 <PageTitle title={message} />

@@ -20,10 +20,7 @@ it("runs once at a time, and keeps why it failed until the next one ends", async
   runs[0]?.reject(new TypeError("Failed to fetch"));
   await first;
   assert.isFalse(saving.isWorking);
-  assert.strictEqual(
-    saving.failure,
-    "Couldn't reach goodbots. Save again once you're back online.",
-  );
+  assert.strictEqual(saving.failure, "Couldn't reach goodbots. Save again once it's back.");
 
   const second = saving.run();
   assert.isDefined(saving.failure);
