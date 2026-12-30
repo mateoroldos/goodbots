@@ -8,13 +8,13 @@
     did: string;
     /** What it did that to, by its name. */
     title: string;
-    /** You undid it here. */
-    isUndone: boolean;
+    /** What undoing it here came to: "Undone". */
+    undone: string | undefined;
     undo: () => Promise<void>;
     children: Snippet;
   }
 
-  let { did, title, isUndone, undo, children }: Props = $props();
+  let { did, title, undone, undo, children }: Props = $props();
 
   let row = $state<HTMLLIElement>();
 
@@ -31,10 +31,10 @@
   class="flex flex-wrap items-center gap-x-3 rounded-sm py-1 outline-none sm:min-h-9 max-sm:min-h-13 focus-visible:ring-3 focus-visible:ring-ring/50"
 >
   <div class="flex min-w-0 flex-1 basis-40 flex-wrap items-baseline gap-x-2 gap-y-1">
-    <span class="text-xs text-muted-foreground" role="status">{isUndone ? "Undone" : did}</span>
+    <span class="text-xs text-muted-foreground" role="status">{undone ?? did}</span>
     {@render children()}
   </div>
-  {#if !isUndone}
+  {#if undone === undefined}
     <WorkButton
       variant="ghost"
       size="sm"

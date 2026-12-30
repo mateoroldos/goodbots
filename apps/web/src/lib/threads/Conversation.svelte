@@ -19,6 +19,7 @@
   import { listLinks } from "#lib/links/links.remote.ts";
   import { listMemories } from "#lib/memory/memory.remote.ts";
   import { listChanged } from "#lib/schedules/schedules.remote.ts";
+  import { listTasks } from "#lib/tasks/tasks.remote.ts";
   import type { ToolLine } from "#lib/threads/lines.ts";
   import { lastFollowed } from "#lib/threads/last-followed.ts";
   import { conversation } from "#lib/threads/threads.remote.ts";
@@ -59,7 +60,7 @@
   afterActivity(() => [
     listMemories(),
     listChanged(),
-    ...(projectId ? [listLinks(projectId)] : []),
+    ...(projectId ? [listTasks(projectId), listLinks(projectId)] : []),
   ]);
 
   // The draft can go before the stored reply shows. A turn's row keeps its last draft until then, instead of falling

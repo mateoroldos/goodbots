@@ -31,7 +31,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 ## Calm screens
 
 12. **One filled button per screen,** on its main action: the first approval in a thread, or the one you opened; Send once you write. In a list of approvals no button is filled, as none comes before the others. Navigation is the quietest part.
-13. **The headline is the state,** not the page's name: "3 things happened today", not "Activity". Home leads with the work: where to write, then a channel that can't reach you, then what needs you, then how often agents went ahead without asking, then what you were doing. A project's Board leads with its status, then who works now, with Stop, and what failed, then what needs you, then what its schedules do next, then its links, then its recent threads. A part with nothing in it isn't there; one you can add to yourself has a quiet line for that in its place. A tab another service sends you back to has no sidebar: the wordmark, the headline, and what happens next in a sentence or two.
+13. **The headline is the state,** not the page's name: "3 things happened today", not "Activity". Home leads with the work: where to write, then a channel that can't reach you, then what needs you, then how often agents went ahead without asking, then what you were doing. A project's Board leads with its status, then who works now, with Stop, and what failed, then what needs you, then its tasks, then what its schedules do next, then its links, then its recent threads. A part with nothing in it isn't there; one you can add to yourself has a quiet line for that in its place. A tab another service sends you back to has no sidebar: the wordmark, the headline, and what happens next in a sentence or two.
 14. **Leave it out** unless you decide or act on it here. Detail is one click away. No setting, filter or chart before a real use asks for it.
 15. **Space before lines, lines before boxes.** Never a card in a card. If removing a border changes nothing, remove it.
     In a thread, messages and finished steps have no box. What you can answer or take back sits in a bordered one, with a line on top that says what it is: an approval, what the agent remembered.
@@ -68,6 +68,7 @@ Sentence case and the vision's nouns. A button names its result, and the result 
 | It’s correct           | your word that a memory or a status is true          |
 | Not right?             | telling the agent what is wrong with its status      |
 | Forget, Delete forever | hiding a memory, wiping it                           |
+| Remove                 | taking a task or a link off a Board, with Undo       |
 
 ## Before a screen is done
 
