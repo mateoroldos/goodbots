@@ -31,7 +31,9 @@
     /** The hidden fields it is sent with. */
     children: Snippet;
     /** What you choose for it, under the text. Without it, the box is one line. */
-    under?: Snippet;
+    under?: Snippet | undefined;
+    /** What you choose for it, before the text of a box of one line. */
+    before?: Snippet | undefined;
     /** What takes Send's place until you write, then stands beside it. */
     beside?: Snippet | undefined;
     /** Runs once it is sent, unless you left meanwhile. */
@@ -47,6 +49,7 @@
     autofocus = false,
     children,
     under,
+    before,
     beside,
     onsent,
   }: Props = $props();
@@ -55,6 +58,20 @@
 
   let failure = $state<string>();
   let isDropping = $state(false);
+
+  let box = $state<HTMLElement | null>(null);
+
+  /** Whether the words of a box of one line took a second one, until you empty it. */
+  let isLong = $state(false);
+
+  $effect(() => {
+    if ((form.fields.text.value() ?? "") === "") {
+      isLong = false;
+    } else if (box && box.scrollHeight > 3 * Number.parseFloat(getComputedStyle(box).lineHeight)) {
+      // One line and the space around it take two and a half.
+      isLong = true;
+    }
+  });
 
   /** What to do about a send that failed. */
   const again = "Send again";
@@ -143,7 +160,7 @@
 
   <div
     class={[
-      "relative rounded-xl border bg-background shadow-sm transition-colors focus-within:border-ring dark:bg-input/30",
+      "@container relative rounded-xl border bg-background shadow-sm transition-colors focus-within:border-ring dark:bg-input/30",
       isDropping && "border-ring",
     ]}
   >
@@ -157,16 +174,26 @@
     {#if files.all.length > 0}
       <AddedFiles {files} ontakenoff={() => form.element?.querySelector("textarea")?.focus()} />
     {/if}
-    <div class={[!under && "flex items-end"]}>
-      {#if !under}<div class="py-2 pl-2"><AddFiles {files} {agentId} /></div>{/if}
+    <!-- One line. Where that leaves the text no room, it has a row of its own, over the rest: on a phone once it is
+         long, and at once with large text. -->
+    <div class={[!under && "flex flex-wrap items-end"]}>
+      {#if !under}
+        <div class="flex items-center py-2 pl-2">
+          <AddFiles {files} {agentId} />{@render before?.()}
+        </div>
+      {/if}
       <Textarea
         {...form.fields.text.as("text")}
         aria-label={label}
         {placeholder}
         rows={1}
+        bind:ref={box}
         class={[
           "max-h-80 min-w-0 resize-none border-0 bg-transparent px-4 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent placeholder:truncate",
-          under ? "pt-4 md:text-base" : "min-h-0 flex-1 pl-2 py-3.5",
+          under
+            ? "pt-4 md:text-base"
+            : "min-h-0 w-auto flex-1 pl-2 py-3.5 @max-[17rem]:order-first @max-[17rem]:basis-full @max-[17rem]:pl-4 max-md:py-4.5",
+          !under && isLong && "@max-lg:order-first @max-lg:basis-full @max-lg:pl-4 max-md:pb-1",
         ]}
         required={files.all.length === 0}
         autocomplete="off"
@@ -186,7 +213,7 @@
           })}
       />
 
-      <div class="flex items-center gap-1 p-2">
+      <div class={["flex items-center gap-1 p-2", !under && "ml-auto"]}>
         {#if under}<AddFiles {files} {agentId} />{/if}
         {@render under?.()}
 

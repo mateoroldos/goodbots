@@ -22,10 +22,10 @@ it.each([
   },
   { is: "your newest thread's", writingTo: undefined, threads, starts: "randal" },
   {
-    is: "your newest thread's, when the one you wrote to is gone",
-    writingTo: "gone",
+    is: "the one you are writing to, though its file broke, so your words go to no other",
+    writingTo: "broken",
     threads,
-    starts: "randal",
+    starts: "broken",
   },
   { is: "the first, before any thread", writingTo: undefined, threads: [], starts: "alan" },
 ])("a new thread's agent is $is", ({ starts, ...candidates }) => {

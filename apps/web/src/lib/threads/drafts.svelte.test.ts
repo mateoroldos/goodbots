@@ -22,9 +22,15 @@ const load = async () => {
   vi.resetModules();
 
   const { unsentFirst, unsentReply } = await import("./drafts.svelte.ts");
-  const { startThread } = await import("./threads.remote.ts");
+  const { form, unsent } = unsentFirst();
 
-  return { first: unsentFirst(), fields: startThread.fields, reply: unsentReply("thr_1") };
+  return {
+    first: unsent,
+    fields: form.fields,
+    inRio: unsentFirst("prj_rio"),
+    inLima: unsentFirst("prj_lima"),
+    reply: unsentReply("thr_1"),
+  };
 };
 
 /** Writes `words` on a visit to a thread, has them checked, and gives what the page says is wrong before you leave. */
@@ -106,8 +112,26 @@ it("what you are writing is there after a reload, with all it is sent with, unti
   assert.strictEqual(sessionStorage.length, 0);
 });
 
+it("what you write on a project's pages stays with that project", async () => {
+  const before = await load();
+  before.inRio.form.fields.text.set("Book it");
+  before.inRio.unsent.files.all = [{ key: "1", id: "fil_1", name: "roof.jpg", isPicture: true }];
+  await tick();
+
+  const after = await load();
+
+  assert.deepStrictEqual(
+    [after.inRio.form.fields.text.value(), after.inRio.unsent.files.all.length],
+    ["Book it", 1],
+  );
+  assert.deepStrictEqual(
+    [after.inLima.unsent.isEmpty, after.first.isEmpty, before.inLima.unsent.isEmpty],
+    [true, true, true],
+  );
+});
+
 it.each([
-  ["holds something else", () => sessionStorage.setItem("draft:first", '{"text":"Book it"}')],
+  ["holds something else", () => sessionStorage.setItem("draft:first:", '{"text":"Book it"}')],
   ["is blocked", () => vi.stubGlobal("sessionStorage", undefined)],
 ])("a box still takes words when the tab's storage %s", async (_, spoil) => {
   spoil();
