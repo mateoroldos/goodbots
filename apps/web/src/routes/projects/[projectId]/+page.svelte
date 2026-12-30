@@ -10,9 +10,11 @@
   import ProjectLinks from "#lib/projects/ProjectLinks.svelte";
   import ProjectNext from "#lib/projects/ProjectNext.svelte";
   import ProjectStatus from "#lib/projects/ProjectStatus.svelte";
+  import ProjectTasks from "#lib/projects/ProjectTasks.svelte";
   import ProjectThreads from "#lib/projects/ProjectThreads.svelte";
   import ProjectWork from "#lib/projects/ProjectWork.svelte";
   import { getProject } from "#lib/projects/projects.remote.ts";
+  import { listTasks } from "#lib/tasks/tasks.remote.ts";
   import { listThreads } from "#lib/threads/threads.remote.ts";
 
   // Kept current by the layouts.
@@ -24,12 +26,19 @@
   const threads = $derived(await listThreads());
   const waiting = $derived(await waitingOnYou());
 
-  const hasLinks = $derived((await listLinks(projectId)).some(({ isRemoved }) => !isRemoved));
+  const tasks = $derived(await listTasks(projectId));
+  const links = $derived(await listLinks(projectId));
+
+  const hasTasks = $derived(tasks.some(({ isRemoved }) => !isRemoved));
+  const hasLinks = $derived(links.some(({ isRemoved }) => !isRemoved));
 
   const hasThread = $derived(threads.some((thread) => thread.projectId === projectId));
 
   const isNew = $derived(
-    !hasThread && !hasLinks && waiting.every((approval) => approval.project?.id !== projectId),
+    !hasThread &&
+      !hasTasks &&
+      !hasLinks &&
+      waiting.every((approval) => approval.project?.id !== projectId),
   );
 
   let headline = $state<HTMLElement>();
@@ -53,6 +62,7 @@
 
   <div class="grid grid-cols-1 gap-5">
     <WaitingOnYou {projectId} {headline} />
+    <ProjectTasks {projectId} />
     <ProjectNext {projectId} />
     <ProjectLinks {projectId} />
     <ProjectThreads {projectId} />

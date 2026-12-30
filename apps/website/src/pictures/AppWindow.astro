@@ -18,7 +18,7 @@ import Wordmark from "../components/Wordmark.astro";
 import YourFace from "../agent/YourFace.svelte";
 import YourName from "../agent/YourName.svelte";
 
-// The Board of a project, as it is: its tabs, its status, what waits on you, its threads, and a box to write in.
+// The Board of a project, as it is: its tabs, its status, what waits on you, its tasks and threads, and a box to write in.
 const projects = ["Trip to Rio", "Kitchen repairs", "Move the blog"];
 
 const threads = [
@@ -26,6 +26,11 @@ const threads = [
   { title: "Where to stay", age: "1h", inProject: true },
   { title: "Flights for March", age: "3h", inProject: true },
   { title: "Broken links", age: "1d" },
+];
+
+const tasks = [
+  { title: "Book the flights", isDoing: true },
+  { title: "Find a place in Ipanema" },
 ];
 
 const pages = [
@@ -54,7 +59,7 @@ const count = "text-xs font-medium text-brand";
 <div
   data-nears
   role="img"
-  aria-label="A project in goodbots, Trip to Rio. Its status reads: Three flights compared. Thursday is the cheapest. You choose. One thing needs you: an email to Tomi. Below are its threads and a box to write in. Its other tabs are Threads, Schedules and Memory."
+  aria-label="A project in goodbots, Trip to Rio. Its status reads: Three flights compared. Thursday is the cheapest. You choose. One thing needs you: an email to Tomi. Below are its tasks, its threads and a box to write in. Its other tabs are Threads, Schedules and Memory."
   class="screen grid overflow-hidden rounded-[14px] border bg-background text-left text-sm sm:h-[50rem] md:grid-cols-[14.5rem_1fr]"
 >
   <div class="hidden flex-col gap-6 border-r bg-sidebar px-2 py-4 md:flex">
@@ -105,6 +110,12 @@ const count = "text-xs font-medium text-brand";
         <span class="text-xs text-muted-foreground max-sm:hidden">2m</span>
         <span class="font-medium text-muted-foreground">Review</span>
       </p>
+    </div>
+    <div class="-mt-5 rounded-xl border bg-card px-5 pt-4 pb-2.5 shadow-xs max-sm:-mt-3">
+      <p class="mb-1 text-base font-medium">Tasks</p>
+      <ul class="divide-y">
+        {tasks.map(({ title, isDoing }) => <li class="flex items-center gap-3 py-2"><span class="size-4 shrink-0 rounded-sm border border-foreground/40"></span><span class="min-w-0 flex-1 truncate">{title}</span>{isDoing && <span class="text-xs">Doing</span>}</li>)}
+      </ul>
     </div>
     <div class="-mt-5 rounded-xl border bg-card px-5 pt-4 pb-2.5 shadow-xs max-sm:-mt-3">
       <p class="mb-1 text-base font-medium">Threads</p>
