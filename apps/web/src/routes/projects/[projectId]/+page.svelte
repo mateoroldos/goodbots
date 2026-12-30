@@ -1,6 +1,8 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import WaitingOnYou from "#lib/approvals/WaitingOnYou.svelte";
+  import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import ProjectNext from "#lib/projects/ProjectNext.svelte";
@@ -9,10 +11,16 @@
   import { getProject } from "#lib/projects/projects.remote.ts";
   import { listThreads } from "#lib/threads/threads.remote.ts";
 
-  // Kept current by the layout.
+  // Kept current by the layouts.
   const project = $derived(await getProject(page.params.projectId ?? ""));
   const threads = $derived(await listThreads());
+  const waiting = $derived(await waitingOnYou());
+
   const hasThread = $derived(threads.some(({ projectId }) => projectId === project.id));
+
+  const isNew = $derived(
+    !hasThread && waiting.every((approval) => approval.project?.id !== project.id),
+  );
 
   let headline = $state<HTMLElement>();
 </script>
@@ -21,6 +29,13 @@
 
 <PageColumn isWide>
   <ProjectStatus {project} {hasThread} bind:headline />
+
+  {#if isNew}
+    <EmptyScreen isAlone={false}
+      >Write below what this project is for. What your agents do in it, and what needs you, shows
+      here.</EmptyScreen
+    >
+  {/if}
 
   <div class="grid grid-cols-1 gap-5">
     <WaitingOnYou projectId={project.id} {headline} />
