@@ -9,7 +9,7 @@
   import Age from "#lib/time/Age.svelte";
 
   interface Props {
-    /** The approval it shows, which stays as you opened it once it is decided. */
+    /** The approval it shows, which stays as it last waited once it is decided. */
     approval: WaitingApproval;
     open: boolean;
     standing: Standing;

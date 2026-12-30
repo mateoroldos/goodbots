@@ -11,6 +11,8 @@ export type RowView = Approve | Review;
 export interface Approve {
   readonly kind: "approve";
   readonly detail: string;
+  /** The title of the schedule it is about. Its agent chose it, so it always stands under its own label. */
+  readonly schedule: string | undefined;
   /** Whether `detail` is an address, rather than words to read. */
   readonly isAddress: boolean;
   /** What the call acts on, when `detail` doesn't say it. */
@@ -53,9 +55,10 @@ const isRoutine = (ruledBy: RuledBy | undefined) =>
  */
 export const rowView = (
   asked: Asked,
-  { title, on, words, rest }: CallView,
+  { title, schedule, on, words, rest }: CallView,
   beside: { readonly project: string | undefined; readonly who: string },
 ): RowView => {
+  // Never a schedule's title: it could say another time than the call does.
   const detail = words ?? on;
   const alsoOn = words && on;
 
@@ -72,10 +75,22 @@ export const rowView = (
       ),
     );
 
-  return canApprove && detail !== undefined && fits(most.detail, detail)
-    ? { kind: "approve", detail, isAddress: words === undefined, on: alsoOn }
+  return canApprove &&
+    detail !== undefined &&
+    fits(most.detail, schedule === undefined ? detail : `${schedule} ${detail}`)
+    ? {
+        kind: "approve",
+        detail,
+        schedule,
+        isAddress: words === undefined && schedule === undefined,
+        on: alsoOn,
+      }
     : {
         kind: "review",
-        about: aboutOf(words ?? on ?? jsonOf(asked.call.params)),
+        about: aboutOf(
+          schedule === undefined
+            ? (words ?? on ?? jsonOf(asked.call.params))
+            : `Schedule: ${schedule}`,
+        ),
       };
 };

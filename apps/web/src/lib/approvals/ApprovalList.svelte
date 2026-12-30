@@ -33,8 +33,15 @@
     onleave,
   }: Props = $props();
 
-  // The approval in the sheet, as you opened it: it stays there to read while another tab decides it.
+  /** The approval in the sheet. */
   let shown = $state.raw<WaitingApproval>();
+
+  // What it would replace can change while you read. Once it waits no more it stays as it last was, also when another
+  // tab decided it.
+  $effect.pre(() => {
+    shown = waiting.find(({ id }) => id === shown?.id) ?? shown;
+  });
+
   let isOpen = $state(false);
 
   const decisions = new Decisions();
