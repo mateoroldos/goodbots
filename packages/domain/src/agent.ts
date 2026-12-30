@@ -1,5 +1,4 @@
-import type { Option } from "effect";
-import { Schema } from "effect";
+import { Array, Option, Schema, String } from "effect";
 import { Face } from "./face.ts";
 import { Rules } from "./rule.ts";
 import { Text } from "./text.ts";
@@ -49,6 +48,65 @@ export const AgentDraft = Schema.Struct({
 });
 
 export type AgentDraft = typeof AgentDraft.Type;
+
+/** A change to some lines of an agent's instructions. */
+export interface LineChange {
+  /** The lines to change, whole, with or without what marks them as a list's. Empty to add `with` at the end. */
+  readonly replace: string;
+  /** What they become. Empty to take them out. */
+  readonly with: string;
+}
+
+/** The indent of a line, and what marks it as a list's: `- `, `* `, `2. `. */
+const markOf = (line: string) => /^\s*(?:(?:[-*+]|\d+[.)])\s+)?/.exec(line)?.[0] ?? "";
+
+const unmarked = (line: string) => line.slice(markOf(line).length).trimEnd();
+
+/** The lines of `text`, without the line breaks around it. */
+const linesIn = (text: string) =>
+  text.trim() === "" ? [] : String.split(text.replace(/^(?:[^\S\n]*\n)+/, "").trimEnd(), "\n");
+
+/**
+ * `instructions` with `change` made, and every other line as it was. New lines take the mark of the ones they replace,
+ * or of the last one. None when the lines to replace aren't there exactly once, as nothing says which are meant.
+ */
+export const changeLines = (instructions: string, change: LineChange): Option.Option<string> => {
+  const lines = String.split(instructions, "\n");
+  const old = linesIn(change.replace);
+
+  const markedLike = (line: string) =>
+    Array.map(linesIn(change.with), (added) =>
+      markOf(added) === "" && added !== "" ? `${markOf(line)}${added}` : added,
+    );
+
+  if (!Array.isReadonlyArrayNonEmpty(old)) {
+    const kept = linesIn(instructions);
+    const last = Array.last(kept).pipe(Option.getOrElse(() => ""));
+
+    return Option.some(Array.join([...kept, ...markedLike(last)], "\n"));
+  }
+
+  const starts = Array.filter(Array.range(0, lines.length - 1), (start) =>
+    Array.every(old, (line, n) => unmarked(lines[start + n] ?? "") === unmarked(line)),
+  );
+
+  const [start, ...others] = starts;
+
+  if (start === undefined || Array.isReadonlyArrayNonEmpty(others)) {
+    return Option.none();
+  }
+
+  return Option.some(
+    Array.join(
+      [
+        ...lines.slice(0, start),
+        ...markedLike(lines[start] ?? ""),
+        ...lines.slice(start + old.length),
+      ],
+      "\n",
+    ),
+  );
+};
 
 const toAgentId = Schema.decodeOption(AgentId);
 

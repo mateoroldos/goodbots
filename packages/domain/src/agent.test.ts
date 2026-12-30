@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { Option, Schema, String } from "effect";
-import { AgentDraft, AgentId, agentIdOf } from "./agent.ts";
+import { AgentDraft, AgentId, agentIdOf, changeLines } from "./agent.ts";
 
 const Word = Schema.NonEmptyArray(
   Schema.Literals(String.split("abcdefghijklmnopqrstuvwxyz0123456789", "")),
@@ -73,3 +73,38 @@ it.each(["李雷", "मीरा", "סוכן 2", "مريم", "🧳", "👨\u200D
     assert.isTrue(isName(name));
   },
 );
+
+const planner = "You plan trips.\n\n- Be brief.\n- Cheapest first.\n* Ask twice.\n* Ask twice.";
+
+it.each([
+  ["a line, given without its mark", "Be brief.", "Be kind.", "- Be brief.", "- Be kind."],
+  ["a line, given with it", "- Be brief.", "- Be kind.", "- Be brief.", "- Be kind."],
+  ["one line into two", "Be brief.", "Be kind.\nBe calm.", "- Be brief.", "- Be kind.\n- Be calm."],
+  [
+    "two lines into none",
+    "- Be brief.\n- Cheapest first.",
+    "",
+    "- Be brief.\n- Cheapest first.\n",
+    "",
+  ],
+  [
+    "the end, with a new line",
+    "",
+    "Be kind.",
+    "* Ask twice.\n* Ask twice.",
+    "* Ask twice.\n* Ask twice.\n* Be kind.",
+  ],
+])("changes %s, and no other line", (_, replace, next, before, after) => {
+  assert.deepStrictEqual(
+    changeLines(planner, { replace, with: next }),
+    Option.some(planner.replace(before, after)),
+  );
+});
+
+it.each([
+  ["aren't there", "Be loud."],
+  ["are only a part of one", "brief"],
+  ["are there twice", "Ask twice."],
+])("changes nothing when the lines to replace %s", (_, replace) => {
+  assert.deepStrictEqual(changeLines(planner, { replace, with: "Be kind." }), Option.none());
+});
