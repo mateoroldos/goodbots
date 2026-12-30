@@ -46,6 +46,8 @@ export interface On {
   readonly thread: Thread;
   /** The turn the step is in, which a memory it makes names as its source. */
   readonly turnId: TurnId;
+  /** When the agent made the call that runs, for one you approved after its step ended. */
+  readonly askedAt?: DateTime.Utc;
   /**
    * The addresses the thread holds, as `Held.of` gives them: WebFetch reads those on its own, and asks for any other.
    */
@@ -104,15 +106,15 @@ const others = (
   policy: Policy,
   searcher: Option.Option<Search.Interface>,
   year: number,
-  { held, listed, scheduling }: Pick<On, "held" | "listed" | "scheduling">,
+  { held, listed, scheduling, askedAt }: Pick<On, "held" | "listed" | "scheduling" | "askedAt">,
 ): ReadonlyArray<Kit> => [
   ...(inProject
     ? [
-        kit(ProjectTools.toolkit(policy), (thread) =>
+        kit(ProjectTools.toolkit(policy), (thread, turnId) =>
           // Only a thread in a project gets this kit.
           Layer.unwrap(
             Effect.map(Effect.orDie(Effect.fromNullishOr(thread.projectId)), (id) =>
-              ProjectTools.handlers(id, thread),
+              ProjectTools.handlers(id, thread, turnId, askedAt),
             ),
           ),
         ),
@@ -176,7 +178,7 @@ export const make = (
     inProject: boolean,
     policy: Policy,
     year: number,
-    on: Pick<On, "held" | "listed" | "scheduling" | "hasText">,
+    on: Pick<On, "held" | "listed" | "scheduling" | "hasText" | "askedAt">,
   ) => {
     const list = others(inProject, policy, searcher, year, on);
 

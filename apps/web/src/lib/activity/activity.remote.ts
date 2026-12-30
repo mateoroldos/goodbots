@@ -132,6 +132,8 @@ export const activity = query(
                 Effect.succeed({ did: `created ${titleOf(projects, projectId)}` }),
               ProjectStatusSet: ({ status }) =>
                 Effect.succeed({ did: `set the status: ${status}` }),
+              ProjectStatusSetAgain: ({ status }) =>
+                Effect.succeed({ did: `set the same status again: ${status}` }),
               ProjectStatusChecked: ({ status }) =>
                 Effect.succeed({ did: `said the status is correct: ${status}` }),
               ProjectStatusUnchecked: ({ status }) =>

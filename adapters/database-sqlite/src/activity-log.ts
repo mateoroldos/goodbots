@@ -3,7 +3,7 @@ import type { Action as ActionType, Activity as ActivityType } from "@goodbots/d
 import { Action, Activity, Actor } from "@goodbots/domain/activity";
 import type { TurnId } from "@goodbots/domain/turn";
 import { and, asc, count, desc, eq, gte, sql } from "drizzle-orm";
-import { Context, DateTime, Effect, Layer, Schema, SubscriptionRef } from "effect";
+import { Context, DateTime, Effect, Layer, Predicate, Schema, SubscriptionRef } from "effect";
 import { Drizzle } from "./drizzle.ts";
 import { withoutNulls } from "./rows.ts";
 import { activity as table } from "./schema.ts";
@@ -26,11 +26,14 @@ export class Writer extends Context.Service<
   Writer,
   {
     /**
-     * The only way a store writes a change that has activity: `body` and the entry commit together or not at all,
-     * then the count moves. Storage failures are defects; `body`'s own failures roll the transaction back and pass
-     * through.
+     * The only way a store writes a change that has activity: `body` and the entry, which may depend on what `body`
+     * answers, commit together or not at all, then the count moves. Storage failures are defects; `body`'s own failures
+     * roll the transaction back and pass through.
      */
-    readonly write: <A, E>(entry: ActivityType, body: Effect.Effect<A, E>) => Effect.Effect<A, E>;
+    readonly write: <A, E>(
+      entry: ActivityType | ((result: NoInfer<A>) => ActivityType),
+      body: Effect.Effect<A, E>,
+    ) => Effect.Effect<A, E>;
     /** How many changes were written since the layer started. */
     readonly written: SubscriptionRef.SubscriptionRef<number>;
   }
@@ -41,16 +44,20 @@ export class Writer extends Context.Service<
       const database = yield* Drizzle.Service;
       const written = yield* SubscriptionRef.make(0);
 
-      const write = <A, E>(entry: ActivityType, body: Effect.Effect<A, E>) =>
+      const write = <A, E>(
+        entry: ActivityType | ((result: A) => ActivityType),
+        body: Effect.Effect<A, E>,
+      ) =>
         database
           .transaction(() =>
             Effect.gen(function* () {
               const result = yield* body;
-              const row = yield* toRow(entry).pipe(Effect.orDie);
+              const activity = Predicate.isFunction(entry) ? entry(result) : entry;
+              const row = yield* toRow(activity).pipe(Effect.orDie);
 
               yield* database
                 .insert(table)
-                .values({ ...row, kind: entry.action._tag })
+                .values({ ...row, kind: activity.action._tag })
                 .pipe(Effect.orDie);
 
               return result;

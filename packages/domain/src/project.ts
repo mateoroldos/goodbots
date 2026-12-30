@@ -1,7 +1,10 @@
 import { Schema } from "effect";
+import { Actor } from "./activity.ts";
 import { Origins } from "./origin.ts";
 import { ProjectId } from "./project-id.ts";
 import { Text } from "./text.ts";
+import { ThreadId } from "./thread.ts";
+import { TurnId } from "./turn.ts";
 
 export { ProjectId } from "./project-id.ts";
 
@@ -14,6 +17,20 @@ export const ProjectStatus = Text.check(
     "One sentence of at most 500 characters, on one line, such as: Flights booked for two of three.",
 });
 
+const writtenAt = Schema.DateTimeUtcFromString;
+
+/**
+ * An agent wrote a status: who, when, and for one of yours in which turn. One that asked you first was written before
+ * you approved it.
+ */
+export const StatusWriting = Schema.Union([
+  Schema.Struct({ by: Actor.cases.Agent, at: writtenAt, threadId: ThreadId, turnId: TurnId }),
+  // goodbots knows no turn of an agent it doesn't run.
+  Schema.Struct({ by: Actor.cases.Outside, at: writtenAt }),
+]);
+
+export type StatusWriting = typeof StatusWriting.Type;
+
 /** A goal an agent moves forward; `status` is the one sentence that says where it stands. */
 export const Project = Schema.Struct({
   id: ProjectId,
@@ -23,6 +40,13 @@ export const Project = Schema.Struct({
   statusOrigins: Schema.optionalKey(Origins),
   /** When you said its status is correct, while you stand by that: its origins then mark no thread it is given to. */
   statusCheckedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
+  /**
+   * Who wrote its status `first`, and who last wrote the same words `again`, once someone did. Absent while it is the one
+   * goodbots gave a new project.
+   */
+  statusWritten: Schema.optionalKey(
+    Schema.Struct({ first: StatusWriting, again: Schema.optionalKey(StatusWriting) }),
+  ),
   createdAt: Schema.DateTimeUtcFromString,
 });
 

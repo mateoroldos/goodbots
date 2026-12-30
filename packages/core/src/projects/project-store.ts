@@ -1,6 +1,12 @@
-import type { Attribution } from "@goodbots/domain/activity";
+import type { ActivityId, Attribution } from "@goodbots/domain/activity";
 import type { Origins } from "@goodbots/domain/origin";
-import type { Project, ProjectId, ProjectNotFound, StatusChanged } from "@goodbots/domain/project";
+import type {
+  Project,
+  ProjectId,
+  ProjectNotFound,
+  StatusChanged,
+  StatusWriting,
+} from "@goodbots/domain/project";
 import type { Effect } from "effect";
 import { Context } from "effect";
 
@@ -8,12 +14,17 @@ import { Context } from "effect";
 export interface Interface {
   /** Records who created it in the activity log, in the same write. */
   readonly add: (project: Project, by: Attribution) => Effect.Effect<void>;
-  /** Sets its status with the `origins` of its text, and records who set it in the activity log, in the same write. Answers the project. The words it has already record nothing and keep their origins. */
+  /**
+   * Sets its status with the `origins` of its text and who wrote it, and records it in the activity log, in the same
+   * write. Answers the project. The words it has already keep who wrote them first, their origins, and your word on
+   * them: they are recorded as set again.
+   */
   readonly setStatus: (
     projectId: ProjectId,
     status: string,
     origins: Origins | undefined,
-    by: Attribution,
+    writing: StatusWriting,
+    activityId: ActivityId,
   ) => Effect.Effect<Project, ProjectNotFound>;
   /**
    * Marks its status correct, by your word, or takes that back, and records it in the activity log, in the same write.

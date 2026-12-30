@@ -2,7 +2,7 @@ import { Projects } from "@goodbots/core/projects";
 import { Origin } from "@goodbots/domain/origin";
 import { ProjectId, ProjectNotFound, ProjectStatus } from "@goodbots/domain/project";
 import { Text } from "@goodbots/domain/text";
-import { Array, Effect, Layer, Schema } from "effect";
+import { Array, DateTime, Effect, Layer, Schema } from "effect";
 import { McpServer, Tool, Toolkit } from "effect/ai";
 import { McpRequestContext } from "effect/ai/McpSchema";
 import { Client } from "./client.ts";
@@ -50,10 +50,11 @@ export const layer = McpServer.toolkit(toolkit).pipe(
             projectId,
             status,
           }) {
-            const actor = yield* Client.actor;
-            const origins = [Origin.cases.Client.make({ client: actor.client })] as const;
+            const by = yield* Client.actor;
+            const origins = [Origin.cases.Client.make({ client: by.client })] as const;
+            const writing = { by, at: yield* DateTime.now };
 
-            return viewOf(yield* projects.setStatus(projectId, status, origins, actor));
+            return viewOf(yield* projects.setStatus(projectId, status, origins, writing));
           }),
         });
       }),
