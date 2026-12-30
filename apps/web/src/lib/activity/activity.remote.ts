@@ -14,6 +14,7 @@ import type { ThreadId } from "@goodbots/domain/thread";
 import { Array, DateTime, Effect, Number, Option, Schema } from "effect";
 import { actorName } from "#lib/agents/actor-name.ts";
 import { agentName } from "#lib/agents/agent-name.ts";
+import { decisionWords } from "#lib/approvals/decision-words.ts";
 import { channelName } from "#lib/channels/channel-name.ts";
 import type { CallLine } from "#lib/tools/call-view.ts";
 import { callLine } from "#lib/tools/call-view.ts";
@@ -145,7 +146,7 @@ export const activity = query(
                 })),
               ApprovalDecided: ({ approvalId, decision }) =>
                 Effect.map(callOf(approvalId), ({ call, isStop, thread }) => ({
-                  did: isStop ? "stopped the agent at" : decision,
+                  did: isStop ? "stopped the agent at" : decisionWords[decision].toLowerCase(),
                   call,
                   thread,
                 })),

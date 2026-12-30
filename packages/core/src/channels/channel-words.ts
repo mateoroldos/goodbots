@@ -1,4 +1,4 @@
-import type { Approval } from "@goodbots/domain/approval";
+import type { Approval, Decision } from "@goodbots/domain/approval";
 import type { FileRefused } from "@goodbots/domain/file";
 import type { Turn } from "@goodbots/domain/turn";
 import type { Effect } from "effect";
@@ -17,6 +17,8 @@ export interface ApprovalText {
 /** How a channel says what the web app shows, so both use the same words. */
 export interface Interface {
   readonly approval: (approval: Approval) => Effect.Effect<ApprovalText>;
+  /** What you decided on an approval, in a word. */
+  readonly decision: (decision: Decision) => string;
   /** Why a turn failed, and what you can do. */
   readonly failure: (turn: Turn) => string;
   /** Why the agent doesn't get a file, and what you can do. `lost`: the service didn't hand it over. */
