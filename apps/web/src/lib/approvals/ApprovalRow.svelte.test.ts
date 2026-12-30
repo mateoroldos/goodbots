@@ -41,7 +41,6 @@ const open = standingOf(undefined, true);
 
 const props = $state({
   approval,
-  place: "second",
   standing: open,
   onopen: () => undefined,
   onapprove: () => void (approved += 1),
@@ -62,10 +61,19 @@ const isStopped = (key: string, repeat: boolean) => {
   return event.defaultPrevented;
 };
 
+/** Puts the button at `top` on the screen, under `cover` when there is one. */
+const place = (top: number, cover?: Element) => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, top, 80, 32),
+  );
+  vi.spyOn(document, "elementFromPoint").mockImplementation(() => cover ?? button());
+};
+
 beforeEach(() => {
   vi.useFakeTimers();
+  place(0);
   approved = 0;
-  props.place = "second";
+  props.approval = approval;
   props.standing = open;
   row = mount(ApprovalRow, { target: document.body, props });
   flushSync();
@@ -74,22 +82,124 @@ beforeEach(() => {
 afterEach(async () => {
   await unmount(row);
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
-it("a row that just moved approves nothing, and approves half a second later", () => {
-  vi.advanceTimersByTime(500);
-  props.place = "first";
+/** Lets the page's next frame come, when the guard sees what moved. */
+const nextFrame = () => {
+  vi.advanceTimersToNextFrame();
   flushSync();
+};
 
+/** Whether a press approves only from half a second on. */
+const waits = () => {
   vi.advanceTimersByTime(499);
   button()?.click();
 
-  assert.strictEqual(approved, 0);
+  const early = approved;
 
   vi.advanceTimersByTime(1);
   button()?.click();
 
+  return early === 0 && approved === 1;
+};
+
+it.each(["scroll", "resize", "animationend"])(
+  "a row approves nothing until half a second after a %s moved it on the screen",
+  (event) => {
+    vi.advanceTimersByTime(500);
+    place(24);
+    document.body.dispatchEvent(new Event(event, { bubbles: event !== "scroll" }));
+    nextFrame();
+
+    assert.isTrue(waits());
+  },
+);
+
+it("a row approves nothing until half a second after what covered its button is gone", () => {
+  place(0, document.body);
+  window.dispatchEvent(new Event("resize"));
+  nextFrame();
+  vi.advanceTimersByTime(500);
+  button()?.click();
+
+  assert.strictEqual(approved, 0);
+
+  place(0);
+  window.dispatchEvent(new Event("resize"));
+  nextFrame();
+
+  assert.isTrue(waits());
+});
+
+it("a row approves nothing until half a second after a change elsewhere on the page moved it", async () => {
+  vi.advanceTimersByTime(500);
+  place(24);
+  document.body.append("A line above it wraps.");
+  await Promise.resolve();
+  nextFrame();
+
+  assert.isTrue(waits());
+});
+
+it("a press made too soon approves nothing, however late a busy page hears of it", () => {
+  vi.advanceTimersByTime(499);
+
+  const press = new MouseEvent("click", { bubbles: true });
+
+  vi.advanceTimersByTime(1000);
+  button()?.dispatchEvent(press);
+
+  assert.strictEqual(approved, 0);
+});
+
+it("a button the keyboard reaches comes in sight when something covers it", () => {
+  const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+
+  vi.spyOn(HTMLElement.prototype, "matches").mockReturnValue(true);
+  button()?.focus();
+
+  assert.strictEqual(scrolled.mock.calls.length, 0);
+
+  button()?.blur();
+  place(0, document.body);
+  button()?.focus();
+
+  assert.strictEqual(scrolled.mock.calls.length, 1);
+});
+
+// A button sinks by a pixel while it is pressed.
+it("a press that moves the button by a pixel still approves", () => {
+  vi.advanceTimersByTime(500);
+  place(1);
+  button()?.click();
+
   assert.strictEqual(approved, 1);
+});
+
+it("a row that moved without a sign of it approves nothing on the first press", () => {
+  vi.advanceTimersByTime(500);
+  place(24);
+  button()?.click();
+
+  assert.strictEqual(approved, 0);
+  assert.isTrue(waits());
+});
+
+it("a row approves nothing until half a second after its words changed, or it could be approved at all", () => {
+  props.approval = { ...approval, row: { kind: "review", about: undefined } };
+  flushSync();
+  vi.advanceTimersByTime(500);
+  props.approval = approval;
+  flushSync();
+
+  assert.isTrue(waits());
+
+  approved = 0;
+  props.approval = { ...approval, call: { ...approval.call, title: "Remember that" } };
+  flushSync();
+
+  assert.isTrue(waits());
 });
 
 // A browser presses the button on such a key unless the row stops it.

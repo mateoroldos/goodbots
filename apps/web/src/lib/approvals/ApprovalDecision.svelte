@@ -10,7 +10,7 @@
     standing: Standing;
     ondecide: (decision: "approved" | "denied") => void;
     /** As the card takes it. */
-    inThread?: { readonly isFirst: boolean; readonly place: string } | undefined;
+    inThread?: { readonly isFirst: boolean } | undefined;
   }
 
   let { approval, standing, ondecide, inThread }: Props = $props();
@@ -25,10 +25,15 @@
   /** The one you pressed, while its answer is on its way. */
   const deciding = $derived(standing.kind === "deciding" ? standing.decision : undefined);
 
-  const isMeant = pressGuard(() => inThread?.place);
+  let buttons = $state<HTMLElement>();
 
-  function press(decision: "approved" | "denied") {
-    if (!isBusy && isMeant()) {
+  const isMeant = pressGuard(
+    () => approval,
+    () => buttons,
+  );
+
+  function press(event: MouseEvent, decision: "approved" | "denied") {
+    if (!isBusy && isMeant(event)) {
       ondecide(decision);
     }
   }
@@ -46,14 +51,14 @@
   {/if}
 
   {#if standing.kind !== "gone"}
-    <div class="flex gap-2">
+    <div bind:this={buttons} class="flex gap-2">
       <WorkButton
         variant={isFilled ? "default" : "outline"}
         class={[button, isFilled && "bg-brand text-brand-foreground hover:bg-brand/90"]}
         isWorking={deciding === "approved"}
         isBlocked={isBusy}
         onkeydown={ignoreHeldKey}
-        onclick={() => press("approved")}>{approval.call.approve}</WorkButton
+        onclick={(event) => press(event, "approved")}>{approval.call.approve}</WorkButton
       >
       <WorkButton
         variant="outline"
@@ -61,7 +66,7 @@
         isWorking={deciding === "denied"}
         isBlocked={isBusy}
         onkeydown={ignoreHeldKey}
-        onclick={() => press("denied")}>{approval.call.decline}</WorkButton
+        onclick={(event) => press(event, "denied")}>{approval.call.decline}</WorkButton
       >
     </div>
   {:else if failure === undefined}
