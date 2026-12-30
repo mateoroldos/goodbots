@@ -40,11 +40,13 @@ const daysOf = (days: ReadonlyArray<Weekday>) => {
     : listed.format(on.map((day) => names[day]));
 };
 
-/** More than four times are counted, as every hour would be 24. */
-const timesOn = (days: string, times: Weekly["times"]) => {
+/** The most times a list's words name one by one. More are counted, as every hour would be 24. */
+const mostNamed = 4;
+
+const timesOn = (days: string, times: Weekly["times"], most: number) => {
   const at = [...new Set(times)].toSorted();
 
-  return at.length > 4
+  return at.length > most
     ? `${days}, ${at.length} times from ${at[0]} to ${at.at(-1)}`
     : `${days} at ${listed.format(at)}`;
 };
@@ -84,8 +86,11 @@ const everyWords = ({ everyMinutes: minutes }: Every) => {
     : said;
 };
 
-/** A rhythm in words: "Weekdays at 07:00", "Once, on Monday 1 June 2026 at 07:00", "Every hour, 24 runs a day". */
-export const rhythmWords = (when: Rhythm) => {
+/**
+ * A rhythm in words: "Weekdays at 07:00", "Once, on Monday 1 June 2026 at 07:00", "Every hour, 24 runs a day". Past
+ * `most` times a day, it counts them.
+ */
+export const rhythmWords = (when: Rhythm, most = mostNamed) => {
   if ("date" in when) {
     return onceWords(when);
   }
@@ -94,7 +99,11 @@ export const rhythmWords = (when: Rhythm) => {
     return everyWords(when);
   }
 
-  return timesOn("monthDays" in when ? monthDaysOf(when.monthDays) : daysOf(when.days), when.times);
+  return timesOn(
+    "monthDays" in when ? monthDaysOf(when.monthDays) : daysOf(when.days),
+    when.times,
+    most,
+  );
 };
 
 /** When a schedule runs, by the clocks of its own zone, if it goes by any, which is named where yours is another. */

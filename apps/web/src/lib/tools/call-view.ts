@@ -10,7 +10,7 @@ import type { Memory } from "@goodbots/domain/memory";
 import type { Project } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
 import type { Schedule } from "@goodbots/domain/schedule";
-import { Match, Option, Schema } from "effect";
+import { DateTime, Match, Option, Schema } from "effect";
 import { rhythmWords } from "#lib/schedules/schedule-words.ts";
 import { exact, readable } from "#lib/text/agent-text.ts";
 import { paramsInLine } from "#lib/tools/about.ts";
@@ -18,11 +18,40 @@ import type { Field } from "#lib/tools/params.ts";
 import { jsonOf, restOf } from "#lib/tools/params.ts";
 import { toolWords } from "#lib/tools/tool-words.ts";
 
-/** What an agent gave for when a schedule runs, in words. */
-const whenWords = (when: ScheduleTools.When) =>
-  "inMinutes" in when
-    ? `Once, ${when.inMinutes === 1 ? "a minute" : `${when.inMinutes} minutes`} from now`
-    : rhythmWords(when);
+/** Whether `when` is a time on a clock, not a wait. */
+const isByClock = (when: ScheduleTools.When) => !("inMinutes" in when || "everyMinutes" in when);
+
+/** The clocks of `zone`, as a time names them: "Europe/Madrid time". */
+const clocksOf = (zone: DateTime.TimeZone) => `${DateTime.zoneToString(zone)} time`;
+
+/** When a schedule runs, in words: every time of it, by `clocks`, if it goes by any. */
+const whenWords = (when: ScheduleTools.When, clocks: string) => {
+  if ("inMinutes" in when) {
+    return `Once, ${when.inMinutes === 1 ? "a minute" : `${when.inMinutes} minutes`} from now`;
+  }
+
+  const rhythm = rhythmWords(when, Infinity);
+
+  return isByClock(when) ? `${rhythm}, ${clocks}` : rhythm;
+};
+
+const zoneWords = (zone: DateTime.TimeZone) => `Runs on ${clocksOf(zone)}`;
+
+const ownClocks = "in the schedule's own time zone";
+
+/** The params that the words for when say. */
+const whenParams = (when: ScheduleTools.When | undefined) =>
+  when === undefined || isByClock(when) ? ["when", "zone"] : ["when"];
+
+/**
+ * When a schedule runs from now on. A call that gives only a zone says no time, and one that gives only times names no
+ * zone: another that waits can change what it leaves out, and the two would add up to a time that neither showed.
+ */
+const whenOf = ({
+  when,
+  zone,
+}: Pick<typeof ScheduleTools.ChangeSchedule.parametersSchema.Type, "when" | "zone">) =>
+  when === undefined ? zone && zoneWords(zone) : whenWords(when, zone ? clocksOf(zone) : ownClocks);
 
 /** A call in words. Every param is in `on`, `words` or `rest`. */
 export interface CallView {
@@ -208,12 +237,12 @@ const own = (
     Match.when(ScheduleTools.AddSchedule.name, () =>
       Option.map(
         Schema.decodeUnknownOption(ScheduleTools.AddSchedule.parametersSchema)(params),
-        ({ title, ask, when }): CallView => ({
+        ({ title, ask, when, zone }): CallView => ({
           title: "Add a schedule",
           doing: "Adding a schedule",
-          on: `${readable(title)}. ${whenWords(when)}`,
+          on: `${readable(title)}. ${whenWords(when, zone ? clocksOf(zone) : "in your time zone")}`,
           words: readable(ask),
-          rest: restOf(params, ["title", "ask", "when"]),
+          rest: restOf(params, ["title", "ask", ...whenParams(when)]),
           approve: "Add schedule",
           decline: "Don't add",
         }),
@@ -222,15 +251,18 @@ const own = (
     Match.when(ScheduleTools.ChangeSchedule.name, () =>
       Option.map(
         Schema.decodeUnknownOption(ScheduleTools.ChangeSchedule.parametersSchema)(params),
-        ({ ask, when }): CallView => ({
+        ({ ask, ...given }): CallView => ({
           title: "Change a schedule",
           doing: "Changing a schedule",
           on:
-            [schedule && readable(schedule.title), when && whenWords(when)]
-              .filter(Boolean)
-              .join(". ") || undefined,
+            [schedule && readable(schedule.title), whenOf(given)].filter(Boolean).join(". ") ||
+            undefined,
           words: ask && readable(ask),
-          rest: restOf(params, ["ask", "when", ...(schedule === undefined ? [] : ["id"])]),
+          rest: restOf(params, [
+            "ask",
+            ...whenParams(given.when),
+            ...(schedule === undefined ? [] : ["id"]),
+          ]),
           approve: "Change schedule",
           decline: "Don't change",
         }),

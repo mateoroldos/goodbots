@@ -79,6 +79,58 @@ it("a param goodbots' own words don't cover is listed", () => {
   assert.deepStrictEqual(rest, [{ label: "Limit", value: { kind: "text", text: "3" } }]);
 });
 
+const dawn = { days: ["monday"], times: ["07:00", "09:00", "11:00", "13:00", "15:00"] };
+
+/** How a call that adds a schedule says when, and what it lists beside. */
+const addedAt = (when: Schema.Json, zone?: string) => {
+  const { on, rest } = callView(
+    {
+      isOutside: false,
+      call: {
+        name: "AddSchedule",
+        params: { title: "Trip", ask: "Check it.", when, ...(zone && { zone }) },
+      },
+    },
+    alone,
+  );
+
+  return [on, rest.length];
+};
+
+it("a new schedule names every time it runs at, and whose clocks they go by", () => {
+  assert.deepStrictEqual(addedAt(dawn), [
+    "Trip. Every Monday at 07:00, 09:00, 11:00, 13:00 and 15:00, in your time zone",
+    0,
+  ]);
+  assert.deepStrictEqual(addedAt({ days: ["monday"], times: ["07:00"] }, "Asia/Tokyo"), [
+    "Trip. Every Monday at 07:00, Asia/Tokyo time",
+    0,
+  ]);
+  // A wait goes by no clock, so the zone stays a param of its own.
+  assert.deepStrictEqual(addedAt({ everyMinutes: 60 }, "Asia/Tokyo"), [
+    "Trip. Every hour, 24 runs a day",
+    1,
+  ]);
+});
+
+/** How a call that changes a schedule says when it runs. */
+const changedTo = (params: Record<string, Schema.Json>) =>
+  callView(
+    {
+      isOutside: false,
+      call: { name: "ChangeSchedule", params: { id: ScheduleId.fromUuid(uuid), ...params } },
+    },
+    { ...alone, schedule: { title: "Trip" } },
+  ).on;
+
+it("a changed schedule names no time or zone the call leaves out, as another call can change that first", () => {
+  assert.strictEqual(
+    changedTo({ when: { days: ["monday"], times: ["07:00"] } }),
+    "Trip. Every Monday at 07:00, in the schedule's own time zone",
+  );
+  assert.strictEqual(changedTo({ zone: "Europe/Madrid" }), "Trip. Runs on Europe/Madrid time");
+});
+
 it("a forget shows the memory's words, or its id once they can't be read", () => {
   const id = MemoryId.fromUuid(uuid);
   const approval = { isOutside: false, call: { name: "Forget", params: { id } } };
