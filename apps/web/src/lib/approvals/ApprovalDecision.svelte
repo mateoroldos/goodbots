@@ -39,9 +39,8 @@
     "h-auto min-h-9 min-w-0 py-1.5 wrap-anywhere whitespace-normal max-md:min-h-12 max-md:flex-1 max-md:text-[0.9375rem]";
 </script>
 
-<div
-  class={["grid gap-2", !inThread && "sticky bottom-0 -mx-1 bg-popover px-1 pt-3 pb-4 max-md:pb-6"]}
->
+<!-- Never pinned: it comes after all it decides on, so you pass that to reach it. -->
+<div class={["grid gap-2", !inThread && "max-md:pt-1 max-md:pb-6"]}>
   {#if failure !== undefined}
     <p role="alert" class="wrap-anywhere text-destructive">{failure}</p>
   {/if}
