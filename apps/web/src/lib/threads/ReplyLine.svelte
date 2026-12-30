@@ -5,6 +5,7 @@
   import { decisionWords } from "#lib/approvals/decision-words.ts";
   import RememberedHere from "#lib/memory/RememberedHere.svelte";
   import ScheduledHere from "#lib/schedules/ScheduledHere.svelte";
+  import { offline } from "#lib/page/offline.svelte.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import AgentMarkdown from "#lib/text/AgentMarkdown.svelte";
   import CallDetails from "#lib/threads/CallDetails.svelte";
@@ -138,12 +139,18 @@
 
   {#if reply.kind === "working"}
     <p class="flex items-baseline gap-2">
-      <span aria-hidden="true" class="size-1.5 shrink-0 -translate-y-0.5 rounded-full bg-success"
+      <span
+        aria-hidden="true"
+        class={[
+          "size-1.5 shrink-0 -translate-y-0.5 rounded-full",
+          offline.current ? "bg-foreground" : "bg-success",
+        ]}
       ></span>
       <span role="status" class="wrap-anywhere"
-        >{draft?.doing ?? (text === "" ? `${agent} is working` : `${agent} is writing`)}</span
+        >{#if offline.current}Can’t reach goodbots. What {agent} does shows again once it’s back.{:else}{draft?.doing ??
+            (text === "" ? `${agent} is working` : `${agent} is writing`)}{/if}</span
       >
-      <Elapsed since={reply.since} />
+      {#if !offline.current}<Elapsed since={reply.since} />{/if}
     </p>
   {:else if reply.kind === "waiting"}
     <p role="status" class="wrap-anywhere text-muted-foreground">

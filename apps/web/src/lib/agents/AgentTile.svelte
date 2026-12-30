@@ -4,6 +4,7 @@
   import AgentFace from "#lib/agents/AgentFace.svelte";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { needsYou } from "#lib/approvals/needs-you.ts";
+  import { offline } from "#lib/page/offline.svelte.ts";
   import { lastFollowed } from "#lib/threads/last-followed.ts";
   import { listThreads } from "#lib/threads/threads.remote.ts";
 
@@ -39,7 +40,7 @@
     >
     {#if waiting > 0}
       <span class="text-brand">{needsYou(waiting)}</span>
-    {:else if working}
+    {:else if working && !offline.current}
       <span class="line-clamp-2 wrap-anywhere text-success">Working on {working.title}</span>
     {/if}
   </a>
