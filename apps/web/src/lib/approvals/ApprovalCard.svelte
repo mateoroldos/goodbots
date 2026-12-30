@@ -66,10 +66,36 @@
         <bdo dir="ltr">{approval.call.others.name}</bdo>
       </p>
     {/if}
+    {#if approval.call.was?.on}
+      <p class="wrap-anywhere text-muted-foreground">
+        Was: <AgentText text={approval.call.was.on} />
+      </p>
+    {/if}
     {#if approval.call.on}
-      <p class="wrap-anywhere text-muted-foreground"><AgentText text={approval.call.on} /></p>
+      <p class="wrap-anywhere text-muted-foreground">
+        {approval.call.was?.on ? "Becomes: " : ""}<AgentText text={approval.call.on} />
+      </p>
     {/if}
   </div>
+
+  {#if approval.call.schedule !== undefined}
+    <ParamValue
+      value={{
+        kind: "fields",
+        fields: [{ label: "Schedule", value: { kind: "text", text: approval.call.schedule } }],
+      }}
+    />
+  {/if}
+
+  {#if approval.call.was?.words}
+    <div class="grid gap-0.5 text-muted-foreground">
+      <p class="text-xs">Was</p>
+      <p class="font-serif text-base leading-snug wrap-anywhere whitespace-pre-wrap">
+        <AgentText text={approval.call.was.words} />
+      </p>
+      <p class="mt-2 text-xs">Becomes</p>
+    </div>
+  {/if}
 
   {#if approval.call.words}
     <p

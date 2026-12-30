@@ -2,8 +2,8 @@ import { assert, it } from "@effect/vitest";
 import { ThreadTools } from "@goodbots/core/thread-tools";
 import { MemoryId } from "@goodbots/domain/memory";
 import { RuledBy } from "@goodbots/domain/rule";
-import { ScheduleId } from "@goodbots/domain/schedule";
-import { Schema } from "effect";
+import { ScheduleId, Weekly } from "@goodbots/domain/schedule";
+import { DateTime, Schema } from "effect";
 import type { Around } from "./call-view.ts";
 import { callView } from "./call-view.ts";
 import type { Shown } from "./params.ts";
@@ -79,11 +79,16 @@ it("a param goodbots' own words don't cover is listed", () => {
   assert.deepStrictEqual(rest, [{ label: "Limit", value: { kind: "text", text: "3" } }]);
 });
 
-const dawn = { days: ["monday"], times: ["07:00", "09:00", "11:00", "13:00", "15:00"] };
+const dawn = {
+  days: ["monday"],
+  times: ["07:00", "09:00", "11:00", "13:00", "15:00"],
+} as const;
+
+const inTokyo = DateTime.zoneMakeNamedUnsafe("Asia/Tokyo");
 
 /** How a call that adds a schedule says when, and what it lists beside. */
 const addedAt = (when: Schema.Json, zone?: string) => {
-  const { on, rest } = callView(
+  const { on, schedule, rest } = callView(
     {
       isOutside: false,
       call: {
@@ -94,41 +99,136 @@ const addedAt = (when: Schema.Json, zone?: string) => {
     alone,
   );
 
-  return [on, rest.length];
+  return [schedule, on, rest.length];
 };
 
 it("a new schedule names every time it runs at, and whose clocks they go by", () => {
   assert.deepStrictEqual(addedAt(dawn), [
-    "Trip. Every Monday at 07:00, 09:00, 11:00, 13:00 and 15:00, in your time zone",
+    "Trip",
+    "Every Monday at 07:00, 09:00, 11:00, 13:00 and 15:00, in your time zone",
     0,
   ]);
   assert.deepStrictEqual(addedAt({ days: ["monday"], times: ["07:00"] }, "Asia/Tokyo"), [
-    "Trip. Every Monday at 07:00, Asia/Tokyo time",
+    "Trip",
+    "Every Monday at 07:00, Asia/Tokyo time",
     0,
   ]);
   // A wait goes by no clock, so the zone stays a param of its own.
   assert.deepStrictEqual(addedAt({ everyMinutes: 60 }, "Asia/Tokyo"), [
-    "Trip. Every hour, 24 runs a day",
+    "Trip",
+    "Every hour, 24 runs a day",
     1,
   ]);
 });
 
-/** How a call that changes a schedule says when it runs. */
-const changedTo = (params: Record<string, Schema.Json>) =>
-  callView(
+/** What a call says while the status is "Looking", and a schedule in Tokyo, but for `now`, runs at the times of `dawn`. */
+const overOld = (
+  name: string,
+  params: Schema.JsonObject,
+  { isWaiting = true, ...now }: { isWaiting?: boolean } & Partial<Around["schedule"]> = {},
+) => {
+  const { title, schedule, on, words, was, rest } = callView(
+    { isOutside: false, call: { name, params } },
     {
-      isOutside: false,
-      call: { name: "ChangeSchedule", params: { id: ScheduleId.fromUuid(uuid), ...params } },
+      project: { title: "Rio", status: "Looking" },
+      memory: undefined,
+      schedule: { title: "Trip", ask: "Check it.", when: Weekly.make(dawn), zone: inTokyo, ...now },
+      isWaiting,
     },
-    { ...alone, schedule: { title: "Trip" } },
-  ).on;
-
-it("a changed schedule names no time or zone the call leaves out, as another call can change that first", () => {
-  assert.strictEqual(
-    changedTo({ when: { days: ["monday"], times: ["07:00"] } }),
-    "Trip. Every Monday at 07:00, in the schedule's own time zone",
   );
-  assert.strictEqual(changedTo({ zone: "Europe/Madrid" }), "Trip. Runs on Europe/Madrid time");
+
+  assert.deepStrictEqual(rest, []);
+
+  return { title, schedule, on, words, was };
+};
+
+const changed = (params: Record<string, Schema.Json>, now?: Partial<Around["schedule"]>) =>
+  overOld("ChangeSchedule", { id: ScheduleId.fromUuid(uuid), ...params }, now);
+
+const atDawn = "Every Monday at 07:00, 09:00, 11:00, 13:00 and 15:00, Asia/Tokyo time";
+
+it("a new status or schedule says what it replaces, and nothing when that is the same, or once it ran", () => {
+  assert.strictEqual(overOld("SetProjectStatus", { status: "Booked" }).was?.words, "Looking");
+  assert.isUndefined(overOld("SetProjectStatus", { status: "Looking" }).was?.words);
+  assert.isUndefined(
+    overOld("SetProjectStatus", { status: "Booked" }, { isWaiting: false }).was?.words,
+  );
+
+  assert.deepStrictEqual(changed({ ask: "Check both.", when: dawn, zone: "Asia/Tokyo" }), {
+    title: "Change a schedule",
+    schedule: "Trip",
+    on: atDawn,
+    words: "Check both.",
+    was: { on: undefined, words: "Check it." },
+  });
+});
+
+it("a schedule given only other times says when it was, and names no zone, as another call can change that first", () => {
+  const { on, was } = changed({
+    when: { ...dawn, times: ["07:00", "10:00", "11:00", "13:00", "15:00"] },
+  });
+
+  assert.deepStrictEqual(
+    [on, was?.on],
+    [
+      "Every Monday at 07:00, 10:00, 11:00, 13:00 and 15:00, in the schedule's own time zone",
+      atDawn,
+    ],
+  );
+});
+
+it("a schedule given the times it has replaces none", () => {
+  assert.isUndefined(changed({ when: dawn }).was?.on);
+});
+
+it("a schedule given only another zone names no time, as another call can change those first", () => {
+  const { on, was } = changed({ zone: "Europe/Madrid" });
+
+  assert.deepStrictEqual([on, was?.on], ["Runs on Europe/Madrid time", "Runs on Asia/Tokyo time"]);
+  assert.isUndefined(changed({ zone: "Asia/Tokyo" }).was?.on);
+});
+
+it("a schedule that went by no clock says whose clocks its new times go by", () => {
+  const { on, was } = changed(
+    { when: { days: ["friday"], times: ["09:00"] } },
+    { when: { everyMinutes: 60 } },
+  );
+
+  assert.deepStrictEqual(
+    [on, was?.on],
+    [
+      "Every Friday at 09:00, in the schedule's own time zone",
+      "Every hour, 24 runs a day, Asia/Tokyo time",
+    ],
+  );
+});
+
+const ending = (around: Parameters<typeof overOld>[2]) =>
+  overOld("EndSchedule", { id: ScheduleId.fromUuid(uuid) }, around);
+
+it("ending a schedule says when it runs and what it asks, while the call waits", () => {
+  assert.include(ending({}), { schedule: "Trip", on: atDawn, words: "Check it." });
+  assert.include(ending({ isWaiting: false }), {
+    title: "End a schedule",
+    schedule: "Trip",
+    on: undefined,
+    words: undefined,
+  });
+});
+
+it("a call on a schedule that ended says so, and that it replaces nothing", () => {
+  const now = { endedAt: DateTime.makeUnsafe("2026-06-01T07:00:00Z") };
+
+  assert.include(ending(now), { title: "End a schedule that ended already", on: undefined });
+  // It ended as you approved it.
+  assert.strictEqual(ending({ ...now, isWaiting: false }).title, "End a schedule");
+  assert.deepStrictEqual(changed({ ask: "Check both." }, now), {
+    title: "Change a schedule that ended",
+    schedule: "Trip",
+    on: undefined,
+    words: "Check both.",
+    was: { on: undefined, words: undefined },
+  });
 });
 
 it("a forget shows the memory's words, or its id once they can't be read", () => {
@@ -194,7 +294,7 @@ it("what an approval allows beyond its call is on the card: a site for the threa
     "Allow docs.example.org for this thread",
   );
 
-  const inRio = { ...alone, project: { title: "Trip to Rio" } };
+  const inRio = { ...alone, project: { title: "Trip to Rio", status: "Looking" } };
 
   assert.strictEqual(readersOf({ text: "Sofi flies" }, inRio), "For the threads in Trip to Rio");
   assert.strictEqual(readersOf({ text: "Sofi flies" }, alone), "For every thread");

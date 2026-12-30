@@ -23,7 +23,7 @@
     onapprove: () => void;
   }
 
-  const besideId = $props.id();
+  const descriptionId = $props.id();
 
   let {
     approval,
@@ -92,13 +92,14 @@
         ]}
       ></span>
       <span
+        id={descriptionId}
         class={["min-w-0 flex-1 wrap-anywhere max-sm:grid", row.kind === "review" && "sm:truncate"]}
       >
         <span class={canDecide ? "font-medium" : undefined}><CallTitle {call} /></span>
         {#if row.kind === "review" && row.about}<span><AgentText text={row.about} /></span>{/if}
         <!-- An age keeps one width, so a row never grows or shrinks as it ticks. -->
         <span class="text-muted-foreground max-sm:order-last"
-          ><span id={besideId}
+          ><span
             >{#if row.kind === "approve" && row.on}<AgentText text={row.on} /> ·&nbsp;{/if}{#if approval.project && !inProject}<span
                 class="text-foreground"><AgentText text={approval.project.title} /></span
               >,&nbsp;{/if}<AgentText text={approval.who} />{#if approval.isOutside}, outside
@@ -108,6 +109,17 @@
           ></span
         >
         {#if row.kind === "approve"}
+          {#if row.schedule !== undefined}
+            <!-- Its agent's words, on a line that says so: they could say when it runs, or what it was. -->
+            <span
+              class={[
+                "block font-serif text-base leading-snug",
+                !canDecide && "text-muted-foreground",
+              ]}
+              ><span class="mr-1.5 font-sans text-sm text-muted-foreground">Schedule</span
+              ><AgentText text={row.schedule} /></span
+            >
+          {/if}
           <span
             class={[
               "mt-0.5 block",
@@ -136,7 +148,7 @@
           variant={isFirst ? "default" : "outline"}
           class={["min-h-11 min-w-21 sm:min-h-7 sm:text-xs", !canDecide && "invisible"]}
           aria-label="{call.approve}: {row.detail}"
-          aria-describedby={besideId}
+          aria-describedby={descriptionId}
           isWorking={standing.kind === "deciding" && standing.decision === "approved"}
           isBlocked={standing.kind === "deciding"}
           onkeydown={ignoreHeldKey}

@@ -131,6 +131,7 @@ export const approvalWords = (approval: Approval, known: Known) =>
         project,
         memory: Option.getOrUndefined(memory),
         schedule,
+        isWaiting: approval.status === "pending",
         address: addressOf(approval.call.name, known.settings.connections),
       }),
       project,

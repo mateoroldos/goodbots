@@ -22,6 +22,7 @@ const approval: WaitingApproval = {
   row: {
     kind: "approve",
     detail: "Sofi flies at noon",
+    schedule: undefined,
     isAddress: false,
     on: undefined,
   },
