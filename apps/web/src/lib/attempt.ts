@@ -1,4 +1,18 @@
 import { isHttpError } from "@sveltejs/kit";
+import { resolve } from "$app/paths";
+
+/** What a try that never reached goodbots says, with what to do once it can be reached. */
+export const unreached = (again: string) => `Couldn't reach goodbots. ${again} once it's back.`;
+
+/** Whether an answer with `status` says that goodbots is away: it is stopping, or a proxy in front of it can't reach it. */
+export const isAway = (status: number) => status === 502 || status === 503 || status === 504;
+
+/** Whether goodbots can be reached now. A proxy can answer in its place, but never that all is well. */
+export const isReached = () =>
+  fetch(resolve("/api/health"), { signal: AbortSignal.timeout(3000) }).then(
+    ({ ok }) => ok,
+    () => false,
+  );
 
 /** Does `act`, and answers why it failed when it did, with what to do once goodbots can be reached: "Send again". */
 export const attempt = async <Done>(act: () => Promise<Done>, again: string) => {
@@ -7,8 +21,6 @@ export const attempt = async <Done>(act: () => Promise<Done>, again: string) => 
 
     return undefined;
   } catch (error) {
-    return isHttpError(error)
-      ? error.body.message
-      : `Couldn't reach goodbots. ${again} once you're back online.`;
+    return isHttpError(error) && !isAway(error.status) ? error.body.message : unreached(again);
   }
 };

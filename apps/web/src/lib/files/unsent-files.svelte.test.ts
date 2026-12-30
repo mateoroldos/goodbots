@@ -32,7 +32,7 @@ it("keeps the files goodbots took, and says of each other why it isn't there", a
   );
   assert.deepStrictEqual(files.refused, [
     "trip.heic wasn’t added: save it as a JPEG.",
-    "lost.jpg wasn’t added. Couldn't reach goodbots. Add it again once you're back online.",
+    "lost.jpg wasn’t added. Couldn't reach goodbots. Add it again once it's back.",
     "huge.jpg wasn’t added: it’s too large. A file can have 20 MB, and a picture 100 megapixels. Add a smaller copy.",
   ]);
 });
