@@ -176,8 +176,8 @@ const own = (
       Option.map(
         Schema.decodeUnknownOption(ProjectTools.SetProjectStatus.parametersSchema)(params),
         ({ status }): CallView => ({
-          title: `Set ${theProject}'s status`,
-          doing: `Setting ${theProject}'s status`,
+          title: `Set the status of ${theProject}`,
+          doing: `Setting the status of ${theProject}`,
           words: readable(status),
           rest: restOf(params, ["status"]),
           approve: "Set status",
