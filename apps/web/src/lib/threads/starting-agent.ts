@@ -10,9 +10,13 @@ interface Candidates {
 
 /**
  * The agent a new thread starts with, until you choose another: the one whose page you are on, else the one
- * you are writing to, else your newest thread's, else the first. One that is gone doesn't count.
+ * you are writing to, else your newest thread's, else the first. One that is gone doesn't count, but for the one you are
+ * writing to: your words never go to another by themselves.
  */
-export const startingAgent = ({ agents, writingTo, pageOf, threads }: Candidates) =>
-  [pageOf, writingTo, ...threads.map(({ agentId }) => agentId)].find((agentId) =>
-    agents.some(({ id }) => id === agentId),
-  ) ?? agents[0]?.id;
+export const startingAgent = ({ agents, writingTo, pageOf, threads }: Candidates) => {
+  const isHere = (agentId: string | undefined) => agents.some(({ id }) => id === agentId);
+
+  return isHere(pageOf)
+    ? pageOf
+    : (writingTo ?? threads.map(({ agentId }) => agentId).find(isHere) ?? agents[0]?.id);
+};

@@ -76,35 +76,50 @@ const keep = (name: string, draft: Unsent, fields: { text: Words; agentId?: Word
   return draft;
 };
 
-const newFirst = () => keep("first", new Unsent(startThread.fields.text), startThread.fields);
+/**
+ * What `make` gives for each `name`, for as long as the tab is open, also through a reload. The server keeps none between
+ * requests.
+ */
+const forTab = <Draft>(make: (name: string) => Draft) => {
+  const all: Record<string, Draft> = {};
 
-const newReply = (threadId: string) => {
+  const of = (name: string) => {
+    if (!browser) {
+      return make(name);
+    }
+
+    // In a root of its own: what a form derives would stop with the page that made it.
+    $effect.root(() => {
+      all[name] ??= make(name);
+    });
+
+    return all[name] ?? make(name);
+  };
+
+  return { of, all };
+};
+
+/** By the project whose pages it is on, or "" for the one that all other pages share. */
+const firsts = forTab((projectId) => {
+  const form = projectId === "" ? startThread : startThread.for(projectId);
+
+  return { form, unsent: keep(`first:${projectId}`, new Unsent(form.fields.text), form.fields) };
+});
+
+/**
+ * Your next thread's first message, with the form that sends it. The pages of a project have one for that project alone.
+ * Every other page shares one, which you can start in any project.
+ */
+export const unsentFirst = (projectId = "") => firsts.of(projectId);
+
+/** Whether a thread you started, from whichever page, hasn't opened yet. */
+export const isStarting = () => Object.values(firsts.all).some(({ form }) => form.pending > 0);
+
+const replies = forTab((threadId) => {
   const form = sendMessage.for(threadId);
 
   return { form, unsent: keep(threadId, new Unsent(form.fields.text), form.fields) };
-};
-
-let first: Unsent | undefined;
-const replies: Record<string, ReturnType<typeof newReply>> = {};
-
-// Both stay for as long as the tab is open, also through a reload. The server keeps none between requests.
-
-/** Your next thread's first message, on whichever page you write it. */
-export const unsentFirst = () => (browser ? (first ??= newFirst()) : newFirst());
-
-/** Whether you are writing it. */
-export const isWritingFirst = () => !unsentFirst().isEmpty;
+});
 
 /** Your next message in a thread, with the form that sends it. */
-export const unsentReply = (threadId: string) => {
-  if (!browser) {
-    return newReply(threadId);
-  }
-
-  // In a root of its own: what a form derives would stop with the page that made it.
-  $effect.root(() => {
-    replies[threadId] ??= newReply(threadId);
-  });
-
-  return replies[threadId] ?? newReply(threadId);
-};
+export const unsentReply = replies.of;
