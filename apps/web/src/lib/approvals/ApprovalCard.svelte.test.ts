@@ -52,6 +52,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   props.standing = standingOf(undefined, true);
   props.inThread = { isFirst: false, place: "second" };
+  props.approval = approval;
   card = mount(ApprovalCard, { target: document.body, props });
   flushSync();
 });
@@ -127,4 +128,32 @@ it("only the first card in a thread has the filled button, which approves", () =
   props.inThread = { isFirst: true, place: "second" };
   flushSync();
   assert.deepStrictEqual(filled(), ["Run"]);
+});
+
+it("a card shows all a call does: when, what it replaces, the schedule, and each param besides", () => {
+  props.approval = {
+    ...approval,
+    call: {
+      ...approval.call,
+      title: "Change a schedule",
+      others: undefined,
+      schedule: "Morning check",
+      on: "Every Monday at 07:00",
+      words: "Check both.",
+      was: { on: "Every hour", words: "Check my trip." },
+      rest: [{ label: "Loud", value: { kind: "text", text: "true" } }],
+    },
+  };
+  flushSync();
+
+  const lines = [...document.querySelectorAll("article p, article dt")].map(({ textContent }) =>
+    textContent.trim(),
+  );
+
+  assert.includeMembers(lines, ["Was: Every hour", "Becomes: Every Monday at 07:00"]);
+  assert.include(
+    lines.join("\n"),
+    ["Was", "Check my trip.", "Becomes", "Check both.", "Loud", "true"].join("\n"),
+  );
+  assert.include(lines.join("\n"), "Schedule\nMorning check");
 });

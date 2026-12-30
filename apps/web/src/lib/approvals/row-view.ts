@@ -13,6 +13,8 @@ export interface Approve {
   readonly detail: string;
   /** The title of the schedule it is about. Its agent chose it, so it always stands under its own label. */
   readonly schedule: string | undefined;
+  /** What `detail` replaces, while the call waits. */
+  readonly was: string | undefined;
   /** Whether `detail` is an address, rather than words to read. */
   readonly isAddress: boolean;
   /** What the call acts on, when `detail` doesn't say it. */
@@ -27,7 +29,7 @@ export interface Review {
 }
 
 /** The most letters a row that approves takes, before and in its detail, so it stays a few lines. */
-const most = { heading: 84, detail: 144 };
+const most = { heading: 112, detail: 144 };
 
 /** Whether `text` is short enough, without line breaks or runs of spaces: a row would hide them. */
 const fits = (letters: number, text: string) =>
@@ -55,7 +57,7 @@ const isRoutine = (ruledBy: RuledBy | undefined) =>
  */
 export const rowView = (
   asked: Asked,
-  { title, schedule, on, words, rest }: CallView,
+  { title, schedule, on, was, words, rest }: CallView,
   beside: { readonly project: string | undefined; readonly who: string },
 ): RowView => {
   // Never a schedule's title: it could say another time than the call does.
@@ -65,6 +67,7 @@ export const rowView = (
   const canApprove =
     !asked.isOutside &&
     rest.length === 0 &&
+    was?.on === undefined &&
     asked.read === undefined &&
     asked.given === undefined &&
     isRoutine(asked.ruledBy) &&
@@ -77,11 +80,15 @@ export const rowView = (
 
   return canApprove &&
     detail !== undefined &&
-    fits(most.detail, schedule === undefined ? detail : `${schedule} ${detail}`)
+    fits(
+      most.detail,
+      Array.filter([schedule, was?.words, detail], Predicate.isNotUndefined).join(" "),
+    )
     ? {
         kind: "approve",
         detail,
         schedule,
+        was: was?.words,
         isAddress: words === undefined && schedule === undefined,
         on: alsoOn,
       }

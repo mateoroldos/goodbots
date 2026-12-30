@@ -2,7 +2,6 @@
   import ApprovalList from "#lib/approvals/ApprovalList.svelte";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import { needsYou } from "#lib/approvals/needs-you.ts";
-  import { isWritingFirst } from "#lib/threads/drafts.svelte.ts";
 
   interface Props {
     /** Only what waits in this project. */
@@ -23,11 +22,11 @@
   let title = $state<HTMLElement>();
 </script>
 
-<section aria-labelledby="needs-you" class="grid grid-cols-1 gap-1 empty:hidden">
-  <!-- While you write, the page's one filled button is Send. -->
+<!-- Without a row it takes no room. Not `empty:hidden`: the sheet's place in the list leaves a space here. -->
+<section aria-labelledby="needs-you" class="hidden has-[ul]:block">
   <ApprovalList
     {waiting}
-    isWriting={isWritingFirst()}
+    most={3}
     inProject={projectId !== undefined}
     labelledby="needs-you"
     onleave={(isLast) => (isLast ? headline : title)?.focus()}
@@ -37,7 +36,7 @@
         bind:this={title}
         id="needs-you"
         tabindex="-1"
-        class="justify-self-start rounded-sm text-xs font-medium text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        class="mx-3 mt-1 mb-0.5 justify-self-start rounded-sm text-xs font-medium text-brand outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {waiting.length === 0 ? "Nothing else needs you" : needsYou(waiting.length)}
       </h2>

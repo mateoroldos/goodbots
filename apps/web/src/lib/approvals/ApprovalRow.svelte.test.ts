@@ -23,6 +23,7 @@ const approval: WaitingApproval = {
     kind: "approve",
     detail: "Sofi flies at noon",
     schedule: undefined,
+    was: undefined,
     isAddress: false,
     on: undefined,
   },
@@ -40,7 +41,6 @@ const open = standingOf(undefined, true);
 
 const props = $state({
   approval,
-  isFirst: true,
   place: "second",
   standing: open,
   onopen: () => undefined,
@@ -115,4 +115,25 @@ it("a row says Approved only once you approved it, not while a call you denied i
   flushSync();
 
   assert.isTrue(saysApproved());
+});
+
+it("a row to approve shows the status it replaces before the new one, and the schedule it is about", () => {
+  props.approval = {
+    ...approval,
+    row: {
+      kind: "approve",
+      detail: "Booked",
+      schedule: "Morning check",
+      was: "Looking",
+      isAddress: false,
+      on: "Every hour",
+    },
+  };
+  flushSync();
+
+  const said = document.querySelector("[data-approval]")?.textContent.replaceAll(/[\s→]+/g, " ");
+
+  assert.include(said, "Looking becomes Booked");
+  assert.include(said, "ScheduleMorning check");
+  assert.include(said, "Every hour");
 });

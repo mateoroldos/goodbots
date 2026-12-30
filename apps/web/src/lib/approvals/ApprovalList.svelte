@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { tick } from "svelte";
+  import { Button } from "@goodbots/ui/ui/button";
   import ApprovalRow from "#lib/approvals/ApprovalRow.svelte";
   import ApprovalSheet from "#lib/approvals/ApprovalSheet.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
@@ -9,8 +11,8 @@
   interface Props {
     /** What waits here, kept current by who gives it. */
     waiting: ReadonlyArray<WaitingApproval>;
-    /** You are writing, so the page's one filled button is Send. */
-    isWriting?: boolean;
+    /** The most that show before you ask for all of them. */
+    most?: number;
     /** They all wait in the project the page is about. */
     inProject?: boolean;
     /** The id of the heading that names the list. */
@@ -23,15 +25,7 @@
     onleave: (isLast: boolean) => void;
   }
 
-  let {
-    waiting,
-    isWriting = false,
-    inProject = false,
-    labelledby,
-    heading,
-    empty,
-    onleave,
-  }: Props = $props();
+  let { waiting, most, inProject = false, labelledby, heading, empty, onleave }: Props = $props();
 
   /** The approval in the sheet. */
   let shown = $state.raw<WaitingApproval>();
@@ -61,7 +55,13 @@
     ),
   );
 
-  const first = $derived(rows.find(({ id }) => isUndecided(standing(id))));
+  const undecided = $derived(rows.filter(({ id }) => isUndecided(standing(id))));
+
+  let isAll = $state(false);
+
+  // One you decide makes room for the next below it, so what waits never ends behind rows that are done.
+  const last = $derived(isAll || most === undefined ? undefined : undecided[most - 1]);
+  const shownRows = $derived(last === undefined ? rows : rows.filter(({ id }) => id <= last.id));
 
   let list = $state<HTMLElement>();
 
@@ -90,38 +90,60 @@
     void decideOn(approvalId, decision);
   }
 
+  const focusRow = (approvalId: string | undefined) => {
+    const row = list?.querySelector<HTMLElement>(`[data-approval="${approvalId}"]`);
+
+    row?.focus();
+
+    return row !== undefined && row !== null;
+  };
+
+  /** The keyboard goes on from the first row that was hidden, as the button it pressed is gone. */
+  async function showAll() {
+    const next = rows[shownRows.length];
+
+    isAll = true;
+    await tick();
+    focusRow(next?.id);
+  }
+
   /** To the row it opened from, or to a heading above once it is decided: never on to the next approval. */
   function refocus() {
     // The list can still hold a row just decided, which takes no focus, and leaves with it when it is the last.
     const isDecided = shown !== undefined && standing(shown.id).kind === "decided";
     const isLast = rows.every(({ id }) => id === shown?.id);
 
-    const row = list?.querySelector<HTMLElement>(`[data-approval="${shown?.id}"]`);
-
-    if (!isDecided && row) {
-      row.focus();
-    } else {
+    if (isDecided || !focusRow(shown?.id)) {
       onleave(isLast);
     }
   }
 </script>
 
 {#if rows.length > 0}
-  {@render heading?.()}
-  <!-- Level with the page's text: a row's own padding hangs outside the column. -->
-  <ul bind:this={list} aria-labelledby={labelledby} class="-mx-3 grid grid-cols-1 text-sm">
-    {#each rows as approval, index (approval.id)}
-      <ApprovalRow
-        {approval}
-        {inProject}
-        isFirst={!isWriting && approval.id === first?.id}
-        place={placeUnder(rows.slice(0, index).map(({ id }) => ({ id, standing: standing(id) })))}
-        standing={standing(approval.id)}
-        onopen={() => review(approval)}
-        onapprove={() => approveOnRow(approval)}
-      />
-    {/each}
-  </ul>
+  <div class="grid grid-cols-1 rounded-xl bg-brand/7 p-2 text-sm dark:bg-brand/14">
+    {@render heading?.()}
+    <ul bind:this={list} aria-labelledby={labelledby} class="grid grid-cols-1 gap-px">
+      {#each shownRows as approval, index (approval.id)}
+        <ApprovalRow
+          {approval}
+          {inProject}
+          place={placeUnder(
+            shownRows.slice(0, index).map(({ id }) => ({ id, standing: standing(id) })),
+          )}
+          standing={standing(approval.id)}
+          onopen={() => review(approval)}
+          onapprove={() => approveOnRow(approval)}
+        />
+      {/each}
+    </ul>
+    {#if shownRows.length < rows.length}
+      <Button
+        variant="ghost"
+        class="ml-4.75 min-h-11 justify-self-start px-2.5 text-muted-foreground hover:bg-brand/2 sm:min-h-8 dark:hover:bg-brand/2"
+        onclick={showAll}>Show all {undecided.length}</Button
+      >
+    {/if}
+  </div>
 {:else}
   {@render empty?.()}
 {/if}
