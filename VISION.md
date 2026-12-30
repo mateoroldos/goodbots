@@ -10,22 +10,22 @@ For: people who run a personal AI agent on their own machine or server, and want
 
 You don't ask an assistant one question at a time. You give an agent a project: plan a trip with a friend, send this month's invoices, build a feature. The agent moves it forward and keeps a one-sentence status of where it stands.
 
-| Concept    | What it is                                                                                    |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| Project    | A goal with its status, tasks, people, rules, files and activity                              |
-| Board      | A project's first tab: where it stands, what needs you, what's next, and its recent threads   |
-| Agent      | An instruction file you write, with the connections and permissions it may use                |
-| Thread     | A conversation between you and an agent, usually inside a project                             |
-| Schedule   | Work an agent does at a later date, once or again and again, each time in a thread of its own |
-| Model      | The language model an agent thinks with, from any provider: a key, never a rule               |
-| Tool       | What an agent can do: goodbots' own, a connection's, or a file you write                      |
-| Connection | A service agents use, over MCP: email, a drive, GitHub, a messaging app                       |
-| Channel    | Where you talk to your agents and approve besides the app, such as Telegram                   |
-| Rule       | What an agent may do with a tool: run, ask after outside text, ask, or never                  |
-| Approval   | An action waiting on you: what it does, why, and what it allows                               |
-| Proposal   | An agent's suggested change to its own instructions, shown as a diff                          |
-| Version    | A change to an agent, skill, tool, note or setting: who, when, why; restorable                |
-| Activity   | Every step an agent took in a project: who, what, why, and under which rule                   |
+| Concept    | What it is                                                                                                 |
+| ---------- | ---------------------------------------------------------------------------------------------------------- |
+| Project    | A goal with its status, tasks, people, rules, files and activity                                           |
+| Board      | A project's first tab: where it stands, who works now, what needs you, what's next, and its recent threads |
+| Agent      | An instruction file you write, with the connections and permissions it may use                             |
+| Thread     | A conversation between you and an agent, usually inside a project                                          |
+| Schedule   | Work an agent does at a later date, once or again and again, each time in a thread of its own              |
+| Model      | The language model an agent thinks with, from any provider: a key, never a rule                            |
+| Tool       | What an agent can do: goodbots' own, a connection's, or a file you write                                   |
+| Connection | A service agents use, over MCP: email, a drive, GitHub, a messaging app                                    |
+| Channel    | Where you talk to your agents and approve besides the app, such as Telegram                                |
+| Rule       | What an agent may do with a tool: run, ask after outside text, ask, or never                               |
+| Approval   | An action waiting on you: what it does, why, and what it allows                                            |
+| Proposal   | An agent's suggested change to its own instructions, shown as a diff                                       |
+| Version    | A change to an agent, skill, tool, note or setting: who, when, why; restorable                             |
+| Activity   | Every step an agent took in a project: who, what, why, and under which rule                                |
 
 When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights sheet on its own, rewrites the project's status, and drafts a reply to Tomi. The reply waits for you, because you set messages to ask first.
 
