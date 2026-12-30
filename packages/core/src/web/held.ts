@@ -90,6 +90,9 @@ export interface Addresses {
   readonly sites: ReadonlySet<string>;
 }
 
+/** Whether `name` gives back what a model may have written: more of a result, or a schedule. */
+const givesBack = (name: string) => Results.readsAgain(name) || name === "ListSchedules";
+
 /**
  * What a thread holds: the addresses you wrote, or its schedule asks with, which its tools take only from you or a
  * search; and the ones the outside wrote in what a tool read there. Takes the whole stored thread, so an address stays
@@ -97,7 +100,7 @@ export interface Addresses {
  *
  * Nothing the model wrote counts, or it could hold any address by writing it: not its text, its calls, a summary, a
  * failure (which repeats the address asked for), a result of a tool that reads nothing outside (which repeats what
- * it was given), or what ReadResult and ReadFile give again.
+ * it was given), or what a tool gives back that a model may have written, as ReadFile and ListSchedules do.
  *
  * A search made in a turn after that turn read a page holds its results, and trusts no site for them: the page may
  * have asked for the search, with words only its author's site answers. Where a fetch stopped at a redirect, the
@@ -136,7 +139,7 @@ export const of = (history: ReadonlyArray<Message>, allowed: Iterable<string> = 
         return [];
       }
 
-      if (Results.readsAgain(part.name)) {
+      if (givesBack(part.name)) {
         // More of a page, perhaps: the search after it trusts no site.
         read.add(turnId);
 
