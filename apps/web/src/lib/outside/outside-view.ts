@@ -27,6 +27,10 @@ const toolOrigin = (name: string) => {
     return { label: "Schedules", from: "its schedules" };
   }
 
+  if (name === "ReadBoard") {
+    return { label: "The Board", from: "its project’s Board" };
+  }
+
   const said = toolWords(name);
   const label = said?.of ?? said?.words ?? readable(name);
 

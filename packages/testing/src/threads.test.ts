@@ -12,6 +12,7 @@ import { Approvals } from "@goodbots/core/approvals";
 import { ToolRules } from "@goodbots/core/tool-rules";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import type { FileStore } from "@goodbots/core/file-store";
+import { Links } from "@goodbots/core/links";
 import { Memories } from "@goodbots/core/memories";
 import { MemoryStore } from "@goodbots/core/memory-store";
 import { Given } from "@goodbots/domain/given";
@@ -58,7 +59,9 @@ import { TestClock } from "effect/testing";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
 import {
   agentsOnly,
+  boardTools,
   install,
+  noBoard,
   noon,
   noScheduling,
   noPages,
@@ -75,6 +78,7 @@ type StepsLayer = Layer.Layer<
   Steps.Service,
   never,
   | Projects.Service
+  | Links.Service
   | Memories.Service
   | Schedules.Service
   | ThreadStore.Service
@@ -91,7 +95,9 @@ const servicesWith = (
   model?: Parameters<typeof ScriptedModel.layer>[1],
 ) =>
   Layer.mergeAll(
-    steps.pipe(Layer.provide(Layer.mergeAll(Projects.layer, Memories.layer, Schedules.layer))),
+    steps.pipe(
+      Layer.provide(Layer.mergeAll(Projects.layer, Links.layer, Memories.layer, Schedules.layer)),
+    ),
     Approvals.layer,
   ).pipe(
     Layer.provideMerge(
@@ -1418,7 +1424,11 @@ const threadsAmong = (
   Threads.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        steps.pipe(Layer.provide(Layer.mergeAll(Projects.layer, Memories.layer, Schedules.layer))),
+        steps.pipe(
+          Layer.provide(
+            Layer.mergeAll(Projects.layer, Links.layer, Memories.layer, Schedules.layer),
+          ),
+        ),
         Approvals.layer,
       ),
     ),
@@ -1472,10 +1482,12 @@ it.effect(
       );
 
       const scheduling = Array.map(scheduleTools, (name) => `${name} allow`);
+      const onBoard = Array.map(boardTools, (name) => `${name} allow`);
 
       assert.deepStrictEqual(listed, [
         [
           "SetProjectStatus allow",
+          ...onBoard,
           "Remember allow",
           "Forget allow",
           ...scheduling,
@@ -1484,6 +1496,7 @@ it.effect(
         ],
         [
           "SetProjectStatus allow",
+          ...onBoard,
           "Remember allow",
           "Forget allow",
           ...scheduling,
@@ -1491,6 +1504,7 @@ it.effect(
         ],
         [
           "SetProjectStatus allow",
+          ...onBoard,
           "Remember ask-after-outside own ask-after-outside else allow",
           "Forget ask own ask else allow",
           ...scheduling,
@@ -1499,6 +1513,7 @@ it.effect(
         ],
         [
           "SetProjectStatus allow",
+          ...onBoard,
           "Remember ask-after-outside own ask-after-outside else allow",
           "Forget never own ask else never",
           ...scheduling,
@@ -2128,8 +2143,24 @@ it.effect(
         ),
       );
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
+        [
+          "ReadResult",
+          "SetProjectStatus",
+          ...boardTools,
+          "Remember",
+          "Forget",
+          ...scheduleTools,
+          "WebFetch",
+        ],
+        [
+          "ReadResult",
+          "SetProjectStatus",
+          ...boardTools,
+          "Remember",
+          "Forget",
+          ...scheduleTools,
+          "WebFetch",
+        ],
       ]);
     }).pipe(
       Effect.provide(
@@ -2815,10 +2846,42 @@ it.effect(
         [true, true, false],
       );
       assert.deepStrictEqual(yield* (yield* ScriptedModel.Service).offered, [
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
-        ["ReadResult", "SetProjectStatus", "Remember", "Forget", ...scheduleTools, "WebFetch"],
+        [
+          "ReadResult",
+          "SetProjectStatus",
+          ...boardTools,
+          "Remember",
+          "Forget",
+          ...scheduleTools,
+          "WebFetch",
+        ],
+        [
+          "ReadResult",
+          "SetProjectStatus",
+          ...boardTools,
+          "Remember",
+          "Forget",
+          ...scheduleTools,
+          "WebFetch",
+        ],
+        [
+          "ReadResult",
+          "SetProjectStatus",
+          ...boardTools,
+          "Remember",
+          "Forget",
+          ...scheduleTools,
+          "WebFetch",
+        ],
+        [
+          "ReadResult",
+          "SetProjectStatus",
+          ...boardTools,
+          "Remember",
+          "Forget",
+          ...scheduleTools,
+          "WebFetch",
+        ],
         ["ReadResult", "Remember", "Forget", ...scheduleTools, "WebFetch"],
       ]);
     }).pipe(
@@ -2865,6 +2928,7 @@ it.effect(
               ...randal,
               rules: {
                 SetProjectStatus: "never",
+                ...noBoard,
                 Remember: "never",
                 Forget: "never",
                 ...noScheduling,

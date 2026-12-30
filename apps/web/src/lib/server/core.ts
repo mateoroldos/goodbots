@@ -5,6 +5,7 @@ import { Approvals } from "@goodbots/core/approvals";
 import { Channels } from "@goodbots/core/channels";
 import { Files } from "@goodbots/core/files";
 import { History } from "@goodbots/core/history";
+import { Links } from "@goodbots/core/links";
 import { Memories } from "@goodbots/core/memories";
 import { ModelCheck } from "@goodbots/core/model-check";
 import { Passkeys } from "@goodbots/core/passkeys";
@@ -83,7 +84,7 @@ export const layer = Telegram.pipe(
   Layer.provideMerge(SignIns.layer),
   Layer.provideMerge(SignedInDevices),
   Layer.provideMerge(Approvals.layer),
-  Layer.provideMerge(Projects.layer),
+  Layer.provideMerge(Layer.merge(Projects.layer, Links.layer)),
   Layer.provideMerge(Memories.layer),
   Layer.provideMerge(Schedules.layer),
   Layer.provideMerge(Providers.layer),

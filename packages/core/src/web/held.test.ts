@@ -72,6 +72,7 @@ it("holds the addresses you wrote, a schedule asks with or the outside wrote, an
       result("MailRead", { url: "https://failed.example/x", reason: "status" }, { failed: true }),
       result("ReadResult", "A page of a result: https://read-again.example/x"),
       result("ListSchedules", { title: "Read https://scheduled.example/x" }),
+      result("ReadBoard", { url: "https://board.example/x" }),
       result("SetProjectStatus", "Saved https://status.example/x", { outside: false }),
       result("MailRead", { body: "A link in mail: https://mail.example/m" }),
       {

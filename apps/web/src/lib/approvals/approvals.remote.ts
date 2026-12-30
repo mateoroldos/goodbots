@@ -1,6 +1,7 @@
 import { command, query } from "$app/server";
 import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
+import { Links } from "@goodbots/core/links";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Schedules } from "@goodbots/core/schedules";
@@ -104,6 +105,7 @@ export const waitingOnYou = query(() =>
     Effect.gen(function* () {
       const memories = yield* Memories.Service;
       const schedules = yield* Schedules.Service;
+      const links = yield* Links.Service;
 
       const [pending, agents, projects, settings] = yield* Effect.all([
         Approvals.Service.use((approvals) => approvals.pending),
@@ -113,7 +115,7 @@ export const waitingOnYou = query(() =>
       ]);
 
       return yield* Effect.forEach(pending, (approval) =>
-        waitingOf(approval, { agents, projects, memories, schedules, settings }),
+        waitingOf(approval, { agents, projects, memories, schedules, links, settings }),
       );
     }),
   ),

@@ -8,6 +8,7 @@ import type { Activity } from "@goodbots/domain/activity";
 import { Action } from "@goodbots/domain/activity";
 import type { ApprovalId } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
+import type { LinkChange } from "@goodbots/domain/link";
 import type { Project, ProjectId } from "@goodbots/domain/project";
 import type { ScheduleChange } from "@goodbots/domain/schedule";
 import type { ThreadId } from "@goodbots/domain/thread";
@@ -48,6 +49,13 @@ const scheduleWords: Record<ScheduleChange, string> = {
   paused: "paused",
   resumed: "resumed",
   ended: "ended",
+  broughtBack: "brought back",
+};
+
+/** What was done to a link. */
+const boardWords: Record<LinkChange, string> = {
+  added: "added",
+  removed: "removed",
   broughtBack: "brought back",
 };
 
@@ -213,6 +221,8 @@ export const activity = query(
                 ),
               ScheduleChanged: ({ change, title }) =>
                 Effect.succeed({ did: `${scheduleWords[change]} the schedule ${title}` }),
+              LinkChanged: ({ change, title }) =>
+                Effect.succeed({ did: `${boardWords[change]} the link ${title}` }),
             });
 
             // A project's own entry names it already.

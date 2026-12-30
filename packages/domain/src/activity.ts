@@ -11,6 +11,8 @@ import { DeviceId, DeviceName } from "./device.ts";
 import type { StoredFile } from "./file.ts";
 import { FileName } from "./file-id.ts";
 import { PrefixedId } from "./id.ts";
+import type { Link } from "./link.ts";
+import { LinkChange, LinkId } from "./link.ts";
 import type { Memory } from "./memory.ts";
 import { MemoryId } from "./memory.ts";
 import type { Passkey } from "./passkey.ts";
@@ -118,6 +120,8 @@ export const Action = Schema.TaggedUnion({
   FileDeleted: { name: FileName, threadId: Schema.optionalKey(ThreadId) },
   /** A schedule, under the title it has after the change. Its runs are threads, which say so themselves. */
   ScheduleChanged: { scheduleId: ScheduleId, change: ScheduleChange, title: Text },
+  /** A link on a project's Board. */
+  LinkChanged: { linkId: LinkId, change: LinkChange, title: Text },
 });
 
 export type Action = typeof Action.Type;
@@ -415,5 +419,15 @@ export const scheduleChanged = (
       title: schedule.title,
     }),
     ...Struct.pick(schedule, ["projectId"]),
+    createdAt: at,
+  });
+
+/** The entry for a link after `change`, written at `at`. */
+export const linkChanged = (link: Link, change: LinkChange, at: DateTime.Utc, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.LinkChanged.make({ linkId: link.id, change, title: link.title }),
+    projectId: link.projectId,
     createdAt: at,
   });

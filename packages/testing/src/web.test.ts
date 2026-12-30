@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { Approvals } from "@goodbots/core/approvals";
 import { ProjectStore } from "@goodbots/core/project-store";
+import { Links } from "@goodbots/core/links";
 import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Schedules } from "@goodbots/core/schedules";
@@ -18,7 +19,7 @@ import type { ThreadId } from "@goodbots/domain/thread";
 import { FetchFailed, SearchHit, WebUrl } from "@goodbots/domain/web";
 import { Array, Effect, Layer, Option, Result, Stream } from "effect";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { agentsOnly, noon, randal, scheduleTools, uuid } from "./fixtures.ts";
+import { agentsOnly, boardTools, noon, randal, scheduleTools, uuid } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** An agent that may never search. */
@@ -79,7 +80,9 @@ const threadsWith = (
     Layer.provideMerge(
       Layer.mergeAll(
         Steps.layer.pipe(
-          Layer.provide(Layer.mergeAll(Projects.layer, Memories.layer, Schedules.layer)),
+          Layer.provide(
+            Layer.mergeAll(Projects.layer, Links.layer, Memories.layer, Schedules.layer),
+          ),
         ),
         Approvals.layer,
       ),
@@ -193,6 +196,7 @@ it.effect(
         [
           "ReadResult",
           "SetProjectStatus",
+          ...boardTools,
           "Remember",
           "Forget",
           ...scheduleTools,
@@ -202,6 +206,7 @@ it.effect(
         [
           "ReadResult",
           "SetProjectStatus",
+          ...boardTools,
           "Remember",
           "Forget",
           ...scheduleTools,
@@ -211,6 +216,7 @@ it.effect(
         [
           "ReadResult",
           "SetProjectStatus",
+          ...boardTools,
           "Remember",
           "Forget",
           ...scheduleTools,
@@ -220,6 +226,7 @@ it.effect(
         [
           "ReadResult",
           "SetProjectStatus",
+          ...boardTools,
           "Remember",
           "Forget",
           ...scheduleTools,

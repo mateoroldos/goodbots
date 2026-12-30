@@ -1,8 +1,10 @@
 import { expect, it } from "@effect/vitest";
+import { Links } from "@goodbots/core/links";
 import { Memories } from "@goodbots/core/memories";
+import { ProjectStore } from "@goodbots/core/project-store";
 import { Schedules } from "@goodbots/core/schedules";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
-import { Actor } from "@goodbots/domain/activity";
+import { ActivityId, Actor } from "@goodbots/domain/activity";
 import { AgentId } from "@goodbots/domain/agent";
 import { Approval, ApprovalId, Requester } from "@goodbots/domain/approval";
 import { Connection, ConnectionId, Reach, SignsIn } from "@goodbots/domain/connection";
@@ -13,6 +15,7 @@ import { Project, ProjectId } from "@goodbots/domain/project";
 import { Plan, Weekly } from "@goodbots/domain/schedule";
 import { ThreadId } from "@goodbots/domain/thread";
 import { TurnId } from "@goodbots/domain/turn";
+import { WebUrl } from "@goodbots/domain/web";
 import type { Schema } from "effect";
 import { DateTime, Effect, Layer } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
@@ -72,21 +75,24 @@ const rio = Project.make({
   createdAt: noon,
 });
 
+const you = Actor.cases.You.make({});
+
 const inTokyo = DateTime.zoneMakeNamedUnsafe("Asia/Tokyo");
 
-const services = Layer.merge(Memories.layer, Schedules.layer).pipe(
-  Layer.provide(Layer.merge(SqliteDatabase.layer({ filename: ":memory:" }), layerWebCrypto)),
+const services = Layer.mergeAll(Memories.layer, Schedules.layer, Links.layer).pipe(
+  Layer.provideMerge(Layer.merge(SqliteDatabase.layer({ filename: ":memory:" }), layerWebCrypto)),
 );
 
-/** What an approval of Randal's call says, over a schedule in Tokyo that the call names, and a Gmail connection. */
+/** What an approval of Randal's call says, over a schedule in Tokyo and a link that the call names, and a Gmail connection. */
 const wordsOf = (
   name: string,
-  paramsOf: (scheduleId: string) => Schema.JsonObject,
+  paramsOf: (scheduleId: string, linkId: string) => Schema.JsonObject,
   over: Partial<Approval> = {},
 ) =>
   Effect.gen(function* () {
     const memories = yield* Memories.Service;
     const schedules = yield* Schedules.Service;
+    const links = yield* Links.Service;
     const agentId = AgentId.make("randal");
     const turnId = TurnId.fromUuid(uuid);
 
@@ -100,14 +106,24 @@ const wordsOf = (
           zone: inTokyo,
         }),
       },
-      Actor.cases.You.make({}),
+      you,
       turnId,
+    );
+
+    yield* (yield* ProjectStore.Service).add(rio, {
+      activityId: ActivityId.fromUuid(uuid),
+      actor: you,
+    });
+
+    const link = yield* links.add(
+      { projectId: rio.id, title: "Flights", url: WebUrl.make("https://example.org/flights") },
+      you,
     );
 
     const approval = Approval.make({
       id: ApprovalId.fromUuid(uuid),
       requester: Requester.cases.Agent.make({ agentId, threadId: ThreadId.fromUuid(uuid), turnId }),
-      call: { name, params: paramsOf(id) },
+      call: { name, params: paramsOf(id, link.id) },
       projectId: rio.id,
       createdAt: noon,
       status: "pending",
@@ -119,6 +135,7 @@ const wordsOf = (
       projects: [rio],
       memories,
       schedules,
+      links,
       settings: {
         connections: [
           Connection.make({
@@ -149,6 +166,18 @@ it.effect("says what stands now that a call replaces, only while it waits", () =
 
     expect([waiting.was?.words, approved.was?.words]).toEqual(["Looking", undefined]);
     expect([moved.schedule, moved.was?.words]).toEqual(["Morning check", "Check my trip."]);
+  }),
+);
+
+it.effect("says which link a call removes, and where it leads", () =>
+  Effect.gen(function* () {
+    const { call } = yield* wordsOf("RemoveLink", (_, id) => ({ id }));
+
+    expect([call.words, call.on, call.rest]).toEqual([
+      "Flights",
+      "https://example.org/flights",
+      [],
+    ]);
   }),
 );
 
