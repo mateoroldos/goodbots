@@ -18,7 +18,7 @@ export const project = sqliteTable("project", {
   createdAt: text("created_at").notNull(),
 });
 
-/** What is on a project's Board. `origins` holds JSON. */
+/** The pages on a project's Board. `origins` holds JSON. */
 export const link = sqliteTable(
   "link",
   {
@@ -34,6 +34,25 @@ export const link = sqliteTable(
     removedAt: text("removed_at"),
   },
   (table) => [index("link_project").on(table.projectId, table.id)],
+);
+
+/** What there is to do in a project. `origins` and `undo` hold JSON. */
+export const task = sqliteTable(
+  "task",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => project.id),
+    title: text("title").notNull(),
+    origins: text("origins"),
+    stage: text("stage").notNull(),
+    movedAt: text("moved_at").notNull(),
+    undo: text("undo"),
+    createdAt: text("created_at").notNull(),
+    removedAt: text("removed_at"),
+  },
+  (table) => [index("task_project").on(table.projectId, table.id)],
 );
 
 export const thread = sqliteTable(

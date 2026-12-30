@@ -16,6 +16,7 @@ import { ScheduleClock } from "@goodbots/core/schedule-clock";
 import { Schedules } from "@goodbots/core/schedules";
 import { SignIns } from "@goodbots/core/sign-ins";
 import { Steps } from "@goodbots/core/steps";
+import { Tasks } from "@goodbots/core/tasks";
 import { Toolbox } from "@goodbots/core/toolbox";
 import { ToolSource } from "@goodbots/core/tool-source";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
@@ -84,7 +85,7 @@ export const layer = Telegram.pipe(
   Layer.provideMerge(SignIns.layer),
   Layer.provideMerge(SignedInDevices),
   Layer.provideMerge(Approvals.layer),
-  Layer.provideMerge(Layer.merge(Projects.layer, Links.layer)),
+  Layer.provideMerge(Layer.mergeAll(Projects.layer, Tasks.layer, Links.layer)),
   Layer.provideMerge(Memories.layer),
   Layer.provideMerge(Schedules.layer),
   Layer.provideMerge(Providers.layer),

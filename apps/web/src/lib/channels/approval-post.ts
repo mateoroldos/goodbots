@@ -53,7 +53,7 @@ export const approvalPost = ({
   why,
   memories,
 }: ApprovalWords): ChannelWords.ApprovalText => {
-  const { others, schedule, on, words, rest } = call;
+  const { others, schedule, on, task, words, rest } = call;
   const asker = plain(who);
 
   const title = paragraphs(
@@ -75,6 +75,8 @@ export const approvalPost = ({
       on && (words === undefined && schedule === undefined ? code(on) : plain(on)),
       // One line however long: as a quote it would read as what the schedule asks, which is quoted next.
       schedule && `**Schedule:** ${code(schedule)}`,
+      // Which one it renames, not what it was: the post says so of nothing else.
+      task && `**Task:** ${code(task)}`,
       words && quoted(words).join("\n"),
       ...rest.map(fieldOf),
       others && rest.length === 0 && "No params",

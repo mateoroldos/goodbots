@@ -13,11 +13,13 @@ import type { Memory } from "@goodbots/domain/memory";
 import type { Project } from "@goodbots/domain/project";
 import { RuledBy } from "@goodbots/domain/rule";
 import type { Schedule } from "@goodbots/domain/schedule";
+import type { Task } from "@goodbots/domain/task";
 import { DateTime, Match, Option, Schema } from "effect";
 import type { Verbs } from "#lib/connections/known-services.ts";
 import { verbsAt } from "#lib/connections/known-services.ts";
 import { rhythmWords } from "#lib/schedules/schedule-words.ts";
 import { exact, readable } from "#lib/text/agent-text.ts";
+import { stageWords } from "#lib/tasks/stage-words.ts";
 import { paramsInLine } from "#lib/tools/about.ts";
 import type { Field } from "#lib/tools/params.ts";
 import { jsonOf, restOf } from "#lib/tools/params.ts";
@@ -102,6 +104,8 @@ export interface CallView extends Verbs {
    * an agent can write any of them in it.
    */
   readonly schedule?: string | undefined;
+  /** The task it renames, by its title while the call waits, for what doesn't show `was`. */
+  readonly task?: string | undefined;
   /** What it sends, keeps or ends, to read as its reader will. */
   readonly words?: string | undefined;
   /** What `on` and `words` replace, while the call waits. */
@@ -130,6 +134,7 @@ export interface Around {
   readonly memory: Pick<Memory, "text"> | undefined;
   readonly schedule: Pick<Schedule, "title" | "ask" | "when" | "zone" | "endedAt"> | undefined;
   readonly link?: Pick<Link, "title" | "url"> | undefined;
+  readonly task?: Pick<Task, "title"> | undefined;
   /** Whether the call still waits: once it ran, what stands now would be its own words. */
   readonly isWaiting?: boolean;
   /** Where the connection its tool is of leads, when that is on the web. */
@@ -152,6 +157,17 @@ export const changesSchedule = ({ call }: Pick<Approval, "call">) =>
   call.name === ScheduleTools.ChangeSchedule.name || call.name === ScheduleTools.EndSchedule.name
     ? Option.map(naming(call.params), ({ id }) => id)
     : Option.none();
+
+/** What a call that changes a task does. */
+const changeWords = ({ title, stage }: typeof BoardTools.ChangeTask.parametersSchema.Type) => {
+  if (stage === undefined) {
+    return "Rename a task";
+  }
+
+  return title === undefined
+    ? `Move a task to ${stageWords[stage]}`
+    : `Rename a task and move it to ${stageWords[stage]}`;
+};
 
 /** What a call of a connection's tool does, when goodbots knows the service at `address`. */
 const verbsOf = (name: string, address: string | undefined) =>
@@ -205,7 +221,7 @@ const own = (
   name: string,
   params: Schema.Json,
   ruledBy: RuledBy | undefined,
-  { project, memory, schedule, link, isWaiting = false }: Around,
+  { project, memory, schedule, link, task, isWaiting = false }: Around,
 ): Option.Option<CallView> => {
   const hasEnded = isWaiting && schedule?.endedAt !== undefined;
   // One that ended runs no more, so a call changes nothing of it.
@@ -237,6 +253,48 @@ const own = (
         rest: restOf(params),
         approve: "Look",
         decline: "Don't look",
+      }),
+    ),
+    Match.when(BoardTools.AddTasks.name, () =>
+      Option.map(
+        Schema.decodeUnknownOption(BoardTools.AddTasks.parametersSchema)(params),
+        ({ titles }): CallView => ({
+          title: titles.length === 1 ? "Add a task" : `Add ${titles.length} tasks`,
+          doing: "Adding tasks",
+          words: readable(titles.join("\n")),
+          rest: restOf(params, ["titles"]),
+          approve: titles.length === 1 ? "Add task" : "Add tasks",
+          decline: "Don't add",
+        }),
+      ),
+    ),
+    Match.when(BoardTools.ChangeTask.name, () =>
+      Option.map(
+        Schema.decodeUnknownOption(BoardTools.ChangeTask.parametersSchema)(params),
+        (given): CallView => {
+          const title = given.title ?? task?.title;
+
+          return {
+            title: changeWords(given),
+            doing: "Changing a task",
+            task: replaced(isWaiting ? task?.title : undefined, given.title),
+            words: title && readable(title),
+            was: { words: replaced(isWaiting ? task?.title : undefined, given.title) },
+            rest: restOf(params, ["title", "stage", ...(task === undefined ? [] : ["id"])]),
+            approve: "Change task",
+            decline: "Don't change",
+          };
+        },
+      ),
+    ),
+    Match.when(BoardTools.RemoveTask.name, () =>
+      Option.some<CallView>({
+        title: "Remove a task",
+        doing: "Removing a task",
+        words: task && readable(task.title),
+        rest: restOf(params, task === undefined ? [] : ["id"]),
+        approve: "Remove task",
+        decline: "Keep it",
       }),
     ),
     Match.when(BoardTools.AddLink.name, () =>

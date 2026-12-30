@@ -5,6 +5,7 @@ import { Memories } from "@goodbots/core/memories";
 import { Projects } from "@goodbots/core/projects";
 import { Schedules } from "@goodbots/core/schedules";
 import { Settings } from "@goodbots/core/settings";
+import { Tasks } from "@goodbots/core/tasks";
 import { Config, Effect, Layer, Option } from "effect";
 import { approvalWords } from "#lib/approvals/approval-words.ts";
 import { decisionWords } from "#lib/approvals/decision-words.ts";
@@ -24,6 +25,7 @@ export const layer = Layer.effect(
     const memories = yield* Memories.Service;
     const schedules = yield* Schedules.Service;
     const links = yield* Links.Service;
+    const tasks = yield* Tasks.Service;
     const settings = yield* Settings.Service;
     const origin = yield* Config.option(Config.URL("GOODBOTS_HTTP_ORIGIN"));
 
@@ -35,6 +37,7 @@ export const layer = Layer.effect(
           memories,
           schedules,
           links,
+          tasks,
           settings: yield* settings.current,
         };
 

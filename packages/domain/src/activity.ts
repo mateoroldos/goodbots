@@ -24,6 +24,8 @@ import { RuledBy } from "./rule.ts";
 import type { Schedule } from "./schedule.ts";
 import { ScheduleChange, ScheduleId } from "./schedule.ts";
 import { ModelName } from "./settings.ts";
+import type { Task } from "./task.ts";
+import { Stage, TaskChange, TaskId } from "./task.ts";
 import { Text } from "./text.ts";
 import type { Thread } from "./thread.ts";
 import { CommitId, ThreadId } from "./thread.ts";
@@ -122,6 +124,8 @@ export const Action = Schema.TaggedUnion({
   ScheduleChanged: { scheduleId: ScheduleId, change: ScheduleChange, title: Text },
   /** A link on a project's Board. */
   LinkChanged: { linkId: LinkId, change: LinkChange, title: Text },
+  /** A task on a project's Board, under the title and at the stage it has after the change. */
+  TaskChanged: { taskId: TaskId, change: TaskChange, title: Text, stage: Stage },
 });
 
 export type Action = typeof Action.Type;
@@ -429,5 +433,19 @@ export const linkChanged = (link: Link, change: LinkChange, at: DateTime.Utc, by
     actor: by.actor,
     action: Action.cases.LinkChanged.make({ linkId: link.id, change, title: link.title }),
     projectId: link.projectId,
+    createdAt: at,
+  });
+
+/** The entry for a task after `change`, written at `at`. */
+export const taskChanged = (task: Task, change: TaskChange, at: DateTime.Utc, by: Attribution) =>
+  Activity.make({
+    id: by.activityId,
+    actor: by.actor,
+    action: Action.cases.TaskChanged.make({
+      taskId: task.id,
+      change,
+      ...Struct.pick(task, ["title", "stage"]),
+    }),
+    projectId: task.projectId,
     createdAt: at,
   });

@@ -5,6 +5,7 @@ import { Channels } from "@goodbots/core/channels";
 import { ChannelWords } from "@goodbots/core/channel-words";
 import { Files } from "@goodbots/core/files";
 import { Links } from "@goodbots/core/links";
+import { Tasks } from "@goodbots/core/tasks";
 import { Memories } from "@goodbots/core/memories";
 import { Messenger } from "@goodbots/core/messenger";
 import { Projects } from "@goodbots/core/projects";
@@ -70,7 +71,13 @@ const channelsWith = (
       Layer.merge(
         Steps.layer.pipe(
           Layer.provide(
-            Layer.mergeAll(Projects.layer, Links.layer, Memories.layer, Schedules.layer),
+            Layer.mergeAll(
+              Projects.layer,
+              Links.layer,
+              Tasks.layer,
+              Memories.layer,
+              Schedules.layer,
+            ),
           ),
         ),
         Approvals.layer,

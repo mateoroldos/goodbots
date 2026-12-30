@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import { TaskId } from "@goodbots/domain/task";
 import type { Schema } from "effect";
 import type { ApprovalWords } from "#lib/approvals/approval-words.ts";
 import type { Around } from "#lib/tools/call-view.ts";
@@ -50,6 +51,19 @@ it("a new status never says what it replaces, which can change while the post st
 
   assert.include(whole, "Nina\n\n> Booked");
   assert.notInclude(whole, "Looking");
+});
+
+it("a new title for a task says which task it is for", () => {
+  const { whole } = approvalPost(
+    wordsOf(
+      "ChangeTask",
+      { id: TaskId.fromUuid("019b0000-0000-7000-8000-000000000000"), title: "Book both" },
+      false,
+      { task: { title: "Book the flights" }, isWaiting: true },
+    ),
+  );
+
+  assert.include(whole, "Nina\n\n**Task:** `Book the flights`\n\n> Book both");
 });
 
 it("a schedule's title stands under its own label, apart from when it runs", () => {

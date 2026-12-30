@@ -15,6 +15,15 @@ const own = new Map<string, (count: number) => string>([
       count === 1 ? "set the project's status" : `set the project's status ${count} times`,
   ],
   [BoardTools.ReadBoard.name, () => "looked at the Board"],
+  [BoardTools.AddTasks.name, () => "added tasks"],
+  [
+    BoardTools.ChangeTask.name,
+    (count) => (count === 1 ? "changed a task" : `changed tasks ${count} times`),
+  ],
+  [
+    BoardTools.RemoveTask.name,
+    (count) => (count === 1 ? "removed a task" : `removed ${count} tasks`),
+  ],
   [BoardTools.AddLink.name, (count) => (count === 1 ? "added a link" : `added ${count} links`)],
   [
     BoardTools.RemoveLink.name,

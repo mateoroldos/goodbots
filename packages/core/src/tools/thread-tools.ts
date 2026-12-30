@@ -11,6 +11,7 @@ import type { FileStore } from "../files/file-store.ts";
 import type { Memories } from "../memory/memories.ts";
 import type { Links } from "../projects/links.ts";
 import type { Projects } from "../projects/projects.ts";
+import type { Tasks } from "../projects/tasks.ts";
 import type { Schedules } from "../schedules/schedules.ts";
 import type { ThreadStore } from "../threads/thread-store.ts";
 import { Held } from "../web/held.ts";
@@ -66,6 +67,7 @@ export interface On {
 export type Services =
   | Projects.Service
   | Links.Service
+  | Tasks.Service
   | Memories.Service
   | Schedules.Service
   | ThreadStore.Service

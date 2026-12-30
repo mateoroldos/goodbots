@@ -13,6 +13,7 @@ import { ToolRules } from "@goodbots/core/tool-rules";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import type { FileStore } from "@goodbots/core/file-store";
 import { Links } from "@goodbots/core/links";
+import { Tasks } from "@goodbots/core/tasks";
 import { Memories } from "@goodbots/core/memories";
 import { MemoryStore } from "@goodbots/core/memory-store";
 import { Given } from "@goodbots/domain/given";
@@ -79,6 +80,7 @@ type StepsLayer = Layer.Layer<
   never,
   | Projects.Service
   | Links.Service
+  | Tasks.Service
   | Memories.Service
   | Schedules.Service
   | ThreadStore.Service
@@ -96,7 +98,9 @@ const servicesWith = (
 ) =>
   Layer.mergeAll(
     steps.pipe(
-      Layer.provide(Layer.mergeAll(Projects.layer, Links.layer, Memories.layer, Schedules.layer)),
+      Layer.provide(
+        Layer.mergeAll(Projects.layer, Links.layer, Tasks.layer, Memories.layer, Schedules.layer),
+      ),
     ),
     Approvals.layer,
   ).pipe(
@@ -1426,7 +1430,13 @@ const threadsAmong = (
       Layer.mergeAll(
         steps.pipe(
           Layer.provide(
-            Layer.mergeAll(Projects.layer, Links.layer, Memories.layer, Schedules.layer),
+            Layer.mergeAll(
+              Projects.layer,
+              Links.layer,
+              Tasks.layer,
+              Memories.layer,
+              Schedules.layer,
+            ),
           ),
         ),
         Approvals.layer,

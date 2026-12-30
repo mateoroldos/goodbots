@@ -1,6 +1,7 @@
 import type { Links } from "@goodbots/core/links";
 import type { Memories } from "@goodbots/core/memories";
 import type { Schedules } from "@goodbots/core/schedules";
+import type { Tasks } from "@goodbots/core/tasks";
 import type { Agent } from "@goodbots/domain/agent";
 import type { Approval } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
@@ -24,6 +25,7 @@ export interface Known {
   readonly memories: Memories.Interface;
   readonly schedules: Schedules.Interface;
   readonly links: Links.Interface;
+  readonly tasks: Tasks.Interface;
   /** As `goodbots.yaml` has them now, which is where an approved call goes. */
   readonly settings: Pick<Settings, "connections">;
 }
@@ -128,6 +130,7 @@ export const approvalWords = (approval: Approval, known: Known) =>
     );
 
     const link = yield* onBoard(approval, known.links.list);
+    const task = yield* onBoard(approval, known.tasks.list);
 
     const asked = {
       call: approval.call,
@@ -150,6 +153,7 @@ export const approvalWords = (approval: Approval, known: Known) =>
         memory: Option.getOrUndefined(memory),
         schedule,
         link,
+        task,
         isWaiting: approval.status === "pending",
         address: addressOf(approval.call.name, known.settings.connections),
       }),

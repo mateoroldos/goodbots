@@ -109,10 +109,24 @@ export const noConnections: Connections.Interface = {
 };
 
 /** The tools for a project's Board, in the order a thread in one is offered them. */
-export const boardTools = ["ReadBoard", "AddLink", "RemoveLink"] as const;
+export const boardTools = [
+  "ReadBoard",
+  "AddTasks",
+  "ChangeTask",
+  "RemoveTask",
+  "AddLink",
+  "RemoveLink",
+] as const;
 
 /** Rules that leave an agent no tool for the Board. */
-export const noBoard = { ReadBoard: "never", AddLink: "never", RemoveLink: "never" } as const;
+export const noBoard = {
+  ReadBoard: "never",
+  AddTasks: "never",
+  ChangeTask: "never",
+  RemoveTask: "never",
+  AddLink: "never",
+  RemoveLink: "never",
+} as const;
 
 /** The schedule tools, in the order a turn you started is offered them. */
 export const scheduleTools = [

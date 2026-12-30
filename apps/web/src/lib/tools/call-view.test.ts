@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { ThreadTools } from "@goodbots/core/thread-tools";
 import { MemoryId } from "@goodbots/domain/memory";
 import { RuledBy } from "@goodbots/domain/rule";
+import { TaskId } from "@goodbots/domain/task";
 import { ScheduleId, Weekly } from "@goodbots/domain/schedule";
 import { DateTime, Schema } from "effect";
 import type { Around } from "./call-view.ts";
@@ -21,6 +22,8 @@ const text = (value: string): Shown => ({ kind: "text", text: value });
 const calls = new Map<string, Schema.JsonObject>([
   ["ReadResult", { result: "res_1" }],
   ["SetProjectStatus", { status: "Booked" }],
+  ["AddTasks", { titles: ["Book the flights"] }],
+  ["ChangeTask", { id: TaskId.fromUuid(uuid), stage: "done" }],
   ["AddLink", { title: "Flights", url: "https://example.org/flights" }],
   ["Remember", { text: "Sofi flies at noon" }],
   ["Forget", { id: MemoryId.fromUuid(uuid) }],
@@ -119,6 +122,46 @@ it("a new schedule names every time it runs at, and whose clocks they go by", ()
     "Trip",
     "Every hour, 24 runs a day",
     1,
+  ]);
+});
+
+/** What a call says about the task "Book the flights". */
+const onTask = (name: string, given: Record<string, Schema.Json>, isWaiting = true) => {
+  const { title, words, was, rest } = callView(
+    { isOutside: false, call: { name, params: { id: TaskId.fromUuid(uuid), ...given } } },
+    { ...alone, task: { title: "Book the flights" }, isWaiting },
+  );
+
+  return [title, words, was?.words, rest];
+};
+
+it("a call on a task says which one, and what a new title replaces only while it waits", () => {
+  const renamed = { title: "Book all three", stage: "doing" };
+  const renames = "Rename a task and move it to Doing";
+
+  assert.deepStrictEqual(onTask("ChangeTask", renamed), [
+    renames,
+    "Book all three",
+    "Book the flights",
+    [],
+  ]);
+  assert.deepStrictEqual(onTask("ChangeTask", renamed, false), [
+    renames,
+    "Book all three",
+    undefined,
+    [],
+  ]);
+  assert.deepStrictEqual(onTask("ChangeTask", { stage: "done" }), [
+    "Move a task to Done",
+    "Book the flights",
+    undefined,
+    [],
+  ]);
+  assert.deepStrictEqual(onTask("RemoveTask", {}), [
+    "Remove a task",
+    "Book the flights",
+    undefined,
+    [],
   ]);
 });
 
