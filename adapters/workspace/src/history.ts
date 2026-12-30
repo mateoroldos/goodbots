@@ -172,6 +172,9 @@ const trusted = [
   /^extensions\.(objectformat|refstorage|worktreeconfig)$/,
   /^remote\..*\.(url|pushurl|fetch|push)$/s,
   /^branch\..*\.(remote|merge|rebase|description)$/s,
+  // A hyphen marks another program's note, such as `t3-merge-base` or `vscode-merge-base`. Git reads none of them, and
+  // names no key of its own that way (Documentation/CodingGuidelines), so a later git won't learn to run one.
+  /^branch\..*\.[a-z0-9]+-[a-z0-9-]+$/s,
   /^submodule\..*\.(url|active)$/s,
   /^commit\.(?!template$)[a-z]+$/,
   /^diff\.(ignoresubmodules|renames|algorithm)$/,
