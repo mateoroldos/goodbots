@@ -25,7 +25,7 @@
 <li class="group/row flex flex-wrap items-center gap-x-3 border-b sm:py-1.5">
   <div class="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-x-2 gap-y-1">
     {#if link.isRemoved}
-      <span class="min-w-0 wrap-anywhere text-muted-foreground line-through"
+      <span class="min-w-0 pl-5 wrap-anywhere text-muted-foreground line-through"
         ><AgentText text={link.title} /></span
       >
     {:else}

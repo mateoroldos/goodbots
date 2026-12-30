@@ -7,6 +7,8 @@ import { LinkId, LinkTitle } from "@goodbots/domain/link";
 import { ProjectId } from "@goodbots/domain/project";
 import { Array, Effect, Option, Schema } from "effect";
 import { addressOf } from "#lib/links/address.ts";
+import { brandOf } from "#lib/links/brand.ts";
+import type { Brand } from "#lib/links/brand.ts";
 import { boardOutside } from "#lib/outside/outside-view.ts";
 import type { OutsideView } from "#lib/outside/outside-view.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
@@ -19,6 +21,8 @@ export interface LinkView {
   readonly url: string;
   /** The site it opens. */
   readonly host: string;
+  /** The service it opens, when it is one you know by its logo. */
+  readonly brand: Brand | undefined;
   /** The outside text that may be behind it. */
   readonly outside: OutsideView | undefined;
   /** It is off the Board, and can be brought back. */
@@ -34,6 +38,7 @@ const viewOf = ({ id, title, url, origins, removedAt, changedIn }: Link): LinkVi
   title: readable(title),
   url,
   host: new URL(url).host,
+  brand: brandOf(url),
   outside: origins && boardOutside(origins),
   isRemoved: removedAt !== undefined,
   changedIn,
