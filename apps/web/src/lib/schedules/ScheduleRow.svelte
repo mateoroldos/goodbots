@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import OutcomeWord from "#lib/schedules/OutcomeWord.svelte";
-  import { dateWords, rhythmHere } from "#lib/schedules/schedule-words.ts";
+  import { dateWords, rhythmHere, starting } from "#lib/schedules/schedule-words.ts";
   import type { ListedSchedule } from "#lib/schedules/schedules.remote.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import { clock } from "#lib/time/clock.ts";
@@ -10,9 +10,21 @@
     schedule: ListedSchedule;
     /** It stands on its project's page, so it doesn't name it. */
     inProject: boolean;
+    /** Its part of the page is called Next, so its date stands alone. */
+    isNext?: boolean;
   }
 
-  let { schedule, inProject }: Props = $props();
+  let { schedule, inProject, isNext = false }: Props = $props();
+
+  const when = $derived.by(() => {
+    if (schedule.nextAt === undefined) {
+      return rhythmHere(schedule);
+    }
+
+    const date = dateWords(schedule.nextAt, clock.now);
+
+    return isNext ? starting(date) : `Next: ${date}`;
+  });
 </script>
 
 <li>
@@ -36,9 +48,7 @@
       <span
         class="text-muted-foreground tabular-nums sm:min-w-36 sm:text-right sm:whitespace-nowrap"
       >
-        {schedule.nextAt === undefined
-          ? rhythmHere(schedule)
-          : `Next: ${dateWords(schedule.nextAt, clock.now)}`}
+        {when}
       </span>
     </span>
   </a>
