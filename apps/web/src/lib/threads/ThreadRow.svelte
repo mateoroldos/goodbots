@@ -1,12 +1,15 @@
 <script lang="ts">
-  import type { ThreadId } from "@goodbots/domain/thread";
   import { resolve } from "$app/paths";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import type { listThreads } from "#lib/threads/threads.remote.ts";
   import { followInstall } from "#lib/threads/threads.remote.ts";
   import Age from "#lib/time/Age.svelte";
 
   interface Props {
-    thread: { readonly id: ThreadId; readonly title: string; readonly startedAt: string };
+    thread: Pick<
+      Awaited<ReturnType<typeof listThreads>>[number],
+      "id" | "title" | "startedAt" | "hasFailed"
+    >;
     /** Its agent's name, where the page doesn't say it. */
     agent?: string;
     /** Its project's title, where the page doesn't say it. */
@@ -35,6 +38,8 @@
         <span class="shrink-0 font-medium text-brand">Needs you</span>
       {:else if working.includes(thread.id)}
         <span class="shrink-0 font-medium text-success">Working</span>
+      {:else if thread.hasFailed}
+        <span class="shrink-0 font-medium text-destructive">Failed</span>
       {/if}
       {#if project !== undefined}
         <span class="max-w-40 truncate">{project}</span>

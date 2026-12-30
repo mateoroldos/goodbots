@@ -6,8 +6,7 @@ import { FileNotFound } from "@goodbots/domain/file";
 import { filesOf, Message, MessageIdTaken, textOf } from "@goodbots/domain/message";
 import type { MessageId, ToolResultPart } from "@goodbots/domain/message";
 import type { ProjectId } from "@goodbots/domain/project";
-import type { ThreadId } from "@goodbots/domain/thread";
-import { Thread, ThreadNotFound } from "@goodbots/domain/thread";
+import { Thread, ThreadId, ThreadNotFound } from "@goodbots/domain/thread";
 import {
   Event,
   Trigger,
@@ -515,6 +514,16 @@ export const layer = Layer.effect(
       return finished.length;
     }, Effect.orDie);
 
+    const failed = Effect.gen(function* () {
+      const rows = yield* database
+        .select({ threadId: turn.threadId })
+        .from(turn)
+        .where(and(eq(turn.status, "failed"), isLast))
+        .orderBy(asc(turn.id));
+
+      return Array.map(rows, ({ threadId }) => ThreadId.make(threadId));
+    }).pipe(Effect.orDie, Effect.withSpan("ThreadStore.failed"));
+
     const lastTurns = Effect.fn("ThreadStore.lastTurns")(function* (
       projectId: ProjectId,
       since: DateTime.Utc,
@@ -555,6 +564,7 @@ export const layer = Layer.effect(
       advance,
       unfinished,
       countFinishedSince,
+      failed,
       lastTurns,
       turns,
     });
