@@ -26,14 +26,15 @@
   let navigated = false;
   let failure = $state<string>();
 
-  // The form redirects to the new project; the dialog lives in the layout, so it closes itself.
+  // The form redirects to the new project; the dialog lives in the layout, so it empties and closes itself.
   afterNavigate(() => {
+    createProject.element?.reset();
     navigated = open;
     open = false;
   });
 </script>
 
-<!-- A dialog you dismiss forgets what you typed and the errors it showed. -->
+<!-- A dialog you dismiss forgets what you typed too, and the errors it showed. -->
 <Dialog
   bind:open
   onOpenChange={(isOpen) => {
