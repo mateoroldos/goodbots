@@ -18,7 +18,7 @@ const plain = (text: string) => OutsideText.plain(text).replaceAll("<", "&lt;");
 const notesCap = 4000;
 
 /** What stands for the notes when the thread reads none: a project's thread always, another once it was told some. */
-const noNotes = "No notes about the user are kept.";
+const noNotes = "Memories: none.";
 
 /** Over the memories no outside text is behind. */
 const toFollow =
