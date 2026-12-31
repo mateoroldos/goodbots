@@ -79,7 +79,10 @@
   }}
 />
 
-<Sidebar>
+<!-- On a phone on its side it fills the space beside the notch too, and its links keep clear of it. -->
+<Sidebar
+  class="w-[calc(var(--sidebar-width)+env(safe-area-inset-left))] bg-sidebar pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+>
   <nav aria-label="Main" class="flex min-h-0 flex-1 flex-col">
     <SidebarHeader class="gap-4 p-2 pt-4">
       <a href={resolve("/")} class="w-fit px-2"><Wordmark /></a>

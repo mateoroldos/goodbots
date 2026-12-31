@@ -45,7 +45,9 @@
   onrefocus={() => button?.focus()}
 >
   <SheetTitle bind:ref={title} tabindex={-1} class="sr-only">About {agent.name}</SheetTitle>
-  <div class="min-h-0 overflow-y-auto overscroll-contain pb-3 max-md:min-h-[50dvh]">
+  <div
+    class="min-h-0 overflow-y-auto overscroll-contain pb-3 max-md:pb-foot-3 max-md:min-h-[50dvh]"
+  >
     <AgentCard {agent} {projectId} />
   </div>
 </SideSheet>
