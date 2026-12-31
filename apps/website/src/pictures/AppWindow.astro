@@ -52,7 +52,7 @@ const count = "text-xs font-medium text-brand";
   data-nears
   role="img"
   aria-label="A project in goodbots, Trip to Rio. Its status reads: Three flights compared. Thursday is the cheapest. You choose. One thing needs you: an email to Tomi. Below are its tasks, its threads and a box to write in. Its other tabs are Threads, Schedules and Memory."
-  class="screen grid overflow-hidden rounded-[14px] border bg-background text-left text-sm sm:h-[50rem] md:grid-cols-[14.5rem_1fr]"
+  class="screen grid grid-cols-1 overflow-hidden rounded-[14px] border bg-background text-left text-sm sm:h-[50rem] md:grid-cols-[14.5rem_1fr]"
 >
   <div class="hidden flex-col gap-6 border-r bg-sidebar px-2 py-4 md:flex">
     <div class="grid gap-4">
@@ -97,7 +97,7 @@ const count = "text-xs font-medium text-brand";
     <div class="rounded-xl bg-brand/7 px-5 pt-3 pb-4">
       <p class="text-xs font-medium text-brand">One thing needs you</p>
       <p class="flex items-center gap-3 pt-2">
-        <span class="size-1.5 shrink-0 rounded-full bg-brand"></span>
+        <YourFace client:load class="size-5 shrink-0 self-start" />
         <span class="min-w-0 flex-1"><span class="block font-medium">Send email · your tool</span><span class="block text-muted-foreground"><YourName client:load /> · tomi@example.com</span></span>
         <span class="text-xs text-muted-foreground max-sm:hidden">2m</span>
         <span class="font-medium text-muted-foreground">Review</span>
@@ -112,11 +112,11 @@ const count = "text-xs font-medium text-brand";
     <div class="-mt-5 rounded-xl border bg-card px-5 pt-4 pb-2.5 shadow-xs max-sm:-mt-3">
       <p class="mb-1 text-base font-medium">Threads</p>
       <ul class="divide-y">
-        {threads.filter(({ inProject }) => inProject).map(({ title, age, waiting }) => <li class="flex items-baseline gap-4 py-2.5"><span class="min-w-0 flex-1 truncate"><span class="font-medium">{title}</span> <span class="ml-1 text-muted-foreground"><YourName client:load /></span></span>{waiting && <span class={count}>Needs you</span>}<span class="text-xs text-muted-foreground">{age}</span></li>)}
+        {threads.filter(({ inProject }) => inProject).map(({ title, age, waiting }) => <li class="flex items-baseline gap-4 py-2.5"><span class="min-w-0 flex-1 truncate"><span class="font-medium">{title}</span> <span class="ml-1.5 text-muted-foreground"><YourFace client:load class="mr-1.5 inline-block size-4 align-[-0.1875rem]" /><YourName client:load /></span></span>{waiting && <span class={count}>Needs you</span>}<span class="text-xs text-muted-foreground">{age}</span></li>)}
       </ul>
     </div>
     <p class="mt-auto flex items-center gap-2 rounded-xl border py-2 pr-2 pl-4 text-muted-foreground shadow-sm">
-      <PlusIcon class="size-4" /><span class="ml-1">Write to <YourName client:load /></span>
+      <PlusIcon class="size-4" /><YourFace client:load class="ml-1 size-4" /><span>Write to <YourName client:load /></span>
       <span class="ml-auto grid size-8 place-items-center rounded-full bg-muted text-foreground"><ArrowUpIcon class="size-4" /></span>
     </p>
   </div>

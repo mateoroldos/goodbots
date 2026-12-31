@@ -1,5 +1,8 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
+  import { agentShown } from "#lib/agents/agent-name.ts";
+  import AgentName from "#lib/agents/AgentName.svelte";
+  import { listAgents } from "#lib/agents/agents.remote.ts";
   import OutcomeWord from "#lib/schedules/OutcomeWord.svelte";
   import { dateWords, rhythmHere, starting } from "#lib/schedules/schedule-words.ts";
   import type { ListedSchedule } from "#lib/schedules/schedules.remote.ts";
@@ -15,6 +18,8 @@
   }
 
   let { schedule, inProject, isNext = false }: Props = $props();
+
+  const { agents } = $derived(await listAgents());
 
   const when = $derived.by(() => {
     if (schedule.nextAt === undefined) {
@@ -36,8 +41,8 @@
       <span class="font-medium underline-offset-4 group-hover:underline"
         ><AgentText text={schedule.title} /></span
       >
-      <span class="ml-1 text-muted-foreground"
-        >{schedule.agent.name}
+      <span class="ml-1.5 text-muted-foreground"
+        ><AgentName agent={agentShown(agents, schedule.agent.id)} />
         {#if schedule.project && !inProject}in <AgentText
             text={schedule.project.title}
           />{/if}</span
