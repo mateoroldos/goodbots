@@ -3,7 +3,7 @@
   import { Input } from "@goodbots/ui/ui/input";
   import { untrack } from "svelte";
   import type { GroupedTool } from "#lib/agents/tool-groups.ts";
-  import { ruleWords, setApartFirst } from "#lib/agents/tool-groups.ts";
+  import { setApartFirst } from "#lib/agents/tool-groups.ts";
   import ToolRule from "#lib/agents/ToolRule.svelte";
 
   interface Props {
@@ -61,11 +61,7 @@
         {/if}
         {#if tool.note}<p class="text-xs text-muted-foreground">{tool.note}</p>{/if}
       </div>
-      {#if tool.isFixed}
-        <p class="ml-auto text-muted-foreground">{ruleWords[tool.rule]}</p>
-      {:else}
-        <ToolRule {tool} {onchange} />
-      {/if}
+      <ToolRule {tool} {onchange} />
     </li>
   {:else}
     <li class="text-muted-foreground">No tool has “{words.trim()}”</li>

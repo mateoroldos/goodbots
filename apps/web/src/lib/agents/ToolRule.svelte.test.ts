@@ -10,6 +10,8 @@ let asked: Array<{ readonly change: RuleChange; readonly answer: (error?: Error)
 const forget = (own: Rule | undefined) => ({
   name: "Forget",
   does: "Forget",
+  rule: own ?? ("allow" as const),
+  isFixed: false,
   own,
   inherited: "allow" as const,
 });

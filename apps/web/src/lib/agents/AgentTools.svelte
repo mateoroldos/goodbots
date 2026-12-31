@@ -10,7 +10,7 @@
   import { agentTools, setToolRule, toolProblems } from "#lib/agents/agents.remote.ts";
   import ToolGroup from "#lib/agents/ToolGroup.svelte";
   import type { RuleChange } from "@goodbots/domain/rule";
-  import { toolGroups, toolSources } from "#lib/agents/tool-groups.ts";
+  import { connectionRule, toolGroups, toolSources } from "#lib/agents/tool-groups.ts";
   import PageSection from "#lib/page/PageSection.svelte";
   import Waiting from "#lib/page/Waiting.svelte";
   import { soon } from "#lib/soon.ts";
@@ -83,7 +83,15 @@
         <ToolGroup name={title} Icon={icons[kind]} {tools} onchange={change} />
       {/each}
       {#each sources as { source, title, tools, problems } (source)}
-        <ToolGroup name={title} Icon={PlugIcon} {tools} {problems} onchange={change} />
+        {@const rule = read?.connections[source]}
+        <ToolGroup
+          name={title}
+          Icon={PlugIcon}
+          {tools}
+          {problems}
+          all={rule && connectionRule(title, rule)}
+          onchange={change}
+        />
       {/each}
       {#if groups.length + sources.length === 0}
         <li class="py-2.5 text-muted-foreground">No tools: it only writes back.</li>
