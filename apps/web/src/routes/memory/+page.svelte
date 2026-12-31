@@ -8,6 +8,7 @@
   import MemoryPlaces from "#lib/memory/MemoryPlaces.svelte";
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
 
@@ -19,6 +20,7 @@
 </script>
 
 <PageTitle title="Memory" />
+<PageBar title="Memory" />
 
 <PageColumn>
   <MemoryFinder {memories} showsPlace>

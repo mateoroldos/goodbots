@@ -5,6 +5,7 @@
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import { midnight } from "#lib/activity/days.ts";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import { clock } from "#lib/time/clock.ts";
@@ -23,6 +24,7 @@
 </script>
 
 <PageTitle title="Activity" />
+<PageBar title="Activity" />
 
 <PageColumn>
   <div class="grid gap-2">

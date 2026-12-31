@@ -6,6 +6,7 @@
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import Offline from "#lib/page/Offline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
 
@@ -16,6 +17,7 @@
 </script>
 
 <PageTitle title="Needs you" />
+<PageBar title="Needs you" />
 
 <PageColumn>
   <Headline bind:ref={headline} id="headline">{needsYou(waiting.length)}</Headline>

@@ -2,6 +2,7 @@
   import { afterDates } from "#lib/activity/after-activity.svelte.ts";
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import { schedulesHeadline } from "#lib/schedules/schedule-words.ts";
@@ -20,6 +21,7 @@
 </script>
 
 <PageTitle title="Schedules" />
+<PageBar title="Schedules" />
 
 <PageColumn>
   {#if isEmpty}

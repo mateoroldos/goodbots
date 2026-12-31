@@ -2,7 +2,6 @@
   import { isHttpError } from "@sveltejs/kit";
   import type { Snippet } from "svelte";
   import { onMount } from "svelte";
-  import { page } from "$app/state";
   import { afterActivity, afterTurns } from "#lib/activity/after-activity.svelte.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
@@ -110,11 +109,8 @@
 <SidebarProvider>
   <AppSidebar />
 
-  <SidebarInset id="content" tabindex={-1} class="min-w-0 outline-none">
-    <!-- A thread has its own, with a way back, unless it couldn't be read. -->
-    {#if page.params.threadId === undefined || page.error}
-      <PhoneHeader />
-    {/if}
+  <SidebarInset id="content" tabindex={-1} class="group/main min-w-0 outline-none">
+    <PhoneHeader />
     {@render children()}
   </SidebarInset>
 </SidebarProvider>

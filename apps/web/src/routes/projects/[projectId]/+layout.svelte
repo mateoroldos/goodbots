@@ -21,12 +21,13 @@
 
   {@render children()}
 
-  <!-- At the foot of the screen on every tab, over the page that scrolls behind it. Taller than the screen, it scrolls
+  <!-- At the foot of the screen on every tab, over the page that fades out behind it. Wider
+       than what is on the page, so no card seems to end in it. Taller than the screen, it scrolls
        too. `app.html` keeps what has the focus from under it. Where large text makes it cover half a phone, it stays at
        the end of the page. -->
   <div
     data-foot
-    class="bottom-0 z-10 min-[17rem]:sticky mx-auto max-h-[calc(100dvh-3.5rem)] w-full max-w-272 overflow-y-auto bg-background px-8 pt-1 pb-5 max-sm:px-5 max-sm:pb-3"
+    class="bottom-0 z-10 min-[17rem]:sticky mx-auto max-h-[calc(100dvh-3.5rem)] max-md:max-h-[calc(100dvh-7rem)] -mt-12 w-full max-w-272 overflow-y-auto bg-linear-to-b from-transparent to-background to-[2.75rem] pointer-events-none *:pointer-events-auto px-4 pt-12 pb-5 max-sm:px-3 max-sm:pb-3"
   >
     <NewThreadBox projectId={project.id} isInProject />
   </div>
