@@ -38,14 +38,14 @@ export const make = Effect.fnUntraced(
       yield* Effect.sync(() => {
         mkdirSync(folder, { recursive: true, mode: 0o700 });
         rmSync(partial, { force: true });
-        // SQLite writes into an empty file as it is, and would make one that others can read.
-        closeSync(openSync(partial, "wx", 0o600));
-        chmodSync(partial, 0o600);
+        // The SQLite of macOS refuses a file that exists, even an empty one, so the folder keeps others out meanwhile.
+        chmodSync(folder, 0o700);
       });
 
       yield* database.run(sql`VACUUM INTO ${partial}`);
 
       yield* Effect.sync(() => {
+        chmodSync(partial, 0o600);
         check(partial);
         flush(partial);
         renameSync(partial, copy);
