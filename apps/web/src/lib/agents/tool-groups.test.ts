@@ -1,9 +1,11 @@
 import { expect, it } from "vitest";
 import {
+  briefWords,
   connectionRule,
   groupWords,
   lineWords,
   settingsFaults,
+  sourceWords,
   toolGroups,
   toolSources,
 } from "#lib/agents/tool-groups.ts";
@@ -67,25 +69,55 @@ it("says how many tools there are, and how many don't go on their own", () => {
   ]);
 });
 
-const webWords = (rule: Tool["rule"], search: Tool["rule"] = rule) =>
-  groupWords([
-    { name: "WebSearch", rule: search },
-    { name: "WebFetch", rule },
+const brief = (...rules: ReadonlyArray<Tool["rule"]>) =>
+  briefWords(rules.map((rule) => ({ rule })));
+
+it("says in few words what an agent does with its tools", () => {
+  expect([brief("allow", "allow"), brief("ask", "ask"), brief("allow", "never", "ask")]).toEqual([
+    "On its own",
+    "Asks first",
+    "1 asks first, 1 not allowed",
   ]);
+});
+
+it("says when something of a source doesn't work, also beside tools that do", () => {
+  const broken = { isLimit: false };
+  const limit = { isLimit: true };
+
+  expect([
+    sourceWords([{ rule: "allow" }], []),
+    sourceWords([{ rule: "allow" }], [broken]),
+    sourceWords([{ rule: "allow" }], [limit]),
+    sourceWords([], [broken]),
+    sourceWords([], [limit]),
+  ]).toEqual(["On its own", "On its own, 1 not working", "On its own", "Not working", undefined]);
+});
+
+const web = (rule: Tool["rule"], search: Tool["rule"] = rule) => [
+  { name: "WebSearch", rule: search },
+  { name: "WebFetch", rule },
+];
 
 it("says that an agent asks for a new site, unless every page asks or none is read", () => {
-  expect([
-    webWords("allow"),
-    webWords("allow", "never"),
-    webWords("ask-after-outside"),
-    webWords("ask"),
-    webWords("never"),
-  ]).toEqual([
+  expect(
+    [
+      web("allow"),
+      web("allow", "never"),
+      web("ask-after-outside"),
+      web("ask"),
+      web("never"),
+    ].flatMap((tools) => [groupWords(tools), briefWords(tools)]),
+  ).toEqual([
     "2 tools, asks for new sites",
+    "Asks for new sites",
     "2 tools, 1 not allowed, asks for new sites",
+    "1 not allowed, asks for new sites",
     "2 tools, ask after outside text, asks for new sites",
+    "Asks after outside text, asks for new sites",
     "2 tools, ask first",
+    "Asks first",
     "2 tools, not allowed",
+    "Not allowed",
   ]);
 });
 

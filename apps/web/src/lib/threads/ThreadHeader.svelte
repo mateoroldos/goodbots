@@ -4,12 +4,12 @@
   import { IsMobile } from "@goodbots/ui/hooks/is-mobile.svelte.js";
   import ClockIcon from "phosphor-svelte/lib/ClockIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
-  import AgentName from "#lib/agents/AgentName.svelte";
   import { agentShown } from "#lib/agents/agent-name.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import BackButton from "#lib/page/BackButton.svelte";
   import Bar from "#lib/page/Bar.svelte";
   import OutsideBadge from "#lib/outside/OutsideBadge.svelte";
+  import AgentButton from "#lib/threads/AgentButton.svelte";
   import RenameThread from "#lib/threads/RenameThread.svelte";
   import { conversation } from "#lib/threads/threads.remote.ts";
 
@@ -94,10 +94,6 @@
         <div class="flex shrink-0"><OutsideBadge {outside} /></div>
       {/if}
     </div>
-    <a
-      href={resolve("/agents/[agentId]", { agentId })}
-      class={["ml-auto max-w-2/5 shrink-0 truncate pl-2", quiet]}
-      ><AgentName agent={agentShown(agents, agentId)} /></a
-    >
+    <AgentButton agent={{ ...agentShown(agents, agentId), id: agentId }} projectId={project?.id} />
   {/if}
 </Bar>

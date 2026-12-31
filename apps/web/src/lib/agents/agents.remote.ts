@@ -10,15 +10,16 @@ import { AgentDraft, AgentId, visible } from "@goodbots/domain/agent";
 import type { Written as WrittenRule } from "@goodbots/domain/rule";
 import { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
-import { Array, DateTime, Effect, Match, Record, Schema, SchemaGetter } from "effect";
+import { Array, DateTime, Effect, Match, Record, Schema, SchemaGetter, String } from "effect";
 import { settingsFaults } from "#lib/agents/tool-groups.ts";
 import { isFirstRun } from "#lib/first-run/is-first-run.ts";
+import { answering } from "#lib/models/provider-name.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
 import { readable } from "#lib/text/agent-text.ts";
 import { shownProblem } from "#lib/tools/shown-problem.ts";
 
 /**
- * The agents you can start a thread with, each with its face, if its file has one, and whether it names its model; and
+ * The agents you can start a thread with, each with its face, if its file has one, and who answers when it names its model; and
  * the files goodbots can't read one from. Read together, so a file you fix is never missing from both.
  */
 export const listAgents = query(() =>
@@ -33,7 +34,8 @@ export const listAgents = query(() =>
           id,
           name,
           face,
-          hasOwnModel: model !== undefined,
+          /** Who answers, when its file names one. */
+          model: model && answering(String.isString(model) ? model : model[0]),
         })),
         broken,
       };
