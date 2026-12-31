@@ -22,17 +22,29 @@ export const listProjects = query(() =>
   CoreRuntime.run(
     Projects.Service.use((projects) => projects.list).pipe(
       Effect.map(
-        Array.map(({ id, title, status, statusOrigins, statusCheckedAt, taskLayout = "list" }) => ({
-          id,
-          title,
-          status: readable(status),
-          /** The same as stored, never shown: what "It's correct" is said of. */
-          storedStatus: status,
-          /** The outside text that may be behind its status, and whether you said it is correct. */
-          outside: statusOrigins && statusOutside(statusOrigins),
-          isChecked: statusCheckedAt !== undefined,
-          taskLayout,
-        })),
+        Array.map(
+          ({
+            id,
+            title,
+            status,
+            statusOrigins,
+            statusCheckedAt,
+            statusWritten,
+            taskLayout = "list",
+          }) => ({
+            id,
+            title,
+            status: readable(status),
+            /** The same as stored, never shown: what "It's correct" is said of. */
+            storedStatus: status,
+            /** Whether someone wrote its status, or it is the one goodbots gave it. */
+            hasStatus: statusWritten !== undefined,
+            /** The outside text that may be behind its status, and whether you said it is correct. */
+            outside: statusOrigins && statusOutside(statusOrigins),
+            isChecked: statusCheckedAt !== undefined,
+            taskLayout,
+          }),
+        ),
       ),
     ),
   ),

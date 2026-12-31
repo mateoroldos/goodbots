@@ -2,6 +2,9 @@ import { decisionWords } from "#lib/approvals/decision-words.ts";
 import type { aboutStatus } from "#lib/projects/projects.remote.ts";
 import { starting } from "#lib/schedules/schedule-words.ts";
 
+/** What a project says for a status while nobody wrote one. */
+export const noStatus = "No status yet.";
+
 type About = Awaited<ReturnType<typeof aboutStatus>>;
 
 /**

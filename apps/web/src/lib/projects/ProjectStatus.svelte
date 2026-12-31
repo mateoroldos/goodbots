@@ -8,7 +8,7 @@
   import Headline from "#lib/page/Headline.svelte";
   import { aboutStatus, checkStatus } from "#lib/projects/projects.remote.ts";
   import type { getProject } from "#lib/projects/projects.remote.ts";
-  import { sinceWords } from "#lib/projects/status-words.ts";
+  import { noStatus, sinceWords } from "#lib/projects/status-words.ts";
   import { dateWords } from "#lib/schedules/schedule-words.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import { unsentReply } from "#lib/threads/drafts.svelte.ts";
@@ -58,7 +58,7 @@
   <!-- Grey while the turn that heard your answer may still say more, or was cut off, as the words under it tell. -->
   <Headline bind:ref={headline}
     ><span class={[missed?.isUnsettled && "text-muted-foreground"]}
-      >{#if written === undefined && !isNew}No status yet.{:else}<AgentText
+      >{#if written === undefined && !isNew}{noStatus}{:else}<AgentText
           text={project.status}
         />{/if}</span
     ></Headline
