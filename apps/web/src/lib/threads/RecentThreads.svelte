@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { agentName } from "#lib/agents/agent-name.ts";
+  import { agentShown } from "#lib/agents/agent-name.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import PageSection from "#lib/page/PageSection.svelte";
   import { listProjects } from "#lib/projects/projects.remote.ts";
@@ -19,7 +19,7 @@
       {#each threads as thread (thread.id)}
         <ThreadRow
           {thread}
-          agent={agentName(agents, thread.agentId)}
+          agent={agentShown(agents, thread.agentId)}
           project={projects.find(({ id }) => id === thread.projectId)?.title}
         />
       {/each}

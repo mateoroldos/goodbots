@@ -11,6 +11,7 @@ let approved = 0;
 const approval: WaitingApproval = {
   id: "apr_1",
   who: "Randal",
+  face: undefined,
   isOutside: false,
   callId: undefined,
   call: {
@@ -270,4 +271,15 @@ it("a row to approve shows the status it replaces before the new one, and the sc
   assert.include(said, "Looking becomes Booked");
   assert.include(said, "ScheduleMorning check");
   assert.include(said, "Every hour");
+});
+
+const opens = () => document.querySelector("[data-approval]")?.textContent.trim() ?? "";
+
+it("an outside agent that took the name of one of yours has no face", () => {
+  assert.isFalse(opens().startsWith("Remember this"));
+
+  props.approval = { ...approval, isOutside: true };
+  flushSync();
+
+  assert.isTrue(opens().startsWith("Remember this"));
 });

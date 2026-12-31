@@ -4,6 +4,8 @@
   import { IsMobile } from "@goodbots/ui/hooks/is-mobile.svelte.js";
   import ClockIcon from "phosphor-svelte/lib/ClockIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
+  import AgentName from "#lib/agents/AgentName.svelte";
+  import { agentShown } from "#lib/agents/agent-name.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import BackButton from "#lib/page/BackButton.svelte";
   import Bar from "#lib/page/Bar.svelte";
@@ -18,7 +20,7 @@
   );
 
   // As the notice above the reply box says it: a file can break while the thread is open.
-  const isGone = $derived(!(await listAgents()).agents.some(({ id }) => id === agentId));
+  const { agents } = $derived(await listAgents());
 
   /** The title comes first there, for the keyboard too. */
   const isPhone = new IsMobile();
@@ -95,7 +97,7 @@
     <a
       href={resolve("/agents/[agentId]", { agentId })}
       class={["ml-auto max-w-2/5 shrink-0 truncate pl-2", quiet]}
-      >{agent}{#if isGone}&nbsp;(unavailable){/if}</a
+      ><AgentName agent={agentShown(agents, agentId)} /></a
     >
   {/if}
 </Bar>

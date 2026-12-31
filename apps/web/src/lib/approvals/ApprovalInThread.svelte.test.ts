@@ -9,6 +9,7 @@ import { standingOf } from "./standing.ts";
 const approval: WaitingApproval = {
   id: "apr_1",
   who: "Randal",
+  face: undefined,
   isOutside: false,
   callId: "call_1",
   call: {

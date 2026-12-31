@@ -19,6 +19,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 4. **A run is always in one state, in words:** working, waiting on you, done, failed or stopped. Working names the step ("Reading the flights sheet"), not "thinking". Stop is on screen the whole time.
 5. **Everything an agent did says who, when and why,** and links to its thread. Under a project's status stand the answer of yours that whoever wrote it couldn't know of, and how many threads finished since. The status is grey until the agent you answered ends its turn by itself, as it may still write another; goodbots can't tell when one it doesn't run ends, so your answer to that one leaves it black. Until an agent sets one, a project that isn't new any more has "No status yet."
 6. **A thread shows the outcome, with the work folded.** Finished steps fold into one line. What failed or waits stays open. A call of a tool goodbots didn't write opens on its exact name, what it was given and what came back, as plain text. You decide an approval where you read it, without leaving the thread.
+   An agent's name comes with its face where it says who: a row, a thread's bar, the box you write to it in. In a sentence the name stands alone. An outside agent has no face, as it chose its own name.
 7. **What you need to find again has a page.** Status, approvals, memories and rules never live only in a chat message.
 
 ## A place to work

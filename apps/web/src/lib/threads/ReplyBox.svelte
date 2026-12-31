@@ -3,7 +3,9 @@
   import { untrack } from "svelte";
   import { afterTries } from "#lib/activity/after-activity.svelte.ts";
   import { attempt } from "#lib/attempt.ts";
-  import { toolProblems } from "#lib/agents/agents.remote.ts";
+  import AgentFace from "#lib/agents/AgentFace.svelte";
+  import { agentShown } from "#lib/agents/agent-name.ts";
+  import { listAgents, toolProblems } from "#lib/agents/agents.remote.ts";
   import { unsentReply } from "#lib/threads/drafts.svelte.ts";
   import MessageBox from "#lib/threads/MessageBox.svelte";
   import ProblemText from "#lib/tools/ProblemText.svelte";
@@ -22,6 +24,8 @@
   const { form, unsent } = untrack(() => unsentReply(threadId));
 
   const { agent, agentId, working } = $derived(await conversation(threadId));
+
+  const { agents } = $derived(await listAgents());
 
   // Read with `current`: a connection slow to answer would hold up the thread.
   const problems = $derived(toolProblems(agentId));
@@ -104,6 +108,7 @@
     {agentId}
     label="Message to {agent}"
     placeholder="Write to {agent}"
+    before={face}
     beside={working ? stopping : undefined}
     onsent={() => {
       if (isWaiting) {
@@ -114,6 +119,10 @@
     <input {...form.fields.threadId.as("hidden", threadId)} />
   </MessageBox>
 </div>
+
+{#snippet face()}
+  <span class="pr-0.5 pl-1.5"><AgentFace agent={agentShown(agents, agentId)} /></span>
+{/snippet}
 
 {#snippet stopping()}
   <WorkButton

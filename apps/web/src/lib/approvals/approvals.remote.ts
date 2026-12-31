@@ -11,8 +11,10 @@ import { Threads } from "@goodbots/core/threads";
 import { Actor } from "@goodbots/domain/activity";
 import type { Approval } from "@goodbots/domain/approval";
 import { ApprovalId, Decision, Requester } from "@goodbots/domain/approval";
+import type { Face } from "@goodbots/domain/face";
 import { error } from "@sveltejs/kit";
 import { DateTime, Effect, Match, Schema, Struct } from "effect";
+import { agentShown } from "#lib/agents/agent-name.ts";
 import type { Known } from "#lib/approvals/approval-words.ts";
 import type { GivenMemories } from "#lib/approvals/approval-words.ts";
 import { approvalWords } from "#lib/approvals/approval-words.ts";
@@ -28,6 +30,8 @@ export interface WaitingApproval {
   readonly id: string;
   /** Who asks: your agent's name, or the outside agent's in quotes, such as "claude-code". */
   readonly who: string;
+  /** What your agent looks like, if its file says it. */
+  readonly face: Face | undefined;
   /** It isn't one of your agents: it chose its own name, which may be one of theirs. */
   readonly isOutside: boolean;
   /** The call's own id, by which its thread knows it. */
@@ -83,6 +87,10 @@ const waitingOf = (approval: Approval, known: Known) =>
         return {
           id: approval.id,
           who,
+          face: Requester.match(approval.requester, {
+            Agent: ({ agentId }) => agentShown(known.agents, agentId).face,
+            Outside: () => undefined,
+          }),
           isOutside: asked.isOutside,
           callId: approval.call.callId,
           call,
