@@ -8,6 +8,7 @@
     resumeSchedule,
     runScheduleNow,
   } from "#lib/schedules/schedules.remote.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     schedule: ScheduleView;
@@ -35,29 +36,37 @@
     await onchanged();
   });
 
-  const failure = $derived(running.failure ?? pausing.failure ?? ending.failure);
+  const all = [running, pausing, ending];
+  const failure = $derived(all.map(({ failure }) => failure).find((why) => why !== undefined));
+
+  /** Only what the last press came to shows. */
+  const press = ({ run }: (typeof all)[number]) => {
+    for (const one of all) {
+      one.clear();
+    }
+
+    return run();
+  };
 </script>
 
 <div class="grid gap-2">
   <div class="flex flex-wrap gap-2">
     {#if !hasEnded}
-      <WorkButton variant="outline" isWorking={running.isWorking} onclick={running.run}
+      <WorkButton variant="outline" isWorking={running.isWorking} onclick={() => press(running)}
         >Run now</WorkButton
       >
       {#if isLive || schedule.canResume}
-        <WorkButton variant="outline" isWorking={pausing.isWorking} onclick={pausing.run}
+        <WorkButton variant="outline" isWorking={pausing.isWorking} onclick={() => press(pausing)}
           >{isLive ? "Pause" : "Resume"}</WorkButton
         >
       {/if}
     {/if}
     {#if !hasEnded || schedule.canResume}
       <!-- One button for both, so the keyboard stays on it. -->
-      <WorkButton variant="outline" isWorking={ending.isWorking} onclick={ending.run}
+      <WorkButton variant="outline" isWorking={ending.isWorking} onclick={() => press(ending)}
         >{hasEnded ? "Bring back" : "End"}</WorkButton
       >
     {/if}
   </div>
-  {#if failure !== undefined}
-    <p role="alert" class="text-sm text-destructive">{failure}</p>
-  {/if}
+  <Failure why={failure} />
 </div>

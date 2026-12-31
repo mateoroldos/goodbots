@@ -8,6 +8,7 @@
   import { addPasskey, startAddingPasskey } from "#lib/devices/passkeys.remote.ts";
   import PageSection from "#lib/page/PageSection.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   let { passkeys }: { passkeys: ReadonlyArray<PasskeyView> } = $props();
 
@@ -76,8 +77,6 @@
         </p>
       {/if}
     </div>
-    {#if failure !== undefined}
-      <p role="alert" class="text-sm text-destructive">{failure}</p>
-    {/if}
+    <Failure why={failure} />
   </div>
 </PageSection>

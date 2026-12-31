@@ -4,6 +4,7 @@
   import { signOutDevice } from "#lib/devices/devices.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import Age from "#lib/time/Age.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     device: DeviceView;
@@ -43,7 +44,5 @@
     isWorking={signingOut.isWorking}
     onclick={signingOut.run}>Sign out</WorkButton
   >
-  {#if signingOut.failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive">{signingOut.failure}</p>
-  {/if}
+  <Failure why={signingOut.failure} class="w-full pb-1" />
 </li>

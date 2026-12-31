@@ -2,8 +2,8 @@
   import { onDestroy, tick } from "svelte";
   import { attempt } from "#lib/attempt.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
-  import ProblemText from "#lib/tools/ProblemText.svelte";
   import { tryConnection } from "#lib/tools/tools.remote.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     /** The connection's name. */
@@ -28,6 +28,7 @@
     isAsking = true;
     hasAsked = true;
     onTry();
+    failure = undefined;
     failure = await attempt(() => tryConnection(connectionId), "Try again");
     isAsking = false;
   }
@@ -41,11 +42,7 @@
   });
 </script>
 
-{#if failure !== undefined}
-  <span role="alert" class="text-xs text-destructive">
-    <ProblemText why={failure} fix={undefined} />
-  </span>
-{/if}
+<Failure why={failure} />
 <WorkButton
   variant="outline"
   size="sm"

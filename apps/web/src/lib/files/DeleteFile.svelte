@@ -15,6 +15,7 @@
   import { action } from "#lib/action.svelte.ts";
   import { deleteFile } from "#lib/files/files.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     file: { readonly id: string; readonly name: string };
@@ -63,9 +64,7 @@
         This can’t be undone.
       </DialogDescription>
     </DialogHeader>
-    {#if deleting.failure !== undefined}
-      <p role="alert" class="text-sm text-destructive">{deleting.failure}</p>
-    {/if}
+    <Failure why={deleting.failure} />
     <DialogFooter>
       <DialogClose>
         {#snippet child({ props })}

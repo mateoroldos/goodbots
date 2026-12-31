@@ -5,6 +5,7 @@
   import { NativeSelect, NativeSelectOption } from "@goodbots/ui/ui/native-select";
   import { lineWords, ruleWords } from "#lib/agents/tool-groups.ts";
   import { attempt } from "#lib/attempt.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     tool: {
@@ -118,7 +119,5 @@
     {/each}
     <NativeSelectOption value={none}>{lineWords(undefined, tool.inherited)}</NativeSelectOption>
   </NativeSelect>
-  {#if failure !== undefined}
-    <p role="alert" class="w-full text-right text-destructive">{failure}</p>
-  {/if}
+  <Failure why={failure} class="w-full text-right" />
 </div>

@@ -5,6 +5,7 @@
   import { writeMemory } from "#lib/memory/memory.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   /** Whose threads read it. Without one, every thread does. */
   let { projectId }: { projectId?: string | undefined } = $props();
@@ -18,6 +19,7 @@
 
 <form
   {...form.enhance(async (sending) => {
+    failure = undefined;
     failure = await attempt(async () => {
       if (await sending.submit()) {
         form.fields.text.set("");
@@ -46,8 +48,5 @@
       <WorkButton type="submit" size="sm" isWorking={form.pending > 0}>Save</WorkButton>
     {/if}
   </div>
-  <div role="alert" class="text-sm text-destructive empty:hidden">
-    {#each form.fields.text.issues() ?? [] as issue (issue.message)}<p>{issue.message}</p>{/each}
-    {#if failure !== undefined}<p>{failure}</p>{/if}
-  </div>
+  <Failure why={failure} issues={form.fields.text.issues()} />
 </form>

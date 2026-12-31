@@ -6,6 +6,7 @@
   import WorkButton from "#lib/page/WorkButton.svelte";
   import type { TaskView } from "#lib/tasks/tasks.remote.ts";
   import { addTask } from "#lib/tasks/tasks.remote.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     projectId: string;
@@ -26,6 +27,7 @@
 <!-- It stays once it added one, as a list is written in one go. -->
 <form
   {...form.enhance(async (sending) => {
+    failure = undefined;
     failure = await attempt(async () => {
       const sent = form.fields.title.value();
 
@@ -66,8 +68,5 @@
       <Button variant="ghost" onclick={onclose}>Close</Button>
     </div>
   </div>
-  <div role="alert" class="text-sm text-destructive empty:hidden">
-    {#each form.fields.allIssues() ?? [] as issue (issue.message)}<p>{issue.message}</p>{/each}
-    {#if failure !== undefined}<p>{failure}</p>{/if}
-  </div>
+  <Failure why={failure} issues={form.fields.allIssues()} />
 </form>

@@ -101,6 +101,7 @@
     const control = "stage" in to ? "select" : "button";
 
     keep(task);
+    failures = { ...failures, [id]: undefined };
 
     const release = listTasks(projectId).withOverride((tasks) =>
       tasks.map((one) => (one.id === id ? { ...one, ...shownAs } : one)),

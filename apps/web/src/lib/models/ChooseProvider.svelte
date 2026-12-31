@@ -7,6 +7,7 @@
   import type { chooseProvider } from "#lib/models/models.remote.ts";
   import NoAnswer from "#lib/models/NoAnswer.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     form: ReturnType<typeof chooseProvider.for>;
@@ -30,6 +31,7 @@
 <!-- Has your agents think with a provider, if it answers. -->
 <form
   {...form.enhance(async ({ submit }) => {
+    failure = undefined;
     failure = await attempt(async () => {
       await submit();
 
@@ -50,15 +52,11 @@
   >
     {@render children()}
   </WorkButton>
-  <div role="alert" class="empty:hidden">
-    {#if !isChecking}
-      {#if failure !== undefined}
-        <p class="text-destructive">{failure}</p>
-      {:else if issues.length > 0}
-        {#each issues as { message } (message)}<p class="text-destructive">{message}</p>{/each}
-      {:else if Predicate.isTagged(form.result, "Unanswered")}
-        <NoAnswer {...form.result} />
-      {/if}
+  {#if !isChecking}
+    {#if failure === undefined && issues.length === 0 && Predicate.isTagged(form.result, "Unanswered")}
+      <div role="alert"><NoAnswer {...form.result} /></div>
+    {:else}
+      <Failure why={failure} issues={failure === undefined ? issues : undefined} />
     {/if}
-  </div>
+  {/if}
 </form>

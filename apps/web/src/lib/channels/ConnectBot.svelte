@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Failure from "#lib/page/Failure.svelte";
   import ArrowSquareOutIcon from "phosphor-svelte/lib/ArrowSquareOutIcon";
   import { tick } from "svelte";
   import { Button } from "@goodbots/ui/ui/button";
@@ -7,7 +8,6 @@
   import { attempt } from "#lib/attempt.ts";
   import { connectBot } from "#lib/channels/channels.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
-  import ProblemText from "#lib/tools/ProblemText.svelte";
 
   interface Props {
     /** Whether you have none yet, so making one comes first. */
@@ -43,6 +43,7 @@
 
   <form
     {...connectBot.enhance(async ({ element, submit }) => {
+      failure = undefined;
       failure = await attempt(async () => {
         if (await submit()) {
           element.reset();
@@ -77,10 +78,6 @@
         ? "Asking Telegram whose bot it is…"
         : "Paste the whole message: goodbots finds the token in it, and keeps it where goodbots runs."}
     </p>
-    <div role="alert" class="text-destructive empty:hidden">
-      {#if !isConnecting}{#each reply.issues() ?? [] as { message } (message)}<p>
-            <ProblemText why={message} fix={undefined} />
-          </p>{/each}{#if failure !== undefined}<p>{failure}</p>{/if}{/if}
-    </div>
+    {#if !isConnecting}<Failure why={failure} issues={reply.issues()} />{/if}
   </form>
 </div>

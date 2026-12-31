@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Failure from "#lib/page/Failure.svelte";
   import CheckIcon from "phosphor-svelte/lib/CheckIcon";
   import AgentFace from "#lib/agents/AgentFace.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
@@ -179,13 +180,8 @@
   </div>
 
   {#if failure !== undefined}
-    <p
-      bind:this={note}
-      tabindex="-1"
-      role="alert"
-      class="px-3 pb-2.5 pl-11 text-destructive outline-none"
-    >
-      {failure}
-    </p>
+    <div bind:this={note} tabindex="-1" class="px-3 pl-11 outline-none">
+      <Failure why={failure} class="pb-2.5" />
+    </div>
   {/if}
 </li>

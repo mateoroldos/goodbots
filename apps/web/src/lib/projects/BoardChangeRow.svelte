@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import { action } from "#lib/action.svelte.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     /** What the turn did: "Link added". */
@@ -44,7 +45,5 @@
       onclick={undoing.run}>Undo</WorkButton
     >
   {/if}
-  {#if undoing.failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive">{undoing.failure}</p>
-  {/if}
+  <Failure why={undoing.failure} class="w-full pb-1" />
 </li>

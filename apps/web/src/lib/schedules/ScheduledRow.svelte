@@ -7,6 +7,7 @@
   import { undoSchedule } from "#lib/schedules/schedules.remote.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import { clock } from "#lib/time/clock.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     schedule: ChangedView;
@@ -70,7 +71,5 @@
       onclick={undoing.run}>Undo</WorkButton
     >
   {/if}
-  {#if undoing.failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive">{undoing.failure}</p>
-  {/if}
+  <Failure why={undoing.failure} class="w-full pb-1" />
 </li>
