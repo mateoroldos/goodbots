@@ -58,42 +58,43 @@
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.148 0.004 228.8);
-  --foreground: oklch(0.987 0.002 197.1);
-  --card: oklch(0.218 0.008 223.9);
-  --card-foreground: oklch(0.987 0.002 197.1);
-  --popover: oklch(0.218 0.008 223.9);
-  --popover-foreground: oklch(0.987 0.002 197.1);
-  --primary: oklch(0.925 0.005 214.3);
-  --primary-foreground: oklch(0.218 0.008 223.9);
-  --secondary: oklch(0.275 0.011 216.9);
-  --secondary-foreground: oklch(0.987 0.002 197.1);
-  --muted: oklch(0.275 0.011 216.9);
-  --muted-foreground: oklch(0.723 0.014 214.4);
-  --accent: oklch(0.275 0.011 216.9);
-  --accent-foreground: oklch(0.987 0.002 197.1);
-  --destructive: oklch(0.704 0.191 22.216);
+  /* Lighter as it comes forward: the sidebar, the page, a card, a dialog, a chip. Text is a soft white, so long reading doesn't glare. */
+  --background: oklch(0.192 0.004 224);
+  --foreground: oklch(0.93 0.004 214);
+  --card: oklch(0.222 0.005 224);
+  --card-foreground: oklch(0.93 0.004 214);
+  --popover: oklch(0.246 0.006 224);
+  --popover-foreground: oklch(0.93 0.004 214);
+  --primary: oklch(0.93 0.004 214);
+  --primary-foreground: oklch(0.192 0.004 224);
+  --secondary: oklch(0.284 0.007 220);
+  --secondary-foreground: oklch(0.93 0.004 214);
+  --muted: oklch(0.284 0.007 220);
+  --muted-foreground: oklch(0.775 0.01 214);
+  --accent: oklch(0.284 0.007 220);
+  --accent-foreground: oklch(0.93 0.004 214);
+  --destructive: oklch(0.77 0.12 22);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.987 0.002 197.1);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.93 0.004 214);
   --chart-1: oklch(0.872 0.007 219.6);
   --chart-2: oklch(0.56 0.021 213.5);
   --chart-3: oklch(0.45 0.017 213.2);
   --chart-4: oklch(0.378 0.015 216);
   --chart-5: oklch(0.275 0.011 216.9);
-  --sidebar: oklch(0.218 0.008 223.9);
-  --sidebar-foreground: oklch(0.987 0.002 197.1);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.987 0.002 197.1);
-  --sidebar-accent: oklch(0.275 0.011 216.9);
-  --sidebar-accent-foreground: oklch(0.987 0.002 197.1);
+  --sidebar: oklch(0.162 0.004 224);
+  --sidebar-foreground: oklch(0.93 0.004 214);
+  --sidebar-primary: oklch(0.93 0.004 214);
+  --sidebar-primary-foreground: oklch(0.192 0.004 224);
+  --sidebar-accent: oklch(0.25 0.006 224);
+  --sidebar-accent-foreground: oklch(0.93 0.004 214);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.987 0.002 197.1);
-  --brand: oklch(0.74 0.135 266);
-  --brand-foreground: oklch(0.148 0.004 228.8);
-  --success: oklch(0.78 0.13 152);
-  --outside: oklch(0.32 0.06 75);
-  --outside-foreground: oklch(0.88 0.1 85);
+  --sidebar-ring: oklch(0.93 0.004 214);
+  --brand: oklch(0.785 0.1 264);
+  --brand-foreground: oklch(0.192 0.004 224);
+  --success: oklch(0.8 0.105 152);
+  --outside: oklch(0.3 0.04 78);
+  --outside-foreground: oklch(0.87 0.075 85);
 }
 
 @theme inline {
@@ -150,5 +151,40 @@
 
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+/* What shadcn-svelte's components leave too faint in dark. Outside a layer, to win over their own classes. */
+.dark {
+  /* A field's edge, 3:1 on every surface. A dropdown inside a line has none. */
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    :not([class*="border-transparent"]) > [data-slot="native-select"]
+  ):not(:focus-visible) {
+    border-color: oklch(1 0 0 / 36%);
+  }
+
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="native-select"]
+  )[aria-invalid="true"] {
+    border-color: var(--destructive);
+  }
+
+  /* The red button: 4.5:1 for its words under the pointer, 3:1 for its ring. */
+  [data-slot="button"][class~="bg-destructive/10"] {
+    &:hover {
+      background-color: color-mix(in oklab, var(--destructive) 22%, transparent);
+    }
+
+    &:focus-visible {
+      --tw-ring-color: color-mix(in oklab, var(--destructive) 60%, transparent);
+    }
+  }
+
+  :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"]) {
+    background-color: oklch(0 0 0 / 50%);
   }
 }
