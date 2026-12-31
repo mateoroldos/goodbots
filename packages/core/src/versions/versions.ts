@@ -1,5 +1,5 @@
 import type { Activity, Attribution, WorkspaceSave } from "@goodbots/domain/activity";
-import type { AgentId } from "@goodbots/domain/agent";
+import type { AgentId, AgentPart } from "@goodbots/domain/agent";
 import type { CommitId } from "@goodbots/domain/thread";
 import type { VersionDiff, VersionPage } from "@goodbots/domain/version";
 import type { SaveRefused } from "@goodbots/domain/version";
@@ -20,6 +20,14 @@ export interface Interface {
     agentId: AgentId,
     versionId: CommitId,
   ) => Effect.Effect<VersionDiff, VersionNotFound>;
+  /**
+   * The parts of the agent one of those versions changed. None when it made or deleted the file, changed only how it is
+   * written, or can't be read on both sides.
+   */
+  readonly changed: (
+    agentId: AgentId,
+    versionId: CommitId,
+  ) => Effect.Effect<ReadonlyArray<AgentPart>>;
   /**
    * Writes the agent's file as one of its versions left it, as a new version by `by`'s actor that names the one it
    * restores and `by`'s activity. Edits made outside goodbots are saved as a version first, so restoring loses none.
@@ -54,6 +62,7 @@ export const none: Interface = {
   current: Effect.succeedNone,
   of: () => Effect.succeed({ versions: [], hasMore: false }),
   diff: (_, versionId) => Effect.fail(new VersionNotFound({ versionId })),
+  changed: () => Effect.succeed([]),
   restore: (_, versionId) => Effect.fail(new VersionNotFound({ versionId })),
   save: (_, __, write) => Effect.as(write, Option.none()),
   recorded: Effect.succeed([]),

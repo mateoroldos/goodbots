@@ -27,7 +27,7 @@ import type { Attribution } from "@goodbots/domain/activity";
 import { Actor, WorkspaceSave } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
 import { CommitId } from "@goodbots/domain/thread";
-import { SaveRefused, VersionNotFound } from "@goodbots/domain/version";
+import { editMessages, SaveRefused, VersionNotFound } from "@goodbots/domain/version";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 export interface Options {
@@ -609,7 +609,7 @@ const saveOutside = Effect.fn("WorkspaceHistory.saveOutside")(function* (folder:
         "--quiet",
         "--only",
         "--author=Outside goodbots <outside@goodbots.invalid>",
-        "--message=Edited outside goodbots",
+        `--message=${editMessages.outside}`,
         ...named,
       ],
       Array.join(kept, "\0"),
@@ -721,7 +721,10 @@ const commit = Effect.fnUntraced(function* (
 /** The file `save` is about, and what its version is called. */
 const told = WorkspaceSave.match({
   AgentCreated: ({ agentId }) => ({ file: WorkspaceLog.fileOf(agentId), subject: "Created" }),
-  AgentEdited: ({ agentId }) => ({ file: WorkspaceLog.fileOf(agentId), subject: "Edited" }),
+  AgentEdited: ({ agentId }) => ({
+    file: WorkspaceLog.fileOf(agentId),
+    subject: editMessages.here,
+  }),
   ConnectionChanged: ({ connectionId, change }) => ({
     file: WorkspaceSettings.file,
     subject: `${String.capitalize(change)} the connection ${connectionId}`,
@@ -922,6 +925,7 @@ export const layer = ({ folder }: Options) =>
       return Versions.Service.of({
         of: (agentId, after) => WorkspaceLog.list(reading, agentId, after),
         diff: (agentId, versionId) => WorkspaceLog.diff(reading, agentId, versionId),
+        changed: (agentId, versionId) => WorkspaceLog.changed(reading, agentId, versionId),
         recorded: WorkspaceLog.recorded(reading),
         // Uninterruptible and in turn with `current`, for the same reasons.
         restore: (agentId, versionId, by) =>

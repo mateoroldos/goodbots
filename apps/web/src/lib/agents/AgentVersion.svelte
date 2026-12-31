@@ -1,5 +1,8 @@
 <script lang="ts">
   import { versionDiff } from "#lib/agents/agents.remote.ts";
+  import { dateWords } from "#lib/schedules/schedule-words.ts";
+  import { clock } from "#lib/time/clock.ts";
+  import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import VersionDiff from "#lib/agents/VersionDiff.svelte";
   import Failure from "#lib/page/Failure.svelte";
   import NotRead from "#lib/page/NotRead.svelte";
@@ -8,6 +11,8 @@
 
   interface Props {
     agentId: string;
+    /** The agent's name. Its versions are signed with its id. */
+    name: string;
     version: {
       readonly id: string;
       readonly message: string;
@@ -22,9 +27,7 @@
     onrestore: () => void;
   }
 
-  let { agentId, version, isInUse, restoring, said, onrestore }: Props = $props();
-
-  const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  let { agentId, name, version, isInUse, restoring, said, onrestore }: Props = $props();
 
   /** What it changed is read once you open it. */
   let isOpened = $state(false);
@@ -50,15 +53,18 @@
     >
       <span class="flex items-baseline gap-3">
         <span class="min-w-0 flex-1 wrap-anywhere underline-offset-4 group-hover:underline"
-          >{version.message}</span
+          >{version.message}&nbsp;<CaretDownIcon
+            aria-hidden="true"
+            class="inline size-3 text-muted-foreground [[open]>summary_&]:rotate-180"
+          /></span
         >
         {#if isInUse}
           <span class="shrink-0 text-xs font-medium text-success">In use</span>
         {/if}
       </span>
       <span class="text-xs text-muted-foreground">
-        {version.author},
-        <time datetime={version.at} class="tabular-nums">{when.format(new Date(version.at))}</time>
+        {version.author === agentId ? name : version.author},
+        <time datetime={version.at} class="tabular-nums">{dateWords(version.at, clock.now)}</time>
       </span>
     </summary>
     {#if isOpened}

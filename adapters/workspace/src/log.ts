@@ -11,6 +11,7 @@ import { CommitId } from "@goodbots/domain/thread";
 import type { Change, VersionDiff, VersionPage } from "@goodbots/domain/version";
 import { Version, VersionNotFound } from "@goodbots/domain/version";
 import { Array, DateTime, Effect, Option, Record, Schema, String } from "effect";
+import { WorkspaceAgents } from "./agents.ts";
 
 /** Runs git in the workspace and answers what it printed. */
 type Git = (args: ReadonlyArray<string>) => Effect.Effect<string, { readonly message: string }>;
@@ -140,6 +141,18 @@ export const diff = (git: Git, agentId: AgentId, versionId: CommitId) =>
     // The newest version at or before this one that changed the file: this one, or it didn't change it.
     Effect.filterOrFail(String.startsWith(versionId), () => undefined),
     Effect.mapBoth({ onFailure: () => new VersionNotFound({ versionId }), onSuccess: parse }),
+  );
+
+/** The parts of the agent the version `versionId` changed, against its first parent. */
+export const changed = (git: Git, agentId: AgentId, versionId: CommitId) =>
+  Effect.all(
+    Array.map([`${versionId}^`, versionId], (version) =>
+      git(["cat-file", "blob", `${version}:${fileOf(agentId)}`]),
+    ),
+  ).pipe(
+    Effect.map(([before = "", after = ""]) => WorkspaceAgents.changedParts(before, after)),
+    // The version that made the file has none before it, and one that deleted it has none after.
+    Effect.orElseSucceed(() => []),
   );
 
 /** How many of the latest changes goodbots made are read back: a change is recorded at once, so few can lack it. */

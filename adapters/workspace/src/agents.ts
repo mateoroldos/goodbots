@@ -1,7 +1,7 @@
 import { isToolFile } from "@goodbots/tool/tool-file";
 import { Agents } from "@goodbots/core/agents";
 import { ThreadTools } from "@goodbots/core/thread-tools";
-import type { AgentDraft } from "@goodbots/domain/agent";
+import type { AgentDraft, AgentPart } from "@goodbots/domain/agent";
 import { Agent, AgentChanged, AgentId, AgentIdTaken, AgentNotFound } from "@goodbots/domain/agent";
 import { Face } from "@goodbots/domain/face";
 import { SaveRefused } from "@goodbots/domain/version";
@@ -120,7 +120,9 @@ const isSameKey = (one: ParsedNode, other: ParsedNode) =>
 const decodeFields = Schema.decodeUnknownEffect(Agent.mapFields(Struct.omit(["id", "face"])));
 
 /** The lines a file can have. */
-const known: ReadonlyArray<string> = Struct.keys(Struct.omit(Agent.fields, ["id"]));
+const lineNames = Struct.keys(Struct.omit(Agent.fields, ["id"]));
+
+const known: ReadonlyArray<string> = lineNames;
 
 const Lines = Schema.Record(Schema.String, Schema.Unknown);
 
@@ -204,6 +206,21 @@ const notYaml = (cause: unknown) => {
   });
 };
 
+/**
+ * What a front matter says. Throws on a line written twice: reading only the last could drop a `never` without a word. A
+ * merge, `<<`, could too, and so could a block tagged `!!omap` or `!!set`: untagged, neither reads as rules. Throws too on
+ * a pointer to a block that holds it, which has no end to read to.
+ */
+const readHeader = (header: string) => {
+  const read = decodeValue(
+    parseYaml(header, { resolveKnownTags: false, uniqueKeys: isSameKey, logLevel: "error" }),
+  );
+
+  JSON.stringify(read);
+
+  return read;
+};
+
 const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1();
 
 /** What a line goodbots can't use must hold. Without a name, no other line counts. */
@@ -240,21 +257,7 @@ const parse = (id: AgentId, content: string, ownTools: ReadonlySet<string>) =>
 
     const [, header = "", body = ""] = matched;
 
-    // Fails on a line written twice: reading only the last could drop a `never` without a word. A merge, `<<`, could
-    // too, and so could a block tagged `!!omap` or `!!set`: untagged, neither reads as rules. Fails too on a pointer to
-    // a block that holds it, which has no end to read to.
-    const fields = yield* Effect.try({
-      try: () => {
-        const read = decodeValue(
-          parseYaml(header, { resolveKnownTags: false, uniqueKeys: isSameKey, logLevel: "error" }),
-        );
-
-        JSON.stringify(read);
-
-        return read;
-      },
-      catch: notYaml,
-    });
+    const fields = yield* Effect.try({ try: () => readHeader(header), catch: notYaml });
 
     const lines = Record.toEntries(yield* decodeLines(fields));
     const unknown = Array.filter(lines, ([name]) => !known.includes(name));
@@ -297,7 +300,7 @@ const parse = (id: AgentId, content: string, ownTools: ReadonlySet<string>) =>
 
     return {
       agent,
-      instructions: String.trim(body.replaceAll("\r\n", "\n")),
+      instructions: instructionsIn(body),
       faults: [
         ...Array.map(
           unknown,
@@ -313,6 +316,34 @@ const parse = (id: AgentId, content: string, ownTools: ReadonlySet<string>) =>
         : new Skipped({ why: misread(cause), cause }),
     ),
   );
+
+const instructionsIn = (body: string) => String.trim(body.replaceAll("\r\n", "\n"));
+
+const linesOf = Option.liftThrowable((header: string) =>
+  Schema.decodeUnknownSync(Lines)(readHeader(header)),
+);
+
+/** What each part of an agent's file says, whether or not goodbots can use it. Spacing says nothing, as in what a version shows. */
+const partsOf = (content: string): Option.Option<Readonly<Record<string, unknown>>> =>
+  Option.gen(function* () {
+    const [, header = "", body = ""] = yield* Option.fromNullishOr(frontMatter.exec(content));
+
+    return {
+      ...(yield* linesOf(header)),
+      instructions: instructionsIn(body).replaceAll(/\s+/g, " "),
+    };
+  });
+
+/** The parts that say something else in `after` than in `before`, two states of an agent's file. None when either can't be read. */
+export const changedParts = (before: string, after: string): ReadonlyArray<AgentPart> =>
+  Option.match(Option.all([partsOf(before), partsOf(after)]), {
+    onNone: () => [],
+    onSome: ([was, is]) =>
+      Array.filter(
+        [...lineNames, "instructions" as const],
+        (part) => !Equal.equals(Record.get(was, part), Record.get(is, part)),
+      ),
+  });
 
 /** A new agent's file, which `parse` reads back as `draft`. */
 const written = ({ name, face, instructions }: AgentDraft) =>

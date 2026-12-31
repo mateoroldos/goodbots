@@ -11,6 +11,9 @@ export const Version = Schema.Struct({
 
 export type Version = typeof Version.Type;
 
+/** What goodbots calls a version that holds an edit, made here or in another program: neither says what it changed. */
+export const editMessages = { here: "Edited", outside: "Edited outside goodbots" } as const;
+
 /** A file's versions, newest first, a page at a time. */
 export interface VersionPage {
   readonly versions: ReadonlyArray<Version>;

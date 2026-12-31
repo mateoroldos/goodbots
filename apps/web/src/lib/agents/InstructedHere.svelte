@@ -3,7 +3,7 @@
   import { resolve } from "$app/paths";
   import { action } from "#lib/action.svelte.ts";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
-  import { agentVersions, undoVersion } from "#lib/agents/agents.remote.ts";
+  import { latestVersion, undoVersion } from "#lib/agents/agents.remote.ts";
   import VersionDiff from "#lib/agents/VersionDiff.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import { conversation } from "#lib/threads/threads.remote.ts";
@@ -15,10 +15,9 @@
   const agentId = $derived((await conversation(threadId)).agentId);
 
   // Its file can change anywhere, and only its last change can be undone.
-  afterActivity(() => [agentVersions({ agentId, after: undefined })]);
+  afterActivity(() => [latestVersion(agentId)]);
 
-  const { versions } = $derived(await agentVersions({ agentId, after: undefined }));
-  const isLast = $derived(versions[0]?.id === versionId);
+  const isLast = $derived((await latestVersion(agentId)) === versionId);
 
   let isUndone = $state(false);
   let box = $state<HTMLElement>();

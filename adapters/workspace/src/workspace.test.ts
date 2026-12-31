@@ -1223,6 +1223,53 @@ exec ${Bun.which("git")} "$@"
   );
 
   it.effect(
+    "tells which parts of an agent a version changed, and none when it made the file, only wrote it another way or left it unreadable",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const folder = yield* folderWith({ "agents/mia.md": mia });
+
+        yield* start(folder);
+
+        yield* Effect.forEach(
+          [
+            "---\nname: Mia Two\nrules:\n  Forget: ask\n---\nHi.\n",
+            "---\nrules: { Forget: ask } # Mine.\nname: Mia Two\n---\n\nHi.\n",
+            // The instructions talk of rules, and only they changed.
+            "---\nrules: { Forget: ask }\nname: Mia Two\n---\nrules:\n  Forget: never\n",
+            // The same words, spaced anew.
+            "---\nrules: { Forget: ask }\nname: Mia Two\n---\nrules:\n\n  Forget:   never\n",
+            "---\nname: Mia Two\nmodel: exo/one\n---\nHi.\n",
+            "---\nname: [\n---\nHi.\n",
+          ],
+          (content) =>
+            Effect.andThen(
+              fileSystem.writeFileString(`${folder}/agents/mia.md`, content),
+              git(folder, ...you, "commit", "--quiet", "--all", "--message=Edit"),
+            ),
+        );
+
+        const changed = yield* Effect.gen(function* () {
+          const versions = yield* Versions.Service;
+
+          return yield* Effect.forEach((yield* versions.of(miaId)).versions, ({ id }) =>
+            versions.changed(miaId, id),
+          );
+        }).pipe(Effect.provide(GitWorkspace.layer({ folder })));
+
+        assert.deepStrictEqual(changed, [
+          [],
+          ["model", "rules", "instructions"],
+          [],
+          ["instructions"],
+          [],
+          ["name", "rules"],
+          [],
+        ]);
+      }),
+  );
+
+  it.effect(
     "lists a merge as one version, shows each part it changed apart, and no part for a version that changed only spacing",
     () =>
       Effect.gen(function* () {

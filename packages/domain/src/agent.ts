@@ -33,6 +33,9 @@ export const Agent = Schema.Struct({
 
 export type Agent = typeof Agent.Type;
 
+/** A part of an agent's file. */
+export type AgentPart = Exclude<keyof Agent, "id"> | "instructions";
+
 /**
  * A character you can see. Not one that only joins or directs others, nor an accent alone, nor U+2800, a blank that
  * counts as a symbol, nor U+FFFD, what is left of a character that was lost.
