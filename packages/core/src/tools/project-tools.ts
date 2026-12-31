@@ -15,7 +15,7 @@ import { ToolRules } from "./tool-rules.ts";
 /** A tool's failure goes back to the model as its result, so the model can try again or say what went wrong. */
 export const SetProjectStatus = Tool.make(Projects.statusTool, {
   description:
-    "Sets the one sentence that says where this thread's project stands. Set it when the project moves forward or gets stuck.",
+    "Sets the one sentence that says where this thread's project stands. Set it when the project moves forward or gets stuck. Remember a date or a decision too: the next status replaces this one.",
   parameters: Schema.Struct({
     status: ProjectStatus,
   }),
