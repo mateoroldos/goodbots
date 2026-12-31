@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Predicate } from "effect";
-  import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
   import { afterActivity, afterBot, afterTries } from "#lib/activity/after-activity.svelte.ts";
   import { telegramChannel } from "#lib/channels/channels.remote.ts";
   import { listDevices } from "#lib/devices/devices.remote.ts";
@@ -12,6 +11,8 @@
   import { needsYou, settingsStanding } from "#lib/settings/settings-standing.ts";
   import { settingsPages } from "#lib/settings/settings-pages.ts";
   import { listToolSources, listUnreadLines } from "#lib/tools/tools.remote.ts";
+  import Rows from "#lib/page/Rows.svelte";
+  import RowLink from "#lib/page/RowLink.svelte";
 
   afterActivity(() => [installModel(), listDevices()]);
 
@@ -41,28 +42,19 @@
 
 <PageColumn>
   <Headline>Settings</Headline>
-  <ul class="divide-y text-sm">
+  <Rows>
     {#each settingsPages as { title, href, Icon } (href)}
-      <li>
-        <!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `settingsPages` -->
-        <a
-          {href}
-          class="group flex items-center gap-3 rounded-sm py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-4"
-        >
-          <Icon aria-hidden="true" class="size-4 shrink-0" />
-          <!-- Large text sends how it stands to a line below its name. -->
-          <span class="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3">
-            <span class="font-medium underline-offset-4 group-hover:underline">{title}</span>
-            <span
-              class={standing[title] === needsYou
-                ? "font-medium text-brand"
-                : "text-muted-foreground tabular-nums"}>{standing[title]}</span
-            >
-          </span>
-          <CaretRightIcon aria-hidden="true" class="size-3 shrink-0 text-muted-foreground" />
-        </a>
-        <!-- eslint-enable svelte/no-navigation-without-resolve -->
-      </li>
+      <RowLink {href} {Icon}>
+        <!-- Large text sends how it stands to a line below its name. -->
+        <span class="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3">
+          <span class="font-medium underline-offset-4 group-hover:underline">{title}</span>
+          <span
+            class={standing[title] === needsYou
+              ? "font-medium text-brand"
+              : "text-muted-foreground tabular-nums"}>{standing[title]}</span
+          >
+        </span>
+      </RowLink>
     {/each}
-  </ul>
+  </Rows>
 </PageColumn>

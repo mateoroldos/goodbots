@@ -9,6 +9,7 @@
   import PageSection from "#lib/page/PageSection.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import Failure from "#lib/page/Failure.svelte";
+  import Rows from "#lib/page/Rows.svelte";
 
   let { passkeys }: { passkeys: ReadonlyArray<PasskeyView> } = $props();
 
@@ -46,11 +47,11 @@
 <PageSection title="Passkeys">
   <div class="grid gap-3">
     {#if passkeys.length > 0}
-      <ul aria-label="Passkeys" class="divide-y">
+      <Rows label="Passkeys">
         {#each passkeys as passkey (passkey.id)}
           <PasskeyRow {passkey} onremove={() => button?.focus()} />
         {/each}
-      </ul>
+      </Rows>
     {/if}
     <p class="max-w-prose text-sm text-muted-foreground">
       {passkeys.length === 0

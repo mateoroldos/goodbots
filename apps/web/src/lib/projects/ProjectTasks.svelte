@@ -13,6 +13,7 @@
   import type { TaskChange, TaskView } from "#lib/tasks/tasks.remote.ts";
   import { bringBackTask, listTasks, moveTask, removeTask } from "#lib/tasks/tasks.remote.ts";
   import WriteTask from "#lib/tasks/WriteTask.svelte";
+  import Rows from "#lib/page/Rows.svelte";
 
   interface Props {
     projectId: string;
@@ -139,7 +140,7 @@
 </script>
 
 {#snippet rows(tasks: ReadonlyArray<TaskView>)}
-  <ul class="divide-y text-sm">
+  <Rows>
     {#each tasks as task (task.id)}
       <TaskRow
         {task}
@@ -148,7 +149,7 @@
         onedit={(isOpen) => edit(task, isOpen)}
       />
     {/each}
-  </ul>
+  </Rows>
 {/snippet}
 
 {#snippet add()}

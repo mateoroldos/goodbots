@@ -15,6 +15,7 @@
   import { soon } from "#lib/soon.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import SourceTools from "#lib/tools/SourceTools.svelte";
+  import Rows from "#lib/page/Rows.svelte";
 
   let { agent }: { agent: { readonly id: string; readonly name: string } } = $props();
 
@@ -85,7 +86,7 @@
     </div>
   {/if}
   {#if isRead}
-    <ul class="divide-y text-sm">
+    <Rows>
       {#each groups as { kind, title, tools } (kind)}
         {@const Icon = icons[kind]}
         <li class="flex items-baseline gap-3 py-2.5">
@@ -113,7 +114,7 @@
       {#if groups.length + sources.length === 0}
         <li class="py-2.5 text-muted-foreground">No tools: it only writes back.</li>
       {/if}
-    </ul>
+    </Rows>
   {:else if hasFailed}
     <Failure why="Couldn't read its tools. Load the page again." class="py-2.5" />
   {:else}
