@@ -54,7 +54,10 @@ export const ruled = (tools: Readonly<Record<string, Annotated>>, policy: Policy
   }));
 
 /** The names of the `tools` an agent sees under `policy`: all but those its rules never allow. */
-export const offered = (tools: Readonly<Record<string, Annotated>>, policy: Policy) =>
+export const offered = (
+  tools: Readonly<Record<string, Annotated>>,
+  policy: Pick<Policy, "rules" | "install">,
+) =>
   Array.filterMap(Record.values(tools), (tool) =>
     ruleFor(policy, subjectOf(tool)).rule === "never" ? Result.failVoid : Result.succeed(tool.name),
   );

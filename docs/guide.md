@@ -68,6 +68,12 @@ Create and edit an agent in the app, or write its file. An agent is a markdown f
 
 You can also ask an agent to change its own instructions, such as "Add to your instructions that you answer in Spanish". Say "instructions": without the word it can't. The thread shows the change, with Undo. It refuses once the thread holds outside text, such as a web page, or while goodbots can't save versions: ask in a new thread, or edit the agent yourself.
 
+## What agents remember
+
+When you mention something that will still matter later, such as a date, a decision or how you want things done, your agent keeps it for its other threads: those of the same project, or all of them. It decides by itself, so it can miss one, or keep one you don't need. It can also fill in what you left out: "the 10th" may be kept as "10 January". Glance at what it kept.
+
+The thread shows what it kept, and lets you forget it there. The Memory page lists every memory: press one to correct it. One you forgot can come back. An agent can also ask before it keeps something, or never do it: choose that on its page, under what it can use.
+
 ## Models
 
 Choose a provider on the Model page, or set `model:` in `data/workspace/goodbots.yaml`, or in an agent's frontmatter, to `anthropic/<model>`, `openrouter/<model>`, `openai/<model>` or `chatgpt/<model>`. A list is tried in order when a provider fails. For a ChatGPT plan, run `bun run login:chatgpt` first. While none is named, agents think with `anthropic/claude-opus-5-5`.

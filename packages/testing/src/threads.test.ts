@@ -431,7 +431,9 @@ it.effect(
       ]);
     }).pipe(
       Effect.provide(
-        threadsWith(
+        threadsAmong(
+          // Told nothing after its instructions, as this model counts a token per message, however long.
+          [Agent.make({ ...randal, rules: { Remember: "never" } })],
           Array.map(
             ["Yes.", "Not yet.", "Sofi is booked; Juli is not.", "Booking Juli.", "Yes."],
             (reply) => Effect.succeed(reply),
@@ -718,6 +720,16 @@ it.effect(
     ),
 );
 
+/** What an agent that may remember is told: its own instructions, then to remember. */
+const toRemember =
+  "You plan trips.\n\nOther threads can't see this one. When the user mentions a plan, date, person or decision that will still matter next week, save it with Remember before you reply. Don't save what ends today, such as a break or an errand, a guess, or a one-off request.";
+
+/** The instructions the model was sent at each step. */
+const instructed = Effect.map(
+  Effect.flatMap(ScriptedModel.Service, ({ prompts }) => prompts),
+  Array.map(({ content: [first] }) => first?.content),
+);
+
 it.effect("starts a run once, off your list and unable to schedule until you write in it", () =>
   Effect.gen(function* () {
     const threads = yield* Threads.Service;
@@ -779,6 +791,7 @@ it.effect("starts a run once, off your list and unable to schedule until you wri
       Array.map(yield* (yield* ScriptedModel.Service).offered, Array.contains("AddSchedule")),
       [false, true],
     );
+    assert.deepStrictEqual(yield* instructed, ["You plan trips.", toRemember]);
   }).pipe(
     Effect.provide(threadsWith([Effect.succeed("All fine."), Effect.succeed("Booked too.")])),
   ),
@@ -1543,6 +1556,24 @@ it.effect("an agent is offered the tool for its instructions once you wrote of t
       [false, true],
     );
   }).pipe(Effect.provide(threadsWith([Effect.succeed("Sure."), Effect.succeed("Done.")]))),
+);
+
+it.effect.each([
+  ["allow", toRemember],
+  ["ask", toRemember],
+  ["never", "You plan trips."],
+] as const)("tells an agent to remember only when it can: %s", ([rule, told]) =>
+  Effect.gen(function* () {
+    const { id } = yield* startFlights;
+
+    yield* settled(id, "We leave on 12 March");
+
+    assert.deepStrictEqual(yield* instructed, [told]);
+  }).pipe(
+    Effect.provide(
+      threadsAmong([Agent.make({ ...randal, rules: { Remember: rule } })], [Effect.succeed("OK.")]),
+    ),
+  ),
 );
 
 it.effect(

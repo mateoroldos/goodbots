@@ -41,6 +41,15 @@ export const Forget = Tool.make("Forget", {
 export const toolkit = (policy: Policy) =>
   Toolkit.make(ToolRules.apply(Remember, policy), ToolRules.apply(Forget, policy));
 
+/**
+ * What an agent that may use Remember under `policy` reads after its instructions, or nothing. Asked only by the
+ * tool's description, a model kept next to nothing you said in passing.
+ */
+export const noted = (policy: Pick<Policy, "rules" | "install">) =>
+  Array.isReadonlyArrayNonEmpty(ToolRules.offered({ Remember }, policy))
+    ? "\n\nOther threads can't see this one. When the user mentions a plan, date, person or decision that will still matter next week, save it with Remember before you reply. Don't save what ends today, such as a break or an errand, a guess, or a one-off request."
+    : "";
+
 /** Runs them in `thread`, as its agent, in the turn `turnId`, which a memory names as its source. */
 export const handlers = (thread: Thread, turnId: TurnId) =>
   Toolkit.make(Remember, Forget).toLayer(
