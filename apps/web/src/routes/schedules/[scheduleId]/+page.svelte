@@ -4,6 +4,7 @@
   import { afterDates } from "#lib/activity/after-activity.svelte.ts";
   import OutsideBadge from "#lib/outside/OutsideBadge.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageSection from "#lib/page/PageSection.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
@@ -35,16 +36,11 @@
 </script>
 
 <PageTitle title={schedule.title} />
+<PageBar title={schedule.title} parents={[{ title: "Schedules", href: resolve("/schedules") }]} />
 
 <PageColumn>
   <div class="grid grid-cols-1 gap-5">
     <hgroup class="grid grid-cols-1 gap-1.5">
-      <p class="text-sm wrap-anywhere text-muted-foreground">
-        <a href={resolve("/schedules")} class={[link, "max-sm:inline-block max-sm:py-3"]}
-          >Schedules</a
-        >
-        / <span class="font-medium text-foreground"><AgentText text={schedule.title} /></span>
-      </p>
       <Headline>
         {#if isWaiting}
           A run needs you

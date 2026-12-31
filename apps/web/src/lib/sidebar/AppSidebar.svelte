@@ -111,7 +111,7 @@
     </SidebarGroup>
 
     <!-- Only your projects and threads scroll: what needs you stays in sight. -->
-    <SidebarContent>
+    <SidebarContent class="scroll-fade-y">
       <SidebarGroup>
         <SidebarGroupLabel class="text-muted-foreground">Projects</SidebarGroupLabel>
         <CreateProjectDialog />

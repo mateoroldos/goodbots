@@ -9,6 +9,7 @@
   import { showProject } from "#lib/files/show-project.ts";
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import { showMore } from "#lib/page/show-more.ts";
@@ -56,6 +57,7 @@
 </script>
 
 <PageTitle title="Files" />
+<PageBar title="Files" />
 
 <PageColumn>
   <header class="flex items-start justify-between gap-x-6 gap-y-4 max-sm:flex-col">

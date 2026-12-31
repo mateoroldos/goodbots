@@ -6,6 +6,7 @@
   import { midnight } from "#lib/activity/days.ts";
   import { unaskedToday } from "#lib/activity/unasked.ts";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
@@ -20,18 +21,13 @@
 </script>
 
 <PageTitle title="Went ahead without asking" />
+<PageBar
+  title="Went ahead without asking"
+  parents={[{ title: "Activity", href: resolve("/activity") }]}
+/>
 
 <PageColumn>
-  <div class="grid gap-2">
-    <Headline><AgentText text={subject} /> {rest}</Headline>
-    <p class="text-sm">
-      <a
-        href={resolve("/activity")}
-        class="text-muted-foreground hover:text-foreground hover:underline max-sm:inline-block max-sm:py-3"
-        >All activity</a
-      >
-    </p>
-  </div>
+  <Headline><AgentText text={subject} /> {rest}</Headline>
 
   <ActivityList unasked />
 </PageColumn>

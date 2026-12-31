@@ -8,6 +8,7 @@
   import PasskeySection from "#lib/devices/PasskeySection.svelte";
   import CommandLine from "#lib/models/CommandLine.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageSection from "#lib/page/PageSection.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
@@ -29,6 +30,7 @@
 </script>
 
 <PageTitle title="Devices" />
+<PageBar title="Devices" />
 
 <PageColumn>
   <header class="flex items-center justify-between gap-4 max-sm:flex-wrap">

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { tick } from "svelte";
-  import CaretLeftIcon from "phosphor-svelte/lib/CaretLeftIcon";
+  import { IsMobile } from "@goodbots/ui/hooks/is-mobile.svelte.js";
   import ClockIcon from "phosphor-svelte/lib/ClockIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
-  import { Button } from "@goodbots/ui/ui/button";
   import { listAgents } from "#lib/agents/agents.remote.ts";
+  import BackButton from "#lib/page/BackButton.svelte";
+  import Bar from "#lib/page/Bar.svelte";
   import OutsideBadge from "#lib/outside/OutsideBadge.svelte";
   import RenameThread from "#lib/threads/RenameThread.svelte";
   import { conversation } from "#lib/threads/threads.remote.ts";
@@ -18,6 +19,9 @@
 
   // As the notice above the reply box says it: a file can break while the thread is open.
   const isGone = $derived(!(await listAgents()).agents.some(({ id }) => id === agentId));
+
+  /** The title comes first there, for the keyboard too. */
+  const isPhone = new IsMobile();
 
   let renaming = $state(false);
 
@@ -33,22 +37,36 @@
   const quiet = "text-muted-foreground underline-offset-4 hover:text-foreground hover:underline";
 </script>
 
+{#snippet of()}
+  {#if project}
+    <a
+      href={resolve("/projects/[projectId]", { projectId: project.id })}
+      class={[
+        "flex min-w-0 items-center gap-2 font-medium max-md:font-normal md:max-w-1/3 md:shrink-0",
+        quiet,
+      ]}
+    >
+      <FolderIcon aria-hidden="true" class="size-4 shrink-0 max-md:hidden" />
+      <span class="truncate">{project.title}</span>
+    </a>
+    <span aria-hidden="true" class="-mx-0.5 text-muted-foreground/60 max-md:hidden">/</span>
+  {/if}
+{/snippet}
+
 <!-- On a phone this is the page's only header, so it holds the way back. -->
-<header
-  class="flex min-h-14 shrink-0 items-center gap-2.5 px-6 text-sm max-md:min-h-15 max-md:gap-1 max-md:py-1.5 max-md:pr-4 max-md:pl-2"
+<Bar
+  data-back
+  class="flex min-h-13 items-center gap-2.5 px-6 text-sm max-md:min-h-15 max-md:gap-1 max-md:py-1.5 max-md:pr-4 max-md:pl-2"
 >
-  <Button
-    href={resolve("/")}
-    variant="ghost"
-    size="icon"
-    class="size-11 md:hidden"
-    aria-label="Back to Home"><CaretLeftIcon aria-hidden="true" class="size-5" /></Button
-  >
+  <BackButton href={resolve("/")} to="Home" />
   {#if renaming}
     <RenameThread {threadId} {title} onclose={close} />
   {:else}
-    <div class="flex min-w-0 items-center gap-2.5 max-md:grid max-md:gap-0">
-      <h1 class="grid min-w-0 font-medium max-md:text-base">
+    <!-- Beside a long title, the title and the project give way and the marks keep their width. On a phone they stand
+         under the title. -->
+    <div class="flex min-w-0 items-center gap-x-2.5 max-md:flex-wrap">
+      {#if !isPhone.current}{@render of()}{/if}
+      <h1 class="grid min-w-0 font-medium max-md:-order-1 max-md:basis-full max-md:text-base">
         <button
           bind:this={button}
           type="button"
@@ -60,31 +78,18 @@
           onclick={() => (renaming = true)}>{title}</button
         >
       </h1>
-      {#if project || schedule || outside}
-        <!-- Beside a long title, the title and the project give way and the mark keeps its width. -->
-        <div class="contents max-md:flex max-md:min-w-0 max-md:flex-wrap max-md:gap-x-2.5">
-          {#if project}
-            <a
-              href={resolve("/projects/[projectId]", { projectId: project.id })}
-              class={["flex min-w-0 items-center gap-1.5", quiet]}
-            >
-              <FolderIcon aria-hidden="true" class="shrink-0 max-md:hidden" />
-              <span class="truncate">{project.title}</span>
-            </a>
-          {/if}
-          {#if schedule}
-            <a
-              href={resolve("/schedules/[scheduleId]", { scheduleId: schedule.id })}
-              title="A run of {schedule.title}"
-              class={["flex shrink-0 items-center gap-1.5", quiet]}
-            >
-              <ClockIcon aria-hidden="true" class="shrink-0 max-md:hidden" />Schedule
-            </a>
-          {/if}
-          {#if outside}
-            <div class="flex shrink-0"><OutsideBadge {outside} /></div>
-          {/if}
-        </div>
+      {#if isPhone.current}{@render of()}{/if}
+      {#if schedule}
+        <a
+          href={resolve("/schedules/[scheduleId]", { scheduleId: schedule.id })}
+          title="A run of {schedule.title}"
+          class={["flex shrink-0 items-center gap-1.5", quiet]}
+        >
+          <ClockIcon aria-hidden="true" class="shrink-0 max-md:hidden" />Schedule
+        </a>
+      {/if}
+      {#if outside}
+        <div class="flex shrink-0"><OutsideBadge {outside} /></div>
       {/if}
     </div>
     <a
@@ -93,4 +98,4 @@
       >{agent}{#if isGone}&nbsp;(unavailable){/if}</a
     >
   {/if}
-</header>
+</Bar>

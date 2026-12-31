@@ -4,6 +4,7 @@
   import { Button } from "@goodbots/ui/ui/button";
   import { isReached } from "#lib/attempt.ts";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
 
@@ -37,6 +38,7 @@
 </script>
 
 <PageTitle title={message} />
+<PageBar title={page.status === 400 || page.status === 404 ? "Not found" : "Error"} />
 
 <PageColumn>
   <Headline>{message}</Headline>

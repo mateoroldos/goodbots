@@ -9,6 +9,7 @@
   import LinkPhone from "#lib/channels/LinkPhone.svelte";
   import SetupStep from "#lib/channels/SetupStep.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import ProblemText from "#lib/tools/ProblemText.svelte";
@@ -76,6 +77,7 @@
 <svelte:document onfocusin={() => (focused = document.activeElement)} />
 
 <PageTitle title="Channels" />
+<PageBar title="Channels" />
 
 <PageColumn>
   <div role="status" class="grid gap-2">
