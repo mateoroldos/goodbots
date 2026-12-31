@@ -54,7 +54,7 @@
     {#each form.fields.allIssues() ?? [] as issue (issue.message)}<p>{issue.message}</p>{/each}
     {#if failure !== undefined}<p>{failure}</p>{/if}
   </div>
-  <div class="flex gap-1">
+  <div class="flex flex-wrap gap-1">
     <WorkButton type="submit" size="sm" class="max-sm:h-11" isWorking={form.pending > 0}
       >Save</WorkButton
     >
