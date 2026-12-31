@@ -17,13 +17,15 @@ export const timeIn = (zone: string, now: number) =>
     minute: "2-digit",
   }).format(now);
 
-/** The zones to choose from, by city, `first` before the others; `text` is what you find one by. */
-export const zonesFrom = (first: string) => {
+/** The zones to choose from: `yours`, the one you are in, then the others by city. `text` is what you find one by. */
+export const zonesFrom = (yours: string | undefined, here: string) => {
+  const first = [...new Set([yours ?? here, here])];
+
   const others = [...Intl.supportedValuesOf("timeZone"), "UTC"]
-    .filter((zone) => zone !== first)
+    .filter((zone) => !first.includes(zone))
     .toSorted((one, other) => cityOf(one).localeCompare(cityOf(other)));
 
-  return [first, ...new Set(others)].map((zone) => ({
+  return [...first, ...new Set(others)].map((zone) => ({
     zone,
     text: `${cityOf(zone)} ${zone}`,
   }));

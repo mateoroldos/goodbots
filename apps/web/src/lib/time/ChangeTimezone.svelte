@@ -31,8 +31,17 @@
   let words = $state("");
   let failure = $state<string>();
 
-  const zones = $derived(zonesFrom(here));
+  const zones = $derived(zonesFrom(zone, here));
   const found = $derived(matching(zones, words));
+
+  /** What stands beside its city: that it is yours or this browser's, else its whole name. */
+  const noteOf = (one: string) => {
+    if (one === zone) {
+      return one === here ? "Now, and this browser" : "Now";
+    }
+
+    return one === here ? "This browser" : one;
+  };
 
   async function choose(chosen: string) {
     failure = undefined;
@@ -92,12 +101,12 @@
           <button
             type="button"
             aria-current={one === zone ? "true" : undefined}
-            class="flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current]:font-medium max-md:min-h-11 max-md:items-center"
+            class="flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current]:bg-muted aria-[current]:font-medium max-md:min-h-11 max-md:items-center"
             onclick={() => choose(one)}
           >
             <span class="truncate">{cityOf(one)}</span>
             <span class="min-w-0 flex-1 truncate text-xs font-normal text-muted-foreground"
-              >{one === here ? "This browser" : one}</span
+              >{noteOf(one)}</span
             >
             <span class="text-muted-foreground tabular-nums">{timeIn(one, clock.now)}</span>
           </button>
