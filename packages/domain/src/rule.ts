@@ -176,6 +176,32 @@ export const toolRuleOf = (
   inherited: ruleFor({ rules: Record.remove(rules, tool.name), install }, tool).rule,
 });
 
+/** An agent's rule for all of a connection's tools at once. */
+export interface ConnectionRule extends ToolRule {
+  /** The key of its line, `linear__*`. */
+  readonly key: string;
+  /** The rule for those that only read, which a line that asks doesn't cover. */
+  readonly reading: Rule;
+}
+
+/**
+ * The rule for the tools of `connection` that change something outside and have no line of their own, and
+ * for those that only read.
+ */
+export const connectionRuleOf = (
+  policy: Pick<Policy, "rules" | "install">,
+  connection: string,
+): ConnectionRule => {
+  const key = `${toolPrefix(connection)}*`;
+
+  return {
+    key,
+    ...toolRuleOf(policy, { name: key, changes: true, serves: false }),
+    // By the name of no tool, as the line's own key would match it whatever it says.
+    reading: ruleFor(policy, { name: toolPrefix(connection), changes: false, serves: false }).rule,
+  };
+};
+
 /** Of the calls of one tool in one turn, each this many asks whether to go on. */
 export const askEvery = 10;
 

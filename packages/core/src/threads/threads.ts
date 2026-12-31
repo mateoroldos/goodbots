@@ -19,7 +19,8 @@ import type { CommitId, StartThread, ThreadNotFound } from "@goodbots/domain/thr
 import { Thread, ThreadId, titleFrom } from "@goodbots/domain/thread";
 import type { Run, RunId, Schedule } from "@goodbots/domain/schedule";
 import { Requester } from "@goodbots/domain/approval";
-import { RuledBy, ruleFor } from "@goodbots/domain/rule";
+import type { ConnectionRule } from "@goodbots/domain/rule";
+import { RuledBy, connectionRuleOf, ruleFor } from "@goodbots/domain/rule";
 import type { Approval } from "@goodbots/domain/approval";
 import { Event, Trigger, Turn, TurnId, unfinishedStatuses } from "@goodbots/domain/turn";
 import {
@@ -40,6 +41,7 @@ import {
   Option,
   Predicate,
   RcMap,
+  Record,
   Ref,
   Scope,
   Result,
@@ -75,6 +77,7 @@ import { CallsMade } from "./calls-made.ts";
 import { EmptyReply, Failures, TurnFailed } from "./failures.ts";
 import type { TurnError } from "./failures.ts";
 import type { AllGiven } from "@goodbots/domain/given";
+import { ownTools } from "@goodbots/domain/tool-problem";
 import type { Origins } from "@goodbots/domain/origin";
 import { ProjectContext } from "./project-context.ts";
 import { StepParts } from "./step-parts.ts";
@@ -177,12 +180,13 @@ export interface Interface {
   readonly failed: Effect.Effect<ReadonlyArray<ThreadId>>;
   /**
    * The tools a thread in a project has for this agent now, each with its rule: also those it never allows. With the
-   * warnings of the settings those rules come from.
+   * rule for all the tools of each connection, by its name, and the warnings of the settings those rules come from.
    */
-  readonly tools: (
-    agentId: AgentId,
-  ) => Effect.Effect<
-    { readonly tools: ReadonlyArray<Steps.ShownTool> } & Pick<Install, "warnings">,
+  readonly tools: (agentId: AgentId) => Effect.Effect<
+    {
+      readonly tools: ReadonlyArray<Steps.ShownTool>;
+      readonly connections: Readonly<Record<string, ConnectionRule>>;
+    } & Pick<Install, "warnings">,
     AgentNotFound
   >;
   /** What is wrong now with the tools this agent would have from outside goodbots. */
@@ -1722,12 +1726,18 @@ export const layer = Layer.effect(
         const { agent } = yield* agents.get(agentId);
         const install = yield* settings.current;
 
-        const tools = yield* steps.tools(
-          { rules: agent.rules, install: install.rules, outside: false },
-          yield* listedUnder(install),
-        );
+        const listed = yield* listedUnder(install);
+        const policy = { rules: agent.rules, install: install.rules, outside: false };
 
-        return { tools, warnings: install.warnings };
+        return {
+          tools: yield* steps.tools(policy, listed),
+          connections: Record.fromEntries(
+            Array.flatMap(listed, ({ source: { name } }) =>
+              name === ownTools ? [] : [[name, connectionRuleOf(policy, name)] as const],
+            ),
+          ),
+          warnings: install.warnings,
+        };
       }),
       toolProblems: Effect.fn("Threads.toolProblems")(function* (agentId: AgentId) {
         const { agent } = yield* agents.get(agentId);

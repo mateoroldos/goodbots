@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { Schema } from "effect";
 import type { Ruling } from "./rule.ts";
-import { Rule, RuledBy, decide } from "./rule.ts";
+import { Rule, RuledBy, connectionRuleOf, decide, toolRuleOf } from "./rule.ts";
 
 interface Outcome {
   readonly marked: Ruling["rule"];
@@ -99,5 +99,25 @@ it.prop(
         ? { rule: "never", by: RuledBy.cases.AgentFile.make(own) }
         : { rule: "ask", by: RuledBy.cases.InstallUnreadable.make({}) },
     );
+  },
+);
+
+it.prop(
+  "a connection's rule is that of its tools that change something and have no line of their own, what they have without the connection's, and that of those that only read",
+  [Lines, Lines, Schema.Boolean],
+  ([{ mail__send: _own, ...rules }, { mail__send: _shared, ...shared }, isReadable]) => {
+    const install = isReadable ? shared : "unreadable";
+    const { "mail__*": own, ...others } = rules;
+    const send = { name: "mail__send", changes: true, serves: false };
+    const { rule, by } = toolRuleOf({ rules, install }, send);
+
+    assert.deepStrictEqual(connectionRuleOf({ rules, install }, "mail"), {
+      key: "mail__*",
+      rule,
+      by,
+      own,
+      inherited: toolRuleOf({ rules: others, install }, send).rule,
+      reading: toolRuleOf({ rules, install }, { ...send, changes: false }).rule,
+    });
   },
 );

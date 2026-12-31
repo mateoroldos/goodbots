@@ -12,16 +12,21 @@
       readonly name: string;
       /** What it does, in words. */
       readonly does: string;
+      readonly rule: Rule;
+      /** Whether goodbots.yaml decides, whatever you would choose here. */
+      readonly isFixed: boolean;
       /** Its own line in the agent's file. */
       readonly own: Rule | undefined;
       /** The rule it has without that line. */
       readonly inherited: Rule;
     };
+    /** Whether it is the one for a whole connection, which shows its caret at rest. */
+    isForAll?: boolean;
     /** Saves a change to the line, and throws why when it can't. */
     onchange: (change: RuleChange) => Promise<void>;
   }
 
-  let { tool, onchange }: Props = $props();
+  let { tool, isForAll = false, onchange }: Props = $props();
 
   /** The option that takes the tool's line out. */
   const none = "none";
@@ -95,35 +100,42 @@
   }
 </script>
 
-<!-- It takes a line of its own where the tool's words leave it no room. -->
-<div class="ml-auto flex max-w-full shrink-0 flex-wrap-reverse items-center justify-end gap-x-1">
-  <span role="status" class="sr-only">{undoable ? "Saved" : isUndone ? "Undone" : ""}</span>
-  {#if undoable}
-    <Button
-      variant="ghost"
+{#if tool.isFixed}
+  <p class="ml-auto text-muted-foreground">{ruleWords[tool.rule]}</p>
+{:else}
+  <!-- It takes a line of its own where the tool's words leave it no room. -->
+  <div class="ml-auto flex max-w-full shrink-0 flex-wrap-reverse items-center justify-end gap-x-1">
+    <span role="status" class="sr-only">{undoable ? "Saved" : isUndone ? "Undone" : ""}</span>
+    {#if undoable}
+      <Button
+        variant="ghost"
+        size="sm"
+        class="text-muted-foreground"
+        aria-label="Undo: {tool.does}, {lineWords(undoable.from, tool.inherited)}"
+        onclick={() => undo(undoable.from)}>Undo</Button
+      >
+    {/if}
+    <NativeSelect
+      bind:ref={menu}
       size="sm"
-      class="text-muted-foreground"
-      aria-label="Undo: {tool.does}, {lineWords(undoable.from, tool.inherited)}"
-      onclick={() => undo(undoable.from)}>Undo</Button
+      aria-label={tool.does}
+      class={[
+        "max-w-full [&>select]:field-sizing-content",
+        // One without a line of its own stays quiet until you point at it: only those set apart look like it.
+        line === undefined &&
+          "[&:not(:hover,:focus-within)>select]:border-transparent [&:not(:hover,:focus-within)>select]:bg-transparent [&:not(:hover,:focus-within)>select]:text-muted-foreground",
+        line === undefined &&
+          !isForAll &&
+          "[@media(hover:hover)]:[&:not(:hover,:focus-within)>svg]:opacity-0",
+      ]}
+      bind:value={() => line ?? none, (value) => save(Rule.literals.find((rule) => rule === value))}
+      onkeydown={openFirst}
     >
-  {/if}
-  <NativeSelect
-    bind:ref={menu}
-    size="sm"
-    aria-label={tool.does}
-    class={[
-      "max-w-full [&>select]:field-sizing-content",
-      // One without a line of its own stays quiet until you point at it: only those set apart look like it.
-      line === undefined &&
-        "[&:not(:hover,:focus-within)>select]:border-transparent [&:not(:hover,:focus-within)>select]:bg-transparent [&:not(:hover,:focus-within)>select]:text-muted-foreground [@media(hover:hover)]:[&:not(:hover,:focus-within)>svg]:opacity-0",
-    ]}
-    bind:value={() => line ?? none, (value) => save(Rule.literals.find((rule) => rule === value))}
-    onkeydown={openFirst}
-  >
-    {#each Rule.literals as rule (rule)}
-      <NativeSelectOption value={rule}>{ruleWords[rule]}</NativeSelectOption>
-    {/each}
-    <NativeSelectOption value={none}>{lineWords(undefined, tool.inherited)}</NativeSelectOption>
-  </NativeSelect>
-  <Failure why={failure} class="w-full max-w-60 text-right" />
-</div>
+      {#each Rule.literals as rule (rule)}
+        <NativeSelectOption value={rule}>{ruleWords[rule]}</NativeSelectOption>
+      {/each}
+      <NativeSelectOption value={none}>{lineWords(undefined, tool.inherited)}</NativeSelectOption>
+    </NativeSelect>
+    <Failure why={failure} class="w-full max-w-60 text-right" />
+  </div>
+{/if}

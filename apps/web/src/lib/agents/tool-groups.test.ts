@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  connectionRule,
   groupWords,
   lineWords,
   settingsFaults,
@@ -212,4 +213,29 @@ it("says the rule a tool has without a line of its own", () => {
     "On its own",
     "Default: asks first",
   ]);
+});
+
+const asks = (rule: Tool["rule"], reading: Tool["rule"], install?: Tool["install"]) =>
+  connectionRule("linear", {
+    name: "linear__*",
+    rule,
+    reading,
+    own: undefined,
+    inherited: rule,
+    install,
+  }).asks;
+
+it("says that a connection's tools that only read don't ask, only when that is so", () => {
+  const said =
+    "This is for the tools that change something. Those linear says only read go on without asking.";
+
+  expect([
+    asks("ask", "allow"),
+    asks("ask-after-outside", "allow"),
+    // No rule in goodbots.yaml can be read.
+    asks("ask", "ask", "unreadable"),
+    // `default: never`, and `linear__*: ask`.
+    asks("ask", "never"),
+    asks("allow", "allow"),
+  ]).toEqual([said, said, undefined, undefined, undefined]);
 });
