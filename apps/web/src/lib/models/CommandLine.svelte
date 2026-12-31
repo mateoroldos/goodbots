@@ -37,7 +37,7 @@
     <Button
       variant="ghost"
       size="sm"
-      class="text-muted-foreground max-sm:h-11"
+      class="text-muted-foreground"
       aria-label="Copy {line}"
       onclick={copy}>Copy</Button
     >

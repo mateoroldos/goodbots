@@ -182,7 +182,7 @@
           <Button
             variant="ghost"
             size="sm"
-            class="-ml-2.5 justify-self-start text-muted-foreground max-sm:h-11"
+            class="-ml-2.5 justify-self-start text-muted-foreground"
             onclick={() => (isWhole = !isWhole)}
             >{isWhole ? "Show less" : `Show all ${open.length}`}</Button
           >
@@ -191,7 +191,7 @@
         {#if done.length > 0}
           <details class="group/done">
             <summary
-              class="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm py-1.5 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:min-h-11 [&::-webkit-details-marker]:hidden"
+              class="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm py-1.5 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 [&::-webkit-details-marker]:hidden"
               ><span class="tabular-nums"
                 >{done.filter(({ isRemoved }) => !isRemoved).length} done</span
               ><CaretDownIcon

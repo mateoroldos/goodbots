@@ -137,7 +137,7 @@
           ><span
             class={[
               buttonVariants({ variant: "outline" }),
-              "min-w-[min(7rem,100%)] group-hover:bg-muted max-sm:h-11",
+              "min-w-[min(7rem,100%)] group-hover:bg-muted",
             ]}>Review</span
           ></span
         >
@@ -152,7 +152,7 @@
         <WorkButton
           bind:ref={button}
           variant="outline"
-          class={["min-w-[min(7rem,100%)] min-h-11 sm:min-h-8", !canDecide && "invisible"]}
+          class={["min-w-[min(7rem,100%)]", !canDecide && "invisible"]}
           aria-label="{call.approve}: {row.detail}"
           aria-describedby={descriptionId}
           isWorking={standing.kind === "deciding" && standing.decision === "approved"}

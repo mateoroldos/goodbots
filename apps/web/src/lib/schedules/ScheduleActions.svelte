@@ -41,28 +41,19 @@
 <div class="grid gap-2">
   <div class="flex flex-wrap gap-2">
     {#if !hasEnded}
-      <WorkButton
-        variant="outline"
-        class="max-sm:h-11"
-        isWorking={running.isWorking}
-        onclick={running.run}>Run now</WorkButton
+      <WorkButton variant="outline" isWorking={running.isWorking} onclick={running.run}
+        >Run now</WorkButton
       >
       {#if isLive || schedule.canResume}
-        <WorkButton
-          variant="outline"
-          class="max-sm:h-11"
-          isWorking={pausing.isWorking}
-          onclick={pausing.run}>{isLive ? "Pause" : "Resume"}</WorkButton
+        <WorkButton variant="outline" isWorking={pausing.isWorking} onclick={pausing.run}
+          >{isLive ? "Pause" : "Resume"}</WorkButton
         >
       {/if}
     {/if}
     {#if !hasEnded || schedule.canResume}
       <!-- One button for both, so the keyboard stays on it. -->
-      <WorkButton
-        variant="outline"
-        class="max-sm:h-11"
-        isWorking={ending.isWorking}
-        onclick={ending.run}>{hasEnded ? "Bring back" : "End"}</WorkButton
+      <WorkButton variant="outline" isWorking={ending.isWorking} onclick={ending.run}
+        >{hasEnded ? "Bring back" : "End"}</WorkButton
       >
     {/if}
   </div>

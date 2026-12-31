@@ -41,7 +41,7 @@
 
 <article
   aria-labelledby={titleProps?.id ?? titleId}
-  class={["grid grid-cols-1 text-sm", inThread ? "gap-3 max-md:text-[0.9375rem]" : "gap-4"]}
+  class={["grid grid-cols-1 text-sm", inThread ? "gap-3 max-md:text-base" : "gap-4"]}
 >
   <div class="grid gap-1">
     {#if inThread}
@@ -56,7 +56,7 @@
       class={[
         "-mx-1.5 rounded-sm px-1.5 wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         inThread
-          ? "font-medium max-md:text-[1.0625rem]"
+          ? "font-medium max-md:text-lg"
           : "font-serif text-2xl leading-tight tracking-tight [&_bdo]:text-lg",
       ]}
     >

@@ -34,10 +34,8 @@
 <Dialog bind:open={isOpen} onOpenChange={disconnecting.clear}>
   <DialogTrigger>
     {#snippet child({ props })}
-      <Button
-        {...props}
-        variant="ghost"
-        class="-ml-2.5 self-start text-muted-foreground max-sm:h-11">Disconnect</Button
+      <Button {...props} variant="ghost" class="-ml-2.5 self-start text-muted-foreground"
+        >Disconnect</Button
       >
     {/snippet}
   </DialogTrigger>

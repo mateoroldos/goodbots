@@ -1,2 +1,21 @@
 @import "@goodbots/ui/theme.css";
 @source "../../../packages/face/src";
+
+/* Sizes of text: 12, 14, 16, 17 for what an agent wrote, 24 for a dialog's title, 30 for a page's. */
+@theme {
+  --text-lg: 1.0625rem;
+}
+
+/* On a phone, what you press or write in is as big as a thumb needs, 44px, whatever its size elsewhere. A button inside a
+   sentence says `min-h-0`. */
+@layer components {
+  @media (width < 48rem) {
+    :is([class~="group/button"], [data-slot="input"], [data-slot="native-select"]) {
+      min-height: 2.75rem;
+    }
+
+    [class~="group/button"] {
+      min-width: 2.75rem;
+    }
+  }
+}

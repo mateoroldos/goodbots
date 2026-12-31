@@ -85,7 +85,7 @@
       <Button
         href={newThreadHref(page, threads)}
         variant="outline"
-        class="justify-start gap-2 px-2 max-md:h-11"
+        class="justify-start gap-2 px-2"
         aria-keyshortcuts="c"
       >
         <PlusIcon aria-hidden="true" />New thread

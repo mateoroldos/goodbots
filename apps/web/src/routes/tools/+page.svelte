@@ -129,12 +129,7 @@
       </Headline>
     </div>
     {#if !isEmpty}
-      <Button
-        variant="outline"
-        class="max-sm:h-11"
-        aria-label="Add a connection"
-        onclick={() => (isAdding = true)}
-      >
+      <Button variant="outline" aria-label="Add a connection" onclick={() => (isAdding = true)}>
         <PlusIcon aria-hidden="true" /><span
           >Add <span class="max-sm:hidden">a connection</span></span
         >
@@ -210,7 +205,7 @@
     <EmptyScreen>
       A connection is a service your agents get tools from, such as Linear or GitHub.
       {#snippet action()}
-        <Button class="max-sm:h-11" onclick={() => (isAdding = true)}>Add a connection</Button>
+        <Button onclick={() => (isAdding = true)}>Add a connection</Button>
       {/snippet}
     </EmptyScreen>
   {/if}

@@ -64,7 +64,7 @@
     <WorkButton
       variant="ghost"
       size="sm"
-      class="-mr-2.5 text-muted-foreground max-sm:h-11 max-sm:self-center"
+      class="-mr-2.5 text-muted-foreground max-sm:self-center"
       aria-label="Undo: {did[schedule.change]}, {schedule.title}"
       isWorking={undoing.isWorking}
       onclick={undoing.run}>Undo</WorkButton

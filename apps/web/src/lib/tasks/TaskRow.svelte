@@ -76,7 +76,7 @@
     <Button
       variant="ghost"
       size="sm"
-      class="-my-1 -mr-2.5 text-muted-foreground max-sm:h-11"
+      class="-my-1 -mr-2.5 text-muted-foreground"
       aria-label="Undo, bring back: {task.title}"
       onclick={() => onchange({ isRemoved: false })}>Undo</Button
     >
@@ -87,7 +87,7 @@
     <div class={["flex min-w-0 flex-1 items-center gap-x-3", isInColumn ? "basis-24" : "basis-40"]}>
       {#if !isInColumn}
         <!-- The label gives a finger more than the box. -->
-        <label class="-m-2.5 flex cursor-pointer p-2.5 max-sm:-m-3.5 max-sm:p-3.5">
+        <label class="-m-2.5 flex cursor-pointer p-2.5 max-md:-m-3.5 max-md:p-3.5">
           <input
             type="checkbox"
             aria-label="Done: {task.title}"
@@ -102,7 +102,7 @@
           type="button"
           title="Edit"
           class={[
-            "min-w-0 cursor-text rounded-sm text-left wrap-anywhere decoration-1 underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:min-h-11",
+            "min-w-0 cursor-text rounded-sm text-left wrap-anywhere decoration-1 underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11",
             isDone && !isInColumn && "text-muted-foreground",
           ]}
           onclick={() => edit(true)}><AgentText text={task.title} /></button

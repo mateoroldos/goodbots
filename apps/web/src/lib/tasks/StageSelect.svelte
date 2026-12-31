@@ -30,7 +30,7 @@
 >
   <select
     aria-label="Stage of {task.title}"
-    class="cursor-pointer appearance-none bg-transparent py-1 pr-4.5 pl-1.5 outline-none max-sm:min-h-11"
+    class="cursor-pointer appearance-none bg-transparent py-1 pr-4.5 pl-1.5 outline-none max-md:min-h-11"
     value={task.stage}
     onchange={move}
   >

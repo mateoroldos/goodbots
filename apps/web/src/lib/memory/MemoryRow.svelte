@@ -194,7 +194,7 @@
       size="sm"
       bind:ref={forget}
       class={[
-        "w-16 max-sm:h-11",
+        "w-16",
         isMarked
           ? "text-outside-foreground hover:bg-outside-foreground/10 hover:text-outside-foreground"
           : "-mr-2.5 text-muted-foreground",

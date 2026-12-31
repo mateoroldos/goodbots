@@ -46,7 +46,6 @@
     {#if isLong}
       <Button
         variant="outline"
-        class="max-sm:h-11"
         aria-expanded={isWhole}
         aria-controls="instructions-text"
         onclick={() => (isWhole = !isWhole)}
@@ -56,7 +55,7 @@
     <Button
       href={resolve("/agents/[agentId]/edit", { agentId })}
       variant="ghost"
-      class={["font-normal text-muted-foreground max-sm:h-11", !isLong && "-ml-2.5"]}>Edit</Button
+      class={["font-normal text-muted-foreground", !isLong && "-ml-2.5"]}>Edit</Button
     >
   </div>
 </section>

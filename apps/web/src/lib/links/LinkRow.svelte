@@ -39,7 +39,7 @@
     variant="ghost"
     size="sm"
     class={[
-      "-mr-2.5 text-muted-foreground max-sm:h-11",
+      "-mr-2.5 text-muted-foreground",
       !link.isRemoved && "[@media(hover:hover)]:not-focus-visible:not-group-hover/row:opacity-0",
     ]}
     aria-label="{link.isRemoved ? 'Undo, bring back' : 'Remove'}: {link.title}"

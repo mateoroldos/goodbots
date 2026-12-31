@@ -56,7 +56,7 @@
       <Button
         {...props}
         variant="link"
-        class="relative h-auto p-0 text-foreground underline after:absolute after:-inset-3"
+        class="relative h-auto min-h-0 p-0 text-foreground underline after:absolute after:-inset-3"
         aria-label={zone === undefined ? "Set your time zone" : "Change your time zone"}
         >{zone === undefined ? "Set it" : "Change"}</Button
       >
@@ -79,7 +79,6 @@
       type="search"
       aria-label="Find a city or zone"
       placeholder="Find a city or zone"
-      class="max-sm:h-11"
       bind:value={words}
     />
 
@@ -93,7 +92,7 @@
           <button
             type="button"
             aria-current={one === zone ? "true" : undefined}
-            class="flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current]:font-medium max-sm:min-h-11 max-sm:items-center"
+            class="flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current]:font-medium max-md:min-h-11 max-md:items-center"
             onclick={() => choose(one)}
           >
             <span class="truncate">{cityOf(one)}</span>

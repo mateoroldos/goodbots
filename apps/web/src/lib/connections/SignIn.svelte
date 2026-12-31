@@ -171,7 +171,6 @@
 <Button
   variant="outline"
   size="sm"
-  class="max-sm:h-11"
   aria-label="Sign in to {connectionId}{isAgain ? ' again' : ''}"
   onclick={() => start()}>{isAgain ? "Sign in again" : "Sign in"}</Button
 >
@@ -244,7 +243,7 @@
                 spellcheck="false"
                 required
               />
-              <Button type="submit" variant="outline" class="max-sm:h-11">Finish</Button>
+              <Button type="submit" variant="outline">Finish</Button>
             </div>
           </form>
         </details>

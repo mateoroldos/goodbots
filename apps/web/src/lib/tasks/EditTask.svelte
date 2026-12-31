@@ -43,7 +43,6 @@
     {@attach (input) => input.focus()}
     autocomplete="off"
     aria-label="What there is to do"
-    class="max-sm:h-11"
     onkeydown={(event) => {
       if (event.key === "Escape" && !event.isComposing) {
         onclose();
@@ -55,10 +54,8 @@
     {#if failure !== undefined}<p>{failure}</p>{/if}
   </div>
   <div class="flex flex-wrap gap-1">
-    <WorkButton type="submit" size="sm" class="max-sm:h-11" isWorking={form.pending > 0}
-      >Save</WorkButton
-    >
-    <Button size="sm" variant="ghost" class="max-sm:h-11" onclick={onclose}>Cancel</Button>
-    <Button size="sm" variant="ghost" class="ml-auto max-sm:h-11" onclick={onremove}>Remove</Button>
+    <WorkButton type="submit" size="sm" isWorking={form.pending > 0}>Save</WorkButton>
+    <Button size="sm" variant="ghost" onclick={onclose}>Cancel</Button>
+    <Button size="sm" variant="ghost" class="ml-auto" onclick={onremove}>Remove</Button>
   </div>
 </form>

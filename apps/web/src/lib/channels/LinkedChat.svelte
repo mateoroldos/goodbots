@@ -69,7 +69,7 @@
           {#if agents.length > 1}
             <NativeSelect
               id="{id}-agent"
-              class="max-w-56 max-sm:[&_select]:h-11"
+              class="max-w-56"
               aria-describedby="{id}-note"
               value={agent.id}
               onchange={({ currentTarget }) => void choose(currentTarget)}
