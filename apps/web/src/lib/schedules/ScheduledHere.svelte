@@ -2,6 +2,7 @@
   import type { ChangedView } from "#lib/schedules/schedules.remote.ts";
   import { listChanged } from "#lib/schedules/schedules.remote.ts";
   import ScheduledRow from "#lib/schedules/ScheduledRow.svelte";
+  import Rows from "#lib/page/Rows.svelte";
 
   /** The turn they were changed in. */
   let { turnId }: { turnId: string } = $props();
@@ -19,7 +20,7 @@
 
 <!-- Where it happened, so what an agent will do on its own shows as it is kept, and takes one press to undo. -->
 {#if rows.length > 0}
-  <ul aria-label="Schedules changed here" class="divide-y">
+  <Rows label="Schedules changed here">
     {#each rows as schedule (schedule.id)}
       <ScheduledRow
         {schedule}
@@ -27,5 +28,5 @@
         onundo={(since) => (undone = [...undone, { ...schedule, ...since }])}
       />
     {/each}
-  </ul>
+  </Rows>
 {/if}

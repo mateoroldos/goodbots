@@ -16,6 +16,7 @@
   import AgentText from "#lib/text/AgentText.svelte";
   import { clock } from "#lib/time/clock.ts";
   import { Button } from "@goodbots/ui/ui/button";
+  import Rows from "#lib/page/Rows.svelte";
 
   const step = 20;
 
@@ -96,11 +97,11 @@
     {#if schedule.runs.length === 0}
       <p class="py-2 text-sm text-muted-foreground">Nothing yet. Each run shows here.</p>
     {:else}
-      <ol class="divide-y text-sm">
+      <Rows isOrdered>
         {#each schedule.runs as run (run.id)}
           <RunRow {run} />
         {/each}
-      </ol>
+      </Rows>
     {/if}
     {#if schedule.hasMore}
       <Button

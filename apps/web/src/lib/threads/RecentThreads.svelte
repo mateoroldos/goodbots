@@ -5,6 +5,7 @@
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import ThreadRow from "#lib/threads/ThreadRow.svelte";
   import { listThreads } from "#lib/threads/threads.remote.ts";
+  import Rows from "#lib/page/Rows.svelte";
 
   // The newest started: nothing stores when a thread was last used.
   const threads = $derived((await listThreads()).slice(0, 5));
@@ -15,7 +16,7 @@
 
 {#if threads.length > 0}
   <PageSection title="Pick up where you left off">
-    <ul class="divide-y text-sm">
+    <Rows>
       {#each threads as thread (thread.id)}
         <ThreadRow
           {thread}
@@ -23,6 +24,6 @@
           project={projects.find(({ id }) => id === thread.projectId)?.title}
         />
       {/each}
-    </ul>
+    </Rows>
   </PageSection>
 {/if}

@@ -14,6 +14,7 @@
   import SourceRow from "#lib/tools/SourceRow.svelte";
   import TryAgain from "#lib/connections/TryAgain.svelte";
   import UnreadLines from "#lib/tools/UnreadLines.svelte";
+  import Rows from "#lib/page/Rows.svelte";
 
   afterTries(() => [listToolSources(), listUnreadLines()]);
 
@@ -140,7 +141,7 @@
   <UnreadLines lines={unread} />
 
   {#if sources.length > 0}
-    <ul class="divide-y text-sm">
+    <Rows>
       {#each sources as { id, title, connection, tools, limits, problems } (id)}
         {@const waitsFor = connection?.waitsFor}
         {@const wantsSignIn = waitsFor === "SignIn" || waitsFor === "SignInAgain"}
@@ -200,7 +201,7 @@
           {/snippet}
         </SourceRow>
       {/each}
-    </ul>
+    </Rows>
   {:else if isEmpty}
     <EmptyScreen>
       A connection is a service your agents get tools from, such as Linear or GitHub.

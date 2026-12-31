@@ -4,6 +4,7 @@
   import BoardCard from "#lib/projects/BoardCard.svelte";
   import ScheduleRow from "#lib/schedules/ScheduleRow.svelte";
   import { listSchedules } from "#lib/schedules/schedules.remote.ts";
+  import Rows from "#lib/page/Rows.svelte";
 
   let { projectId }: { projectId: string } = $props();
 
@@ -21,11 +22,11 @@
 
 {#if coming.length > 0}
   <BoardCard title="Next">
-    <ul class="divide-y text-sm">
+    <Rows>
       {#each coming.slice(0, most) as schedule (schedule.id)}
         <ScheduleRow {schedule} inProject isNext />
       {/each}
-    </ul>
+    </Rows>
     {#if coming.length > most}
       <a
         href={resolve("/projects/[projectId]/schedules", { projectId })}

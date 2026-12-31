@@ -4,6 +4,7 @@
   import { stages, stageWords } from "#lib/tasks/stage-words.ts";
   import TaskRow from "#lib/tasks/TaskRow.svelte";
   import type { TaskChange, TaskView } from "#lib/tasks/tasks.remote.ts";
+  import Rows from "#lib/page/Rows.svelte";
 
   interface Props {
     /** The last done first among those done. */
@@ -82,7 +83,7 @@
         {stageWords[stage]}
         <span class="text-xs font-normal text-muted-foreground tabular-nums">{count}</span>
       </h3>
-      <ul class="divide-y text-sm">
+      <Rows>
         {#each shown as task (task.id)}
           <TaskRow
             {task}
@@ -97,7 +98,7 @@
             }}
           />
         {/each}
-      </ul>
+      </Rows>
       {#if isLong}
         <Button
           variant="ghost"

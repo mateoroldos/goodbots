@@ -11,6 +11,7 @@
   import PageSection from "#lib/page/PageSection.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import SettingsNav from "#lib/settings/SettingsNav.svelte";
+  import Rows from "#lib/page/Rows.svelte";
 
   // A key can be saved from a thread or another tab.
   afterActivity(() => [installModel(), listProviders()]);
@@ -53,11 +54,11 @@
 
   {#if providers.length > 0}
     <section class="grid grid-cols-1 gap-3">
-      <ul aria-label="Providers" class="divide-y">
+      <Rows label="Providers">
         {#each providers as provider (provider.provider)}
           <ProviderRow {provider} onchanged={changed} />
         {/each}
-      </ul>
+      </Rows>
       <p class="max-w-prose text-sm text-muted-foreground">
         An agent whose file names a model thinks with that one.
       </p>
