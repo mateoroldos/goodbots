@@ -28,6 +28,7 @@ it.each([
   ["Channels", { telegram: { ...telegram, why: "blocked" } }, "Needs you"],
   ["Devices", { devices: [1] }, "Only this one"],
   ["Devices", { devices: [1, 2] }, "2 signed in"],
+  ["Appearance", { theme: "dark" }, "Dark"],
 ] as const)("%s: %j stands as %s", (page, known, says) => {
   assert.strictEqual(settingsStanding(known)[page], says);
 });

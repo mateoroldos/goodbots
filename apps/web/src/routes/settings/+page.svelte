@@ -10,6 +10,7 @@
   import PageTitle from "#lib/page/PageTitle.svelte";
   import { needsYou, settingsStanding } from "#lib/settings/settings-standing.ts";
   import { settingsPages } from "#lib/settings/settings-pages.ts";
+  import { theme } from "#lib/settings/theme.ts";
   import { listToolSources, listUnreadLines } from "#lib/tools/tools.remote.ts";
   import Rows from "#lib/page/Rows.svelte";
   import RowLink from "#lib/page/RowLink.svelte";
@@ -22,7 +23,7 @@
 
   const model = $derived(installModel().current);
 
-  // A read that is slow, or fails, holds back only its own words: on a phone this is the way to all four.
+  // A read that is slow, or fails, holds back only its own words: on a phone this is the way to all of them.
   const standing = $derived(
     settingsStanding({
       model: model && {
@@ -33,6 +34,7 @@
       unread: listUnreadLines().current,
       telegram: telegramChannel().current,
       devices: listDevices().current,
+      theme: theme.current,
     }),
   );
 </script>

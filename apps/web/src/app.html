@@ -6,15 +6,34 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Runs before first paint: the theme follows the system. -->
+    <!-- Runs before first paint: the theme you chose in this browser, or else the system's. -->
     <script>
       const system = matchMedia("(prefers-color-scheme: dark)");
 
-      const apply = () => document.documentElement.classList.toggle("dark", system.matches);
+      let theme = null;
+
+      try {
+        theme = localStorage.getItem("theme");
+      } catch {
+        // A browser can refuse to keep anything.
+      }
+
+      const apply = () =>
+        document.documentElement.classList.toggle(
+          "dark",
+          theme === "dark" || (theme !== "light" && system.matches),
+        );
 
       apply();
 
       system.addEventListener("change", apply);
+
+      addEventListener("storage", ({ key, newValue }) => {
+        if (key === "theme" || key === null) {
+          theme = newValue;
+          apply();
+        }
+      });
     </script>
     %sveltekit.head%
   </head>
