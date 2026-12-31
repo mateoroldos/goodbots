@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { resolve } from "$app/paths";
-  import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import { decisionWords } from "#lib/approvals/decision-words.ts";
   import InstructedHere from "#lib/agents/InstructedHere.svelte";
   import RememberedHere from "#lib/memory/RememberedHere.svelte";
+  import Fold from "#lib/page/Fold.svelte";
   import BoardChangedHere from "#lib/projects/BoardChangedHere.svelte";
   import ScheduledHere from "#lib/schedules/ScheduledHere.svelte";
   import { offline } from "#lib/page/offline.svelte.ts";
@@ -71,15 +71,9 @@
       >
     </div>
   {:else if done.length > 0}
-    <details class="group text-muted-foreground">
-      <summary
-        class="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 [&::-webkit-details-marker]:hidden"
-        >{reply.done}<CaretDownIcon
-          aria-hidden="true"
-          class="size-3 shrink-0 group-open:rotate-180"
-        /></summary
-      >
-      <ul class="mt-1 grid gap-1">
+    <Fold>
+      {#snippet title()}{reply.done}{/snippet}
+      <ul class="mt-1 grid gap-1 text-muted-foreground">
         {#each done as tool (tool.id)}
           <li class="wrap-anywhere">
             {#if tool.call.others}
@@ -90,7 +84,7 @@
           </li>
         {/each}
       </ul>
-    </details>
+    </Fold>
   {/if}
 
   {#each reply.tools as tool (tool.id)}

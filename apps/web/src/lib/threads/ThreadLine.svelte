@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { Bubble, BubbleContent } from "@goodbots/ui/ui/bubble";
+  import Fold from "#lib/page/Fold.svelte";
   import ReplyLine from "#lib/threads/ReplyLine.svelte";
   import SentFiles from "#lib/threads/SentFiles.svelte";
   import type { Line, ToolLine } from "#lib/threads/lines.ts";
@@ -21,12 +22,10 @@
 </script>
 
 {#snippet aside(summary: string, text: string)}
-  <details class="text-sm text-muted-foreground">
-    <summary class="w-fit cursor-pointer wrap-anywhere hover:text-foreground max-md:py-3"
-      >{summary}</summary
-    >
-    <p class="mt-1 wrap-anywhere whitespace-pre-wrap">{text}</p>
-  </details>
+  <Fold>
+    {#snippet title()}{summary}{/snippet}
+    <p class="mt-1 text-sm text-muted-foreground wrap-anywhere whitespace-pre-wrap">{text}</p>
+  </Fold>
 {/snippet}
 
 {#if "tools" in line}

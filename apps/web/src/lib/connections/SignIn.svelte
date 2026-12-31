@@ -19,6 +19,7 @@
   import Elapsed from "#lib/time/Elapsed.svelte";
   import ProblemText from "#lib/tools/ProblemText.svelte";
   import { onNews, stateIn } from "#lib/connections/sign-in-tabs.ts";
+  import Fold from "#lib/page/Fold.svelte";
   import { finishSignIn, startSignIn } from "#lib/tools/tools.remote.ts";
 
   interface Props {
@@ -221,13 +222,10 @@
       </DialogDescription>
 
       {#if step === "waiting" && started}
-        <details open={!started.comesBack} class="text-sm">
-          <summary
-            class="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-3"
-            >That tab ended on an error?</summary
-          >
+        <Fold open={!started.comesBack}>
+          {#snippet title()}That tab ended on an error?{/snippet}
           <form
-            class="mt-3 grid gap-2"
+            class="mt-3 grid gap-2 text-sm"
             onsubmit={(event) => {
               event.preventDefault();
               void finish();
@@ -246,7 +244,7 @@
               <Button type="submit" variant="outline">Finish</Button>
             </div>
           </form>
-        </details>
+        </Fold>
       {/if}
     </div>
 
