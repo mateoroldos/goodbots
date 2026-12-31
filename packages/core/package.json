@@ -42,6 +42,7 @@
     "./search": "./src/web/search.ts",
     "./web": "./src/web/web.ts",
     "./board-tools": "./src/tools/board-tools.ts",
+    "./instruction-tools": "./src/tools/instruction-tools.ts",
     "./project-tools": "./src/tools/project-tools.ts",
     "./schedule-tools": "./src/tools/schedule-tools.ts",
     "./result-tools": "./src/tools/result-tools.ts",
