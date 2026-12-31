@@ -180,14 +180,18 @@ it("a card shows all a call does: when, what it replaces, the schedule, and each
   };
   flushSync();
 
-  const lines = [...document.querySelectorAll("article p, article dt")].map(({ textContent }) =>
-    textContent.trim(),
-  );
+  const lines = [
+    ...document.querySelectorAll("article p, article dt, article dd:not(:has(p))"),
+  ].map(({ textContent }) => textContent.trim());
 
-  assert.includeMembers(lines, ["Was: Every hour", "Becomes: Every Monday at 07:00"]);
+  assert.include(
+    lines.join("\n"),
+    ["Schedule", "Morning check", "Was", "Every hour", "Becomes", "Every Monday at 07:00"].join(
+      "\n",
+    ),
+  );
   assert.include(
     lines.join("\n"),
     ["Was", "Check my trip.", "Becomes", "Check both.", "Loud", "true"].join("\n"),
   );
-  assert.include(lines.join("\n"), "Schedule\nMorning check");
 });
