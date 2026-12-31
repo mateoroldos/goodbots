@@ -7,6 +7,7 @@ import FolderIcon from "phosphor-svelte/lib/FolderIcon";
 import GitBranchIcon from "phosphor-svelte/lib/GitBranchIcon";
 import HandPalmIcon from "phosphor-svelte/lib/HandPalmIcon";
 import HardDrivesIcon from "phosphor-svelte/lib/HardDrivesIcon";
+import PlayIcon from "phosphor-svelte/lib/PlayIcon";
 import SquaresFourIcon from "phosphor-svelte/lib/SquaresFourIcon";
 import { getImage } from "astro:assets";
 import { Button } from "@goodbots/ui/ui/button";
@@ -30,6 +31,7 @@ import Rules from "../pictures/Rules.astro";
 import Status from "../pictures/Status.astro";
 import Telegram from "../pictures/Telegram.astro";
 import Versions from "../pictures/Versions.astro";
+import Trailer from "../trailer/Trailer.astro";
 import { links } from "../links.ts";
 
 const title = "goodbots: agents you control";
@@ -125,7 +127,7 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
       <p style="--i: 1" class="enter text-lg text-muted-foreground md:text-xl">Self-hosted. Your data. Any&nbsp;model.</p>
       <div style="--i: 2" class="enter mt-2 flex flex-wrap justify-center gap-2.5">
         <Button href="#make" size="lg" class="h-10.5 px-4">Make your first goodbot</Button>
-        <Button href={links.github} size="lg" variant="outline" class="h-10.5 px-4"><BrandMark name="github" />Read the code</Button>
+        <Button href="#trailer" size="lg" variant="outline" class="h-10.5 px-4"><PlayIcon weight="fill" />Watch the trailer</Button>
       </div>
     </section>
 
@@ -140,14 +142,16 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
       </div>
     </section>
 
-    <section class={section} aria-labelledby="work-title">
+    <Trailer />
+
+    <Statement id="features" idea="Your attention is the new bottleneck." answer="Goodbots are designed around it." />
+
+    <section class="py-20 md:py-28" aria-labelledby="work-title">
       <div class:list={[wrap, "flex flex-col gap-10"]}>
         <h2 id="work-title" class:list={[h2, "text-center"]}>Meet <YourName client:load /> at work.</h2>
         <AppWindow />
       </div>
     </section>
-
-    <Statement id="features" idea="Your attention is the new bottleneck." answer="Goodbots are designed around it." />
 
     <section class="py-20 md:py-28" aria-labelledby="projects-title">
       <div class:list={[wrap, "flex flex-col gap-10"]}>
