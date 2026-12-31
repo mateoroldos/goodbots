@@ -148,7 +148,10 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
 
     <section class="py-20 md:py-28" aria-labelledby="work-title">
       <div class:list={[wrap, "flex flex-col gap-10"]}>
-        <h2 id="work-title" class:list={[h2, "text-center"]}>Meet <YourName client:load /> at work.</h2>
+        <div class="flex flex-col items-center gap-3 text-center">
+          <h2 id="work-title" class={h2}>One Board for you and your agents.</h2>
+          <p class="text-lg text-balance text-muted-foreground">Where it stands, who’s at work, and what needs you.</p>
+        </div>
         <AppWindow />
       </div>
     </section>
@@ -161,7 +164,7 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
           <p class="max-w-[58ch] text-lg text-pretty text-muted-foreground">The status lives on the project, not buried in a thread. Read one sentence, and spend your attention on what needs you.</p>
         </div>
         <Status />
-        <Facts facts={["Agents write the status as they work.", "Threads and memory stay with their project.", "Many threads, one status.", "Ask for “every weekday at 7”, and it runs without you."]} class="grid gap-x-8 gap-y-2 md:grid-cols-2" />
+        <Facts facts={["Agents write the status as they work.", "Threads and memory stay with their project.", "Tasks are yours or an agent’s. Whoever does one, moves it.", "Ask for “every weekday at 7”, and it runs without you."]} class="grid gap-x-8 gap-y-2 md:grid-cols-2" />
       </div>
     </section>
 

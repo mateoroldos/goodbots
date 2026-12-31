@@ -1,31 +1,40 @@
 ---
 import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
 import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
+import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
+import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
 import FilesIcon from "phosphor-svelte/lib/FilesIcon";
 import FolderIcon from "phosphor-svelte/lib/FolderIcon";
 import HouseIcon from "phosphor-svelte/lib/HouseIcon";
+import KanbanIcon from "phosphor-svelte/lib/KanbanIcon";
+import ListBulletsIcon from "phosphor-svelte/lib/ListBulletsIcon";
 import PlusIcon from "phosphor-svelte/lib/PlusIcon";
 import PulseIcon from "phosphor-svelte/lib/PulseIcon";
 import RobotIcon from "phosphor-svelte/lib/RobotIcon";
 import SlidersHorizontalIcon from "phosphor-svelte/lib/SlidersHorizontalIcon";
+import StopIcon from "phosphor-svelte/lib/StopIcon";
 import TrayIcon from "phosphor-svelte/lib/TrayIcon";
 import Wordmark from "../components/Wordmark.astro";
+import KikiFace from "../agent/KikiFace.svelte";
 import YourFace from "../agent/YourFace.svelte";
 import YourName from "../agent/YourName.svelte";
 
-// The Board of a project, as it is: its tabs, its status, what waits on you, its tasks and threads, and a box to write in.
+// The Board of a project, as it is: its tabs, its status, who works in it, what waits on you, its tasks and threads, and
+// a box to write in. Your agent shares it with another.
 const projects = ["Trip to Rio", "Kitchen repairs", "Move the blog"];
 
 const threads = [
   { title: "Tell Tomi about Thursday", age: "2m", waiting: true, inProject: true },
-  { title: "Where to stay", age: "1h", inProject: true },
+  { title: "Where to stay", age: "4m", isKiki: true, inProject: true },
   { title: "Flights for March", age: "3h", inProject: true },
-  { title: "Broken links", age: "1d" },
+  { title: "Broken links", age: "1d", isKiki: true },
 ];
 
-const tasks = [
-  { title: "Book the flights", isDoing: true },
-  { title: "Find a place in Ipanema" },
+const columns = [
+  { title: "To do", tasks: ["Write the packing list", "Tell the neighbours"] },
+  { title: "Doing", tasks: ["Book the flights", "Find a place in Ipanema"] },
+  { title: "Done", tasks: ["Compare the flights"] },
 ];
 
 const pages = [
@@ -51,8 +60,8 @@ const count = "text-xs font-medium text-brand";
 <div
   data-nears
   role="img"
-  aria-label="A project in goodbots, Trip to Rio. Its status reads: Three flights compared. Thursday is the cheapest. You choose. One thing needs you: an email to Tomi. Below are its tasks, its threads and a box to write in. Its other tabs are Threads, Schedules and Memory."
-  class="screen grid grid-cols-1 overflow-hidden rounded-[14px] border bg-background text-left text-sm sm:h-[50rem] md:grid-cols-[14.5rem_1fr]"
+  aria-label="A project in goodbots, Trip to Rio. Its status reads: Three flights compared. Thursday is the cheapest. You choose. Another agent, Kiki, is working in Where to stay, with a button to stop it. One thing needs you: an email to Tomi. Below are its tasks, to do, doing and done, its threads and a box to write in. Its other tabs are Threads, Schedules and Memory."
+  class="screen grid grid-cols-1 overflow-hidden rounded-[14px] border bg-background text-left text-sm sm:min-h-[55.5rem] md:grid-cols-[14.5rem_1fr]"
 >
   <div class="hidden flex-col gap-6 border-r bg-sidebar px-2 py-4 md:flex">
     <div class="grid gap-4">
@@ -61,6 +70,7 @@ const count = "text-xs font-medium text-brand";
       <ul>
         <li class={nav}><HouseIcon class="size-4" />Home</li>
         <li class={nav}><TrayIcon class="size-4" />Needs you<span class:list={[count, "ml-auto"]}>1</span></li>
+        <li class={nav}><CalendarBlankIcon class="size-4" />Schedules</li>
       </ul>
     </div>
     <div>
@@ -72,7 +82,7 @@ const count = "text-xs font-medium text-brand";
     <div>
       <p class:list={[label, "flex h-8 items-center px-2"]}>Threads</p>
       <ul>
-        {threads.map(({ title, age, waiting }) => <li class={nav}><YourFace client:load class="size-4 shrink-0" /><span class="truncate">{title}</span><span class="ml-auto text-xs">{age}</span>{waiting && <span class={count}>1</span>}</li>)}
+        {threads.map(({ title, age, waiting, isKiki }, index) => <li class={nav}><span class="relative shrink-0">{isKiki ? <KikiFace class="size-4" /> : <YourFace client:load class="size-4" />}{index === 1 && <span class="absolute -right-0.5 -bottom-0.5 size-2 rounded-full border border-sidebar bg-success"></span>}</span><span class="truncate">{title}</span><span class="ml-auto text-xs">{age}</span>{waiting && <span class={count}>1</span>}</li>)}
       </ul>
     </div>
     <ul class="mt-auto">
@@ -93,29 +103,35 @@ const count = "text-xs font-medium text-brand";
         <YourFace client:load class="size-5" /><span class="min-w-0"><span class="font-medium text-foreground"><YourName client:load /></span>, today at 11:28, in <span class="underline underline-offset-4">Tell Tomi about Thursday</span></span>
         <span class="shrink-0 font-medium underline underline-offset-4 max-sm:hidden">Not right?</span>
       </p>
+      <p class="mt-2 flex items-center gap-2.5 max-sm:items-start">
+        <span class="size-1.5 shrink-0 rounded-full bg-success max-sm:mt-1.75"></span>
+        <span class="min-w-0"><span class="font-medium text-success">Kiki is working in <span class="underline underline-offset-4">Where to stay</span></span> <span class="text-muted-foreground">Searching the web 21s</span></span>
+        <span class="flex h-7 shrink-0 items-center gap-1.5 rounded-lg border bg-background px-2.5 font-medium dark:border-input dark:bg-input/30"><StopIcon weight="fill" class="size-3.5" />Stop</span>
+      </p>
     </div>
     <div class="rounded-xl bg-brand/7 dark:bg-brand/14 px-5 pt-3 pb-4">
       <p class="text-xs font-medium text-brand">One thing needs you</p>
       <p class="flex items-start gap-3 pt-2">
         <YourFace client:load class="size-5 shrink-0" />
         <span class="min-w-0 flex-1"><span class="block font-medium">Send email · your tool</span><span class="block text-muted-foreground"><YourName client:load /> · 2m</span><span class="block">tomi@example.com</span></span>
-        <span class="grid h-8 min-w-20 place-items-center rounded-lg border bg-background dark:border-input dark:bg-input/30 font-medium sm:min-w-28">Review</span>
+        <span class="grid h-8 min-w-20 place-items-center rounded-lg border bg-background dark:border-input dark:bg-input/30 font-medium max-sm:hidden sm:min-w-28">Review</span>
+        <CaretRightIcon class="size-3 shrink-0 self-center text-muted-foreground sm:hidden" />
       </p>
     </div>
-    <div class="-mt-5 rounded-xl border bg-card px-5 pt-4 pb-2.5 shadow-xs max-sm:-mt-3">
-      <p class="mb-1 text-base font-medium">Tasks</p>
-      <ul class="divide-y">
-        {tasks.map(({ title, isDoing }) => <li class="flex items-center gap-3 py-2"><span class="size-4 shrink-0 rounded-sm border border-foreground/40"></span><span class="min-w-0 flex-1 truncate">{title}</span>{isDoing && <span class="text-xs">Doing</span>}</li>)}
-      </ul>
+    <div class="-mt-5 grid gap-2.5 max-sm:-mt-3">
+      <p class="flex items-baseline justify-between text-base font-medium">Tasks<span class="flex text-xs"><span class="flex items-center gap-1.5 px-2 py-1 text-muted-foreground"><ListBulletsIcon class="size-3.5" />List</span><span class="flex items-center gap-1.5 rounded-md bg-muted px-2 py-1"><KanbanIcon class="size-3.5" />Columns</span></span></p>
+      <div class="grid gap-4 max-sm:gap-2.5 sm:grid-cols-3">
+        {columns.map(({ title, tasks }) => <div class="rounded-xl border bg-card px-5 pt-3 pb-2 shadow-xs sm:max-lg:px-3.5"><p class="flex items-baseline justify-between font-medium">{title}<span class="text-xs font-normal text-muted-foreground">{tasks.length}</span></p><ul class="mt-1 divide-y">{tasks.map((task) => <li class="py-2">{task}</li>)}</ul></div>)}
+      </div>
     </div>
     <div class="-mt-5 rounded-xl border bg-card px-5 pt-4 pb-2.5 shadow-xs max-sm:-mt-3">
       <p class="mb-1 text-base font-medium">Threads</p>
       <ul class="divide-y">
-        {threads.filter(({ inProject }) => inProject).map(({ title, age, waiting }) => <li class="flex items-baseline gap-4 py-2.5"><span class="min-w-0 flex-1 truncate"><span class="font-medium">{title}</span> <span class="ml-1.5 text-muted-foreground"><YourFace client:load class="mr-1.5 inline-block size-4 align-[-0.1875rem]" /><YourName client:load /></span></span>{waiting && <span class={count}>Needs you</span>}<span class="text-xs text-muted-foreground">{age}</span></li>)}
+        {threads.filter(({ inProject }) => inProject).map(({ title, age, waiting, isKiki }) => <li class="flex items-baseline gap-4 py-2.5"><span class="min-w-0 flex-1 truncate"><span class="font-medium">{title}</span> <span class="ml-1.5 text-muted-foreground">{isKiki ? <><KikiFace class="mr-1.5 inline-block size-4 align-[-0.1875rem]" />Kiki</> : <><YourFace client:load class="mr-1.5 inline-block size-4 align-[-0.1875rem]" /><YourName client:load /></>}</span></span>{waiting && <span class={count}>Needs you</span>}{isKiki && <span class="text-xs font-medium text-success">Working</span>}<span class="text-xs text-muted-foreground">{age}</span></li>)}
       </ul>
     </div>
     <p class="mt-auto flex items-center gap-2 rounded-xl border py-2 pr-2 pl-4 text-muted-foreground shadow-sm">
-      <PlusIcon class="size-4" /><YourFace client:load class="ml-1 size-4" /><span>Write to <YourName client:load /></span>
+      <PlusIcon class="size-4" /><span class="ml-2 flex items-center gap-1.5"><YourFace client:load class="size-4" /><YourName client:load /><CaretDownIcon class="size-3.5" /></span><span class="ml-2">Write to <YourName client:load /></span>
       <span class="ml-auto grid size-8 place-items-center rounded-full bg-muted text-foreground"><ArrowUpIcon class="size-4" /></span>
     </p>
   </div>
