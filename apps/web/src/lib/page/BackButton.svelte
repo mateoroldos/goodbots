@@ -50,7 +50,7 @@
   }
 </script>
 
-<!-- The way back on a phone, where a page under another one has no menu. It says what waits meanwhile, as a messages app
+<!-- The way back on a phone, from a page under another one. It says what waits meanwhile, as a messages app
      does. -->
 <Button
   {href}

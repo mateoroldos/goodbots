@@ -8,7 +8,7 @@
   import { watchConnection } from "#lib/page/offline.svelte.ts";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import AppSidebar from "#lib/sidebar/AppSidebar.svelte";
-  import PhoneHeader from "#lib/sidebar/PhoneHeader.svelte";
+  import PhoneBar from "#lib/sidebar/PhoneBar.svelte";
   import { lastFollowed } from "#lib/threads/last-followed.ts";
   import { followInstall, listThreads } from "#lib/threads/threads.remote.ts";
   import { learnTimezone } from "#lib/time/timezone.remote.ts";
@@ -110,7 +110,7 @@
   <AppSidebar />
 
   <SidebarInset id="content" tabindex={-1} class="group/main min-w-0 outline-none">
-    <PhoneHeader />
     {@render children()}
+    <PhoneBar />
   </SidebarInset>
 </SidebarProvider>

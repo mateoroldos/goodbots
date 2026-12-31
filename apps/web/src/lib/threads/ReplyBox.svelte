@@ -79,7 +79,10 @@
 </script>
 
 <!-- The box hangs 16px outside the text, level with it by its padding. -->
-<div class="mx-auto grid w-full max-w-184 grid-cols-1 gap-2 px-8 pb-6 max-md:px-3 max-md:pb-foot-5">
+<div
+  data-foot
+  class="mx-auto grid w-full max-w-184 grid-cols-1 gap-2 px-8 pb-6 max-md:px-3 max-md:pb-foot-5"
+>
   <div role="status" class="empty:hidden">
     {#if broken.length > 0}
       <ul

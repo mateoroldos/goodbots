@@ -37,7 +37,7 @@
   </SheetTitle>
   <!-- On a phone the sheet is as tall as what it holds, so it would grow as the list comes. -->
   <div
-    class="min-h-0 max-md:min-h-[50dvh] overflow-y-auto overscroll-contain px-5 pt-1 pb-6 md:px-6"
+    class="min-h-0 max-md:min-h-[50dvh] overflow-y-auto overscroll-contain px-5 pt-1 pb-6 max-md:pb-foot-6 md:px-6"
   >
     <svelte:boundary>
       <AgentHistory {agentId} {name} />

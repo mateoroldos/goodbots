@@ -1,6 +1,7 @@
 <script lang="ts">
   import { SheetTitle } from "@goodbots/ui/ui/sheet";
   import AgentCard from "#lib/agents/AgentCard.svelte";
+  import AgentFace from "#lib/agents/AgentFace.svelte";
   import AgentName from "#lib/agents/AgentName.svelte";
   import type { ComponentProps } from "svelte";
   import SideSheet from "#lib/page/SideSheet.svelte";
@@ -35,8 +36,12 @@
     } else {
       isSheetOpen = true;
     }
-  }}><AgentName {agent} /></button
+  }}
 >
+  <!-- A phone keeps the room for the title: the box below says the name. -->
+  <span class="md:hidden"><AgentFace {agent} class="size-7 rounded-md" /></span>
+  <span class="max-md:hidden"><AgentName {agent} /></span>
+</button>
 
 <SideSheet
   open={isSheetOpen && !hasRoomBeside.current}
