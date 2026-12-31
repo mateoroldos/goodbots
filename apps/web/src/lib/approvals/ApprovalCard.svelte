@@ -35,6 +35,17 @@
     return id === undefined ? page : `${page}#${id}`;
   });
 
+  /** What it is about, and what a change makes of it, one under the other. */
+  const about = $derived.by(() => {
+    const { schedule, was, on } = approval.call;
+
+    return [
+      { label: "Schedule", text: schedule },
+      { label: "Was", text: was?.on },
+      { label: "Becomes", text: was?.on ? on : undefined },
+    ].flatMap(({ label, text }) => (text ? [{ label, text }] : []));
+  });
+
   const titleId = $props.id();
 
   const isPhone = new IsMobile();
@@ -68,25 +79,20 @@
         <bdo dir="ltr">{approval.call.others.name}</bdo>
       </p>
     {/if}
-    {#if approval.call.was?.on}
-      <p class="wrap-anywhere text-muted-foreground">
-        Was: <AgentText text={approval.call.was.on} />
-      </p>
-    {/if}
-    {#if approval.call.on}
-      <p class="wrap-anywhere text-muted-foreground">
-        {approval.call.was?.on ? "Becomes: " : ""}<AgentText text={approval.call.on} />
-      </p>
+    {#if approval.call.on && !approval.call.was?.on}
+      <p class="wrap-anywhere"><AgentText text={approval.call.on} /></p>
     {/if}
   </div>
 
-  {#if approval.call.schedule !== undefined}
-    <ParamValue
-      value={{
-        kind: "fields",
-        fields: [{ label: "Schedule", value: { kind: "text", text: approval.call.schedule } }],
-      }}
-    />
+  {#if about.length > 0}
+    <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 wrap-anywhere">
+      {#each about as { label, text } (label)}
+        <dt class="text-muted-foreground">{label}</dt>
+        <dd class={[label === "Was" && "text-muted-foreground", "tabular-nums"]}>
+          <AgentText {text} />
+        </dd>
+      {/each}
+    </dl>
   {/if}
 
   {#if approval.call.words}

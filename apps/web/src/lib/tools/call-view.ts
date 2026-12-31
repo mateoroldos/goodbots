@@ -45,7 +45,9 @@ const whenWords = (when: ScheduleTools.When, clocks: string) => {
 
 const zoneWords = (zone: DateTime.TimeZone) => `Runs on ${clocksOf(zone)}`;
 
-const ownClocks = "in the schedule's own time zone";
+/** A schedule's clocks when a call names none: `zone` is the one it has as you read this. */
+const ownClocks = (zone: DateTime.TimeZone | undefined) =>
+  `in its own time zone${zone ? `, now ${DateTime.zoneToString(zone)}` : ""}`;
 
 /** The params that the words for when say. */
 const whenParams = (when: ScheduleTools.When | undefined) =>
@@ -57,8 +59,8 @@ const replaced = (before: string | undefined, after: string | undefined) =>
 
 /**
  * When a schedule runs from now on, and when it did `before` if that is another. A call that gives only a zone says no
- * time, and one that gives only times names no zone: another that waits can change what it leaves out, and the two would
- * add up to a time that neither showed. Only what a call gives can differ from before.
+ * time, and one that gives only times says which zone the schedule has now, not which it will: another call that waits
+ * can change what this one leaves out. Only what a call gives can differ from before.
  */
 const whenOf = (
   { when, zone }: Pick<typeof ScheduleTools.ChangeSchedule.parametersSchema.Type, "when" | "zone">,
@@ -70,22 +72,12 @@ const whenOf = (
     return { on, was: replaced(before && zoneWords(before.zone), on) };
   }
 
-  const on = whenWords(when, zone ? clocksOf(zone) : ownClocks);
+  const on = whenWords(when, zone ? clocksOf(zone) : ownClocks(before?.zone));
 
-  if (!before || whenWords(before.when, zone ? clocksOf(before.zone) : ownClocks) === on) {
-    return { on, was: undefined };
-  }
+  const was =
+    before && whenWords(before.when, zone ? clocksOf(before.zone) : ownClocks(before.zone));
 
-  const was = whenWords(before.when, clocksOf(before.zone));
-
-  // The zone that `on` leaves out stands here, also when it went by no clock before.
-  return {
-    on,
-    was:
-      !zone && isByClock(when) && !isByClock(before.when)
-        ? `${was}, ${clocksOf(before.zone)}`
-        : was,
-  };
+  return { on, was: replaced(was, on) };
 };
 
 /** A call in words. Every param is in `schedule`, `on`, `words` or `rest`. */
@@ -430,11 +422,15 @@ const own = (
             on,
             words: ask && readable(ask),
             was: { on: was, words: replaced(before?.ask, ask) },
-            rest: restOf(params, [
-              "ask",
-              ...whenParams(given.when),
-              ...(schedule === undefined ? [] : ["id"]),
-            ]),
+            rest: [
+              ...(given.title === undefined ? [] : restOf({ newName: given.title })),
+              ...restOf(params, [
+                "ask",
+                "title",
+                ...whenParams(given.when),
+                ...(schedule === undefined ? [] : ["id"]),
+              ]),
+            ],
             approve: "Change schedule",
             decline: "Don't change",
           };
