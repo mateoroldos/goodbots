@@ -7,10 +7,12 @@
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
 
-  const { threadId, projectId } = $derived(page.params);
+  const { threadId, scheduleId, projectId } = $derived(page.params);
 
-  /** What the address names, which may be an id no thread or project ever had. */
-  const named = $derived(threadId ? "thread" : projectId ? "project" : "page");
+  /** What the address names, which may be an id no thread, schedule or project ever had. */
+  const named = $derived(
+    threadId ? "thread" : scheduleId ? "schedule" : projectId ? "project" : "page",
+  );
 
   const message = $derived(
     page.status === 400 || page.status === 404
