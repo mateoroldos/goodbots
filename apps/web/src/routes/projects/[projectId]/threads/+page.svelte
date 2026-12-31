@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { page } from "$app/state";
   import { agentShown } from "#lib/agents/agent-name.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
@@ -20,6 +21,20 @@
   );
 
   const waiting = $derived(await waitingOnYou());
+
+  // Those that need you come first, as they did when the page opened, so nothing slides under the pointer.
+  const projectId = $derived(page.params.projectId);
+
+  const first = $derived.by(() => {
+    void projectId;
+
+    return untrack(() => new Set(waiting.map(({ thread }) => thread?.id)));
+  });
+
+  const sorted = $derived(
+    threads.toSorted((one, other) => Number(first.has(other.id)) - Number(first.has(one.id))),
+  );
+
   const { agents } = $derived(await listAgents());
 
   const needing = $derived(
@@ -46,7 +61,7 @@
     >
   {:else}
     <Rows label="Threads">
-      {#each threads as thread (thread.id)}
+      {#each sorted as thread (thread.id)}
         <ThreadRow {thread} agent={agentShown(agents, thread.agentId)} />
       {/each}
     </Rows>
