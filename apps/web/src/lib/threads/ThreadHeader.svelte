@@ -44,7 +44,7 @@
     <a
       href={resolve("/projects/[projectId]", { projectId: project.id })}
       class={[
-        "flex min-w-0 items-center gap-2 font-medium max-md:font-normal md:max-w-1/3 md:shrink-0",
+        "flex min-w-0 items-center gap-2 font-medium max-md:font-normal md:max-w-60 md:shrink-0",
         quiet,
       ]}
     >
