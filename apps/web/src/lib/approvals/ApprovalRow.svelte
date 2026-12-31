@@ -1,5 +1,6 @@
 <script lang="ts">
   import Failure from "#lib/page/Failure.svelte";
+  import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
   import CheckIcon from "phosphor-svelte/lib/CheckIcon";
   import AgentFace from "#lib/agents/AgentFace.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
@@ -72,7 +73,10 @@
       aria-haspopup="dialog"
       disabled={!canDecide}
       onclick={onopen}
-      class="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      class={[
+        "relative flex min-w-0 flex-1 flex-wrap items-start gap-x-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        row.kind === "review" && "max-sm:pr-8",
+      ]}
     >
       <span class="grid size-5 shrink-0 place-items-center">
         {#if approval.isOutside}
@@ -89,7 +93,7 @@
       </span>
       <!-- Never cut: it wraps, and large text sends what follows it to a line below. What a row to open leaves out, it opens on.
            Its age stands with who asks, so no button moves it. -->
-      <span id={descriptionId} class="min-w-24 flex-1 wrap-anywhere">
+      <span id={descriptionId} class="min-w-[min(6rem,100%)] flex-1 wrap-anywhere">
         <span class={canDecide ? "font-medium" : undefined}><CallTitle {call} /></span>
         <span class="block text-muted-foreground"
           ><AgentText text={approval.who} />{#if approval.isOutside}, outside goodbots{/if}{#if approval.project && !inProject},
@@ -133,13 +137,17 @@
         {/if}
       </span>
       {#if row.kind === "review"}
-        <!-- It looks like the button of a row to approve, and is part of the row's own. -->
-        <span class={["max-sm:mt-2.5 max-sm:basis-full max-sm:pl-8", !canDecide && "invisible"]}
-          ><span
-            class={[
-              buttonVariants({ variant: "outline" }),
-              "min-w-[min(7rem,100%)] sm:min-w-28 group-hover:bg-muted",
-            ]}>Review</span
+        <!-- It looks like the button of a row to approve, and is part of the row's own. A phone has the row alone to press. -->
+        <CaretRightIcon
+          aria-hidden="true"
+          class={[
+            "absolute inset-y-0 right-3 my-auto size-3 text-muted-foreground sm:hidden",
+            !canDecide && "invisible",
+          ]}
+        />
+        <span class={["max-sm:hidden", !canDecide && "invisible"]}
+          ><span class={[buttonVariants({ variant: "outline" }), "min-w-28 group-hover:bg-muted"]}
+            >Review</span
           ></span
         >
       {/if}
