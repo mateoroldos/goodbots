@@ -174,7 +174,7 @@
     </SidebarContent>
 
     <SidebarFooter>
-      <SidebarMenu>
+      <SidebarMenu class="max-md:grid max-md:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]">
         <SidebarLink
           href={resolve("/agents")}
           isActive={/^\/(agents|new-agent)/.test(page.url.pathname)}
