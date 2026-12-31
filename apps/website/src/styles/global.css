@@ -100,7 +100,7 @@
 
 /* A table wider than its place fades at the edge, where there is more to scroll to. */
 @utility fade-x {
-  @media (width < 64rem) {
+  @media (width < 48rem) {
     mask-image: linear-gradient(to left, transparent, black 3rem);
   }
 }

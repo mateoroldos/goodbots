@@ -1,6 +1,5 @@
 ---
 import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
-import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
 import CodeIcon from "phosphor-svelte/lib/CodeIcon";
 import CpuIcon from "phosphor-svelte/lib/CpuIcon";
 import FolderIcon from "phosphor-svelte/lib/FolderIcon";
@@ -18,7 +17,6 @@ import YourName from "../agent/YourName.svelte";
 import ogSource from "../assets/og.png";
 import Layout from "../layouts/Layout.astro";
 import BrandMark from "../components/BrandMark.astro";
-import Facts from "../components/Facts.astro";
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import Motion from "../components/Motion.astro";
@@ -28,7 +26,6 @@ import AppWindow from "../pictures/AppWindow.astro";
 import Memory from "../pictures/Memory.astro";
 import Rules from "../pictures/Rules.astro";
 import Status from "../pictures/Status.astro";
-import Telegram from "../pictures/Telegram.astro";
 import Versions from "../pictures/Versions.astro";
 import Trailer from "../trailer/Trailer.astro";
 import { links } from "../links.ts";
@@ -62,21 +59,18 @@ const facts = [
   { icon: CodeIcon, title: "Your code", text: "Read all of it. Change any of it." },
 ];
 
-const products = ["goodbots", "OpenClaw", "Hermes Agent", "OpenAI Dots", "Claude Duet", "Grok Bot"];
+const products = ["goodbots", "OpenClaw", "Hermes Agent", "Hosted agents"];
 
 const comparison: Array<{ row: string; cells: Array<string | null> }> = [
-  { row: "Where work stands", cells: ["A Board for each project: a sentence, its tasks and who’s at work", "Task boards, once you turn them on", "A task board", "A log of everything it does", "A brief each morning", null] },
-  { row: "Runs on", cells: ["Your machine or server", "Your machine or server", "Your machine, a server or a sandbox", "OpenAI’s cloud", "Anthropic’s cloud", "Grok’s cloud"] },
-  { row: "Model", cells: ["Any provider", "Any, including local", "Any, including local", "OpenAI’s", "Claude", null] },
-  { row: "Asks you first", cells: ["A page’s links to new sites, and any tool you choose", "Shell commands, once you turn it on", "Shell commands it isn’t sure are safe", "Per kind of action: auto, approve or block", "Emails and purchases, not scheduled tasks", "When something needs your approval"] },
-  { row: "Learns by", cells: ["Remembering each project, and changing its instructions when you ask", "Writing its own skills and memory", "Writing its own skills and memory", "Your feedback", "The memory and skills in your Claude account", "Saving routines you show it"] },
-  { row: "Undo", cells: ["Restore any version of an agent, or a memory", "Undo a skill it learned", "Skill backups. File checkpoints, once you turn them on", null, null, null] },
-  { row: "Connected apps", cells: ["Over MCP, such as Linear and Notion", "Yes", "Yes", "Yes", "Yes", "Yes"] },
-  { row: "Source", cells: ["MIT", "MIT", "MIT", "Closed", "Closed", "Closed"] },
-  { row: "Price", cells: ["Free; you pay your model provider", "Free", "Free", "ChatGPT Pro and Business Premium", "Claude’s paid plans", "SuperGrok and Cursor plans"] },
+  { row: "Where work stands", cells: ["A Board for each project", "Task boards, if you turn them on", "A task board", "A log or a morning brief"] },
+  { row: "Asks you first", cells: ["New links, and any tool you choose", "Shell commands, if you turn it on", "Risky shell commands", "Some actions"] },
+  { row: "Undo", cells: ["Any change to an agent or a memory", "Skills it learned", "Skills, and files if you turn it on", null] },
+  { row: "Runs on", cells: ["Your machine", "Your machine", "Your machine", "Their cloud"] },
+  { row: "Model", cells: ["Any", "Any", "Any", "Theirs"] },
+  { row: "Price", cells: ["Free, open source", "Free, open source", "Free, open source", "A paid plan"] },
 ];
 
-// Read on the date the page gives. `null` is what a source doesn't say.
+// Read on the date the page gives. `null` is what the sources don't say.
 const sources = [
   { name: "OpenClaw", href: "https://docs.openclaw.ai/" },
   { name: "Hermes Agent", href: "https://github.com/NousResearch/hermes-agent" },
@@ -138,7 +132,7 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
 
     <Trailer />
 
-    <Statement id="features" idea="Your attention is the new bottleneck." answer="Goodbots are designed around it." />
+    <Statement idea="Your attention is the new bottleneck." answer="Goodbots are designed around it." />
 
     <section class="py-20 md:py-28" aria-labelledby="work-title">
       <div class:list={[wrap, "flex flex-col gap-10"]}>
@@ -158,42 +152,27 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
           <p class="max-w-[58ch] text-lg text-pretty text-muted-foreground">The status lives on the project, not buried in a thread. Read one sentence, and spend your attention on what needs you.</p>
         </div>
         <Status />
-        <Facts facts={["Agents write the status as they work.", "Threads and memory stay with their project.", "Tasks are yours or an agent’s. Whoever does one, moves it.", "Ask for “every weekday at 7”, and it runs without you."]} class="grid gap-x-8 gap-y-2 md:grid-cols-2" />
       </div>
     </section>
 
     <section class="pb-20 md:pb-28" aria-label="Memory and rules">
       <div class:list={[wrap, "grid gap-x-8 gap-y-20 md:grid-cols-2 md:gap-y-7"]}>
-        <div class="grid min-w-0 gap-7 md:row-span-3 md:grid-rows-subgrid">
+        <div class="grid min-w-0 gap-7 md:row-span-2 md:grid-rows-subgrid">
           <div class="flex flex-col gap-3">
             <Tag icon={BookmarkSimpleIcon} name="Memory" />
             <h2 class={h3}>Goodbots remember each project.</h2>
             <p class="text-lg text-muted-foreground">Explain it once.</p>
           </div>
           <Memory />
-          <Facts facts={["Read everything they remember.", "Forget any of it in one click.", "Changed your mind? Bring it back."]} />
         </div>
-        <div class="grid min-w-0 gap-7 md:row-span-3 md:grid-rows-subgrid">
+        <div class="grid min-w-0 gap-7 md:row-span-2 md:grid-rows-subgrid">
           <div class="flex flex-col gap-3">
             <Tag icon={HandPalmIcon} name="Rules" />
             <h2 class={h3}>Goodbots know when to ask.</h2>
             <p class="text-lg text-muted-foreground">Decide what they do alone.</p>
           </div>
           <Rules />
-          <Facts facts={["Allow, ask or never, for each tool.", "A question waits until you answer.", "Every question says why it’s asking."]} />
         </div>
-      </div>
-    </section>
-
-    <section class={section} aria-labelledby="telegram-title">
-      <div class:list={[wrap, split]}>
-        <div class="flex flex-col gap-4">
-          <Tag icon={ChatCircleIcon} name="Channels" />
-          <h2 id="telegram-title" class={h2}>Approve from Telegram.</h2>
-          <p class="max-w-[40ch] text-lg text-pretty text-muted-foreground">Go out. What needs you comes to your phone, and shows everything it will do.</p>
-          <Facts class="mt-3 grid gap-2" facts={["Talk to your agents there too.", "Your own bot, and it answers only you.", "No address of yours open to the internet."]} />
-        </div>
-        <Telegram />
       </div>
     </section>
 
@@ -203,7 +182,6 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
           <Tag icon={GitBranchIcon} name="Versions" />
           <h2 id="versions-title" class={h2}>Every change to an agent is a git commit.</h2>
           <p class="max-w-[40ch] text-lg text-pretty text-muted-foreground">Your agents change their instructions when you ask, and show you what changed. Not better? Undo.</p>
-          <Facts class="mt-3 grid gap-2" facts={["See what changed, when and by whom.", "Restore any version."]} />
         </div>
         <Versions />
       </div>
@@ -231,32 +209,27 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
           <h2 id="compare-title" class={h2}>How it compares.</h2>
           <p class="text-pretty text-muted-foreground">Choose goodbots if seeing and deciding what your agents do matters most. OpenClaw and Hermes connect to far more today. The hosted agents need no setup at all.</p>
         </div>
-        <div class="fade-x overflow-x-auto" tabindex="0" role="region" aria-labelledby="compare-title">
-          <table class="w-full min-w-[880px] border-collapse max-lg:mr-12 max-lg:w-[880px] text-left text-sm">
+        <div class="fade-x relative overflow-x-auto" tabindex="0" role="region" aria-label="Comparison table">
+          <table class="w-full min-w-170 border-collapse text-left text-[15px] max-md:mr-12 max-md:w-170">
             <thead>
-              <tr class="text-[13px] text-muted-foreground">
-                <td class="sticky left-0 z-10 bg-background"></td>
-                <th scope="colgroup" colspan="3" class="pb-1 pl-3 font-normal">Self-hosted</th>
-                <th scope="colgroup" colspan="3" class="border-l pb-1 pl-4 font-normal">Hosted</th>
-              </tr>
               <tr class="border-b">
-                <td class="sticky left-0 z-10 w-[12%] bg-background"></td>
-                {products.map((product, index) => <th scope="col" class:list={["w-[14.6%] py-3 pr-4 align-bottom font-medium", index === 0 ? "rounded-t-lg bg-muted px-3" : "pl-4", index === 3 && "border-l"]}>{product}</th>)}
+                <td class="sticky left-0 z-10 w-[16%] bg-background"></td>
+                {products.map((product, index) => <th scope="col" class:list={["w-[21%] px-4 py-3.5 font-medium", index === 0 && "rounded-t-lg bg-muted"]}>{product}</th>)}
               </tr>
             </thead>
             <tbody>
-              {comparison.map((line) => <tr class="border-b"><th scope="row" class="sticky left-0 z-10 bg-background py-3.5 pr-4 align-top font-normal text-muted-foreground">{line.row}</th>{line.cells.map((cell, index) => <td class:list={["py-3.5 pr-4 align-top text-pretty", index === 0 ? "bg-muted px-3 font-medium" : "pl-4 text-muted-foreground", index === 3 && "border-l"]}>{cell ?? <span aria-label="Not stated in our sources">—</span>}</td>)}</tr>)}
+              {comparison.map((line) => <tr class="border-b"><th scope="row" class="sticky left-0 z-10 bg-background py-4 pr-4 align-top font-normal text-muted-foreground">{line.row}</th>{line.cells.map((cell, index) => <td class:list={["px-4 py-4 align-top text-pretty", index === 0 ? "bg-muted font-medium" : "text-muted-foreground"]}>{cell ?? <><span aria-hidden="true">—</span><span class="sr-only">Not stated in our sources</span></>}</td>)}</tr>)}
             </tbody>
           </table>
         </div>
-        <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">Checked 23 December 2026: {sources.map((source, index) => <>{index > 0 && ", "}<a href={source.href} class="text-link">{source.name}</a></>)}. A dash means our sources don’t say. Something out of date? <a href={`${links.github}issues`} class="text-link">Open an issue</a>.</p>
+        <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">With goodbots, you pay your model provider. Hosted agents are OpenAI Dots, Claude Duet and Grok Bot. Grok Bot’s page doesn’t say where work stands or which model it uses. Checked 23 December 2026: {sources.map((source, index) => <>{index > 0 && ", "}<a href={source.href} class="text-link">{source.name}</a></>)}. A dash means our sources don’t say. Something out of date? <a href={`${links.github}issues`} class="text-link">Open an issue</a>.</p>
       </div>
     </section>
 
     <section class="border-t py-24 text-center md:py-32" aria-labelledby="act-title">
       <div class:list={[wrap, "flex flex-col items-center gap-7"]}>
         <YourFace client:load class="size-24 rounded-2xl" />
-        <h2 id="act-title" class="font-serif text-[2.5rem] leading-[1.08] font-normal tracking-[-0.015em] text-balance md:text-[3.25rem]"><YourName client:load /> is ready when you are.</h2>
+        <h2 id="act-title" class="font-serif text-[2.5rem] leading-[1.08] font-normal tracking-[-0.015em] text-balance wrap-anywhere md:text-[3.25rem]"><YourName client:load /> is ready when you are.</h2>
         <p class="-mt-3 text-lg text-balance text-muted-foreground">Put it to work. Change anything you don’t like.</p>
         <CopyPrompt client:load />
       </div>
