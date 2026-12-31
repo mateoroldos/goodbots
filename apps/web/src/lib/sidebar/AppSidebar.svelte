@@ -3,18 +3,16 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
-  import BrainIcon from "phosphor-svelte/lib/BrainIcon";
-  import DevicesIcon from "phosphor-svelte/lib/DevicesIcon";
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
-  import ChatCircleIcon from "phosphor-svelte/lib/ChatCircleIcon";
   import FilesIcon from "phosphor-svelte/lib/FilesIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import HouseIcon from "phosphor-svelte/lib/HouseIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
-  import PlugIcon from "phosphor-svelte/lib/PlugIcon";
   import PulseIcon from "phosphor-svelte/lib/PulseIcon";
   import RobotIcon from "phosphor-svelte/lib/RobotIcon";
+  import SlidersHorizontalIcon from "phosphor-svelte/lib/SlidersHorizontalIcon";
   import TrayIcon from "phosphor-svelte/lib/TrayIcon";
+  import { MediaQuery } from "svelte/reactivity";
   import { Button } from "@goodbots/ui/ui/button";
   import {
     Sidebar,
@@ -34,6 +32,7 @@
   import CreateProjectDialog from "#lib/projects/CreateProjectDialog.svelte";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import { isNewThreadKey, newThreadHref } from "#lib/sidebar/new-thread.ts";
+  import { settingsPages } from "#lib/settings/settings-pages.ts";
   import SidebarLink from "#lib/sidebar/SidebarLink.svelte";
   import Wordmark from "#lib/sidebar/Wordmark.svelte";
   import { isStarting } from "#lib/threads/drafts.svelte.ts";
@@ -42,6 +41,14 @@
   import Age from "#lib/time/Age.svelte";
 
   const sidebar = useSidebar();
+
+  /** Settings lists its pages beside the one you are on, or first, where there is no room for both. */
+  const hasRoomBeside = new MediaQuery("min-width: 64rem", true);
+
+  const inSettings: ReadonlyArray<string> = [
+    resolve("/settings"),
+    ...settingsPages.map(({ href }) => href),
+  ];
 
   // Kept current by the layout: the counts change as your agents ask and as you decide, from any tab.
   const waiting = $derived(await waitingOnYou());
@@ -180,26 +187,19 @@
         <SidebarLink href={resolve("/files")} isActive={page.url.pathname === "/files"}>
           <FilesIcon aria-hidden="true" />Files
         </SidebarLink>
-        <SidebarLink href={resolve("/model")} isActive={page.url.pathname === "/model"}>
-          <BrainIcon aria-hidden="true" />Model
-        </SidebarLink>
-        <SidebarLink href={resolve("/tools")} isActive={page.url.pathname.startsWith("/tools")}>
-          <PlugIcon aria-hidden="true" />Tools
-        </SidebarLink>
-        <SidebarLink
-          href={resolve("/channels")}
-          isActive={page.url.pathname.startsWith("/channels")}
-        >
-          <ChatCircleIcon aria-hidden="true" />Channels
-        </SidebarLink>
         <SidebarLink
           href={resolve("/activity")}
           isActive={page.url.pathname.startsWith("/activity")}
         >
           <PulseIcon aria-hidden="true" />Activity
         </SidebarLink>
-        <SidebarLink href={resolve("/devices")} isActive={page.url.pathname === "/devices"}>
-          <DevicesIcon aria-hidden="true" />Devices
+        <SidebarLink
+          href={hasRoomBeside.current ? resolve("/model") : resolve("/settings")}
+          pages={inSettings}
+          isActive={inSettings.includes(page.url.pathname)}
+          isAbove={page.url.pathname !== resolve("/settings")}
+        >
+          <SlidersHorizontalIcon aria-hidden="true" />Settings
         </SidebarLink>
       </SidebarMenu>
     </SidebarFooter>

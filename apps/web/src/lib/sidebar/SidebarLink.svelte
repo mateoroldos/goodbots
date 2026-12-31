@@ -5,8 +5,12 @@
 
   interface Props {
     href: string;
+    /** The pages it stands for, when it is more than one. */
+    pages?: ReadonlyArray<string>;
     /** It is the page you are on. */
     isActive?: boolean;
+    /** The page you are on is another one, which this one holds. */
+    isAbove?: boolean;
     /** How many things need you there. */
     waiting?: number;
     children: Snippet;
@@ -14,13 +18,23 @@
     end?: Snippet;
   }
 
-  let { href, isActive = false, waiting = 0, children, end }: Props = $props();
+  let {
+    href,
+    pages = [href],
+    isActive = false,
+    isAbove = false,
+    waiting = 0,
+    children,
+    end,
+  }: Props = $props();
 
   /** Whether you go there now: the page you leave stays until it is read. */
   const isNext = $derived.by(() => {
     const path = navigating.to?.url.pathname;
 
-    return path === href || (isActive && path?.startsWith(`${href}/`) === true);
+    return pages.some(
+      (address) => path === address || (isActive && path?.startsWith(`${address}/`) === true),
+    );
   });
 
   const isShown = $derived(navigating.to === null ? isActive : isNext);
@@ -34,7 +48,7 @@
   >
     {#snippet child({ props })}
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by who renders it -->
-      <a {href} aria-current={isActive ? "page" : undefined} {...props}>
+      <a {href} aria-current={isActive ? (isAbove ? "true" : "page") : undefined} {...props}>
         <span class="flex min-w-0 flex-1 items-center gap-2">{@render children()}</span>
         {@render end?.()}
         {#if waiting > 0}
