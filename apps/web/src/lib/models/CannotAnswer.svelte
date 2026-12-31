@@ -22,7 +22,7 @@
 
   /** As far as goodbots knows: a key is there, and the last check of it didn't fail. */
   const canAnswer = $derived(
-    agent.hasOwnModel || (model.isSetUp && !Predicate.isTagged(model.check, "Unanswered")),
+    agent.model !== undefined || (model.isSetUp && !Predicate.isTagged(model.check, "Unanswered")),
   );
 
   /** Whether it was here that you checked. */

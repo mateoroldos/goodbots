@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Failure from "#lib/page/Failure.svelte";
   import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
   import PencilSimpleIcon from "phosphor-svelte/lib/PencilSimpleIcon";
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
@@ -11,6 +10,7 @@
   import ToolGroup from "#lib/agents/ToolGroup.svelte";
   import type { RuleChange } from "@goodbots/domain/rule";
   import { connectionRule, toolGroups, toolSources } from "#lib/agents/tool-groups.ts";
+  import NotRead from "#lib/page/NotRead.svelte";
   import PageSection from "#lib/page/PageSection.svelte";
   import Waiting from "#lib/page/Waiting.svelte";
   import { soon } from "#lib/soon.ts";
@@ -56,6 +56,8 @@
     }
   }
 
+  let part = $state<HTMLElement>();
+
   const icons = {
     web: GlobeIcon,
     memory: BookmarkSimpleIcon,
@@ -77,29 +79,35 @@
       </ul>
     </div>
   {/if}
-  {#if isRead}
-    <Rows>
-      {#each groups as { kind, title, tools } (kind)}
-        <ToolGroup name={title} Icon={icons[kind]} {tools} onchange={change} />
-      {/each}
-      {#each sources as { source, title, tools, problems } (source)}
-        {@const rule = read?.connections[source]}
-        <ToolGroup
-          name={title}
-          Icon={PlugIcon}
-          {tools}
-          {problems}
-          all={rule && connectionRule(title, rule)}
-          onchange={change}
-        />
-      {/each}
-      {#if groups.length + sources.length === 0}
-        <li class="py-2.5 text-muted-foreground">No tools: it only writes back.</li>
-      {/if}
-    </Rows>
-  {:else if hasFailed}
-    <Failure why="Couldn't read its tools. Load the page again." class="py-2.5" />
-  {:else}
-    <div class="py-2.5"><Waiting isLate>Asking your connections what they give</Waiting></div>
-  {/if}
+  <div bind:this={part} tabindex="-1" class="outline-none">
+    {#if isRead}
+      <Rows>
+        {#each groups as { kind, title, tools } (kind)}
+          <ToolGroup name={title} Icon={icons[kind]} {tools} onchange={change} />
+        {/each}
+        {#each sources as { source, title, tools, problems } (source)}
+          {@const rule = read?.connections[source]}
+          <ToolGroup
+            name={title}
+            Icon={PlugIcon}
+            {tools}
+            {problems}
+            all={rule && connectionRule(title, rule)}
+            onchange={change}
+          />
+        {/each}
+        {#if groups.length + sources.length === 0}
+          <li class="py-2.5 text-muted-foreground">No tools: it only writes back.</li>
+        {/if}
+      </Rows>
+    {:else if hasFailed}
+      <div class="py-2.5">
+        <NotRead queries={() => [reading, readingProblems]} onread={() => part?.focus()}
+          >Couldn't read its tools.</NotRead
+        >
+      </div>
+    {:else}
+      <div class="py-2.5"><Waiting isLate>Asking your connections what they give</Waiting></div>
+    {/if}
+  </div>
 </PageSection>

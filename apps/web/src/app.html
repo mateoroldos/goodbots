@@ -6,17 +6,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Runs before first paint: the theme you chose in this browser, or else the system's. -->
+    <!-- Runs before first paint: the theme you chose in this browser, or else the system's; and whether you closed the agent beside a thread. -->
     <script>
       const system = matchMedia("(prefers-color-scheme: dark)");
 
-      let theme = null;
+      const kept = (key) => {
+        try {
+          return localStorage.getItem(key);
+        } catch {
+          return null;
+        }
+      };
 
-      try {
-        theme = localStorage.getItem("theme");
-      } catch {
-        // A browser can refuse to keep anything.
-      }
+      let theme = kept("theme");
 
       const apply = () =>
         document.documentElement.classList.toggle(
@@ -24,7 +26,14 @@
           theme === "dark" || (theme !== "light" && system.matches),
         );
 
+      const showPanel = (panel) => {
+        if (panel !== null) {
+          document.documentElement.dataset.agentPanel = panel;
+        }
+      };
+
       apply();
+      showPanel(kept("agent-panel"));
 
       system.addEventListener("change", apply);
 
@@ -32,6 +41,10 @@
         if (key === "theme" || key === null) {
           theme = newValue;
           apply();
+        }
+
+        if (key === "agent-panel") {
+          showPanel(newValue);
         }
       });
     </script>
