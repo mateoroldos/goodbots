@@ -5,19 +5,19 @@ import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
 import PlugIcon from "phosphor-svelte/lib/PlugIcon";
 import YourName from "../agent/YourName.svelte";
 
-const tools = [
-  { icon: GlobeIcon, does: "Read a page", note: "A new site always asks", rule: "On its own" },
-  { icon: BookmarkSimpleIcon, does: "Remember", rule: "On its own" },
-  { icon: PlugIcon, does: "send-email", rule: "Asks first" },
+const groups = [
+  { icon: GlobeIcon, name: "Web", stands: "2 tools, asks for new sites" },
+  { icon: BookmarkSimpleIcon, name: "Memory", stands: "2 tools, on their own" },
+  { icon: PlugIcon, name: "Your tools", stands: "1 tool, asks first" },
 ];
 ---
 
-<div role="img" aria-label="What the agent can use: reading pages and remembering on its own, sending email only after asking. Below, it asks to read a page on latamairlines.com, a site new to the thread." class="overflow-hidden rounded-xl border bg-muted/60 dark:bg-sidebar px-4 py-8 sm:px-10 md:h-full md:py-10 md:max-lg:px-5">
+<div role="img" aria-label="What the agent can use: the web, asking for new sites, its memory on its own, and your tools only after asking. Below, it asks to read a page on latamairlines.com, a site new to the thread." class="overflow-hidden rounded-xl border bg-muted/60 dark:bg-sidebar px-4 py-8 sm:px-10 md:h-full md:py-10 md:max-lg:px-5">
   <div class="grid gap-4 text-sm">
     <div class="rounded-xl border bg-background px-5 pt-4 dark:bg-card pb-1">
       <p class="mb-1 text-xs font-medium text-muted-foreground">What <YourName client:load /> can use</p>
       <ul class="divide-y">
-        {tools.map(({ icon: Icon, does, note, rule }) => <li class="flex items-baseline gap-3 py-2.5"><Icon class="size-4 shrink-0 translate-y-0.5" /><span>{does}{note && <span class="block text-xs text-muted-foreground">{note}</span>}</span><span class="ml-auto flex shrink-0 items-center gap-1.5">{rule}<CaretDownIcon class="size-3.5 text-muted-foreground" /></span></li>)}
+        {groups.map(({ icon: Icon, name, stands }) => <li class="flex items-center gap-3 py-2.5"><Icon class="size-4 shrink-0" /><span class="flex-1 gap-x-4 sm:flex md:max-lg:block"><span class="block min-w-24 font-medium">{name}</span><span class="block text-muted-foreground">{stands}</span></span><CaretDownIcon class="size-3 shrink-0 text-muted-foreground" /></li>)}
       </ul>
     </div>
     <div class="grid gap-3 rounded-xl border bg-background p-5 shadow-sm dark:bg-card">

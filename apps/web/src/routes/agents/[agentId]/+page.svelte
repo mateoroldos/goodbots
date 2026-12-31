@@ -38,13 +38,13 @@
 <!-- Another agent starts afresh: its box, and how much of its instructions you read. -->
 {#key agentId}
   <PageColumn>
-    <header class="flex items-center gap-4 max-sm:gap-3.5">
+    <header class="flex flex-wrap items-center gap-4 max-sm:gap-3.5">
       <AgentFace
         agent={agent ?? { name: agentId }}
         class="size-14 rounded-lg"
         letter="font-serif text-3xl font-normal"
       />
-      <div class="grid min-w-0 flex-1"><Headline>{agent?.name ?? agentId}</Headline></div>
+      <div class="grid min-w-0 flex-[1_1_4rem]"><Headline>{agent?.name ?? agentId}</Headline></div>
       <AgentVersions {agentId} name={agent?.name ?? agentId} />
     </header>
 
