@@ -88,6 +88,42 @@ it.each([
   },
 );
 
+const asked = (id: string): Part => ({
+  type: "tool-call",
+  id,
+  name: "ChangeInstructions",
+  params: { replace: "Be brief.", with: "Be kind.", because: "be kind" },
+});
+
+const said = (id: string, isFailure: boolean, result: ToolResultPart["result"]): Part => ({
+  type: "tool-result",
+  id,
+  name: "ChangeInstructions",
+  isFailure,
+  result,
+});
+
+it("a reply holds the versions the agent made of its instructions, and none for a change it was refused", () => {
+  const version = "3".repeat(40);
+
+  const [reply] = lines(
+    [turn(1, "done")],
+    [
+      message(
+        2,
+        1,
+        agent,
+        asked("c1"),
+        said("c1", true, { detail: "Nothing changed." }),
+        asked("c2"),
+        said("c2", false, { version, detail: "Changed." }),
+      ),
+    ],
+  );
+
+  assert.deepInclude(reply, { instructed: [version] });
+});
+
 it("a reply the model's limit cut says so, and one that failed says why it failed", () => {
   const cut: Part = { type: "text", text: "Sofi flies on", isCut: true };
 

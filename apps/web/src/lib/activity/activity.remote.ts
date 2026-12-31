@@ -5,7 +5,7 @@ import { Approvals } from "@goodbots/core/approvals";
 import { Projects } from "@goodbots/core/projects";
 import { Threads } from "@goodbots/core/threads";
 import type { Activity } from "@goodbots/domain/activity";
-import { Action } from "@goodbots/domain/activity";
+import { Action, Actor } from "@goodbots/domain/activity";
 import type { ApprovalId } from "@goodbots/domain/approval";
 import { Requester } from "@goodbots/domain/approval";
 import type { LinkChange } from "@goodbots/domain/link";
@@ -185,7 +185,11 @@ export const activity = query(
               AgentCreated: ({ agentId }) =>
                 Effect.succeed({ did: `created ${agentName(agents, agentId)}` }),
               AgentEdited: ({ agentId }) =>
-                Effect.succeed({ did: `edited ${agentName(agents, agentId)}` }),
+                Effect.succeed({
+                  did: Actor.guards.Agent(entry.actor)
+                    ? "changed its own instructions"
+                    : `edited ${agentName(agents, agentId)}`,
+                }),
               ConnectionChanged: ({ connectionId, change }) =>
                 Effect.succeed({ did: `${change} the connection ${connectionId}` }),
               ModelChosen: ({ model }) => Effect.succeed({ did: `chose ${model} for your agents` }),

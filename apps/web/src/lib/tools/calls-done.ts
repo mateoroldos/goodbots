@@ -1,4 +1,5 @@
 import { BoardTools } from "@goodbots/core/board-tools";
+import { InstructionTools } from "@goodbots/core/instruction-tools";
 import { MemoryTools } from "@goodbots/core/memory-tools";
 import { ProjectTools } from "@goodbots/core/project-tools";
 import { ResultTools } from "@goodbots/core/result-tools";
@@ -47,6 +48,7 @@ const own = new Map<string, (count: number) => string>([
     MemoryTools.Forget.name,
     (count) => (count === 1 ? "forgot a memory" : `forgot ${count} memories`),
   ],
+  [InstructionTools.ChangeInstructions.name, () => "changed its instructions"],
   [
     ScheduleTools.AddSchedule.name,
     (count) => (count === 1 ? "added a schedule" : `added ${count} schedules`),

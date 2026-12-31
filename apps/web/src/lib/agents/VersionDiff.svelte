@@ -1,13 +1,22 @@
 <script lang="ts">
   import { versionDiff } from "#lib/agents/agents.remote.ts";
 
-  let { agentId, versionId }: { agentId: string; versionId: string } = $props();
+  interface Props {
+    agentId: string;
+    versionId: string;
+    /** On a ground of its own, unless it stands in a box already. */
+    isInBox?: boolean;
+  }
+
+  let { agentId, versionId, isInBox = false }: Props = $props();
 
   const parts = $derived(await versionDiff({ agentId, versionId }));
 </script>
 
 <!-- What the version changed against the one before it: each changed part of the file, by words. -->
-<div class="mt-3 grid gap-3 rounded-lg bg-muted px-3.5 py-3 font-serif text-base">
+<div
+  class={["grid gap-3 font-serif text-base", !isInBox && "mt-3 rounded-lg bg-muted px-3.5 py-3"]}
+>
   {#each parts ?? [] as lines, index (index)}
     <div
       class="min-w-0 border-t pt-3 wrap-anywhere whitespace-pre-wrap first:border-t-0 first:pt-0"

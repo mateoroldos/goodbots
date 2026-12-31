@@ -1,6 +1,7 @@
 import type { Origins } from "@goodbots/domain/origin";
 import type { AllGiven } from "@goodbots/domain/given";
 import { BoardTools } from "@goodbots/core/board-tools";
+import { InstructionTools } from "@goodbots/core/instruction-tools";
 import { MemoryTools } from "@goodbots/core/memory-tools";
 import { ProjectTools } from "@goodbots/core/project-tools";
 import { ResultTools } from "@goodbots/core/result-tools";
@@ -386,6 +387,20 @@ const own = (
         // "Don't forget" would read as a reminder.
         decline: "Keep it",
       }),
+    ),
+    Match.when(InstructionTools.ChangeInstructions.name, () =>
+      Option.map(
+        Schema.decodeUnknownOption(InstructionTools.ChangeInstructions.parametersSchema)(params),
+        ({ with: next }): CallView => ({
+          title: next === "" ? "Take lines out of its instructions" : "Change its instructions",
+          doing: "Changing its instructions",
+          words: next === "" ? undefined : readable(next),
+          // The lines it replaces stay here, not in `was`: a channel leaves that out, and so does a card without `words`.
+          rest: restOf(params, ["with"]),
+          approve: "Change",
+          decline: "Don't change",
+        }),
+      ),
     ),
     Match.when(ScheduleTools.AddSchedule.name, () =>
       Option.map(

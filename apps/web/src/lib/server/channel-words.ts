@@ -13,7 +13,7 @@ import { approvalPost } from "#lib/channels/approval-post.ts";
 import { isThisMachine } from "#lib/connections/return-address.ts";
 import { whyNotAdded } from "#lib/files/why-not-added.ts";
 import { readable } from "#lib/text/agent-text.ts";
-import { plain } from "#lib/text/as-markdown.ts";
+import { plain, quoted } from "#lib/text/as-markdown.ts";
 import { problemOf } from "#lib/threads/lines.ts";
 
 /** A channel's words, which are the pages' own. */
@@ -28,6 +28,12 @@ export const layer = Layer.effect(
     const tasks = yield* Tasks.Service;
     const settings = yield* Settings.Service;
     const origin = yield* Config.option(Config.URL("GOODBOTS_HTTP_ORIGIN"));
+
+    const app = Option.match(
+      // Your phone can't open an address of this machine.
+      Option.filter(origin, ({ hostname }) => !isThisMachine(hostname)),
+      { onNone: () => "goodbots", onSome: ({ origin }) => `[goodbots](${origin})` },
+    );
 
     return ChannelWords.Service.of({
       approval: Effect.fnUntraced(function* (approval) {
@@ -45,17 +51,23 @@ export const layer = Layer.effect(
       }),
       decision: (decision) => decisionWords[decision],
       failure: (turn) => plain(readable(problemOf(turn))),
+      instructed: ({ replace, with: next }) =>
+        [
+          `✏️ **Changed its instructions.** Undo it in ${app}.`,
+          ...[
+            ["Before:", replace],
+            ["Now:", next],
+          ].flatMap(([label, lines = ""]) =>
+            lines.trim() === "" ? [] : [[label, "", ...quoted(readable(lines.trim()))].join("\n")],
+          ),
+        ].join("\n\n"),
       notAdded: (name, why) =>
         plain(
           why === "lost"
             ? `${readable(name)} wasn’t added: Telegram didn’t hand it over. Send it again.`
             : whyNotAdded(name, why),
         ),
-      app: Option.match(
-        // Your phone can't open an address of this machine.
-        Option.filter(origin, ({ hostname }) => !isThisMachine(hostname)),
-        { onNone: () => "goodbots", onSome: ({ origin }) => `[goodbots](${origin})` },
-      ),
+      app,
     });
   }),
 );
