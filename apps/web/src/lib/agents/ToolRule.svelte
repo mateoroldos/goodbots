@@ -95,7 +95,8 @@
   }
 </script>
 
-<div class="flex max-w-3/5 shrink-0 flex-wrap-reverse items-center justify-end gap-x-1">
+<!-- It takes a line of its own where the tool's words leave it no room. -->
+<div class="ml-auto flex max-w-full shrink-0 flex-wrap-reverse items-center justify-end gap-x-1">
   <span role="status" class="sr-only">{undoable ? "Saved" : isUndone ? "Undone" : ""}</span>
   {#if undoable}
     <Button
@@ -110,7 +111,12 @@
     bind:ref={menu}
     size="sm"
     aria-label={tool.does}
-    class="[&>select]:field-sizing-content [&>select]:border-transparent [&>select]:hover:bg-muted"
+    class={[
+      "max-w-full [&>select]:field-sizing-content",
+      // One without a line of its own stays quiet until you point at it: only those set apart look like it.
+      line === undefined &&
+        "[&:not(:hover,:focus-within)>select]:border-transparent [&:not(:hover,:focus-within)>select]:bg-transparent [&:not(:hover,:focus-within)>select]:text-muted-foreground [@media(hover:hover)]:[&:not(:hover,:focus-within)>svg]:opacity-0",
+    ]}
     bind:value={() => line ?? none, (value) => save(Rule.literals.find((rule) => rule === value))}
     onkeydown={openFirst}
   >
@@ -119,5 +125,5 @@
     {/each}
     <NativeSelectOption value={none}>{lineWords(undefined, tool.inherited)}</NativeSelectOption>
   </NativeSelect>
-  <Failure why={failure} class="w-full text-right" />
+  <Failure why={failure} class="w-full max-w-60 text-right" />
 </div>

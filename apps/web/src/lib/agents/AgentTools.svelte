@@ -5,16 +5,16 @@
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
+  import PlugIcon from "phosphor-svelte/lib/PlugIcon";
   import WrenchIcon from "phosphor-svelte/lib/WrenchIcon";
   import { agentTools, setToolRule, toolProblems } from "#lib/agents/agents.remote.ts";
-  import ToolRule from "#lib/agents/ToolRule.svelte";
+  import ToolGroup from "#lib/agents/ToolGroup.svelte";
   import type { RuleChange } from "@goodbots/domain/rule";
-  import { ruleWords, toolGroups, toolSources } from "#lib/agents/tool-groups.ts";
+  import { toolGroups, toolSources } from "#lib/agents/tool-groups.ts";
   import PageSection from "#lib/page/PageSection.svelte";
   import Waiting from "#lib/page/Waiting.svelte";
   import { soon } from "#lib/soon.ts";
   import AgentText from "#lib/text/AgentText.svelte";
-  import SourceTools from "#lib/tools/SourceTools.svelte";
   import Rows from "#lib/page/Rows.svelte";
 
   let { agent }: { agent: { readonly id: string; readonly name: string } } = $props();
@@ -66,14 +66,6 @@
   };
 </script>
 
-{#snippet ruleOf(tool: (typeof groups)[number]["tools"][number])}
-  {#if tool.isFixed}
-    <p class="shrink-0">{ruleWords[tool.rule]}</p>
-  {:else}
-    <ToolRule {tool} onchange={change} />
-  {/if}
-{/snippet}
-
 <PageSection title="What {agent.name} can use">
   {#if faults && faults.lines.length > 0}
     <div class="grid gap-1 py-2.5 text-sm wrap-anywhere">
@@ -88,28 +80,10 @@
   {#if isRead}
     <Rows>
       {#each groups as { kind, title, tools } (kind)}
-        {@const Icon = icons[kind]}
-        <li class="flex items-baseline gap-3 py-2.5">
-          <Icon aria-hidden="true" class="size-4 shrink-0 translate-y-0.5" />
-          <div class="min-w-0 flex-1 gap-x-4 wrap-anywhere sm:flex sm:items-baseline">
-            <h3 class="font-medium sm:w-20">{title}</h3>
-            <ul class="grid min-w-0 flex-1 gap-1.5">
-              {#each tools as tool (tool.name)}
-                {@const { does, note } = tool}
-                <li class="flex items-baseline justify-between gap-x-4">
-                  <div class="min-w-0">
-                    <p class="text-muted-foreground">{does}</p>
-                    {#if note}<p class="text-xs text-muted-foreground">{note}</p>{/if}
-                  </div>
-                  {@render ruleOf(tool)}
-                </li>
-              {/each}
-            </ul>
-          </div>
-        </li>
+        <ToolGroup name={title} Icon={icons[kind]} {tools} onchange={change} />
       {/each}
       {#each sources as { source, title, tools, problems } (source)}
-        <SourceTools name={title} {tools} {problems} aside={ruleOf} />
+        <ToolGroup name={title} Icon={PlugIcon} {tools} {problems} onchange={change} />
       {/each}
       {#if groups.length + sources.length === 0}
         <li class="py-2.5 text-muted-foreground">No tools: it only writes back.</li>

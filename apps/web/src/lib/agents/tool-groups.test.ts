@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { lineWords, settingsFaults, toolGroups, toolSources } from "#lib/agents/tool-groups.ts";
+import {
+  groupWords,
+  lineWords,
+  settingsFaults,
+  toolGroups,
+  toolSources,
+} from "#lib/agents/tool-groups.ts";
 
 type Tool = Parameters<typeof toolGroups>[0][number];
 
@@ -39,6 +45,49 @@ it("says what an agent can use by what it touches, and names a tool it has no wo
   ]);
 });
 
+const words = (...rules: ReadonlyArray<Tool["rule"]>) =>
+  groupWords(rules.map((rule) => ({ rule })));
+
+it("says how many tools there are, and how many don't go on their own", () => {
+  expect([
+    words("allow"),
+    words("ask"),
+    words("allow", "allow"),
+    words("never", "never"),
+    words("allow", "ask"),
+    words("allow", "never", "ask-after-outside", "ask", "ask"),
+  ]).toEqual([
+    "1 tool, on its own",
+    "1 tool, asks first",
+    "2 tools, on their own",
+    "2 tools, not allowed",
+    "2 tools, 1 asks first",
+    "5 tools, 2 ask first, 1 asks after outside text, 1 not allowed",
+  ]);
+});
+
+const webWords = (rule: Tool["rule"], search: Tool["rule"] = rule) =>
+  groupWords([
+    { name: "WebSearch", rule: search },
+    { name: "WebFetch", rule },
+  ]);
+
+it("says that an agent asks for a new site, unless every page asks or none is read", () => {
+  expect([
+    webWords("allow"),
+    webWords("allow", "never"),
+    webWords("ask-after-outside"),
+    webWords("ask"),
+    webWords("never"),
+  ]).toEqual([
+    "2 tools, asks for new sites",
+    "2 tools, 1 not allowed, asks for new sites",
+    "2 tools, ask after outside text, asks for new sites",
+    "2 tools, ask first",
+    "2 tools, not allowed",
+  ]);
+});
+
 it("puts the tools of each source outside goodbots together, with what is wrong there, yours first", () => {
   const tools = [
     tool("Remember"),
@@ -55,12 +104,12 @@ it("puts the tools of each source outside goodbots together, with what is wrong 
   expect(
     toolSources(tools, problems).map(({ title, tools, problems }) => [
       title,
-      tools.map(({ name }) => name),
+      tools.map(({ does }) => does),
       problems.map(({ source, file }) => file ?? source),
     ]),
   ).toEqual([
     ["Your tools", ["create-invoice"], ["tools/pays.ts", "tools/"]],
-    ["linear", ["linear__search"], []],
+    ["linear", ["search"], []],
     ["gmail", [], ["gmail"]],
   ]);
   expect(said(...tools)).toEqual(["Memory: Remember"]);
