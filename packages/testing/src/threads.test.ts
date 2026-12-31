@@ -2,25 +2,19 @@ import { assert, it } from "@effect/vitest";
 import { Settings } from "@goodbots/core/settings";
 import { ScheduleStore } from "@goodbots/core/schedule-store";
 import { ThreadStore } from "@goodbots/core/thread-store";
+import type { ThreadTools } from "@goodbots/core/thread-tools";
 import { Threads } from "@goodbots/core/threads";
-import type { Web } from "@goodbots/core/web";
 import { Agents } from "@goodbots/core/agents";
 import { Versions } from "@goodbots/core/versions";
-import { Schedules } from "@goodbots/core/schedules";
 import { Steps } from "@goodbots/core/steps";
 import { Approvals } from "@goodbots/core/approvals";
 import { ToolRules } from "@goodbots/core/tool-rules";
 import { ActivityLog } from "@goodbots/core/activity-log";
-import type { FileStore } from "@goodbots/core/file-store";
-import { Links } from "@goodbots/core/links";
-import { Tasks } from "@goodbots/core/tasks";
-import { Memories } from "@goodbots/core/memories";
 import { MemoryStore } from "@goodbots/core/memory-store";
 import { Given } from "@goodbots/domain/given";
 import { WebUrl } from "@goodbots/domain/web";
 import { Origin } from "@goodbots/domain/origin";
 import { ProjectStore } from "@goodbots/core/project-store";
-import { Projects } from "@goodbots/core/projects";
 // The tests below have a tool of their own named Search.
 import { Search as WebSearch } from "@goodbots/core/search";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
@@ -71,24 +65,12 @@ import {
   scheduleTools,
   uuid,
   waitingLists,
+  toolServices,
 } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Steps, built on the projects the rest of the test uses. */
-type StepsLayer = Layer.Layer<
-  Steps.Service,
-  never,
-  | Projects.Service
-  | Links.Service
-  | Tasks.Service
-  | Memories.Service
-  | Schedules.Service
-  | ThreadStore.Service
-  | FileStore.Service
-  | WebSearch.Service
-  | Web.Service
-  | SecureRandom
->;
+type StepsLayer = Layer.Layer<Steps.Service, never, ThreadTools.Services | WebSearch.Service>;
 
 /** Everything Threads needs, with the model answering `replies` in order. */
 const servicesWith = (
@@ -96,14 +78,7 @@ const servicesWith = (
   steps: StepsLayer = Steps.layer,
   model?: Parameters<typeof ScriptedModel.layer>[1],
 ) =>
-  Layer.mergeAll(
-    steps.pipe(
-      Layer.provide(
-        Layer.mergeAll(Projects.layer, Links.layer, Tasks.layer, Memories.layer, Schedules.layer),
-      ),
-    ),
-    Approvals.layer,
-  ).pipe(
+  Layer.mergeAll(steps.pipe(Layer.provide(toolServices)), Approvals.layer).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
@@ -1426,22 +1401,7 @@ const threadsAmong = (
   search: Layer.Layer<WebSearch.Service> = WebSearch.off,
 ) =>
   Threads.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        steps.pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              Projects.layer,
-              Links.layer,
-              Tasks.layer,
-              Memories.layer,
-              Schedules.layer,
-            ),
-          ),
-        ),
-        Approvals.layer,
-      ),
-    ),
+    Layer.provideMerge(Layer.mergeAll(steps.pipe(Layer.provide(toolServices)), Approvals.layer)),
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
@@ -1500,6 +1460,7 @@ it.effect(
           ...onBoard,
           "Remember allow",
           "Forget allow",
+          "ChangeInstructions allow",
           ...scheduling,
           "WebSearch allow with Exa",
           "WebFetch allow",
@@ -1509,6 +1470,7 @@ it.effect(
           ...onBoard,
           "Remember allow",
           "Forget allow",
+          "ChangeInstructions allow",
           ...scheduling,
           "WebFetch allow",
         ],
@@ -1517,6 +1479,7 @@ it.effect(
           ...onBoard,
           "Remember ask-after-outside own ask-after-outside else allow",
           "Forget ask own ask else allow",
+          "ChangeInstructions allow",
           ...scheduling,
           "WebSearch never own never else allow with Exa",
           "WebFetch allow",
@@ -1526,6 +1489,7 @@ it.effect(
           ...onBoard,
           "Remember ask-after-outside own ask-after-outside else allow",
           "Forget never own ask else never",
+          "ChangeInstructions allow",
           ...scheduling,
           "WebFetch allow",
         ],
@@ -1562,6 +1526,23 @@ it.effect(
 
       assert.strictEqual(missing._tag, "AgentNotFound");
     }),
+);
+
+it.effect("an agent is offered the tool for its instructions once you wrote of them", () =>
+  Effect.gen(function* () {
+    const { id } = yield* startFlights;
+
+    yield* settled(id, "Be brief from now on");
+    yield* settled(id, "Add it to your instructions");
+
+    assert.deepStrictEqual(
+      Array.map(
+        yield* (yield* ScriptedModel.Service).offered,
+        Array.contains("ChangeInstructions"),
+      ),
+      [false, true],
+    );
+  }).pipe(Effect.provide(threadsWith([Effect.succeed("Sure."), Effect.succeed("Done.")]))),
 );
 
 it.effect(

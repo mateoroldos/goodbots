@@ -2,11 +2,6 @@ import { assert, it } from "@effect/vitest";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Approvals } from "@goodbots/core/approvals";
 import { Files } from "@goodbots/core/files";
-import { Links } from "@goodbots/core/links";
-import { Tasks } from "@goodbots/core/tasks";
-import { Memories } from "@goodbots/core/memories";
-import { Projects } from "@goodbots/core/projects";
-import { Schedules } from "@goodbots/core/schedules";
 import { Search } from "@goodbots/core/search";
 import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
@@ -28,7 +23,7 @@ import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import type { Prompt } from "effect/ai";
 import { AiError } from "effect/ai";
 import { TestClock } from "effect/testing";
-import { agentsOnly, install, noPages, randal, uuid } from "./fixtures.ts";
+import { agentsOnly, install, noPages, randal, uuid, toolServices } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** Files and threads on one database, the model answering `replies` in order. */
@@ -40,22 +35,7 @@ const layer = (
   filename = ":memory:",
 ) =>
   Layer.merge(Files.layer, Threads.layer).pipe(
-    Layer.provideMerge(
-      Layer.merge(
-        Steps.layer.pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              Projects.layer,
-              Links.layer,
-              Tasks.layer,
-              Memories.layer,
-              Schedules.layer,
-            ),
-          ),
-        ),
-        Approvals.layer,
-      ),
-    ),
+    Layer.provideMerge(Layer.merge(Steps.layer.pipe(Layer.provide(toolServices)), Approvals.layer)),
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename }),

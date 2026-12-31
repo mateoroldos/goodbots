@@ -1,7 +1,13 @@
-import type { Connections } from "@goodbots/core/connections";
+import { Connections } from "@goodbots/core/connections";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Agents } from "@goodbots/core/agents";
 import { Approvals } from "@goodbots/core/approvals";
+import { History } from "@goodbots/core/history";
+import { Links } from "@goodbots/core/links";
+import { Memories } from "@goodbots/core/memories";
+import { Projects } from "@goodbots/core/projects";
+import { Schedules } from "@goodbots/core/schedules";
+import { Tasks } from "@goodbots/core/tasks";
 import { Settings } from "@goodbots/core/settings";
 import type { Settings as SettingsValue } from "@goodbots/domain/settings";
 import { Versions } from "@goodbots/core/versions";
@@ -107,6 +113,16 @@ export const noConnections: Connections.Interface = {
   tryNow: () => Effect.void,
   follow: Stream.never,
 };
+
+/** What goodbots' own tools run on, besides what a test gives: the workspace, the database, the web and the files. */
+export const toolServices = Layer.mergeAll(
+  Projects.layer,
+  Links.layer,
+  Tasks.layer,
+  Memories.layer,
+  Schedules.layer,
+  History.layer.pipe(Layer.provide(Layer.succeed(Connections.Service, noConnections))),
+);
 
 /** The tools for a project's Board, in the order a thread in one is offered them. */
 export const boardTools = [

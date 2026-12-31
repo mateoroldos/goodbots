@@ -10,10 +10,13 @@ import { Versions } from "@goodbots/core/versions";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Actor } from "@goodbots/domain/activity";
 import type { AgentId } from "@goodbots/domain/agent";
+import { Author, Message, MessageId } from "@goodbots/domain/message";
+import { ThreadId } from "@goodbots/domain/thread";
+import { TurnId } from "@goodbots/domain/turn";
 import { GitWorkspace } from "@goodbots/workspace/workspace";
 import { Effect, FileSystem, Layer } from "effect";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
-import { noConnections, threadOf } from "./fixtures.ts";
+import { noConnections, noon, randal, threadOf, uuid } from "./fixtures.ts";
 
 const instructions = "You plan trips.\n\n- Cheapest first.\n- Be brief.";
 
@@ -125,3 +128,30 @@ it.effect.each([
     versions,
   ),
 );
+
+it.each([
+  ["your message in English", "You", "Change your Instructions: be brief", true],
+  ["in Spanish", "You", "CAMBIA TUS INSTRUCCIONES", true],
+  ["in German", "You", "Ändere deine Instruktionen", true],
+  ["in Italian", "You", "Cambia le tue istruzioni", true],
+  ["a wish of yours", "You", "From now on, be brief", false],
+  ["what an agent wrote", "Agent", "I follow my instructions", false],
+  ["what a schedule asks", "Schedule", "Change your instructions", false],
+] as const)("%s asks for the tool or not", (_, author, text, isAsked) => {
+  const authors = {
+    You: Author.cases.You.make({}),
+    Schedule: Author.cases.Schedule.make({}),
+    Agent: Author.cases.Agent.make({ agentId: randal.id }),
+  };
+
+  const message = Message.make({
+    id: MessageId.fromUuid(uuid(1)),
+    threadId: ThreadId.fromUuid(uuid(1)),
+    turnId: TurnId.fromUuid(uuid(1)),
+    author: authors[author],
+    parts: [{ type: "text", text }],
+    createdAt: noon,
+  });
+
+  assert.strictEqual(InstructionTools.isAsked([message]), isAsked);
+});
