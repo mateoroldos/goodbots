@@ -27,6 +27,7 @@ const calls = new Map<string, Schema.JsonObject>([
   ["AddLink", { title: "Flights", url: "https://example.org/flights" }],
   ["Remember", { text: "Sofi flies at noon" }],
   ["Forget", { id: MemoryId.fromUuid(uuid) }],
+  ["ChangeInstructions", { replace: "", with: "Be brief.", because: "be brief" }],
   [
     "AddSchedule",
     { title: "Trip", ask: "Check it.", when: { days: ["monday"], times: ["07:00"] } },

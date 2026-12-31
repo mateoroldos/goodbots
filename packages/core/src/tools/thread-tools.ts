@@ -7,6 +7,7 @@ import { Array, DateTime, Effect, Layer, Option, Record } from "effect";
 import type { Tool } from "effect/ai";
 import { Toolkit } from "effect/ai";
 import type { SecureRandom } from "effect/crypto/SecureRandom";
+import type { Agents } from "../agents/agents.ts";
 import type { FileStore } from "../files/file-store.ts";
 import type { Memories } from "../memory/memories.ts";
 import type { Links } from "../projects/links.ts";
@@ -14,10 +15,13 @@ import type { Projects } from "../projects/projects.ts";
 import type { Tasks } from "../projects/tasks.ts";
 import type { Schedules } from "../schedules/schedules.ts";
 import type { ThreadStore } from "../threads/thread-store.ts";
+import type { History } from "../versions/history.ts";
+import type { Versions } from "../versions/versions.ts";
 import { Held } from "../web/held.ts";
 import type { Search } from "../web/search.ts";
 import type { Web } from "../web/web.ts";
 import { BoardTools } from "./board-tools.ts";
+import { InstructionTools } from "./instruction-tools.ts";
 import { MemoryTools } from "./memory-tools.ts";
 import { ProjectTools } from "./project-tools.ts";
 import { ResultTools } from "./result-tools.ts";
@@ -59,6 +63,8 @@ export interface On {
   readonly listed: ReadonlyArray<ToolSource.Listed>;
   /** Whether the thread holds a file with text. */
   readonly hasText: boolean;
+  /** Whether you wrote of instructions in the thread, as `InstructionTools.isAsked` tells. */
+  readonly ofInstructions: boolean;
   /** What the turn makes schedules with. None in a run of one, so no schedule makes another with nobody watching. */
   readonly scheduling: Option.Option<ScheduleTools.Scheduling>;
 }
@@ -71,6 +77,9 @@ export type Services =
   | Memories.Service
   | Schedules.Service
   | ThreadStore.Service
+  | Agents.Service
+  | History.Service
+  | Versions.Service
   | FileStore.Service
   | Web.Service
   | SecureRandom;
@@ -102,8 +111,9 @@ const kit = <T extends Record<string, Own>>(
 ): Kit => ({ toolkit, handlers, service, rulings });
 
 /**
- * A thread's tools besides the reader: its project's when it is in one, the memory tools, those for schedules in a
- * turn that has `scheduling`, the page tool, the search when one is set up, and those `listed` from outside goodbots.
+ * A thread's tools besides the reader: its project's when it is in one, the memory tools, the one for its agent's
+ * instructions once you wrote of them, those for schedules in a turn that has `scheduling`, the page tool, the search
+ * when one is set up, and those `listed` from outside goodbots.
  * The page tool reads the addresses the thread holds, `held`.
  */
 const others = (
@@ -111,7 +121,13 @@ const others = (
   policy: Policy,
   searcher: Option.Option<Search.Interface>,
   year: number,
-  { held, listed, scheduling, askedAt }: Pick<On, "held" | "listed" | "scheduling" | "askedAt">,
+  {
+    held,
+    listed,
+    scheduling,
+    ofInstructions,
+    askedAt,
+  }: Pick<On, "held" | "listed" | "scheduling" | "ofInstructions" | "askedAt">,
 ): ReadonlyArray<Kit> => [
   ...(inProject
     ? [
@@ -133,6 +149,7 @@ const others = (
       ]
     : []),
   kit(MemoryTools.toolkit(policy), MemoryTools.handlers),
+  ...(ofInstructions ? [kit(InstructionTools.toolkit(policy), InstructionTools.handlers)] : []),
   ...Array.map(Option.toArray(scheduling), (given) =>
     kit(ScheduleTools.toolkit(policy), (thread, turnId) =>
       ScheduleTools.handlers(given, held, thread, turnId),
@@ -159,7 +176,8 @@ const anyTurn = {
   held: Held.nothing,
   listed: [],
   scheduling: Option.some({ zone: Option.none() }),
-} satisfies Pick<On, "held" | "listed" | "scheduling">;
+  ofInstructions: true,
+} satisfies Pick<On, "held" | "listed" | "scheduling" | "ofInstructions">;
 
 const noRules: Policy = { rules: undefined, install: {}, outside: false };
 
@@ -190,7 +208,7 @@ export const make = (
     inProject: boolean,
     policy: Policy,
     year: number,
-    on: Pick<On, "held" | "listed" | "scheduling" | "hasText" | "askedAt">,
+    on: Pick<On, "held" | "listed" | "scheduling" | "hasText" | "ofInstructions" | "askedAt">,
   ) => {
     const list = others(inProject, policy, searcher, year, on);
 

@@ -1,12 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { ActivityLog } from "@goodbots/core/activity-log";
 import { Approvals } from "@goodbots/core/approvals";
-import { Links } from "@goodbots/core/links";
-import { Tasks } from "@goodbots/core/tasks";
-import { Memories } from "@goodbots/core/memories";
-import { Projects } from "@goodbots/core/projects";
 import { Search } from "@goodbots/core/search";
-import { Schedules } from "@goodbots/core/schedules";
 import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
 import { ThreadStore } from "@goodbots/core/thread-store";
@@ -25,7 +20,15 @@ import { Array, DateTime, Effect, Layer, Option, Result, Schema, Stream } from "
 import { TestClock } from "effect/testing";
 import { AiError } from "effect/ai";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { agentsOnly, noon, noPages, randal, scheduleTools, uuid } from "./fixtures.ts";
+import {
+  agentsOnly,
+  noon,
+  noPages,
+  randal,
+  scheduleTools,
+  uuid,
+  toolServices,
+} from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** An agent that asks before it sends a mail. */
@@ -125,11 +128,7 @@ const servicesWith = (
   sources: (log: ActivityLog.Interface) => ReadonlyArray<ToolSource.Interface>,
 ) =>
   Layer.mergeAll(
-    Steps.layer.pipe(
-      Layer.provide(
-        Layer.mergeAll(Projects.layer, Links.layer, Tasks.layer, Memories.layer, Schedules.layer),
-      ),
-    ),
+    Steps.layer.pipe(Layer.provide(toolServices)),
     Approvals.layer,
     Layer.effect(
       ToolSource.Sources,

@@ -100,7 +100,7 @@ Two stores, each holding what it is good at:
 
 A version is a commit in the workspace. The interface says version, History and Restore, never commit.
 
-- Each edit is one commit, made by the server, with the actor, the reason and trailers that name its activity and thread. An accepted proposal is a commit.
+- Each edit is one commit, made by the server, with the actor, the reason and trailers that name its activity and thread. So is a change an agent makes to its own instructions.
 - Restore commits the old content again, with a trailer naming the version it came from; "who wrote this line" follows that trailer to the author.
 - goodbots never rewrites history: the database stores commit ids.
 - A thread records the commit it started on. A turn records the commit it started on and, when it goes on after an approval, the commit it went on with: it reads its agent again then. Before each of these, edits made in another program are committed as "Edited outside goodbots", so the commits hold the exact instructions the turn followed.

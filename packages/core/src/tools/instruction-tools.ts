@@ -53,6 +53,19 @@ export const ChangeInstructions = Tool.make("ChangeInstructions", {
 export const toolkit = (policy: Policy) =>
   Toolkit.make(ToolRules.apply(ChangeInstructions, policy));
 
+/** "Instructions" in English and the languages that have the word: instrucciones, Instruktionen, istruzioni. */
+const instructions = /instru[ck]|istruz/i;
+
+/**
+ * Whether you wrote of instructions in the thread. Only then is its agent offered the tool: offered always, it had a
+ * model change its instructions for a wish, such as "from now on, the fastest option first".
+ */
+export const isAsked = (history: ReadonlyArray<Message>) =>
+  Array.some(
+    history,
+    (message) => Author.guards.You(message.author) && instructions.test(textOf(message)),
+  );
+
 const paramsOf = Schema.decodeUnknownOption(ChangeInstructions.parametersSchema);
 const madeOf = Schema.decodeUnknownOption(ChangeInstructions.successSchema);
 

@@ -1,11 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { Approvals } from "@goodbots/core/approvals";
 import { ProjectStore } from "@goodbots/core/project-store";
-import { Links } from "@goodbots/core/links";
-import { Tasks } from "@goodbots/core/tasks";
-import { Memories } from "@goodbots/core/memories";
-import { Projects } from "@goodbots/core/projects";
-import { Schedules } from "@goodbots/core/schedules";
 import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
 import { Search } from "@goodbots/core/search";
@@ -20,7 +15,15 @@ import type { ThreadId } from "@goodbots/domain/thread";
 import { FetchFailed, SearchHit, WebUrl } from "@goodbots/domain/web";
 import { Array, Effect, Layer, Option, Result, Stream } from "effect";
 import { SecureRandom, layerWebCrypto } from "effect/crypto/SecureRandom";
-import { agentsOnly, boardTools, noon, randal, scheduleTools, uuid } from "./fixtures.ts";
+import {
+  agentsOnly,
+  boardTools,
+  noon,
+  randal,
+  scheduleTools,
+  uuid,
+  toolServices,
+} from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 /** An agent that may never search. */
@@ -79,20 +82,7 @@ const threadsWith = (
 ) =>
   Threads.layer.pipe(
     Layer.provideMerge(
-      Layer.mergeAll(
-        Steps.layer.pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              Projects.layer,
-              Links.layer,
-              Tasks.layer,
-              Memories.layer,
-              Schedules.layer,
-            ),
-          ),
-        ),
-        Approvals.layer,
-      ),
+      Layer.mergeAll(Steps.layer.pipe(Layer.provide(toolServices)), Approvals.layer),
     ),
     Layer.provideMerge(
       Layer.mergeAll(

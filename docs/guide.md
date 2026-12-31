@@ -66,6 +66,8 @@ To open goodbots from another device, give it an `https://` address: goodbots re
 
 Create and edit an agent in the app, or write its file. An agent is a markdown file, `data/workspace/agents/<id>.md`: a `name` in its frontmatter, a `face` if you like, then its instructions. [`workspace.example/agents/randal.md`](../workspace.example/agents/randal.md) is one. goodbots reads the file again on each turn.
 
+You can also ask an agent to change its own instructions, such as "Add to your instructions that you answer in Spanish". Say "instructions": without the word it can't. The thread shows the change, with Undo. It refuses once the thread holds outside text, such as a web page, or while goodbots can't save versions: ask in a new thread, or edit the agent yourself.
+
 ## Models
 
 Choose a provider on the Model page, or set `model:` in `data/workspace/goodbots.yaml`, or in an agent's frontmatter, to `anthropic/<model>`, `openrouter/<model>`, `openai/<model>` or `chatgpt/<model>`. A list is tried in order when a provider fails. For a ChatGPT plan, run `bun run login:chatgpt` first. While none is named, agents think with `anthropic/claude-opus-5-5`.

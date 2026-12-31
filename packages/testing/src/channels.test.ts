@@ -4,21 +4,18 @@ import { ChannelStore } from "@goodbots/core/channel-store";
 import { Channels } from "@goodbots/core/channels";
 import { ChannelWords } from "@goodbots/core/channel-words";
 import { Files } from "@goodbots/core/files";
-import { Links } from "@goodbots/core/links";
-import { Tasks } from "@goodbots/core/tasks";
-import { Memories } from "@goodbots/core/memories";
 import { Messenger } from "@goodbots/core/messenger";
-import { Projects } from "@goodbots/core/projects";
 import { Search } from "@goodbots/core/search";
-import { Schedules } from "@goodbots/core/schedules";
 import { Steps } from "@goodbots/core/steps";
 import { Threads } from "@goodbots/core/threads";
+import { Versions } from "@goodbots/core/versions";
 import { SqliteDatabase } from "@goodbots/database-sqlite/database";
 import { Actor } from "@goodbots/domain/activity";
 import { Agent, AgentId } from "@goodbots/domain/agent";
 import { Requester } from "@goodbots/domain/approval";
 import { ChannelId, PostId } from "@goodbots/domain/channel";
 import { filesOf, textOf } from "@goodbots/domain/message";
+import { CommitId } from "@goodbots/domain/thread";
 import { BunFileReader } from "@goodbots/file-reader/bun-file-reader";
 import {
   Array,
@@ -36,7 +33,7 @@ import {
 import { AiError } from "effect/ai";
 import { layerWebCrypto } from "effect/crypto/SecureRandom";
 import { TestClock } from "effect/testing";
-import { agentsOnly, install, noPages, randal } from "./fixtures.ts";
+import { agentsOnly, install, noon, noPages, randal, toolServices } from "./fixtures.ts";
 import { ScriptedModel } from "./scripted-model.ts";
 
 const telegram = ChannelId.make("telegram");
@@ -65,31 +62,17 @@ const channelsWith = (
   replies: Parameters<typeof ScriptedModel.layer>[0],
   models: Parameters<typeof ScriptedModel.layer>[1] = {},
   agent: Agent = randal,
+  versions: Layer.Layer<never> | Layer.Layer<Versions.Service> = Layer.empty,
 ) =>
   Channels.layer.pipe(
     Layer.provideMerge(Layer.merge(Threads.layer, Files.layer)),
-    Layer.provideMerge(
-      Layer.merge(
-        Steps.layer.pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              Projects.layer,
-              Links.layer,
-              Tasks.layer,
-              Memories.layer,
-              Schedules.layer,
-            ),
-          ),
-        ),
-        Approvals.layer,
-      ),
-    ),
+    Layer.provideMerge(Layer.merge(Steps.layer.pipe(Layer.provide(toolServices)), Approvals.layer)),
     Layer.provideMerge(
       Layer.mergeAll(
         SqliteDatabase.layer({ filename: ":memory:" }),
         BunFileReader.layer,
         // The script answers messages, not the asking for a title.
-        Layer.merge(agentsOnly(agent, nina), install({ titleModel: "off" })),
+        Layer.mergeAll(agentsOnly(agent, nina), install({ titleModel: "off" }), versions),
         ScriptedModel.layer(replies, models),
         Search.off,
         noPages,
@@ -428,6 +411,64 @@ it.effect("stops the agent on /stop, with what it had written, and says when not
   }).pipe(
     Effect.provide(channelsWith([Effect.succeed({ text: "On it", calls: [], cut: "hangs" })])),
   ),
+);
+
+it.effect(
+  "tells what an agent changed in its instructions after its answer, and nothing of a refused change",
+  () => {
+    const made = CommitId.make("1".repeat(40));
+
+    const saving = Layer.succeed(
+      Versions.Service,
+      Versions.Service.of({
+        ...Versions.none,
+        current: Effect.succeedSome(made),
+        save: (_, __, write) => Effect.as(write, Option.some(made)),
+        of: () =>
+          Effect.succeed({
+            versions: [{ id: made, author: "Randal", at: noon, message: "Edited" }],
+            hasMore: false,
+          }),
+      }),
+    );
+
+    const change = {
+      replace: "You plan trips.",
+      with: "You plan short trips.",
+      because: "short trips",
+    };
+
+    return Effect.gen(function* () {
+      const channels = yield* Channels.Service;
+      const { messenger, told } = yield* chatService();
+
+      yield* link;
+      yield* Effect.forkScoped(channels.tell(telegram, "my_bot", messenger));
+      yield* channels.hear(writes(1, "Add short trips to your instructions"));
+
+      assert.strictEqual(
+        (yield* Queue.take(told)).markdown,
+        "Done.\n\nYou plan trips. became You plan short trips.",
+      );
+    }).pipe(
+      Effect.provide(
+        channelsWith(
+          [
+            Effect.succeed({
+              calls: [
+                { tool: "ChangeInstructions", params: { ...change, because: "long trips" } },
+                { tool: "ChangeInstructions", params: change },
+              ],
+            }),
+            Effect.succeed("Done."),
+          ],
+          {},
+          randal,
+          saving,
+        ),
+      ),
+    );
+  },
 );
 
 it.effect("leaves out what isn't your own text, and says so", () =>

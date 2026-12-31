@@ -62,6 +62,7 @@ import { modelsOf } from "../models/models-of.ts";
 import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
 import { OutsideOrigins } from "../tools/origins.ts";
+import { InstructionTools } from "../tools/instruction-tools.ts";
 import { ThreadTools } from "../tools/thread-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
 import { ToolSource } from "../tools/tool-source.ts";
@@ -796,6 +797,7 @@ export const layer = Layer.effect(
             held: yield* heldIn(thread, stored),
             listed,
             hasText: Array.some(stored, holdsText),
+            ofInstructions: InstructionTools.isAsked(stored),
             scheduling,
             made: CallsMade.inSteps(
               stepsIn(stored, turnId),
@@ -1179,6 +1181,7 @@ export const layer = Layer.effect(
                             askedAt: approval.value.createdAt,
                             listed,
                             hasText: Array.some(stored, holdsText),
+                            ofInstructions: InstructionTools.isAsked(stored),
                             scheduling,
                             held: yield* heldIn(thread, stored),
                           },
