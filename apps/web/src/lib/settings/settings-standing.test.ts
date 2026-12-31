@@ -9,6 +9,9 @@ const bot = { username: "my_bot", name: "My bot" };
 const telegram = { hasBot: true, bot, why: undefined, linkedTo: "Ada" };
 
 it.each([
+  ["General", { time: { zone: "America/Argentina/Buenos_Aires" } }, "Buenos Aires time"],
+  ["General", { time: { zone: undefined } }, "No time zone"],
+  ["General", {}, undefined],
   ["Model", { model }, "Anthropic"],
   ["Model", { model: { ...model, isSetUp: false } }, "Not connected"],
   ["Model", { model: { ...model, isUnanswered: true } }, "Didn’t answer"],
@@ -28,7 +31,6 @@ it.each([
   ["Channels", { telegram: { ...telegram, why: "blocked" } }, "Needs you"],
   ["Devices", { devices: [1] }, "Only this one"],
   ["Devices", { devices: [1, 2] }, "2 signed in"],
-  ["Appearance", { theme: "dark" }, "Dark"],
 ] as const)("%s: %j stands as %s", (page, known, says) => {
   assert.strictEqual(settingsStanding(known)[page], says);
 });

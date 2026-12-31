@@ -1,30 +1,41 @@
 <script lang="ts">
+  import { afterDates } from "#lib/activity/after-activity.svelte.ts";
   import Headline from "#lib/page/Headline.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
+  import { listSchedules } from "#lib/schedules/schedules.remote.ts";
   import SettingsNav from "#lib/settings/SettingsNav.svelte";
   import { chooseTheme, theme, Theme } from "#lib/settings/theme.ts";
   import { themeWords } from "#lib/settings/theme-words.ts";
   import ThemePicture from "#lib/settings/ThemePicture.svelte";
+  import { yourTimezone } from "#lib/time/timezone.remote.ts";
+  import YourTimezone from "#lib/time/YourTimezone.svelte";
+  import { cityOf } from "#lib/time/zones.ts";
 
-  const headlines = {
-    system: "goodbots looks as your device does",
-    light: "goodbots is light",
-    dark: "goodbots is dark",
-  };
+  afterDates(() => [listSchedules(), yourTimezone()]);
+
+  const zone = $derived(await yourTimezone());
+  const { coming, paused } = $derived(await listSchedules());
+
+  const id = $props.id();
 </script>
 
-<PageTitle title="Appearance" />
-<SettingsNav title="Appearance" />
+<PageTitle title="General" />
+<SettingsNav title="General" />
 
 <PageColumn>
-  <div class="grid gap-2">
-    <Headline>{headlines[theme.current ?? "system"]}</Headline>
-    <p class="text-sm text-muted-foreground">In this browser. Your others keep their own.</p>
-  </div>
+  <header class="grid gap-3">
+    <Headline>
+      {zone === undefined ? "goodbots has no time zone" : `goodbots is on ${cityOf(zone)} time`}
+    </Headline>
+    <YourTimezone kept={coming.length + paused.length} />
+  </header>
 
-  <fieldset class="grid grid-cols-3 gap-3 sm:gap-4">
-    <legend class="sr-only">Theme</legend>
+  <fieldset aria-describedby={id} class="grid grid-cols-3 gap-3 sm:gap-4">
+    <legend class="text-xs font-medium text-muted-foreground">Theme</legend>
+    <p {id} class="col-span-full text-sm text-muted-foreground">
+      In this browser. Your others keep their own.
+    </p>
     {#each Theme.literals as one (one)}
       <label
         class="group grid cursor-pointer gap-2 text-center text-sm text-muted-foreground has-checked:font-medium has-checked:text-foreground hover:text-foreground"
