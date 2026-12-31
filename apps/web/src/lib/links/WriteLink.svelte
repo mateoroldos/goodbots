@@ -54,7 +54,7 @@
       maxlength={2048}
       aria-label="Address"
       placeholder="example.org/page"
-      class="flex-1 basis-56 max-sm:h-11"
+      class="flex-1 basis-56"
       onkeydown={closeOnEscape}
     />
     <Input
@@ -62,14 +62,12 @@
       autocomplete="off"
       aria-label="Name"
       placeholder="Name, if you like"
-      class="flex-1 basis-40 max-sm:h-11"
+      class="flex-1 basis-40"
       onkeydown={closeOnEscape}
     />
     <div class="flex gap-1">
-      <WorkButton type="submit" class="max-sm:h-11" isWorking={form.pending > 0}
-        >Add link</WorkButton
-      >
-      <Button variant="ghost" class="max-sm:h-11" onclick={onclose}>Cancel</Button>
+      <WorkButton type="submit" isWorking={form.pending > 0}>Add link</WorkButton>
+      <Button variant="ghost" onclick={onclose}>Cancel</Button>
     </div>
   </div>
   <div role="alert" class="text-sm text-destructive empty:hidden">

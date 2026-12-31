@@ -44,7 +44,7 @@
   tabindex="-1"
   class="grid grid-cols-1 gap-2 rounded-xl border px-4 py-3 shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 >
-  <div class="flex min-h-8 items-center gap-3 max-sm:min-h-11">
+  <div class="flex min-h-8 items-center gap-3 max-md:min-h-11">
     <h2 class="flex flex-1 items-center gap-2 text-xs font-medium text-muted-foreground">
       <PencilSimpleIcon aria-hidden="true" class="size-4" />Changed its instructions
     </h2>
@@ -54,7 +54,7 @@
       <WorkButton
         variant="ghost"
         size="sm"
-        class="-mr-2.5 text-muted-foreground max-sm:h-11"
+        class="-mr-2.5 text-muted-foreground"
         aria-label="Undo: changed its instructions"
         isWorking={undoing.isWorking}
         onclick={undoing.run}>Undo</WorkButton

@@ -34,7 +34,7 @@
   {/if}
   <Button
     variant="outline"
-    class="justify-self-start max-sm:h-11"
+    class="justify-self-start"
     href="https://t.me/BotFather?text={isFirst ? '%2Fnewbot' : '%2Ftoken'}"
     target="_blank"
     rel="external noopener noreferrer"
@@ -65,15 +65,11 @@
         required
         readonly={isConnecting}
         aria-describedby="{id}-note"
-        class="font-mono max-sm:h-11"
+        class="font-mono"
         onpaste={({ currentTarget }) => void tick().then(() => currentTarget.form?.requestSubmit())}
       />
-      <WorkButton
-        type="submit"
-        variant="outline"
-        class="max-sm:h-11"
-        isWorking={isConnecting}
-        isSaid>Connect</WorkButton
+      <WorkButton type="submit" variant="outline" isWorking={isConnecting} isSaid
+        >Connect</WorkButton
       >
     </div>
     <p id="{id}-note" role="status" class="text-xs text-muted-foreground">

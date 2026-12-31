@@ -125,7 +125,7 @@
       <Button
         variant="ghost"
         size="sm"
-        class="-ml-2.5 justify-self-start text-muted-foreground max-sm:h-11"
+        class="-ml-2.5 justify-self-start text-muted-foreground"
         onclick={() => (isWhole = !isWhole)}>{isWhole ? "Show less" : `Show all ${count}`}</Button
       >
     {/if}

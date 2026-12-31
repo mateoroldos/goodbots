@@ -26,7 +26,7 @@
 <Button
   variant="ghost"
   size="icon"
-  class="rounded-full text-muted-foreground max-md:size-11"
+  class="rounded-full text-muted-foreground"
   aria-label="Add files"
   onclick={() => picker?.click()}><PlusIcon aria-hidden="true" /></Button
 >

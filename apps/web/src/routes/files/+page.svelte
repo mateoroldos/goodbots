@@ -72,7 +72,7 @@
     {#if projects.length > 0}
       <NativeSelect
         aria-label="Project"
-        class="shrink-0 max-sm:w-full sm:mt-1 sm:max-w-50 max-sm:[&_select]:h-11"
+        class="shrink-0 max-sm:w-full sm:mt-1 sm:max-w-50"
         value={project?.id ?? ""}
         onchange={({ currentTarget }) => void showProject(currentTarget.value)}
       >
@@ -101,7 +101,7 @@
         {/each}
       </ul>
       {#if shown.length > count}
-        <Button variant="outline" class="mt-3 justify-self-start max-sm:h-11" onclick={showOlder}
+        <Button variant="outline" class="mt-3 justify-self-start" onclick={showOlder}
           >Show older</Button
         >
       {/if}

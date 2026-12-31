@@ -91,8 +91,7 @@
     </ul>
   </div>
   {#if most === undefined && memories.length > count}
-    <Button variant="outline" class="mt-3 justify-self-start max-sm:h-11" onclick={showOlder}
-      >Show older</Button
+    <Button variant="outline" class="mt-3 justify-self-start" onclick={showOlder}>Show older</Button
     >
   {/if}
 {:else}

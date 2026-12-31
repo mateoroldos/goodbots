@@ -113,7 +113,7 @@
   {/each}
 
   {#if text !== ""}
-    <div class="font-serif text-[1.0625rem] leading-normal text-pretty max-md:text-lg">
+    <div class="font-serif text-lg leading-normal text-pretty">
       <AgentMarkdown {text} />
     </div>
   {/if}

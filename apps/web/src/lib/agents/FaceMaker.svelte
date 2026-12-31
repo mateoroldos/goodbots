@@ -18,7 +18,7 @@
 </script>
 
 <div
-  class="grid grid-cols-2 gap-2.5 self-start max-sm:grid-cols-[7rem_1fr] max-sm:gap-x-4 max-sm:gap-y-2"
+  class="grid grid-cols-2 gap-2.5 self-start max-sm:grid-cols-[minmax(0,7rem)_1fr] max-sm:gap-x-4 max-sm:gap-y-2"
 >
   <AgentFace
     agent={{ name, ...(face && { face }) }}
@@ -28,13 +28,13 @@
   <p role="status" class="sr-only">Its face: {face ? inWords(face) : "its initial"}</p>
   <Button
     variant="outline"
-    class="max-sm:h-11 max-sm:self-end"
+    class="min-w-fit max-sm:self-end"
     aria-label="Shuffle its face"
     onclick={() => (face = shuffled())}>Shuffle</Button
   >
   <Button
     variant="outline"
-    class="max-sm:h-11"
+    class="min-w-fit"
     aria-label="Change its face"
     aria-haspopup="dialog"
     onclick={() => (isOpen = true)}>Change</Button

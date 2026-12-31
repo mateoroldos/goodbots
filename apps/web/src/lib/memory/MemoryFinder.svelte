@@ -35,7 +35,7 @@
         type="search"
         aria-label="Find a memory"
         placeholder="Find a memory"
-        class="pl-8 max-sm:h-11"
+        class="pl-8"
         bind:value={words}
       />
     </div>

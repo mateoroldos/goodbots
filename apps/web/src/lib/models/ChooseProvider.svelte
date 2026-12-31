@@ -44,7 +44,7 @@
   <WorkButton
     type="submit"
     variant="outline"
-    class="justify-self-start max-sm:h-11"
+    class="justify-self-start"
     isWorking={isChecking}
     aria-describedby={describedby}
   >

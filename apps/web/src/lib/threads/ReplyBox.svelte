@@ -127,7 +127,7 @@
 {#snippet stopping()}
   <WorkButton
     variant="outline"
-    class="gap-1.5 rounded-full px-3 max-md:h-11 max-md:px-4"
+    class="gap-1.5 rounded-full px-3 max-md:px-4"
     isWorking={isStopping}
     onclick={stop}><StopIcon weight="fill" aria-hidden="true" />Stop</WorkButton
   >

@@ -50,7 +50,7 @@
         </p>
         <Button
           variant="outline"
-          class="h-auto min-h-8 whitespace-normal max-sm:min-h-11"
+          class="h-auto py-1.5 whitespace-normal"
           href={link.url}
           target="_blank"
           rel="external noopener noreferrer"

@@ -84,14 +84,14 @@
       <span class="w-8 text-right"><Age at={file.at} /></span>
     </span>
   </div>
-  <div class="size-7 max-sm:-mr-3 max-sm:size-11">
+  <div class="size-7 max-md:-mr-3 max-md:size-11">
     {#if !isDeleted}
       <!-- With a mouse it shows on the row you are on. -->
       <DeleteFile
         {file}
         class={[
           buttonVariants({ variant: "ghost", size: "icon-sm" }),
-          "text-muted-foreground max-sm:size-11 [@media(hover:hover)]:not-focus-visible:not-aria-expanded:not-group-hover/file:opacity-0",
+          "text-muted-foreground [@media(hover:hover)]:not-focus-visible:not-aria-expanded:not-group-hover/file:opacity-0",
         ]}
         {ondelete}
         ondeleted={() => row?.focus({ preventScroll: true })}

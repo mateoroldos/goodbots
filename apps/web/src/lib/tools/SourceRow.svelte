@@ -84,7 +84,7 @@
         type="button"
         aria-expanded={isOpen}
         aria-controls="{id}-open"
-        class="-mx-2 flex min-h-9 w-[calc(100%+1rem)] cursor-pointer items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:min-h-11"
+        class="-mx-2 flex min-h-9 w-[calc(100%+1rem)] cursor-pointer items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
         onclick={() => (isOpen = !isOpen)}
       >
         <span class="shrink-0 font-medium">{name}</span>
@@ -147,7 +147,7 @@
         <button
           type="button"
           aria-expanded={isWhole}
-          class="mt-1 w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:min-h-11"
+          class="mt-1 w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
           onclick={() => (isWhole = !isWhole)}
           >{isWhole ? "Show less" : `Show all ${tools.length}`}</button
         >

@@ -9,6 +9,6 @@
 <button
   data-add
   type="button"
-  class="flex w-fit items-center gap-1.5 rounded-sm py-1.5 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:min-h-11"
+  class="flex w-fit items-center gap-1.5 rounded-sm py-1.5 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
   {onclick}><PlusIcon aria-hidden="true" class="size-3.5" />{@render children()}</button
 >

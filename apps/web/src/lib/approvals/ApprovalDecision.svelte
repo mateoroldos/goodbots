@@ -42,7 +42,7 @@
   // A name can be as long as a host's, so a label wraps instead of leaving the card.
   // On a phone the two fill the width.
   const button =
-    "h-auto min-h-9 min-w-0 py-1.5 wrap-anywhere whitespace-normal max-md:min-h-12 max-md:flex-1 max-md:text-[0.9375rem]";
+    "h-auto min-h-9 min-w-0 py-1.5 wrap-anywhere whitespace-normal max-md:min-h-12 max-md:flex-1 max-md:text-base";
 </script>
 
 <!-- Never pinned: it comes after all it decides on, so you pass that to reach it. -->

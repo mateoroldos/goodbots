@@ -38,7 +38,7 @@
   <WorkButton
     variant="ghost"
     size="sm"
-    class="-mr-2.5 text-muted-foreground max-sm:h-11"
+    class="-mr-2.5 text-muted-foreground"
     aria-label="Sign out {device.isThis ? 'this one' : device.name}"
     isWorking={signingOut.isWorking}
     onclick={signingOut.run}>Sign out</WorkButton

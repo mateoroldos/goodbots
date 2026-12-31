@@ -70,7 +70,7 @@
   const width = "min-w-0 max-w-56 max-sm:max-w-32";
 
   const menu =
-    "[&_select]:field-sizing-content [&_select]:truncate [&_select]:border-transparent [&_select]:text-muted-foreground max-sm:[&_select]:h-11! dark:[&_select]:bg-transparent dark:[&_select]:hover:bg-transparent [&_select]:hover:text-foreground";
+    "[&_select]:field-sizing-content [&_select]:truncate [&_select]:border-transparent [&_select]:text-muted-foreground dark:[&_select]:bg-transparent dark:[&_select]:hover:bg-transparent [&_select]:hover:text-foreground";
 
   async function open() {
     const { threadId } = form.result ?? {};

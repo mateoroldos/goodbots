@@ -49,7 +49,6 @@
 <WorkButton
   variant="outline"
   size="sm"
-  class="max-sm:h-11"
   aria-label="Try {connectionId} again"
   isWorking={isBusy}
   onclick={start}>Try again</WorkButton

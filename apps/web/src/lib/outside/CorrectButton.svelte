@@ -20,7 +20,7 @@
 <WorkButton
   variant={isChecked ? "ghost" : "outline"}
   size="sm"
-  class={["max-sm:h-11", isChecked && "text-muted-foreground"]}
+  class={[isChecked && "text-muted-foreground"]}
   aria-label="{isChecked ? 'Undo “It’s correct”' : 'It’s correct'}: {text}"
   isWorking={changing.isWorking}
   onclick={changing.run}>{isChecked ? "Undo" : "It’s correct"}</WorkButton

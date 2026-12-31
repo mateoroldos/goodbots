@@ -116,11 +116,8 @@
     </p>
   {/if}
   {#if shown.hasMore}
-    <WorkButton
-      variant="outline"
-      class="mt-5 ml-6 max-sm:h-11"
-      isWorking={isReading}
-      onclick={showOlder}>Older versions</WorkButton
+    <WorkButton variant="outline" class="mt-5 ml-6" isWorking={isReading} onclick={showOlder}
+      >Older versions</WorkButton
     >
   {/if}
 {/if}

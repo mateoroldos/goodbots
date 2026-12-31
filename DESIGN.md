@@ -45,7 +45,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
     A page is 700 px wide. A project is one place: its tabs are 1024 px wide, share one left edge, and keep the box to write in at the foot of the screen, one line high, so going from one to another moves neither. That box starts a thread in the project, so it offers no other.
     A connection's row says one thing at its right: how many tools it gives, "Off", or the button it waits for. What is wrong is one sentence under it, always in sight, and what a button says isn't said again.
     It opens on its tools, ten at first, and then what you can do about it. It keeps its place whatever happens to it, and the headline counts: "2 connections need you".
-17. **Weight and colour before size.** Two weights, two text colours, and at most three sizes besides the title. On a project's Board: 16 px for a card's heading, 14 for a row, 12 for what stands beside it.
+17. **Weight and colour before size.** Two weights, two text colours, and at most three sizes besides the title. On a project's Board: 16 px for a card's heading, 14 for a row, 12 for what stands beside it. What an agent wrote is 17 px serif, a dialog's title 24, a page's 30; nothing in between.
 18. **Three voices.** Geist is the interface. Newsreader is the headline and what an agent or a person wrote. Geist Mono is files, commands and exact calls, never a label.
 19. **Colour is a signal.** Blue waits on you, green is working or done, red failed or destroys, amber may have outside text behind it (it says where from, and opens to why it matters). Everything else is neutral, except a service's logo, and a word or icon always says it too.
 
@@ -55,7 +55,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
     While goodbots can't be reached, a page with something to answer says so and that it may be out of date, and takes no answer. It goes on by itself once goodbots is back.
 21. **All of it works from the keyboard,** with visible focus and the shortcut beside the action. Enter sends what you write, and Shift and Enter make a new line; on a touch keyboard, Enter is a new line. Enter on an approval's row opens it. Only its button approves, and never by a held key.
 22. **Motion explains a change or isn't there.** None on keyboard actions, navigation or lists. Otherwise ease-out, 200 ms, 300 ms for a dialog, and reduced motion is respected.
-23. **You can decide an approval on a phone,** one-handed, with all of it readable. WCAG 2.2 AA everywhere.
+23. **You can decide an approval on a phone,** one-handed, with all of it readable. What you press or write in is 44 px there: `app.css` says it once, for the shared buttons and fields; a link that stands alone says it itself, below the same 768 px. WCAG 2.2 AA everywhere.
 
 ## Words
 
