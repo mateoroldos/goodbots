@@ -189,7 +189,8 @@
         rows={1}
         bind:ref={box}
         class={[
-          "max-h-80 min-w-0 resize-none border-0 bg-transparent px-4 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent placeholder:truncate",
+          // Square, as Firefox draws the round corners of a ring that has no width.
+          "max-h-80 min-w-0 resize-none rounded-none border-0 bg-transparent px-4 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent placeholder:truncate",
           under
             ? "pt-4 md:text-base"
             : "min-h-0 w-auto flex-1 pl-2 py-3.5 @max-[17rem]:order-first @max-[17rem]:basis-full @max-[17rem]:pl-4 max-md:py-4.5",
