@@ -96,11 +96,10 @@ const count = "text-xs font-medium text-brand";
     </div>
     <div class="rounded-xl bg-brand/7 dark:bg-brand/14 px-5 pt-3 pb-4">
       <p class="text-xs font-medium text-brand">One thing needs you</p>
-      <p class="flex items-center gap-3 pt-2">
-        <YourFace client:load class="size-5 shrink-0 self-start" />
-        <span class="min-w-0 flex-1"><span class="block font-medium">Send email · your tool</span><span class="block text-muted-foreground"><YourName client:load /> · tomi@example.com</span></span>
-        <span class="text-xs text-muted-foreground max-sm:hidden">2m</span>
-        <span class="font-medium text-muted-foreground">Review</span>
+      <p class="flex items-start gap-3 pt-2">
+        <YourFace client:load class="size-5 shrink-0" />
+        <span class="min-w-0 flex-1"><span class="block font-medium">Send email · your tool</span><span class="block text-muted-foreground"><YourName client:load /> · 2m</span><span class="block">tomi@example.com</span></span>
+        <span class="grid h-8 min-w-20 place-items-center rounded-lg border bg-background dark:border-input dark:bg-input/30 font-medium sm:min-w-28">Review</span>
       </p>
     </div>
     <div class="-mt-5 rounded-xl border bg-card px-5 pt-4 pb-2.5 shadow-xs max-sm:-mt-3">
