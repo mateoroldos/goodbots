@@ -1,12 +1,12 @@
 import { Actor } from "@goodbots/domain/activity";
 import { changeLines } from "@goodbots/domain/agent";
-import type { Message } from "@goodbots/domain/message";
+import type { Message, Part } from "@goodbots/domain/message";
 import { Author, textOf } from "@goodbots/domain/message";
 import type { Policy } from "@goodbots/domain/rule";
 import { Text } from "@goodbots/domain/text";
 import type { Thread } from "@goodbots/domain/thread";
 import { CommitId } from "@goodbots/domain/thread";
-import { Array, Effect, Option, Schema, String } from "effect";
+import { Array, Effect, Option, Result, Schema, String } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 import { Agents } from "../agents/agents.ts";
 import { Begun } from "../threads/begun.ts";
@@ -52,6 +52,31 @@ export const ChangeInstructions = Tool.make("ChangeInstructions", {
 /** The tool, as an agent may use it under `policy`. */
 export const toolkit = (policy: Policy) =>
   Toolkit.make(ToolRules.apply(ChangeInstructions, policy));
+
+const paramsOf = Schema.decodeUnknownOption(ChangeInstructions.parametersSchema);
+const madeOf = Schema.decodeUnknownOption(ChangeInstructions.successSchema);
+
+/** What the calls in a message's `parts` changed, each with the version it made. */
+export const changesIn = (parts: ReadonlyArray<Part>) =>
+  Array.filterMap(parts, (part) => {
+    if (part.type !== "tool-call" || part.name !== ChangeInstructions.name) {
+      return Result.failVoid;
+    }
+
+    const made = Array.findFirst(
+      parts,
+      (other) => other.type === "tool-result" && other.id === part.id && !other.isFailure,
+    ).pipe(Option.flatMap((other) => madeOf(other.type === "tool-result" && other.result)));
+
+    return Result.fromOption(
+      Option.map(Option.all({ made, change: paramsOf(part.params) }), ({ made, change }) => ({
+        version: made.version,
+        replace: change.replace,
+        with: change.with,
+      })),
+      () => undefined,
+    );
+  });
 
 /** `text` as a quote of it is compared: a model changes its spaces, line breaks and capitals. */
 const compared = (text: string) => String.trim(text.replaceAll(/\s+/g, " ")).toLowerCase();

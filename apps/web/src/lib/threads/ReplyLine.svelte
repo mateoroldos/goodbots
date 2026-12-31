@@ -3,6 +3,7 @@
   import { resolve } from "$app/paths";
   import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import { decisionWords } from "#lib/approvals/decision-words.ts";
+  import InstructedHere from "#lib/agents/InstructedHere.svelte";
   import RememberedHere from "#lib/memory/RememberedHere.svelte";
   import BoardChangedHere from "#lib/projects/BoardChangedHere.svelte";
   import ScheduledHere from "#lib/schedules/ScheduledHere.svelte";
@@ -125,6 +126,10 @@
       >, then ask again.
     </p>
   {/if}
+
+  {#each reply.instructed as versionId (versionId)}
+    <InstructedHere {threadId} {versionId} />
+  {/each}
 
   {#if reply.isLastOfTurn}
     <ScheduledHere turnId={reply.turnId} />

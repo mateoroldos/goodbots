@@ -256,6 +256,30 @@ export const versionDiff = query(
     ),
 );
 
+/** Takes back what a version changed in an agent's file, unless the file changed again since. */
+export const undoVersion = command(
+  Schema.toStandardSchemaV1(Schema.Struct({ agentId: AgentId, versionId: CommitId })),
+  ({ agentId, versionId }) =>
+    CoreRuntime.run(
+      History.Service.use((history) => history.undo(agentId, versionId, Actor.cases.You.make({}))),
+      (failure) =>
+        Match.valueTags(failure, {
+          AgentChanged: () =>
+            error(
+              409,
+              "Nothing was undone: its file changed again since, or goodbots can't read its versions now.",
+            ),
+          VersionNotFound: () => error(404, "The version before this one isn't in the history."),
+          SaveRefused: ({ reason }) => error(409, reason),
+        }),
+    ).then(async () => {
+      await Promise.all([
+        agentVersions({ agentId, after: undefined }).refresh(),
+        agentInstructions(agentId).refresh(),
+      ]);
+    }),
+);
+
 /**
  * Writes an agent's file as one of its versions left it, as a new version by you, and answers whether it made one:
  * a file that already reads that way gets none. The history then starts with that version, and the agent is there

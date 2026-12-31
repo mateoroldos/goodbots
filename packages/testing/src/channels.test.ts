@@ -55,6 +55,7 @@ const words = Layer.succeed(
       }),
     decision: (decision) => decision,
     failure: ({ failure }) => `${failure}`,
+    instructed: ({ replace, with: next }) => `${replace} became ${next}`,
     notAdded: (name, why) => `${name}: ${why}`,
     app: "goodbots",
   }),

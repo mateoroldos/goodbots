@@ -1,3 +1,4 @@
+import type { LineChange } from "@goodbots/domain/agent";
 import type { Approval, Decision } from "@goodbots/domain/approval";
 import type { FileRefused } from "@goodbots/domain/file";
 import type { Turn } from "@goodbots/domain/turn";
@@ -21,6 +22,8 @@ export interface Interface {
   readonly decision: (decision: Decision) => string;
   /** Why a turn failed, and what you can do. */
   readonly failure: (turn: Turn) => string;
+  /** That an agent changed its instructions, what it changed, and where you undo it. */
+  readonly instructed: (change: LineChange) => string;
   /** Why the agent doesn't get a file, and what you can do. `lost`: the service didn't hand it over. */
   readonly notAdded: (name: string, why: FileRefused["why"] | "lost") => string;
   /** The web app, by name: a link when it has an address your phone can open. */

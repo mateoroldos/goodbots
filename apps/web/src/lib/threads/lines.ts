@@ -1,3 +1,4 @@
+import { InstructionTools } from "@goodbots/core/instruction-tools";
 import { Threads } from "@goodbots/core/threads";
 import { ToolSource } from "@goodbots/core/tool-source";
 import { FileContent } from "@goodbots/domain/file";
@@ -102,6 +103,8 @@ export interface Reply {
   readonly unseenBy: string | undefined;
   /** What its finished tools did, in one line. */
   readonly done: string;
+  /** The versions of the agent's file it made, changing its own instructions. */
+  readonly instructed: ReadonlyArray<string>;
   /** The last reply of its turn so far. */
   readonly isLastOfTurn: boolean;
   /** When the turn started or, after waiting on you, went on. */
@@ -265,6 +268,10 @@ const replyOf = (
     ).pipe(
       Option.map(({ model }) => readable(model)),
       Option.getOrUndefined,
+    ),
+    instructed: Array.map(
+      Array.flatMap(steps, ({ parts }) => InstructionTools.changesIn(parts)),
+      ({ version }) => version,
     ),
     isLastOfTurn: isLast,
     since: DateTime.formatIso(turn.updatedAt),

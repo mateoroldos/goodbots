@@ -7,6 +7,7 @@ import { Array, Duration, Effect, Option, Stream, SubscriptionRef } from "effect
 import type { ActivityLog } from "../activity/activity-log.ts";
 import type { Approvals } from "../approvals/approvals.ts";
 import type { Threads } from "../threads/threads.ts";
+import { InstructionTools } from "../tools/instruction-tools.ts";
 import type { ChannelStore, Topic } from "./channel-store.ts";
 import type { ChannelWords } from "./channel-words.ts";
 import type { NotPosted, Post } from "./messenger.ts";
@@ -49,7 +50,7 @@ const paragraphs = (...parts: ReadonlyArray<string | undefined>) =>
     "\n\n",
   );
 
-/** All an agent wrote in a turn, and how the turn ended when it isn't done. */
+/** All an agent wrote in a turn, what it changed in its instructions, and how the turn ended when it isn't done. */
 const answerOf = (turn: Turn, messages: ReadonlyArray<Message>, words: ChannelWords.Interface) => {
   const written = Array.filter(
     messages,
@@ -67,6 +68,11 @@ const answerOf = (turn: Turn, messages: ReadonlyArray<Message>, words: ChannelWo
 
   return paragraphs(
     ...Array.map(written, (message) => textOf(message).trim()),
+    // In goodbots' words: an agent can say it changed something, and not have.
+    ...Array.map(
+      Array.flatMap(written, ({ parts }) => InstructionTools.changesIn(parts)),
+      words.instructed,
+    ),
     isCut ? "_Cut short: the model reached its limit for one reply._" : undefined,
     Option.match(blind, {
       onNone: () => undefined,
