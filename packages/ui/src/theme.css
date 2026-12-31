@@ -14,7 +14,10 @@
 @custom-variant christmas (&:is(.christmas *));
 
 /* shadcn-svelte's mist theme, plus goodbots' brand and success: components read these tokens, pages use their utilities. */
-:root {
+/* `.light` is for a part that stays light on a dark page. */
+:root,
+.light {
+  color-scheme: light;
   --background: oklch(1 0 0);
   --foreground: oklch(0.148 0.004 228.8);
   --card: oklch(1 0 0);

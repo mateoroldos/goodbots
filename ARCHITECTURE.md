@@ -59,6 +59,7 @@ A setting has one home, the first row that fits:
 
 | The setting                         | Home                                                                                 |
 | ----------------------------------- | ------------------------------------------------------------------------------------ |
+| Is how one browser looks            | That browser, in `localStorage`                                                      |
 | Is a secret, or true of one machine | The environment, or for a key a file of its name in `secrets/`; the environment wins |
 | Is something you'd want in a diff   | The workspace: `goodbots.yaml` or a file's frontmatter                               |
 | Is something that happened          | The database                                                                         |
