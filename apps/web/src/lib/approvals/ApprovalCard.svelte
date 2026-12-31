@@ -8,6 +8,7 @@
   import CallTitle from "#lib/tools/CallTitle.svelte";
   import ParamValue from "#lib/tools/ParamValue.svelte";
   import type { Standing } from "#lib/approvals/standing.ts";
+  import Fold from "#lib/page/Fold.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
   import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
 
@@ -178,15 +179,13 @@
         >Open the thread, <AgentText text={approval.thread.title} /></a
       >
     {/if}
-    <details class="w-full">
-      <summary class="w-fit cursor-pointer py-1 max-md:py-3 hover:text-foreground"
-        >Exact call</summary
-      >
+    <Fold>
+      {#snippet title()}Exact call{/snippet}
       <pre
         class="mt-1 rounded-lg bg-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-foreground"><bdo
           dir="ltr">{approval.exactCall}</bdo
         ></pre>
-    </details>
+    </Fold>
   </div>
 
   {#if isPhone.current && !inThread}

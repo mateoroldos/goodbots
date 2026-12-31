@@ -7,6 +7,7 @@
   import type { ConnectedProvider } from "#lib/models/connected-provider.ts";
   import KeyForm from "#lib/models/KeyForm.svelte";
   import ModelAnswer from "#lib/models/ModelAnswer.svelte";
+  import Fold from "#lib/page/Fold.svelte";
   import {
     checkModel,
     chooseProvider,
@@ -95,11 +96,8 @@
         onconnected={connected}
       />
 
-      <details>
-        <summary
-          class="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-3"
-          >Use a ChatGPT plan instead</summary
-        >
+      <Fold>
+        {#snippet title()}Use a ChatGPT plan instead{/snippet}
         <div class="mt-3 grid grid-cols-1 gap-3">
           <div class="grid grid-cols-1 gap-1.5">
             <p>On the computer goodbots runs on, in its folder, run</p>
@@ -114,7 +112,7 @@
             onconnected={connected}>Use ChatGPT</ChooseProvider
           >
         </div>
-      </details>
+      </Fold>
     {/if}
   {/if}
 </div>
