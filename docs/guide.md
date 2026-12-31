@@ -47,7 +47,7 @@ docker compose up -d --wait
   docker compose exec -T goodbots sh -c 'mkdir -p /data/workspace/tools && cat > /data/workspace/tools/add-client.ts' < add-client.ts
   ```
 
-- **Inside, `localhost` is the container.** A model server on your computer is at `host.docker.internal`, and has to listen on more than `127.0.0.1`; on Linux, also add `extra_hosts: ["host.docker.internal:host-gateway"]` to `compose.yaml`.
+- **Inside, `localhost` is the container.** A model server on your computer is at `host.docker.internal`, and has to listen on more than `127.0.0.1`; on Linux, also add `extra_hosts: ["host.docker.internal:host-gateway"]` to `compose.yaml`. A firewall there can still block it, and a rule for `docker0` isn't enough, as Compose gives goodbots a network of its own. With `ufw` and Ollama's port: `sudo ufw allow proto tcp from 172.16.0.0/12 to any port 11434`.
 - **It isn't a sandbox:** a tool can't reach your computer's files, but it can read all that goodbots keeps, keys included.
 
 ## On your phone
