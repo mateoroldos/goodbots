@@ -63,6 +63,7 @@ import { Settings } from "../settings/settings.ts";
 import { Steps } from "../steps/steps.ts";
 import { OutsideOrigins } from "../tools/origins.ts";
 import { InstructionTools } from "../tools/instruction-tools.ts";
+import { MemoryTools } from "../tools/memory-tools.ts";
 import { ThreadTools } from "../tools/thread-tools.ts";
 import { ToolRules } from "../tools/tool-rules.ts";
 import { ToolSource } from "../tools/tool-source.ts";
@@ -277,7 +278,7 @@ interface Snapshot {
   readonly thread: Thread;
   readonly turnId: TurnId;
   readonly agent: Agent;
-  /** The agent's own, and what is wrong with the tools it would have. */
+  /** The agent's own, what is wrong with the tools it would have, and to remember what you say. */
   readonly instructions: string;
   readonly install: Install;
   readonly listed: ReadonlyArray<ToolSource.Listed>;
@@ -463,6 +464,8 @@ export const layer = Layer.effect(
         const { agent, instructions } = yield* Effect.fromResult(found);
 
         const listed = yield* listedUnder(install, awaited);
+        const scheduling = yield* schedulingIn(thread, turnId, install);
+        const policy = { rules: agent.rules, install: install.rules };
 
         return {
           thread,
@@ -470,12 +473,12 @@ export const layer = Layer.effect(
           agent,
           instructions:
             instructions +
-            ToolSource.noted(
-              ToolSource.problemsFor(listed, { rules: agent.rules, install: install.rules }),
-            ),
+            ToolSource.noted(ToolSource.problemsFor(listed, policy)) +
+            // A schedule's run gets the same words each time, and nobody is there to say more.
+            (Option.isSome(scheduling) ? MemoryTools.noted(policy) : ""),
           install,
           listed,
-          scheduling: yield* schedulingIn(thread, turnId, install),
+          scheduling,
           unkept: yield* Ref.make(""),
           blind: yield* Ref.make<ReadonlySet<string>>(new Set()),
           asked: yield* Ref.make({ at: 0, waited: 0 }),
