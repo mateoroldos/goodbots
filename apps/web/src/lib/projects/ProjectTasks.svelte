@@ -101,6 +101,7 @@
     const control = "stage" in to ? "select" : "button";
 
     keep(task);
+    failures = { ...failures, [id]: undefined };
 
     const release = listTasks(projectId).withOverride((tasks) =>
       tasks.map((one) => (one.id === id ? { ...one, ...shownAs } : one)),
@@ -111,8 +112,11 @@
     const sent = last.then(() => attempt(() => send(id, to), "Try again"));
 
     last = sent;
-    failures = { ...failures, [id]: await sent };
 
+    // Before the others are read: one can fail meanwhile too.
+    const why = await sent;
+
+    failures = { ...failures, [id]: why };
     release();
     void keepFocus(id, control);
   }

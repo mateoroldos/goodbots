@@ -4,6 +4,7 @@
   import { removePasskey } from "#lib/devices/passkeys.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import Age from "#lib/time/Age.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     passkey: PasskeyView;
@@ -35,7 +36,5 @@
     isWorking={removing.isWorking}
     onclick={removing.run}>Remove</WorkButton
   >
-  {#if removing.failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive">{removing.failure}</p>
-  {/if}
+  <Failure why={removing.failure} class="w-full pb-1" />
 </li>

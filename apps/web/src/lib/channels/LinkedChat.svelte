@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Failure from "#lib/page/Failure.svelte";
   import { NativeSelect, NativeSelectOption } from "@goodbots/ui/ui/native-select";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { attempt } from "#lib/attempt.ts";
@@ -30,6 +31,7 @@
       return;
     }
 
+    failure = undefined;
     failure = await attempt(() => talkTo(next.id), "Choose again");
 
     // The one goodbots still has, so the other can be chosen again.
@@ -85,7 +87,7 @@
       </div>
     {/if}
   </dl>
-  <p role="alert" class="text-destructive empty:hidden">{failure}</p>
+  <Failure why={failure} />
   <p id="{id}-note" class="max-w-prose text-muted-foreground">
     {#if agents.length > 1}Choosing another agent starts a new thread with your next message.{/if}
     In the chat, <code class="font-mono text-foreground">/new</code> starts another thread, and

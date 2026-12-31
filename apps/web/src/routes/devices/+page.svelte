@@ -14,6 +14,7 @@
   import SettingsNav from "#lib/settings/SettingsNav.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import { version } from "../../../../../package.json";
+  import Failure from "#lib/page/Failure.svelte";
 
   // A link can sign one in while you look.
   afterActivity(() => [listDevices(), listPasskeys()]);
@@ -46,9 +47,7 @@
     {/if}
   </header>
 
-  {#if signingOut.failure !== undefined}
-    <p role="alert" class="text-sm text-destructive">{signingOut.failure}</p>
-  {/if}
+  <Failure why={signingOut.failure} />
 
   <section class="grid grid-cols-1 gap-4">
     <ul aria-label="Signed in" class="divide-y">

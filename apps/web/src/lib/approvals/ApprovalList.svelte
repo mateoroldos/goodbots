@@ -7,6 +7,7 @@
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import { Decisions } from "#lib/approvals/decisions.svelte.ts";
   import { isUndecided } from "#lib/approvals/standing.ts";
+  import { onBack } from "#lib/page/offline.svelte.ts";
 
   interface Props {
     /** What waits here, kept current by who gives it. */
@@ -39,6 +40,8 @@
   let isOpen = $state(false);
 
   const decisions = new Decisions();
+
+  onBack(() => decisions.forgetUnreached());
 
   // Those you approved from their row. Each keeps its place until you leave the page, as the next one moving up
   // would come under the pointer that approved it.

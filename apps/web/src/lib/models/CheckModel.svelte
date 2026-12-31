@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Failure from "#lib/page/Failure.svelte";
   import { Predicate } from "effect";
   import { attempt } from "#lib/attempt.ts";
   import type { checkModel } from "#lib/models/models.remote.ts";
@@ -36,15 +37,13 @@
 </script>
 
 <div class="grid grid-cols-1 gap-3">
-  <div role="alert" class="empty:hidden">
-    {#if !isChecking && !isStopped}
-      {#if failure !== undefined}
-        <p class="text-destructive">{failure}</p>
-      {:else if Predicate.isTagged(last, "Unanswered")}
-        <NoAnswer {...last} />
-      {/if}
+  {#if !isChecking && !isStopped}
+    {#if failure !== undefined}
+      <Failure why={failure} />
+    {:else if Predicate.isTagged(last, "Unanswered")}
+      <div role="alert"><NoAnswer {...last} /></div>
     {/if}
-  </div>
+  {/if}
 
   <form
     {...form.enhance(async (sending) => {

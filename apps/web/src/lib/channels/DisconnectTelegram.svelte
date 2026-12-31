@@ -13,6 +13,7 @@
   import { action } from "#lib/action.svelte.ts";
   import { disconnectTelegram } from "#lib/channels/channels.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     /** Runs once it is disconnected, when the button that opened this is gone. `isGone` is false when the bot stays. */
@@ -50,9 +51,7 @@
         Telegram: its token works until you delete the bot or change the token with BotFather.
       </DialogDescription>
     </DialogHeader>
-    {#if disconnecting.failure !== undefined}
-      <p role="alert" class="text-sm text-destructive">{disconnecting.failure}</p>
-    {/if}
+    <Failure why={disconnecting.failure} />
     <DialogFooter>
       <DialogClose>
         {#snippet child({ props })}

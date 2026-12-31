@@ -7,6 +7,7 @@
   import { editMemory } from "#lib/memory/memory.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     memory: MemoryView;
@@ -40,6 +41,7 @@
       return;
     }
 
+    failure = undefined;
     failure = await attempt(async () => {
       if (await sending.submit()) {
         onclose();
@@ -72,10 +74,7 @@
   <p role="status" class="text-sm text-muted-foreground empty:hidden">
     {#if isForgotten}This was forgotten while you wrote. Save brings it back.{/if}
   </p>
-  <div role="alert" class="text-sm text-destructive empty:hidden in-data-marked:text-foreground">
-    {#each form.fields.text.issues() ?? [] as issue (issue.message)}<p>{issue.message}</p>{/each}
-    {#if failure !== undefined}<p>{failure}</p>{/if}
-  </div>
+  <Failure why={failure} issues={form.fields.text.issues()} />
   <div class="flex gap-1">
     <WorkButton type="submit" size="sm" isWorking={form.pending > 0}>Save</WorkButton>
     <Button size="sm" variant="ghost" onclick={onclose}>Cancel</Button>

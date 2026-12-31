@@ -11,6 +11,7 @@
   import ProblemText from "#lib/tools/ProblemText.svelte";
   import { conversation, stopThread } from "#lib/threads/threads.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     threadId: string;
@@ -58,6 +59,7 @@
   /** Stop goes with the work, so the focus moves to where you go on. */
   async function stop() {
     isStopping = true;
+    failure = undefined;
     failure = await attempt(() => stopThread(threadId), "Stop it again");
     isStopping = false;
 
@@ -99,9 +101,7 @@
       you decide.
     </p>
   {/if}
-  {#if failure !== undefined}
-    <p role="alert" class="px-4 text-sm text-destructive">{failure}</p>
-  {/if}
+  <Failure why={failure} class="px-4" />
   <MessageBox
     {form}
     draft={unsent}

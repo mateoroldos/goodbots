@@ -14,6 +14,7 @@
   import { clock } from "#lib/time/clock.ts";
   import { setTimezone } from "#lib/time/timezone.remote.ts";
   import { cityOf, timeIn, zonesFrom } from "#lib/time/zones.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     /** Yours, when goodbots knows it. */
@@ -34,6 +35,7 @@
   const found = $derived(matching(zones, words));
 
   async function choose(chosen: string) {
+    failure = undefined;
     failure = await attempt(() => setTimezone(chosen), "Choose it again");
 
     if (failure === undefined) {
@@ -82,9 +84,7 @@
       bind:value={words}
     />
 
-    {#if failure !== undefined}
-      <p role="alert" class="text-sm text-destructive">{failure}</p>
-    {/if}
+    <Failure why={failure} />
 
     <ul aria-label="Time zones" class="-mx-2 h-72 overflow-y-auto overscroll-contain">
       {#each found as { zone: one } (one)}

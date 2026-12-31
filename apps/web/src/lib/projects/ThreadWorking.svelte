@@ -7,6 +7,7 @@
   import AgentText from "#lib/text/AgentText.svelte";
   import { stopThread } from "#lib/threads/threads.remote.ts";
   import Elapsed from "#lib/time/Elapsed.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     work: Awaited<ReturnType<typeof projectWork>>["working"][number];
@@ -49,7 +50,5 @@
       onclick={stopping.run}><StopIcon weight="fill" aria-hidden="true" />Stop</WorkButton
     >
   </div>
-  {#if stopping.failure !== undefined}
-    <p role="alert" class="pl-4 text-destructive">{stopping.failure}</p>
-  {/if}
+  <Failure why={stopping.failure} class="pl-4" />
 </li>

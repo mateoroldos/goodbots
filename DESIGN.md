@@ -59,7 +59,7 @@ The logo lives in [`packages/ui/src/brand`](packages/ui/src/brand): the mark, fo
 
 ## Words
 
-Sentence case and the vision's nouns. A button names its result, and the result repeats the verb: "Send to Tomi", then "Sent". An empty screen says what goes here. A page with nothing to list is its headline and that sentence, in the middle, with no picture (`EmptyScreen`), or at the left on a project's tabs; only one where nothing comes until you start it, such as Agents, has a button. A part of a page has only words, or isn't there. An error says what happened, what was kept and what to do.
+Sentence case and the vision's nouns. A button names its result, and the result repeats the verb: "Send to Tomi", then "Sent". An empty screen says what goes here. A page with nothing to list is its headline and that sentence, in the middle, with no picture (`EmptyScreen`), or at the left on a project's tabs; only one where nothing comes until you start it, such as Agents, has a button. A part of a page has only words, or isn't there. An error says what happened, what was kept and what to do. It stands beside what you pressed or wrote (`Failure`), and goes once goodbots is back if all it said was that it wasn't.
 
 | Say                    | For                                                  |
 | ---------------------- | ---------------------------------------------------- |

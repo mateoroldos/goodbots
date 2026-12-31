@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Failure from "#lib/page/Failure.svelte";
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
@@ -73,6 +74,7 @@
   >
     <form
       {...createProject.enhance(async (sending) => {
+        failure = undefined;
         failure = await attempt(() => sending.submit(), "Create it again");
       })}
       class="grid gap-4"
@@ -91,14 +93,11 @@
           required
           aria-describedby="project-title-issues"
         />
-        <div id="project-title-issues" role="alert" class="empty:hidden">
-          {#each createProject.fields.title.issues() as issue (issue.message)}
-            <p class="text-sm text-destructive">{issue.message}</p>
-          {/each}
-          {#if failure !== undefined}
-            <p class="text-sm text-destructive">{failure}</p>
-          {/if}
-        </div>
+        <Failure
+          id="project-title-issues"
+          why={failure}
+          issues={createProject.fields.title.issues()}
+        />
       </div>
 
       <DialogFooter>

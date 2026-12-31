@@ -15,6 +15,7 @@
   import { chooseProvider, removeKey } from "#lib/models/models.remote.ts";
   import type { listProviders } from "#lib/models/models.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     provider: Awaited<ReturnType<typeof listProviders>>[number];
@@ -90,9 +91,7 @@
               : "Agents whose file names it can’t answer until you give another."}
           </DialogDescription>
         </DialogHeader>
-        {#if removing.failure !== undefined}
-          <p role="alert" class="text-sm text-destructive">{removing.failure}</p>
-        {/if}
+        <Failure why={removing.failure} />
         <DialogFooter>
           <DialogClose>
             {#snippet child({ props })}

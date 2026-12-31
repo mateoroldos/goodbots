@@ -15,13 +15,14 @@ export const action = <Args extends ReadonlyArray<unknown>>(
     get failure() {
       return failure;
     },
-    /** Never rejects: a failure is in `failure`, until the next one ends. */
+    /** Never rejects: a failure is in `failure`, until the next one starts. */
     run: async (...args: Args) => {
       if (isWorking) {
         return;
       }
 
       isWorking = true;
+      failure = undefined;
       failure = await attempt(() => act(...args), again);
       isWorking = false;
     },

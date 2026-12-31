@@ -5,6 +5,7 @@
   import AgentVersion from "#lib/agents/AgentVersion.svelte";
   import { attempt } from "#lib/attempt.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   let { agentId }: { agentId: string } = $props();
 
@@ -110,11 +111,10 @@
       />
     {/each}
   </ol>
-  {#if hasFailed}
-    <p role="alert" class="mt-5 ml-6 text-sm text-destructive">
-      Couldn't read older versions. Try again.
-    </p>
-  {/if}
+  <Failure
+    why={hasFailed ? "Couldn't read older versions. Try again." : undefined}
+    class="mt-5 ml-6"
+  />
   {#if shown.hasMore}
     <WorkButton variant="outline" class="mt-5 ml-6" isWorking={isReading} onclick={showOlder}
       >Older versions</WorkButton

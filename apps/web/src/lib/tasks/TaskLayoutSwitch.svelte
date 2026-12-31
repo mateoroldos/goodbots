@@ -4,6 +4,7 @@
   import ListBulletsIcon from "phosphor-svelte/lib/ListBulletsIcon";
   import { action } from "#lib/action.svelte.ts";
   import { setTaskLayout } from "#lib/projects/projects.remote.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   let { projectId, layout }: { projectId: string; layout: TaskLayout } = $props();
 
@@ -18,9 +19,7 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-1 text-xs">
-  {#if choosing.failure !== undefined}
-    <p role="alert" class="text-destructive">{choosing.failure}</p>
-  {/if}
+  <Failure why={choosing.failure} />
   <div role="group" aria-label="Show tasks as" class="flex flex-wrap">
     {#each layouts as { layout: one, title, Icon } (one)}
       <button

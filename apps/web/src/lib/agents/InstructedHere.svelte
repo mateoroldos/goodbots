@@ -7,6 +7,7 @@
   import VersionDiff from "#lib/agents/VersionDiff.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import { conversation } from "#lib/threads/threads.remote.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   /** The version the thread's agent made of its own file. */
   let { threadId, versionId }: { threadId: string; versionId: string } = $props();
@@ -70,7 +71,5 @@
       >.
     </p>
   {/if}
-  {#if undoing.failure !== undefined}
-    <p role="alert" class="text-sm text-destructive">{undoing.failure}</p>
-  {/if}
+  <Failure why={undoing.failure} />
 </section>

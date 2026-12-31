@@ -9,6 +9,7 @@
   import { showMore } from "#lib/page/show-more.ts";
   import { clock } from "#lib/time/clock.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   /** Whether it lists only what agents went ahead with without asking you. */
   let { unasked = false }: { unasked?: boolean } = $props();
@@ -83,11 +84,7 @@
       isWorking={isReading}
       onclick={showEarlier}>Show earlier</WorkButton
     >
-    {#if hasFailed}
-      <p role="alert" class="text-sm text-destructive">
-        Couldn't read what happened before. Try again.
-      </p>
-    {/if}
+    <Failure why={hasFailed ? "Couldn't read what happened before. Try again." : undefined} />
   </div>
 {:else if count > step}
   <!-- The button goes with the last page, so the keyboard stays with what replaced it. -->

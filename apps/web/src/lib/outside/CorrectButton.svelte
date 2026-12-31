@@ -1,6 +1,7 @@
 <script lang="ts">
   import { action } from "#lib/action.svelte.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     /** What it is about, for a screen reader. */
@@ -25,11 +26,4 @@
   isWorking={changing.isWorking}
   onclick={changing.run}>{isChecked ? "Undo" : "It’s correct"}</WorkButton
 >
-{#if changing.failure !== undefined}
-  <p
-    role="alert"
-    class="order-last w-full pb-1 text-sm text-destructive in-data-marked:text-foreground"
-  >
-    {changing.failure}
-  </p>
-{/if}
+<Failure why={changing.failure} class="order-last w-full pb-1" />
