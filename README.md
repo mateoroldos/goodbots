@@ -75,4 +75,4 @@ The [guide](docs/guide.md) has the rest: your phone, other devices, models, sche
 
 ## License
 
-Source-available under [FSL-1.1-ALv2](LICENSE): use, modify and self-host it freely; don't sell it as a competing service. Each release becomes Apache 2.0 two years after it ships.
+[MIT](LICENSE). The name and the logo are [not part of it](https://goodbots.run/brand).
