@@ -9,6 +9,7 @@
   import { failureOf, isUndecided } from "#lib/approvals/standing.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import Age from "#lib/time/Age.svelte";
+  import { buttonVariants } from "@goodbots/ui/ui/button";
   import { offline } from "#lib/page/offline.svelte.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
 
@@ -55,11 +56,6 @@
   }
 </script>
 
-<!-- After a dot, or on a phone on a line of its own, as a dot would often end the one before. -->
-{#snippet more(text: string)}<span class="max-sm:hidden">&nbsp;·&nbsp;</span><span
-    class="max-sm:block"><AgentText {text} /></span
-  >{/snippet}
-
 <!-- A line between two rows, inside the box they share. -->
 <li
   class={[
@@ -67,7 +63,7 @@
     canDecide && "hover:bg-brand/4",
   ]}
 >
-  <div class="flex max-sm:flex-col sm:items-center">
+  <div class="flex max-sm:flex-col">
     <!-- Everything but the approving button is one button, so Enter on a row only ever opens it. -->
     <button
       type="button"
@@ -75,9 +71,9 @@
       aria-haspopup="dialog"
       disabled={!canDecide}
       onclick={onopen}
-      class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      class="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <span class="grid size-5 shrink-0 place-items-center self-start">
+      <span class="grid size-5 shrink-0 place-items-center">
         {#if approval.isOutside}
           <span
             aria-hidden="true"
@@ -90,18 +86,25 @@
           />
         {/if}
       </span>
-      <!-- Never cut: it wraps, and large text sends what follows it to a line below. What a row to open leaves out, it opens on. -->
+      <!-- Never cut: it wraps, and large text sends what follows it to a line below. What a row to open leaves out, it opens on.
+           Its age stands with who asks, so no button moves it. -->
       <span id={descriptionId} class="min-w-24 flex-1 wrap-anywhere">
         <span class={canDecide ? "font-medium" : undefined}><CallTitle {call} /></span>
-        <span class={["text-muted-foreground", row.kind === "review" && "block"]}
+        <span class="block text-muted-foreground"
           ><AgentText text={approval.who} />{#if approval.isOutside}, outside goodbots{/if}{#if approval.project && !inProject},
-            <AgentText
-              text={approval.project.title}
-            />{/if}{#if row.kind === "approve" && row.on}{@render more(
-              row.on,
-            )}{/if}{#if row.kind === "review" && row.about}{@render more(row.about)}{/if}</span
+            <AgentText text={approval.project.title} />{/if}&nbsp;· <Age
+            at={approval.askedAt}
+          /></span
         >
+        {#if row.kind === "review" && row.about}
+          <span class="block"><AgentText text={row.about} /></span>
+        {/if}
         {#if row.kind === "approve"}
+          {#if row.on}
+            <span class={["block", !canDecide && "text-muted-foreground"]}
+              ><AgentText text={row.on} /></span
+            >
+          {/if}
           {#if row.schedule !== undefined}
             <!-- Its agent's words, on a line that says so: they could say when it runs, or what it was. -->
             <span
@@ -128,12 +131,15 @@
           >
         {/if}
       </span>
-      <span class="w-8 shrink-0 text-right text-xs text-muted-foreground"
-        ><Age at={approval.askedAt} /></span
-      >
       {#if row.kind === "review"}
-        <span class="ml-2 font-medium text-muted-foreground group-hover:text-foreground"
-          >Review</span
+        <!-- It looks like the button of a row to approve, and is part of the row's own. -->
+        <span class={["max-sm:mt-2.5 max-sm:basis-full max-sm:pl-8", !canDecide && "invisible"]}
+          ><span
+            class={[
+              buttonVariants({ variant: "outline" }),
+              "min-w-[min(7rem,100%)] sm:min-w-28 group-hover:bg-muted max-sm:h-11",
+            ]}>Review</span
+          ></span
         >
       {/if}
     </button>
@@ -141,12 +147,15 @@
     {#if row.kind === "approve"}
       <!-- The button and its result share one cell, as wide and tall as the larger, so no row ever moves. -->
       <div
-        class="grid shrink-0 *:col-start-1 *:row-start-1 max-sm:justify-items-start max-sm:pb-3 max-sm:pl-11 sm:py-1.5 sm:pr-3 sm:pl-2"
+        class="grid shrink-0 *:col-start-1 *:row-start-1 content-start max-sm:grid-cols-1 max-sm:justify-items-start max-sm:pr-3 max-sm:pb-3 max-sm:pl-[min(2.75rem,14vw)] sm:py-2.5 sm:pr-3"
       >
         <WorkButton
           bind:ref={button}
           variant="outline"
-          class={["min-h-11 sm:min-h-8", !canDecide && "invisible"]}
+          class={[
+            "min-w-[min(7rem,100%)] sm:min-w-28 min-h-11 sm:min-h-8 max-sm:h-auto max-sm:py-1.5 max-sm:whitespace-normal",
+            !canDecide && "invisible",
+          ]}
           aria-label="{call.approve}: {row.detail}"
           aria-describedby={descriptionId}
           isWorking={standing.kind === "deciding" && standing.decision === "approved"}
