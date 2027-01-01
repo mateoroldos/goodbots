@@ -10,7 +10,10 @@ import { AgentDraft, AgentId, visible } from "@goodbots/domain/agent";
 import type { Written as WrittenRule } from "@goodbots/domain/rule";
 import { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
+import type { Version } from "@goodbots/domain/version";
+import { editMessages } from "@goodbots/domain/version";
 import { Array, DateTime, Effect, Match, Record, Schema, SchemaGetter, String } from "effect";
+import { changeWords } from "#lib/agents/version-words.ts";
 import { settingsFaults } from "#lib/agents/tool-groups.ts";
 import { isFirstRun } from "#lib/first-run/is-first-run.ts";
 import { answering } from "#lib/models/provider-name.ts";
@@ -128,13 +131,7 @@ export const setToolRule = command(
             ),
           SaveRefused: ({ reason }) => error(409, reason),
         }),
-    ).then(async () => {
-      await Promise.all([
-        agentTools(agentId).refresh(),
-        // The key the page asks its first page of versions with.
-        agentVersions({ agentId, after: undefined }).refresh(),
-      ]);
-    }),
+    ).then(() => agentTools(agentId).refresh()),
 );
 
 /** What an agent's file tells it. Nothing when no agent has this id. */
@@ -237,21 +234,47 @@ export const editAgent = form(
     ),
 );
 
-/** The versions that changed an agent's file, newest first: the first page, or the one after the version `after`. */
+/** The words for a version: what it changed, when all goodbots called it is an edit, else how whoever made it called it. */
+const saidOf = (agentId: AgentId, { id, message }: Version) =>
+  Array.contains(Record.values(editMessages), message)
+    ? Versions.Service.use((versions) => versions.changed(agentId, id)).pipe(
+        Effect.map((parts) =>
+          Array.isReadonlyArrayNonEmpty(parts) ? changeWords(parts) : message,
+        ),
+      )
+    : Effect.succeed(message);
+
+/** The version that changed an agent's file last. Nothing when none did. */
+export const latestVersion = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
+  CoreRuntime.run(
+    Versions.Service.use((versions) => versions.of(agentId)).pipe(
+      Effect.map(({ versions: [latest] }) => latest?.id),
+    ),
+  ),
+);
+
+/**
+ * The versions that changed an agent's file, newest first: the first page, or the one after the version `after`. It has
+ * git read each edit, to say what it changed, so only the list of them asks for it.
+ */
 export const agentVersions = query(
   Schema.toStandardSchemaV1(Schema.Struct({ agentId: AgentId, after: Schema.optional(CommitId) })),
   ({ agentId, after }) =>
     CoreRuntime.run(
       Versions.Service.use((versions) => versions.of(agentId, after)).pipe(
-        Effect.map(({ versions, hasMore }) => ({
-          versions: Array.map(versions, ({ id, author, at, message }) => ({
-            id,
-            author,
-            at: DateTime.formatIso(at),
-            message,
-          })),
-          hasMore,
-        })),
+        Effect.flatMap(({ versions, hasMore }) =>
+          Effect.forEach(
+            versions,
+            (version) =>
+              Effect.map(saidOf(agentId, version), (message) => ({
+                id: version.id,
+                author: version.author,
+                at: DateTime.formatIso(version.at),
+                message,
+              })),
+            { concurrency: 4 },
+          ).pipe(Effect.map((versions) => ({ versions, hasMore }))),
+        ),
       ),
     ),
 );
@@ -288,10 +311,7 @@ export const undoVersion = command(
           SaveRefused: ({ reason }) => error(409, reason),
         }),
     ).then(async () => {
-      await Promise.all([
-        agentVersions({ agentId, after: undefined }).refresh(),
-        agentInstructions(agentId).refresh(),
-      ]);
+      await Promise.all([latestVersion(agentId).refresh(), agentInstructions(agentId).refresh()]);
     }),
 );
 

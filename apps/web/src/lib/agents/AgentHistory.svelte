@@ -7,7 +7,7 @@
   import WorkButton from "#lib/page/WorkButton.svelte";
   import Failure from "#lib/page/Failure.svelte";
 
-  let { agentId }: { agentId: string } = $props();
+  let { agentId, name }: { agentId: string; name: string } = $props();
 
   // A version restored in another tab shows too. Before the read below, so a change while it loads reads it again.
   afterActivity(() => [agentVersions({ agentId, after: undefined })]);
@@ -103,6 +103,7 @@
     {#each shown.versions as version (version.id)}
       <AgentVersion
         {agentId}
+        {name}
         {version}
         isInUse={version.id === inUse}
         {restoring}

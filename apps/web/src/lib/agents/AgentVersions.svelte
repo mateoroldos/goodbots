@@ -40,7 +40,7 @@
     class="min-h-0 max-md:min-h-[50dvh] overflow-y-auto overscroll-contain px-5 pt-1 pb-6 md:px-6"
   >
     <svelte:boundary>
-      <AgentHistory {agentId} />
+      <AgentHistory {agentId} {name} />
 
       {#snippet pending()}<Waiting>Reading its versions</Waiting>{/snippet}
 
