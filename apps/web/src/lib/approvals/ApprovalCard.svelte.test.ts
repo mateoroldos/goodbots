@@ -50,12 +50,27 @@ const press = () => {
   return decided;
 };
 
-/** Puts the buttons at `top` on the screen, with nothing over them. */
-const place = (top: number) => {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
-    new DOMRect(0, top, 80, 32),
-  );
-  vi.spyOn(document, "elementFromPoint").mockImplementation(() => document.querySelector("button"));
+const buttons = (): ReadonlyArray<HTMLElement> => [...document.querySelectorAll("button")];
+
+/** Puts the two buttons side by side at `top` on the screen, with nothing over them but what covers the gap. */
+const place = (top: number, { isGapCovered = false } = {}) => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const at = buttons().indexOf(this);
+
+    return at === -1 ? new DOMRect(0, top, 168, 32) : new DOMRect(at * 88, top, 80, 32);
+  });
+
+  vi.spyOn(document, "elementFromPoint").mockImplementation((x) => {
+    const [approve, decline] = buttons();
+
+    if (x > 80 && x < 88) {
+      return isGapCovered ? document.body : (approve?.parentElement ?? null);
+    }
+
+    return (x < 88 ? approve : decline) ?? null;
+  });
 };
 
 beforeEach(() => {
@@ -112,6 +127,14 @@ it("a card that just moved takes no decision, and one that only becomes first do
 
   place(24);
   assert.deepStrictEqual(press(), []);
+});
+
+it("what covers the gap between its buttons, as the arrow to the end does, stops neither", () => {
+  place(0, { isGapCovered: true });
+  press();
+  vi.advanceTimersByTime(500);
+
+  assert.deepStrictEqual(press(), ["approved", "denied"]);
 });
 
 it("a decision on its way takes no second one", () => {
