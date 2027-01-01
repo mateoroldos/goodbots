@@ -35,7 +35,7 @@
     !parent && "max-md:hidden",
   ]}
 >
-  {#if parent}<BackButton href={parent.href} to={parent.title} />{/if}
+  {#if parent}<BackButton href={parent.href} />{/if}
   <Breadcrumb class="min-w-0">
     <BreadcrumbList class="flex-nowrap gap-2 font-medium">
       {#each parents as { title: name, href } (href)}

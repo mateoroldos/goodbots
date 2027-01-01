@@ -57,7 +57,9 @@
   data-back
   class="flex min-h-13 items-center gap-2.5 px-6 text-sm max-md:min-h-15 max-md:gap-1 max-md:py-1.5 max-md:pr-4 max-md:pl-2"
 >
-  <BackButton href={resolve("/")} to="Home" />
+  <BackButton
+    href={project ? resolve("/projects/[projectId]", { projectId: project.id }) : resolve("/")}
+  />
   {#if renaming}
     <RenameThread {threadId} {title} onclose={close} />
   {:else}
