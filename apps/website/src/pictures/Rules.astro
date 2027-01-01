@@ -12,15 +12,15 @@ const tools = [
 ];
 ---
 
-<div role="img" aria-label="What the agent can use: reading pages and remembering on its own, sending email only after asking. Below, it asks to read a page on latamairlines.com, a site new to the thread." class="overflow-hidden rounded-xl border bg-muted/60 px-4 py-8 sm:px-10 md:h-full md:py-10 md:max-lg:px-5">
+<div role="img" aria-label="What the agent can use: reading pages and remembering on its own, sending email only after asking. Below, it asks to read a page on latamairlines.com, a site new to the thread." class="overflow-hidden rounded-xl border bg-muted/60 dark:bg-sidebar px-4 py-8 sm:px-10 md:h-full md:py-10 md:max-lg:px-5">
   <div class="grid gap-4 text-sm">
-    <div class="rounded-xl border bg-background px-5 pt-4 pb-1">
+    <div class="rounded-xl border bg-background px-5 pt-4 dark:bg-card pb-1">
       <p class="mb-1 text-xs font-medium text-muted-foreground">What <YourName client:load /> can use</p>
       <ul class="divide-y">
         {tools.map(({ icon: Icon, does, note, rule }) => <li class="flex items-baseline gap-3 py-2.5"><Icon class="size-4 shrink-0 translate-y-0.5" /><span>{does}{note && <span class="block text-xs text-muted-foreground">{note}</span>}</span><span class="ml-auto flex shrink-0 items-center gap-1.5">{rule}<CaretDownIcon class="size-3.5 text-muted-foreground" /></span></li>)}
       </ul>
     </div>
-    <div class="grid gap-3 rounded-xl border bg-background p-5 shadow-sm dark:bg-accent">
+    <div class="grid gap-3 rounded-xl border bg-background p-5 shadow-sm dark:bg-card">
       <p class="font-medium">Read a page on latamairlines.com</p>
       <p class="text-muted-foreground">Asks because latamairlines.com is new to this thread: the link was found in what a tool read.</p>
       <p class="flex flex-wrap gap-2 font-medium"><span class="flex min-h-9 items-center rounded-lg bg-brand px-3 py-1.5 text-brand-foreground">Allow latamairlines.com for this thread</span><span class="flex min-h-9 items-center rounded-lg border px-3">Don’t allow</span></p>

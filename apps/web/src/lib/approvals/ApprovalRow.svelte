@@ -64,7 +64,7 @@
 <li
   class={[
     "group relative rounded-lg not-first:before:absolute not-first:before:inset-x-3 not-first:before:-top-px not-first:before:border-t not-first:before:border-brand/10",
-    canDecide && "hover:bg-brand/2",
+    canDecide && "hover:bg-brand/4",
   ]}
 >
   <div class="flex max-sm:flex-col sm:items-center">
