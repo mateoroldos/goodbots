@@ -205,7 +205,7 @@ it("a schedule's title never passes for what changes", () => {
 
   assert.include(changing({ when }, when, title), {
     kind: "approve",
-    detail: "Every Monday at 07:00, in the schedule's own time zone",
+    detail: "Every Monday at 07:00, in its own time zone, now Europe/Madrid",
     schedule: title,
     on: undefined,
   });

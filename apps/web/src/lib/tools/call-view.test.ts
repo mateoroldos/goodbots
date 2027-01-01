@@ -208,7 +208,7 @@ it("a new status or schedule says what it replaces, and nothing when that is the
   });
 });
 
-it("a schedule given only other times says when it was, and names no zone, as another call can change that first", () => {
+it("a schedule given only other times says both by the zone it has now, as another call can change that first", () => {
   const { on, was } = changed({
     when: { ...dawn, times: ["07:00", "10:00", "11:00", "13:00", "15:00"] },
   });
@@ -216,8 +216,8 @@ it("a schedule given only other times says when it was, and names no zone, as an
   assert.deepStrictEqual(
     [on, was?.on],
     [
-      "Every Monday at 07:00, 10:00, 11:00, 13:00 and 15:00, in the schedule's own time zone",
-      atDawn,
+      "Every Monday at 07:00, 10:00, 11:00, 13:00 and 15:00, in its own time zone, now Asia/Tokyo",
+      "Every Monday at 07:00, 09:00, 11:00, 13:00 and 15:00, in its own time zone, now Asia/Tokyo",
     ],
   );
 });
@@ -241,11 +241,20 @@ it("a schedule that went by no clock says whose clocks its new times go by", () 
 
   assert.deepStrictEqual(
     [on, was?.on],
-    [
-      "Every Friday at 09:00, in the schedule's own time zone",
-      "Every hour, 24 runs a day, Asia/Tokyo time",
-    ],
+    ["Every Friday at 09:00, in its own time zone, now Asia/Tokyo", "Every hour, 24 runs a day"],
   );
+});
+
+it("a schedule's new name says that it is one", () => {
+  const { rest } = callView(
+    {
+      isOutside: false,
+      call: { name: "ChangeSchedule", params: { id: ScheduleId.fromUuid(uuid), title: "Flights" } },
+    },
+    alone,
+  );
+
+  assert.deepInclude(rest, { label: "New name", value: { kind: "text", text: "Flights" } });
 });
 
 const ending = (around: Parameters<typeof overOld>[2]) =>
