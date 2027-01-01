@@ -1,7 +1,9 @@
+import { partsOf } from "@goodbots/domain/connection";
 import type { ToolProblem } from "@goodbots/domain/tool-problem";
 import { ownTools } from "@goodbots/domain/tool-problem";
 import type { Rule } from "@goodbots/domain/rule";
 import type { Warning } from "@goodbots/domain/settings";
+import { Option, Struct } from "effect";
 import { readable } from "#lib/text/agent-text.ts";
 
 /** A tool as an agent's page reads it. */
@@ -18,20 +20,31 @@ export interface Tool {
   readonly install: "sets" | "unreadable" | undefined;
 }
 
+/** How a page says a tool. */
+interface Said {
+  /** What it does, "Search with Exa", or the name its connection gives it. */
+  readonly does: string;
+  /** What else decides whether it asks, when something does. */
+  readonly note: string | undefined;
+  /** Whether goodbots.yaml decides, whatever line the agent's file has. */
+  readonly isFixed: boolean;
+}
+
+/** A tool in a group, with the line in the agent's file that sets it apart. */
+export interface GroupedTool extends Tool, Said {
+  readonly own: Rule | undefined;
+  readonly inherited: Rule;
+  /** What its source says of it, outside goodbots. */
+  readonly description?: string;
+  /** Its file, when you wrote it. */
+  readonly file?: string | undefined;
+}
+
 /** Tools that touch the same thing. */
 export interface ToolGroup<T extends Tool = Tool> {
   readonly kind: "web" | "memory" | "instructions" | "schedules" | "projects" | "other";
   readonly title: string;
-  readonly tools: ReadonlyArray<
-    T & {
-      /** What it does: "Search with Exa". */
-      readonly does: string;
-      /** What else decides whether it asks, when something does. */
-      readonly note: string | undefined;
-      /** Whether goodbots.yaml decides, whatever line the agent's file has. */
-      readonly isFixed: boolean;
-    }
-  >;
+  readonly tools: ReadonlyArray<T & Said>;
 }
 
 const groups = [
@@ -86,14 +99,63 @@ export const lineWords = (own: Rule | undefined, inherited: Rule) => {
   return `Default: ${words.charAt(0).toLowerCase()}${words.slice(1)}`;
 };
 
+/** Each rule in words, for one tool and for more. An agent does the rest on its own. */
+const standing = {
+  ask: ["asks first", "ask first"],
+  "ask-after-outside": ["asks after outside text", "ask after outside text"],
+  never: ["not allowed", "not allowed"],
+} as const satisfies Record<Exclude<Rule, "allow">, readonly [string, string]>;
+
+/** A tool, as far as the words for a group go by it. */
+type Counted = Pick<Tool, "rule"> & { readonly name?: string };
+
+/** Whether it reads pages without asking, but for a site that is new to the thread. */
+const asksForNewSites = ({ name, rule }: Counted) =>
+  name === "WebFetch" && (rule === "allow" || rule === "ask-after-outside");
+
+/** Those that don't go on their own, by rule: "17 ask first", "1 not allowed". */
+const heldWords = (tools: ReadonlyArray<Counted>) => {
+  const all = tools.length;
+
+  const held = Struct.keys(standing).flatMap((rule) => {
+    const count = tools.filter((tool) => tool.rule === rule).length;
+    const [one, more] = standing[rule];
+
+    if (count === 0) {
+      return [];
+    }
+
+    if (count === all) {
+      return [all === 1 ? one : more];
+    }
+
+    return [`${count} ${count === 1 ? one : more}`];
+  });
+
+  return tools.some(asksForNewSites) ? [...held, "asks for new sites"] : held;
+};
+
+/** How many tools there are and how they stand: "7 tools, 1 asks first". */
+export const groupWords = (tools: ReadonlyArray<Counted>) => {
+  const all = tools.length;
+  const held = heldWords(tools);
+
+  return [
+    all === 1 ? "1 tool" : `${all} tools`,
+    ...(held.length > 0 ? held : [all === 1 ? "on its own" : "on their own"]),
+  ].join(", ");
+};
+
+/** Those with a line of their own first, in the order they come. */
+export const setApartFirst = <T extends Pick<GroupedTool, "own">>(tools: ReadonlyArray<T>) =>
+  tools.toSorted((one, other) => Number(one.own === undefined) - Number(other.own === undefined));
+
 const noteOf = ({ name, rule, install }: Tool) => {
   if (install === "sets") {
     return "Set in goodbots.yaml";
   }
 
-  return name === "WebFetch" && (rule === "allow" || rule === "ask-after-outside")
-    ? "A new site always asks"
-    : undefined;
+  return asksForNewSites({ name, rule }) ? "A new site always asks" : undefined;
 };
 
 const worded = <T extends Tool>(tool: T, words: string) => ({
@@ -112,7 +174,13 @@ export const toolSources = <T extends Tool, P extends Pick<ToolProblem, "source"
     tool.source
       ? [
           {
-            ...worded(tool, tool.name),
+            ...worded(
+              tool,
+              Option.match(partsOf(tool.name), {
+                onNone: () => tool.name,
+                onSome: ({ tool }) => tool,
+              }),
+            ),
             source: tool.source,
             description: tool.source.description,
             file: tool.source.name === ownTools ? tool.source.from : undefined,

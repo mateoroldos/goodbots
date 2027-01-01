@@ -42,7 +42,7 @@
       </div>
     </div>
   {/if}
-  <div class="flex gap-2">
+  <div class="flex flex-wrap gap-2">
     {#if isLong}
       <Button
         variant="outline"
