@@ -27,15 +27,23 @@
   /** The one you pressed, while its answer is on its way. */
   const deciding = $derived(standing.kind === "deciding" ? standing.decision : undefined);
 
-  let buttons = $state<HTMLElement>();
+  let approving = $state<HTMLElement | null>(null);
+  let declining = $state<HTMLElement | null>(null);
 
-  const isMeant = pressGuard(
-    () => approval,
-    () => buttons,
-  );
+  // Each for itself: what covers one, or the gap between them, doesn't stop the other.
+  const isMeant = {
+    approved: pressGuard(
+      () => approval,
+      () => approving,
+    ),
+    denied: pressGuard(
+      () => approval,
+      () => declining,
+    ),
+  };
 
   function press(event: MouseEvent, decision: "approved" | "denied") {
-    if (!isBusy && isMeant(event)) {
+    if (!isBusy && isMeant[decision](event)) {
       ondecide(decision);
     }
   }
@@ -57,8 +65,9 @@
   </p>
 
   {#if standing.kind !== "gone"}
-    <div bind:this={buttons} class="flex gap-2">
+    <div class="flex gap-2">
       <WorkButton
+        bind:ref={approving}
         variant={isFilled ? "default" : "outline"}
         class={[button, isFilled && "bg-brand text-brand-foreground hover:bg-brand/90"]}
         isWorking={deciding === "approved"}
@@ -67,6 +76,7 @@
         onclick={(event) => press(event, "approved")}>{approval.call.approve}</WorkButton
       >
       <WorkButton
+        bind:ref={declining}
         variant="outline"
         class={button}
         isWorking={deciding === "denied"}
