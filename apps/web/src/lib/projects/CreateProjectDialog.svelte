@@ -2,7 +2,6 @@
   import Failure from "#lib/page/Failure.svelte";
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
-  import PlusIcon from "phosphor-svelte/lib/PlusIcon";
   import { Button } from "@goodbots/ui/ui/button";
   import {
     Dialog,
@@ -16,18 +15,28 @@
   } from "@goodbots/ui/ui/dialog";
   import { Input } from "@goodbots/ui/ui/input";
   import { Label } from "@goodbots/ui/ui/label";
-  import { SidebarGroupAction } from "@goodbots/ui/ui/sidebar";
   import { attempt } from "#lib/attempt.ts";
   import { createProject } from "#lib/projects/projects.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import { unsentFirst } from "#lib/threads/drafts.svelte.ts";
   import { isTouch } from "#lib/threads/send-on-enter.ts";
+  import type { ComponentProps } from "svelte";
+
+  /** What opens it. */
+  let { trigger }: { trigger: Required<ComponentProps<typeof DialogTrigger>>["child"] } = $props();
 
   let open = $state(false);
   let navigated = false;
   let failure = $state<string>();
 
-  // The form redirects to the new project; the dialog lives in the layout, so it empties and closes itself.
+  /** On the new project's page you write what it is for. On a phone you see the page first, which the keyboard would cover. */
+  function writeFirst() {
+    if (!isTouch()) {
+      unsentFirst(page.params.projectId).form.element?.querySelector("textarea")?.focus();
+    }
+  }
+
+  // The form redirects to the new project. In the sidebar the dialog is still there then, so it closes itself.
   afterNavigate(() => {
     createProject.element?.reset();
     navigated = open;
@@ -35,38 +44,30 @@
   });
 </script>
 
-<!-- A dialog you dismiss forgets what you typed too, and the errors it showed. -->
+<!-- It opens empty: Kit keeps what you typed, also once the page it was in is gone. One you dismiss forgets the errors it
+     showed too. -->
 <Dialog
   bind:open
   onOpenChange={(isOpen) => {
-    if (!isOpen) {
+    if (isOpen) {
+      createProject.fields.title.set("");
+    } else {
       createProject.element?.reset();
       failure = undefined;
     }
   }}
 >
-  <DialogTrigger>
-    {#snippet child({ props })}
-      <SidebarGroupAction {...props} title="Create project"
-        ><PlusIcon aria-hidden="true" /><span class="sr-only">Create project</span
-        ></SidebarGroupAction
-      >
-    {/snippet}
-  </DialogTrigger>
+  <DialogTrigger child={trigger} />
 
   <!-- Enters at 200ms and leaves at 150ms, easing out; reduced motion keeps the fade and drops the zoom. -->
   <DialogContent
     showCloseButton={false}
     class="ease-[cubic-bezier(0.23,1,0.32,1)] data-closed:duration-150 data-open:duration-200 motion-reduce:data-closed:zoom-out-100 motion-reduce:data-open:zoom-in-100"
     onCloseAutoFocus={(event) => {
-      // After landing on the new project, you write what it is for, instead of returning to the +. On a phone you see its
-      // page first, which the keyboard would cover.
+      // Instead of returning to what opened it.
       if (navigated) {
         event.preventDefault();
-
-        if (!isTouch()) {
-          unsentFirst(page.params.projectId).form.element?.querySelector("textarea")?.focus();
-        }
+        writeFirst();
       }
 
       navigated = false;
@@ -75,7 +76,12 @@
     <form
       {...createProject.enhance(async (sending) => {
         failure = undefined;
-        failure = await attempt(() => sending.submit(), "Create it again");
+        failure = await attempt(async () => {
+          if (await sending.submit()) {
+            // On a page of its own, the dialog is gone with that page by now.
+            writeFirst();
+          }
+        }, "Create it again");
       })}
       class="grid gap-4"
     >

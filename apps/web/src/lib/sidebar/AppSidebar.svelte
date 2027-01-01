@@ -19,6 +19,7 @@
     SidebarContent,
     SidebarFooter,
     SidebarGroup,
+    SidebarGroupAction,
     SidebarGroupContent,
     SidebarGroupLabel,
     SidebarHeader,
@@ -121,7 +122,14 @@
     <SidebarContent class="scroll-fade-y">
       <SidebarGroup>
         <SidebarGroupLabel class="text-muted-foreground">Projects</SidebarGroupLabel>
-        <CreateProjectDialog />
+        <CreateProjectDialog>
+          {#snippet trigger({ props })}
+            <SidebarGroupAction {...props} title="Create project"
+              ><PlusIcon aria-hidden="true" /><span class="sr-only">Create project</span
+              ></SidebarGroupAction
+            >
+          {/snippet}
+        </CreateProjectDialog>
         <SidebarGroupContent>
           <SidebarMenu>
             {#each projects as project (project.id)}
