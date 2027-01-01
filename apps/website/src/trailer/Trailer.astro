@@ -1,0 +1,119 @@
+---
+/** The film, in the one loud place of the page. A few seconds play without sound once you reach it, and then rest on a still. */
+import { getImage } from "astro:assets";
+import PlayIcon from "phosphor-svelte/lib/PlayIcon";
+import { links } from "../links.ts";
+import captions from "./captions.vtt?url";
+import still from "./still.jpg";
+
+const poster = await getImage({ src: still, width: 1920, format: "webp" });
+---
+
+<section id="trailer" aria-labelledby="trailer-title" class="bg-black pt-16 pb-8 text-white md:pt-20 md:pb-10">
+  <div class="flex flex-col items-center gap-3 px-5 text-center">
+    <h2 id="trailer-title" class="text-[2.5rem] leading-none font-black tracking-tight text-balance text-[#ffe45e] uppercase sm:text-6xl lg:text-7xl">Watch the trailer</h2>
+    <p class="text-lg text-balance text-white/75 md:text-xl">You asked for one bed. The cowboy booked 400.</p>
+  </div>
+  <!-- The film brings its own black above and below. With the title it fits on one screen. -->
+  <div data-trailer data-teaser={links.teaser} data-captions={captions} class="relative mx-auto max-w-[min(80rem,72svh*16/9)]">
+    <video poster={poster.src} aria-label="The goodbots trailer, a pixel-art film" muted playsinline preload="none" class="aspect-video w-full"></video>
+    <!-- The whole picture plays it. The button stands under the cowboy's face. Without JavaScript it opens the file. -->
+    <a href={links.trailer} data-play aria-label="Play the trailer, 1 minute 40, with sound" class="group absolute inset-0 focus-visible:outline-[#ffe45e]">
+      <span class="absolute top-[63%] left-1/2 grid size-16 -translate-1/2 place-items-center rounded-full bg-[#ffe45e] text-black shadow-xl transition-transform duration-150 ease-out group-hover:scale-105 group-active:scale-95 motion-reduce:transition-none sm:size-24 lg:size-28">
+        <PlayIcon weight="fill" aria-hidden="true" class="ml-[6%] size-1/2" />
+      </span>
+    </a>
+  </div>
+  <p aria-hidden="true" class="text-center text-sm text-white/60">1:40, better with sound</p>
+</section>
+
+<script>
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const play = (video: HTMLVideoElement, address: string) => {
+    video.src = address;
+
+    // Refused, or cut off by the next one: the still or the browser's own button is there.
+    video.play().catch(() => {});
+  };
+
+  for (const trailer of document.querySelectorAll<HTMLElement>("[data-trailer]")) {
+    const video = trailer.querySelector("video");
+    const button = trailer.querySelector<HTMLAnchorElement>("[data-play]");
+    const { teaser, captions } = trailer.dataset;
+
+    if (video === null || button === null || teaser === undefined || captions === undefined) {
+      continue;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting === true) {
+          observer.disconnect();
+          play(video, teaser);
+        }
+      },
+      { threshold: 0.6 },
+    );
+
+    if (!calm.matches) {
+      observer.observe(video);
+    }
+
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      observer.disconnect();
+      button.hidden = true;
+
+      // Only now: the silent seconds would show the words of the film.
+      if (video.textTracks.length === 0) {
+        const track = document.createElement("track");
+
+        Object.assign(track, { kind: "captions", srclang: "en", label: "English", src: captions });
+        video.append(track);
+      }
+
+      video.muted = false;
+      video.controls = true;
+      video.focus({ preventScroll: true });
+      play(video, button.href);
+    });
+
+    // Over, or never there: the still with its button again. The silent seconds rest on the still by themselves.
+    const reset = async () => {
+      if (!button.hidden) {
+        return;
+      }
+
+      const hadFocus = document.activeElement === video;
+
+      video.controls = false;
+      video.removeAttribute("src");
+      video.load();
+      button.hidden = false;
+
+      // Until the full screen is gone, nothing outside it takes the focus.
+      if (document.fullscreenElement === video) {
+        await document.exitFullscreen();
+      }
+
+      if (hadFocus) {
+        button.focus({ preventScroll: true });
+      }
+    };
+
+    video.addEventListener("ended", reset);
+    video.addEventListener("error", reset);
+
+    // A link to the trailer elsewhere on the page plays it too.
+    for (const link of document.querySelectorAll('a[href="#trailer"]')) {
+      link.addEventListener("click", () => {
+        if (!button.hidden) {
+          button.click();
+          // The jump to the trailer takes the focus after this.
+          setTimeout(() => video.focus({ preventScroll: true }));
+        }
+      });
+    }
+  }
+</script>
