@@ -1,5 +1,7 @@
 <script lang="ts">
   import { startThread } from "#lib/threads/threads.remote.ts";
+  import Rows from "#lib/page/Rows.svelte";
+  import PageSection from "#lib/page/PageSection.svelte";
 
   const starts = new Set([
     "Help me plan a trip",
@@ -24,20 +26,17 @@
 
 <!-- First messages to begin from: each fills the box above, for you to finish and send. -->
 {#if !isWriting}
-  <section aria-labelledby="starts" class="grid grid-cols-1 gap-2">
-    <h2 id="starts" class="text-xs font-medium text-muted-foreground">
-      Or start with one of these
-    </h2>
-    <ul class="divide-y">
+  <PageSection title="Or start with one of these">
+    <Rows>
       {#each starts as text (text)}
         <li>
           <button
             type="button"
-            class="w-full cursor-pointer rounded-sm py-3 text-left text-sm outline-none hover:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            class="w-full cursor-pointer rounded-sm py-2.5 text-left max-md:min-h-11 outline-none hover:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
             onclick={() => start(text)}>{text}</button
           >
         </li>
       {/each}
-    </ul>
-  </section>
+    </Rows>
+  </PageSection>
 {/if}

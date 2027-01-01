@@ -15,6 +15,7 @@
   import WorkButton from "#lib/page/WorkButton.svelte";
   import { version } from "../../../../../package.json";
   import Failure from "#lib/page/Failure.svelte";
+  import Rows from "#lib/page/Rows.svelte";
 
   // A link can sign one in while you look.
   afterActivity(() => [listDevices(), listPasskeys()]);
@@ -50,11 +51,11 @@
   <Failure why={signingOut.failure} />
 
   <section class="grid grid-cols-1 gap-4">
-    <ul aria-label="Signed in" class="divide-y">
+    <Rows label="Signed in">
       {#each devices as device (device.id)}
         <DeviceRow {device} onsignout={() => headline?.focus()} />
       {/each}
-    </ul>
+    </Rows>
     <p class="max-w-prose text-sm text-muted-foreground">
       Each one reads everything in goodbots and approves as you. Once signed out, it needs a new
       link{passkeys?.length ? ", or a passkey," : ""} to come back.

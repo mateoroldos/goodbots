@@ -13,6 +13,7 @@
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import { showMore } from "#lib/page/show-more.ts";
+  import Rows from "#lib/page/Rows.svelte";
 
   // You can send one from another tab or a chat while you read. Before the read below, so a change while it loads counts too.
   afterTurns(() => [listFiles()]);
@@ -46,7 +47,7 @@
   const step = 20;
   const count = $derived(page.state.shown ?? step);
 
-  let list = $state<HTMLElement>();
+  let list = $state<HTMLElement | null>(null);
 
   /** The button goes with the last page, so the keyboard goes on from the first file added. */
   async function showOlder() {
@@ -91,7 +92,7 @@
     >
   {:else}
     <div class="grid grid-cols-1">
-      <ul bind:this={list} aria-label="Files" class="divide-y text-sm">
+      <Rows bind:ref={list} label="Files">
         {#each shown.slice(0, count) as file (file.id)}
           <FileRow
             {file}
@@ -99,7 +100,7 @@
             ondelete={() => (kept = [...kept.filter(({ id }) => id !== file.id), file])}
           />
         {/each}
-      </ul>
+      </Rows>
       {#if shown.length > count}
         <Button variant="outline" class="mt-3 justify-self-start" onclick={showOlder}
           >Show older</Button

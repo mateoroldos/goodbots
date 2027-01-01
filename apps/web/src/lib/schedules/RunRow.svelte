@@ -5,6 +5,7 @@
   import type { RunView } from "#lib/schedules/schedules.remote.ts";
   import AgentText from "#lib/text/AgentText.svelte";
   import { clock } from "#lib/time/clock.ts";
+  import RowLink from "#lib/page/RowLink.svelte";
 
   let { run }: { run: RunView } = $props();
 </script>
@@ -26,18 +27,13 @@
   >
 {/snippet}
 
-<li>
-  {#if run.threadId}
-    <a
-      href={resolve("/threads/[threadId]", { threadId: run.threadId })}
-      class="flex items-baseline gap-x-4 gap-y-0.5 rounded-sm py-2.5 underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:grid max-sm:grid-cols-[1fr_auto]"
-      >{@render line()}</a
-    >
-  {:else}
-    <div
-      class="flex items-baseline gap-x-4 gap-y-0.5 py-2.5 max-sm:grid max-sm:grid-cols-[1fr_auto]"
-    >
-      {@render line()}
-    </div>
-  {/if}
-</li>
+{#if run.threadId}
+  <RowLink
+    href={resolve("/threads/[threadId]", { threadId: run.threadId })}
+    class="underline-offset-4 hover:underline max-sm:grid-cols-[1fr_auto]">{@render line()}</RowLink
+  >
+{:else}
+  <li class="flex items-baseline gap-x-4 gap-y-0.5 py-2.5 max-sm:grid max-sm:grid-cols-[1fr_auto]">
+    {@render line()}
+  </li>
+{/if}

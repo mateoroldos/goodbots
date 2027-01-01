@@ -10,6 +10,8 @@
   import { clock } from "#lib/time/clock.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import Failure from "#lib/page/Failure.svelte";
+  import Rows from "#lib/page/Rows.svelte";
+  import PageSection from "#lib/page/PageSection.svelte";
 
   /** Whether it lists only what agents went ahead with without asking you. */
   let { unasked = false }: { unasked?: boolean } = $props();
@@ -65,14 +67,13 @@
 {/if}
 
 {#each byDay(shown.lines, clock.now) as [day, lines] (day)}
-  <section class="grid gap-1 text-sm">
-    <h2 class="text-xs font-medium text-muted-foreground">{day}</h2>
-    <ol class="divide-y">
+  <PageSection title={day}>
+    <Rows isOrdered>
       {#each lines as line (line.id)}
         <ActivityLine {line} />
       {/each}
-    </ol>
-  </section>
+    </Rows>
+  </PageSection>
 {/each}
 
 {#if shown.hasMore}

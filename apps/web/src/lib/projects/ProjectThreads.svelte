@@ -5,6 +5,7 @@
   import BoardCard from "#lib/projects/BoardCard.svelte";
   import ThreadRow from "#lib/threads/ThreadRow.svelte";
   import { listThreads } from "#lib/threads/threads.remote.ts";
+  import Rows from "#lib/page/Rows.svelte";
 
   let { projectId }: { projectId: string } = $props();
 
@@ -20,11 +21,11 @@
 
 {#if threads.length > 0}
   <BoardCard title="Threads">
-    <ul class="divide-y text-sm">
+    <Rows>
       {#each threads.slice(0, most) as thread (thread.id)}
         <ThreadRow {thread} agent={agentShown(agents, thread.agentId)} />
       {/each}
-    </ul>
+    </Rows>
     {#if threads.length > most}
       <a
         href={resolve("/projects/[projectId]/threads", { projectId })}

@@ -10,6 +10,7 @@
   import { getProject } from "#lib/projects/projects.remote.ts";
   import ThreadRow from "#lib/threads/ThreadRow.svelte";
   import { listThreads } from "#lib/threads/threads.remote.ts";
+  import Rows from "#lib/page/Rows.svelte";
 
   const project = $derived(await getProject(page.params.projectId ?? ""));
 
@@ -44,10 +45,10 @@
       >Write below to start one. Every thread of this project shows here.</EmptyScreen
     >
   {:else}
-    <ul aria-label="Threads" class="divide-y text-sm">
+    <Rows label="Threads">
       {#each threads as thread (thread.id)}
         <ThreadRow {thread} agent={agentShown(agents, thread.agentId)} />
       {/each}
-    </ul>
+    </Rows>
   {/if}
 </PageColumn>
