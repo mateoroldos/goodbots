@@ -61,7 +61,7 @@ export type Project = typeof Project.Type;
 
 /** What you choose when you create a project. */
 export const CreateProject = Schema.Struct({
-  title: Text,
+  title: Schema.Trim.pipe(Schema.decodeTo(Text)),
 });
 
 export type CreateProject = typeof CreateProject.Type;
