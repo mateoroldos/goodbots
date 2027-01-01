@@ -7,10 +7,10 @@
   import { checkModel, installModel, listProviders } from "#lib/models/models.remote.ts";
   import ProviderRow from "#lib/models/ProviderRow.svelte";
   import Headline from "#lib/page/Headline.svelte";
-  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageSection from "#lib/page/PageSection.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
+  import SettingsNav from "#lib/settings/SettingsNav.svelte";
 
   // A key can be saved from a thread or another tab.
   afterActivity(() => [installModel(), listProviders()]);
@@ -28,7 +28,7 @@
 </script>
 
 <PageTitle title="Model" />
-<PageBar title="Model" />
+<SettingsNav title="Model" />
 
 <PageColumn>
   <header class="grid grid-cols-1 gap-2">
