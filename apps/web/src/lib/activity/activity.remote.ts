@@ -31,6 +31,10 @@ export interface ActivityLine {
   readonly id: string;
   readonly who: string;
   readonly did: string;
+  /** The thread or project the sentence ends with. */
+  readonly about?:
+    | { readonly kind: "thread" | "project"; readonly id: string; readonly title: string }
+    | undefined;
   /** The call the sentence ends with, when it is about one. */
   readonly call?: CallLine | undefined;
   /** What made a call ask you, or let it run without. */
@@ -40,7 +44,7 @@ export interface ActivityLine {
   /** It asked you, and still waits. */
   readonly needsYou?: boolean;
   /** The project it happened in. */
-  readonly project: string | undefined;
+  readonly project: { readonly id: string; readonly title: string } | undefined;
   readonly at: string;
 }
 
@@ -142,7 +146,14 @@ export const activity = query(
           Effect.gen(function* () {
             const said = yield* Action.match(entry.action, {
               ProjectCreated: ({ projectId }) =>
-                Effect.succeed({ did: `created ${titleOf(projects, projectId)}` }),
+                Effect.succeed({
+                  did: "created",
+                  about: {
+                    kind: "project" as const,
+                    id: projectId,
+                    title: readable(titleOf(projects, projectId)),
+                  },
+                }),
               ProjectStatusSet: ({ status }) =>
                 Effect.succeed({ did: `set the status: ${status}` }),
               ProjectStatusSetAgain: ({ status }) =>
@@ -166,7 +177,10 @@ export const activity = query(
                   thread,
                 })),
               ThreadStarted: ({ threadId }) =>
-                Effect.map(threadTitle(threadId), (title) => ({ did: `started ${title}` })),
+                Effect.map(threadOf(threadId), (thread) => ({
+                  did: "started",
+                  about: { kind: "thread" as const, ...thread },
+                })),
               ChangeStartedUnasked: ({ threadId, call, by }) =>
                 Effect.map(threadOf(threadId), (thread) => ({
                   did: "went ahead without asking",
@@ -177,7 +191,11 @@ export const activity = query(
                   why: whyUnasked(by),
                   thread,
                 })),
-              ThreadNamed: ({ title }) => Effect.succeed({ did: `named a thread "${title}"` }),
+              ThreadNamed: ({ threadId, title }) =>
+                Effect.succeed({
+                  did: "named a thread",
+                  about: { kind: "thread" as const, id: threadId, title: readable(title) },
+                }),
               AgentRestored: ({ agentId, restored }) =>
                 Effect.succeed({
                   did: `restored ${agentName(agents, agentId)} to version ${restored.slice(0, 7)}`,
@@ -248,7 +266,7 @@ export const activity = query(
               ...said,
               who: readable(actorName(agents, entry.actor)),
               did: readable(said.did),
-              project: project && readable(titleOf(projects, project)),
+              project: project && { id: project, title: readable(titleOf(projects, project)) },
               at: DateTime.formatIso(entry.createdAt),
             };
           });

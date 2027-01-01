@@ -26,7 +26,7 @@ export const byDay = <Entry extends { readonly at: string }>(
       return "Yesterday";
     }
 
-    return day.toLocaleDateString(undefined, {
+    return day.toLocaleDateString("en-GB", {
       weekday: "long",
       day: "numeric",
       month: "long",
