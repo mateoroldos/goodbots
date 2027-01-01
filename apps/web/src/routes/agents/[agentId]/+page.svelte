@@ -25,9 +25,10 @@
 
   // The layout refreshes the agents; a version restored in another tab changes these too. Before the reads below, so a
   // change while they load counts.
-  afterActivity(() => [agentInstructions(agentId), agentTools(agentId)]);
+  afterActivity(() => [agentInstructions(agentId)]);
 
-  afterTries(() => [toolProblems(agentId)]);
+  // A connection that fails gives no tools, and one that is back gives them again.
+  afterTries(() => [agentTools(agentId), toolProblems(agentId)]);
 
   const agent = $derived((await listAgents()).agents.find(({ id }) => id === agentId));
 </script>

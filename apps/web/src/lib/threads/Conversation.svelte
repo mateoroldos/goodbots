@@ -10,6 +10,9 @@
   } from "@goodbots/ui/ui/message-scroller";
   import { untrack } from "svelte";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
+  import { agentShown } from "#lib/agents/agent-name.ts";
+  import { listAgents } from "#lib/agents/agents.remote.ts";
+  import AgentCard from "#lib/agents/AgentCard.svelte";
   import BrokenFiles from "#lib/agents/BrokenFiles.svelte";
   import ApprovalInThread from "#lib/approvals/ApprovalInThread.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
@@ -21,6 +24,7 @@
   import { listChanged } from "#lib/schedules/schedules.remote.ts";
   import { listTasks } from "#lib/tasks/tasks.remote.ts";
   import type { ToolLine } from "#lib/threads/lines.ts";
+  import { agentPanel, hasRoomBeside } from "#lib/threads/agent-panel.ts";
   import { lastFollowed } from "#lib/threads/last-followed.ts";
   import { conversation } from "#lib/threads/threads.remote.ts";
   import { afterRevision } from "#lib/threads/after-revision.svelte.ts";
@@ -98,6 +102,11 @@
       .toSorted((one, other) => (one.id < other.id ? -1 : 1)),
   );
 
+  const { agents } = $derived(await listAgents());
+
+  /** Keeps the text clear of the agent beside it. */
+  const besideAgent = "xl:not-in-data-[agent-panel=closed]:pr-70";
+
   const lastOfYours = $derived(thread.lines.findLast((line) => line.kind === "yours"));
 
   const { unsent } = untrack(() => unsentReply(threadId));
@@ -108,13 +117,27 @@
 <PageTitle title={thread.title} />
 
 <!-- Its messages scroll between its header and its box. -->
-<div class="flex h-dvh flex-col">
+<div class="relative flex h-dvh flex-col">
   <ThreadHeader {threadId} />
+
+  <!-- Where there is room beside the text, unless you closed it. Without the room, its name in the header opens it. -->
+  <aside
+    aria-label="About {thread.agent}"
+    class="absolute top-15 right-4 z-30 max-h-[calc(100%-5rem)] w-66 overflow-y-auto overscroll-contain rounded-xl border bg-card max-xl:hidden in-data-[agent-panel=closed]:hidden"
+  >
+    <!-- Out of sight it reads nothing. -->
+    {#if hasRoomBeside.current && agentPanel.isOpen}
+      <AgentCard
+        agent={{ ...agentShown(agents, thread.agentId), id: thread.agentId }}
+        {projectId}
+      />
+    {/if}
+  </aside>
 
   <!-- Following the end would push the first card out of sight. -->
   <MessageScrollerProvider autoScroll={open.length === 0}>
     <MessageScroller class="flex-1">
-      <MessageScrollerViewport aria-label="Messages">
+      <MessageScrollerViewport aria-label="Messages" class={besideAgent}>
         <!-- 640px of text, with the space beside it. -->
         <MessageScrollerContent
           class="mx-auto w-full max-w-176 gap-6.5 px-8 py-7 max-md:gap-5 max-md:px-5 max-md:py-3"
@@ -147,15 +170,19 @@
           {/if}
         </MessageScrollerContent>
       </MessageScrollerViewport>
-      <MessageScrollerButton />
+      <MessageScrollerButton
+        class="xl:not-in-data-[agent-panel=closed]:inset-s-[calc(50%-8.75rem)]"
+      />
     </MessageScroller>
   </MessageScrollerProvider>
 
-  <div class="mx-auto w-full max-w-176 px-8 has-[p]:pb-3 max-md:px-5">
-    <BrokenFiles agentId={thread.agentId} />
-  </div>
+  <div class={besideAgent}>
+    <div class="mx-auto w-full max-w-176 px-8 has-[p]:pb-3 max-md:px-5">
+      <BrokenFiles agentId={thread.agentId} />
+    </div>
 
-  <ReplyBox {threadId} isWaiting={open.length > 0} />
+    <ReplyBox {threadId} isWaiting={open.length > 0} />
+  </div>
 </div>
 
 {#snippet asking({ call, id: callId }: ToolLine)}

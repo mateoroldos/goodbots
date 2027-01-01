@@ -3,8 +3,9 @@ import type { ToolProblem } from "@goodbots/domain/tool-problem";
 import { ownTools } from "@goodbots/domain/tool-problem";
 import type { Rule } from "@goodbots/domain/rule";
 import type { Warning } from "@goodbots/domain/settings";
-import { Option, Struct } from "effect";
+import { Option, String, Struct } from "effect";
 import { readable } from "#lib/text/agent-text.ts";
+import type { ShownProblem } from "#lib/tools/shown-problem.ts";
 
 /** A tool as an agent's page reads it. */
 export interface Tool {
@@ -144,6 +145,36 @@ export const groupWords = (tools: ReadonlyArray<Counted>) => {
     all === 1 ? "1 tool" : `${all} tools`,
     ...(held.length > 0 ? held : [all === 1 ? "on its own" : "on their own"]),
   ].join(", ");
+};
+
+/** The same without how many there are, for what an agent does with them: "On its own", "17 ask first, 1 not allowed". */
+export const briefWords = (tools: ReadonlyArray<Counted>) => {
+  const [first] = tools;
+
+  const isOneRule = tools.every(({ rule }) => rule === first?.rule);
+
+  // Under one rule they are spoken of as one: "Asks first".
+  const spoken = isOneRule
+    ? tools.filter((tool) => tool === (tools.find(asksForNewSites) ?? first))
+    : tools;
+
+  const held = heldWords(spoken);
+
+  return held.length === 0 ? ruleWords.allow : String.capitalize(held.join(", "));
+};
+
+/** How a source outside goodbots stands, with what is wrong there: "On its own, 1 not working". */
+export const sourceWords = (
+  tools: ReadonlyArray<Counted>,
+  problems: ReadonlyArray<Pick<ShownProblem, "isLimit">>,
+) => {
+  const broken = problems.filter(({ isLimit }) => !isLimit).length;
+
+  if (tools.length === 0) {
+    return broken === 0 ? undefined : "Not working";
+  }
+
+  return broken === 0 ? briefWords(tools) : `${briefWords(tools)}, ${broken} not working`;
 };
 
 /** Those with a line of their own first, in the order they come. */
