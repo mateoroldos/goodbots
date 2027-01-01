@@ -113,5 +113,5 @@
 </main>
 
 {#snippet toTools()}
-  <Button href={resolve("/tools")} variant="outline" class="max-sm:h-11">Go to Tools</Button>
+  <Button href={resolve("/tools")} variant="outline">Go to Tools</Button>
 {/snippet}

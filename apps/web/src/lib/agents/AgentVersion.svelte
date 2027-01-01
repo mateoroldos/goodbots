@@ -68,7 +68,6 @@
             <WorkButton
               variant="outline"
               size="sm"
-              class="max-sm:h-11"
               isWorking={restoring === version.id}
               isBlocked={restoring !== undefined}
               onclick={onrestore}>Restore this version</WorkButton

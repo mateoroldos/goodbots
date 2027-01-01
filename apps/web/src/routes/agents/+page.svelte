@@ -29,7 +29,7 @@
       {/if}
     </Headline>
     {#if agents.length > 0 || broken.length > 0}
-      <Button href={resolve("/new-agent")} variant="outline" class="max-sm:h-11">
+      <Button href={resolve("/new-agent")} variant="outline">
         <PlusIcon aria-hidden="true" />New agent
       </Button>
     {/if}
@@ -41,7 +41,7 @@
     <EmptyScreen>
       Give one a name, a face and instructions, and start a thread with it.
       {#snippet action()}
-        <Button href={resolve("/new-agent")} class="max-sm:h-11">Create your first agent</Button>
+        <Button href={resolve("/new-agent")}>Create your first agent</Button>
       {/snippet}
     </EmptyScreen>
   {:else if agents.length > 0}

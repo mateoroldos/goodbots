@@ -100,7 +100,7 @@
     <Button
       variant="ghost"
       size="sm"
-      class="text-muted-foreground max-sm:h-11"
+      class="text-muted-foreground"
       aria-label="Undo: {tool.does}, {lineWords(undoable.from, tool.inherited)}"
       onclick={() => undo(undoable.from)}>Undo</Button
     >
@@ -109,7 +109,7 @@
     bind:ref={menu}
     size="sm"
     aria-label={tool.does}
-    class="[&>select]:field-sizing-content [&>select]:border-transparent [&>select]:hover:bg-muted max-sm:[&>select]:h-11!"
+    class="[&>select]:field-sizing-content [&>select]:border-transparent [&>select]:hover:bg-muted"
     bind:value={() => line ?? none, (value) => save(Rule.literals.find((rule) => rule === value))}
     onkeydown={openFirst}
   >

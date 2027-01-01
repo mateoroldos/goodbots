@@ -43,7 +43,7 @@
     <WorkButton
       variant="outline"
       size="sm"
-      class="shrink-0 text-sm max-sm:h-11"
+      class="shrink-0 text-sm"
       aria-label="Stop {work.agent} in {work.title}"
       isWorking={stopping.isWorking}
       onclick={stopping.run}><StopIcon weight="fill" aria-hidden="true" />Stop</WorkButton

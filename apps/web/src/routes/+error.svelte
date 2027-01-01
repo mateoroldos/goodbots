@@ -44,8 +44,8 @@
   <Headline>{message}</Headline>
   {#if page.status === 503}
     <p>Start it if it's stopped, or check this device's connection.</p>
-    <Button class="self-start max-sm:h-11" onclick={() => location.reload()}>Try again</Button>
+    <Button class="self-start" onclick={() => location.reload()}>Try again</Button>
   {:else}
-    <Button href={resolve("/")} variant="outline" class="self-start max-sm:h-11">Go to Home</Button>
+    <Button href={resolve("/")} variant="outline" class="self-start">Go to Home</Button>
   {/if}
 </PageColumn>

@@ -40,11 +40,8 @@
         : `${devices.length} devices are signed in`}
     </Headline>
     {#if devices.length > 2}
-      <WorkButton
-        variant="outline"
-        class="max-sm:h-11"
-        isWorking={signingOut.isWorking}
-        onclick={signingOut.run}>Sign out all others</WorkButton
+      <WorkButton variant="outline" isWorking={signingOut.isWorking} onclick={signingOut.run}
+        >Sign out all others</WorkButton
       >
     {/if}
   </header>

@@ -127,7 +127,7 @@
         title="Edit"
         class={[
           ...reading,
-          "w-fit cursor-text rounded-sm text-left decoration-1 underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
+          "w-fit cursor-text rounded-sm text-left max-md:min-h-11 decoration-1 underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
         ]}
         onclick={() => {
           onpress?.();
@@ -176,8 +176,9 @@
       {/if}
     </p>
   {/if}
-  <!-- They are part of the row, so a failure takes a whole line. On a phone the two of a marked one fill its width. -->
-  <div class={["contents", isMarked && "max-sm:[&>button]:flex-1"]}>
+  <!-- They are part of the row, so a failure takes a whole line. On a phone the two of a marked one
+       fill its width, or a line each with large text. -->
+  <div class={["contents", isMarked && "max-sm:[&>button]:flex-[1_1_7rem]"]}>
     {#if !isForgotten && memory.outside}
       <CorrectButton
         text={memory.text}
@@ -194,7 +195,7 @@
       size="sm"
       bind:ref={forget}
       class={[
-        "w-16 max-sm:h-11",
+        "w-16",
         isMarked
           ? "text-outside-foreground hover:bg-outside-foreground/10 hover:text-outside-foreground"
           : "-mr-2.5 text-muted-foreground",

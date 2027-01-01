@@ -136,7 +136,7 @@
     {#if shownRows.length < rows.length}
       <Button
         variant="ghost"
-        class="ml-4.75 min-h-11 justify-self-start px-2.5 text-muted-foreground hover:bg-brand/4 sm:min-h-8 dark:hover:bg-brand/4"
+        class="ml-4.75 justify-self-start text-muted-foreground hover:bg-brand/4 dark:hover:bg-brand/4"
         onclick={showAll}>Show all {undecided.length}</Button
       >
     {/if}

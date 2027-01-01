@@ -59,7 +59,7 @@
     <WorkButton
       bind:ref={button}
       variant="outline"
-      class="justify-self-start max-sm:h-11"
+      class="justify-self-start"
       isWorking={adding.isWorking}
       onclick={adding.run}>Add a passkey</WorkButton
     >

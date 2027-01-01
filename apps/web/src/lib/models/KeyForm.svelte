@@ -53,7 +53,6 @@
     <Input
       id="{id}-key"
       {...form.fields._key.as("password")}
-      class="max-sm:h-11"
       autocomplete="new-password"
       data-1p-ignore
       data-bwignore
@@ -61,9 +60,7 @@
       required
       aria-describedby="{id}-help {id}-problem"
     />
-    <WorkButton type="submit" {variant} class="max-sm:h-11" isWorking={isChecking}
-      >Connect</WorkButton
-    >
+    <WorkButton type="submit" {variant} isWorking={isChecking}>Connect</WorkButton>
   </div>
   <p id="{id}-help" class="text-muted-foreground">
     {#if isChecking && who}

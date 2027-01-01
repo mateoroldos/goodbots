@@ -22,7 +22,7 @@
   });
 </script>
 
-<li class="group/row flex flex-wrap items-center gap-x-3 border-b sm:py-1.5">
+<li class="group/row flex flex-wrap items-center gap-x-3 border-b md:py-1.5">
   <div class="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-x-2 gap-y-1">
     {#if link.isRemoved}
       <span class="min-w-0 pl-5 wrap-anywhere text-muted-foreground line-through"
@@ -39,7 +39,7 @@
     variant="ghost"
     size="sm"
     class={[
-      "-mr-2.5 text-muted-foreground max-sm:h-11",
+      "-mr-2.5 text-muted-foreground",
       !link.isRemoved && "[@media(hover:hover)]:not-focus-visible:not-group-hover/row:opacity-0",
     ]}
     aria-label="{link.isRemoved ? 'Undo, bring back' : 'Remove'}: {link.title}"

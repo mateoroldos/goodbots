@@ -43,9 +43,7 @@
       onkeydown={(event) =>
         sendOnEnter(event, { form: event.currentTarget.form, canSend: canSave })}></textarea>
     {#if canSave}
-      <WorkButton type="submit" size="sm" class="max-sm:h-11" isWorking={form.pending > 0}
-        >Save</WorkButton
-      >
+      <WorkButton type="submit" size="sm" isWorking={form.pending > 0}>Save</WorkButton>
     {/if}
   </div>
   <div role="alert" class="text-sm text-destructive empty:hidden">

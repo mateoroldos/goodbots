@@ -82,7 +82,7 @@
       </p>
       <button
         type="button"
-        class="rounded-sm font-medium underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:min-h-11"
+        class="rounded-sm font-medium underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
         onclick={correct}>Not right?</button
       >
     </div>

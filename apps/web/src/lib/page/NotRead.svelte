@@ -33,7 +33,7 @@
 <!-- Stands where something would show that couldn't be read, so the rest of the page stays. -->
 <div class="grid justify-items-start gap-2 text-sm">
   <p role="alert" class="text-destructive">{@render children()}</p>
-  <WorkButton variant="outline" size="sm" class="max-sm:h-11" isWorking={isReading} onclick={again}
+  <WorkButton variant="outline" size="sm" isWorking={isReading} onclick={again}
     >Try again</WorkButton
   >
 </div>

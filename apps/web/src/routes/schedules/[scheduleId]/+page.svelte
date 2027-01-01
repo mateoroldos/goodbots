@@ -105,7 +105,7 @@
     {#if schedule.hasMore}
       <Button
         variant="outline"
-        class="mt-3 justify-self-start max-sm:h-11"
+        class="mt-3 justify-self-start"
         onclick={() => showMore(asked.count + step)}>Show older</Button
       >
     {/if}

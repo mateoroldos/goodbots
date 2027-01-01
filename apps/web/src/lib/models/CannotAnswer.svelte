@@ -33,7 +33,7 @@
 {#if !canAnswer}
   <details class="text-sm">
     <summary
-      class="w-fit cursor-pointer list-none rounded-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-3 [&::-webkit-details-marker]:hidden"
+      class="w-fit cursor-pointer list-none rounded-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-3 [&::-webkit-details-marker]:hidden"
       >{agent.name} can’t answer yet.
       <span class="text-foreground underline underline-offset-4">Connect a model</span></summary
     >

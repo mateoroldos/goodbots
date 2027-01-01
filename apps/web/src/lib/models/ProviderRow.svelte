@@ -67,7 +67,7 @@
             {...props}
             variant="ghost"
             size="sm"
-            class="text-muted-foreground max-sm:-ml-2.5 max-sm:h-11 sm:-mr-2.5"
+            class="text-muted-foreground max-sm:-ml-2.5 sm:-mr-2.5"
             aria-label="Remove the key for {one.name}">Remove key</Button
           >
         {/snippet}

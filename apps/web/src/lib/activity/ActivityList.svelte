@@ -79,7 +79,7 @@
     <WorkButton
       variant="ghost"
       size="sm"
-      class="-ml-2.5 text-muted-foreground max-sm:h-11"
+      class="-ml-2.5 text-muted-foreground"
       isWorking={isReading}
       onclick={showEarlier}>Show earlier</WorkButton
     >

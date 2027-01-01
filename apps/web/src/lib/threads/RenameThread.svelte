@@ -46,12 +46,8 @@
       }
     }}
   />
-  <WorkButton type="submit" size="sm" class="max-md:h-11" isWorking={form.pending > 0}
-    >Save</WorkButton
-  >
-  <Button type="button" size="sm" variant="ghost" class="max-md:h-11" onclick={onclose}
-    >Cancel</Button
-  >
+  <WorkButton type="submit" size="sm" isWorking={form.pending > 0}>Save</WorkButton>
+  <Button type="button" size="sm" variant="ghost" onclick={onclose}>Cancel</Button>
   {#each form.fields.title.issues() ?? [] as issue (issue.message)}
     <p class="text-destructive">{issue.message}</p>
   {/each}

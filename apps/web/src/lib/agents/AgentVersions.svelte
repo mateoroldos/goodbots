@@ -22,13 +22,7 @@
   let title = $state<HTMLElement | null>(null);
 </script>
 
-<Button
-  bind:ref={button}
-  variant="outline"
-  class="max-sm:size-11"
-  aria-haspopup="dialog"
-  onclick={() => (isOpen = true)}
->
+<Button bind:ref={button} variant="outline" aria-haspopup="dialog" onclick={() => (isOpen = true)}>
   <GitBranchIcon aria-hidden="true" /><span class="max-sm:sr-only">Versions</span>
 </Button>
 

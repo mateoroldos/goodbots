@@ -137,7 +137,7 @@
           ><span
             class={[
               buttonVariants({ variant: "outline" }),
-              "min-w-[min(7rem,100%)] sm:min-w-28 group-hover:bg-muted max-sm:h-11",
+              "min-w-[min(7rem,100%)] sm:min-w-28 group-hover:bg-muted",
             ]}>Review</span
           ></span
         >
@@ -153,7 +153,7 @@
           bind:ref={button}
           variant="outline"
           class={[
-            "min-w-[min(7rem,100%)] sm:min-w-28 min-h-11 sm:min-h-8 max-sm:h-auto max-sm:py-1.5 max-sm:whitespace-normal",
+            "min-w-[min(7rem,100%)] sm:min-w-28 max-sm:h-auto max-sm:py-1.5 max-sm:whitespace-normal",
             !canDecide && "invisible",
           ]}
           aria-label="{call.approve}: {row.detail}"

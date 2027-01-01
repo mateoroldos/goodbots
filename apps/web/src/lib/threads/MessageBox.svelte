@@ -226,7 +226,7 @@
               type="submit"
               size="icon"
               variant={isEmpty ? "secondary" : "default"}
-              class="rounded-full max-md:size-11"
+              class="rounded-full"
               aria-label="Send"
               isWorking={form.pending > 0}
               isBlocked={files.isAdding}

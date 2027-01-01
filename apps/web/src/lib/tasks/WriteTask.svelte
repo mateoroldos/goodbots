@@ -54,7 +54,7 @@
       autocomplete="off"
       aria-label="What there is to do"
       placeholder="What there is to do"
-      class="flex-1 basis-56 max-sm:h-11"
+      class="flex-1 basis-56"
       onkeydown={(event) => {
         if (event.key === "Escape" && !event.isComposing) {
           onclose();
@@ -62,10 +62,8 @@
       }}
     />
     <div class="flex gap-1">
-      <WorkButton type="submit" class="max-sm:h-11" isWorking={form.pending > 0}
-        >Add task</WorkButton
-      >
-      <Button variant="ghost" class="max-sm:h-11" onclick={onclose}>Close</Button>
+      <WorkButton type="submit" isWorking={form.pending > 0}>Add task</WorkButton>
+      <Button variant="ghost" onclick={onclose}>Close</Button>
     </div>
   </div>
   <div role="alert" class="text-sm text-destructive empty:hidden">

@@ -26,7 +26,7 @@
       <button
         type="button"
         aria-pressed={layout === one}
-        class="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted aria-pressed:text-foreground max-sm:min-h-11"
+        class="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted aria-pressed:text-foreground max-md:min-h-11"
         onclick={() => choosing.run(one)}
         ><Icon aria-hidden="true" class="size-3.5" />{title}</button
       >

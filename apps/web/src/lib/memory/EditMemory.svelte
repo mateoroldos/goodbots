@@ -77,14 +77,10 @@
     {#if failure !== undefined}<p>{failure}</p>{/if}
   </div>
   <div class="flex gap-1">
-    <WorkButton type="submit" size="sm" class="max-sm:h-11" isWorking={form.pending > 0}
-      >Save</WorkButton
-    >
-    <Button size="sm" variant="ghost" class="max-sm:h-11" onclick={onclose}>Cancel</Button>
+    <WorkButton type="submit" size="sm" isWorking={form.pending > 0}>Save</WorkButton>
+    <Button size="sm" variant="ghost" onclick={onclose}>Cancel</Button>
     {#if !isForgotten}
-      <Button size="sm" variant="ghost" class="ml-auto max-sm:h-11" onclick={onforget}
-        >Forget</Button
-      >
+      <Button size="sm" variant="ghost" class="ml-auto" onclick={onforget}>Forget</Button>
     {/if}
   </div>
 </form>

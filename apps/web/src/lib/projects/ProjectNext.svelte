@@ -29,7 +29,7 @@
     {#if coming.length > most}
       <a
         href={resolve("/projects/[projectId]/schedules", { projectId })}
-        class="mt-1 justify-self-start rounded-sm py-1.5 text-sm font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-3"
+        class="mt-1 justify-self-start rounded-sm py-1.5 text-sm font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-3"
         >All {coming.length} schedules</a
       >
     {/if}

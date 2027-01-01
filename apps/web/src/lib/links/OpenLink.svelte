@@ -20,7 +20,7 @@
   title={link.url}
   target="_blank"
   rel="noopener noreferrer"
-  class="group/link flex min-w-0 items-baseline gap-x-1.5 rounded-sm wrap-anywhere outline-none max-sm:py-3 focus-visible:ring-3 focus-visible:ring-ring/50"
+  class="group/link flex min-w-0 items-baseline gap-x-1.5 rounded-sm wrap-anywhere outline-none max-md:py-3 focus-visible:ring-3 focus-visible:ring-ring/50"
 >
   {#if link.brand}
     <img

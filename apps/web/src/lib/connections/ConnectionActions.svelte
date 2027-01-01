@@ -70,7 +70,7 @@
   <WorkButton
     variant="ghost"
     size="sm"
-    class="text-muted-foreground max-sm:h-11"
+    class="text-muted-foreground"
     aria-label="{turnSays} {connectionId}"
     isWorking={doing === "turning"}
     isBlocked={doing !== undefined}
@@ -80,7 +80,7 @@
     <WorkButton
       variant="ghost"
       size="sm"
-      class="text-muted-foreground max-sm:h-11"
+      class="text-muted-foreground"
       aria-label="Sign out of {connectionId}"
       isWorking={doing === "leaving"}
       isBlocked={doing !== undefined}
@@ -94,7 +94,7 @@
           {...props}
           variant="ghost"
           size="sm"
-          class="text-muted-foreground max-sm:h-11"
+          class="text-muted-foreground"
           aria-label="Remove {connectionId}">Remove</Button
         >
       {/snippet}

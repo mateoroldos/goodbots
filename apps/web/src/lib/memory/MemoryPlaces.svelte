@@ -31,7 +31,7 @@
         <!-- eslint-disable svelte/no-navigation-without-resolve -- `memoryPage` resolves it -->
         <a
           href={memoryPage(id)}
-          class="group flex items-center gap-3 rounded-sm py-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-3"
+          class="group flex items-center gap-3 rounded-sm py-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-3"
         >
           <Icon aria-hidden="true" class="size-4 shrink-0" />
           <span class="min-w-0 flex-1 truncate">

@@ -43,7 +43,7 @@
       <p class="text-sm">
         <a
           href={resolve("/activity/unasked")}
-          class="text-muted-foreground hover:text-foreground hover:underline max-sm:inline-block max-sm:py-3"
+          class="text-muted-foreground hover:text-foreground hover:underline max-md:inline-block max-md:py-3"
           >Went ahead without asking</a
         >
       </p>

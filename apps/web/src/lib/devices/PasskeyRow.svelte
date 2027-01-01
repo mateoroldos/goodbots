@@ -30,7 +30,7 @@
   <WorkButton
     variant="ghost"
     size="sm"
-    class="-mr-2.5 text-muted-foreground max-sm:h-11"
+    class="-mr-2.5 text-muted-foreground"
     aria-label="Remove the passkey of {passkey.name}"
     isWorking={removing.isWorking}
     onclick={removing.run}>Remove</WorkButton

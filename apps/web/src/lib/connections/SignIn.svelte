@@ -171,7 +171,6 @@
 <Button
   variant="outline"
   size="sm"
-  class="max-sm:h-11"
   aria-label="Sign in to {connectionId}{isAgain ? ' again' : ''}"
   onclick={() => start()}>{isAgain ? "Sign in again" : "Sign in"}</Button
 >
@@ -224,7 +223,7 @@
       {#if step === "waiting" && started}
         <details open={!started.comesBack} class="text-sm">
           <summary
-            class="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-3"
+            class="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-3"
             >That tab ended on an error?</summary
           >
           <form
@@ -244,7 +243,7 @@
                 spellcheck="false"
                 required
               />
-              <Button type="submit" variant="outline" class="max-sm:h-11">Finish</Button>
+              <Button type="submit" variant="outline">Finish</Button>
             </div>
           </form>
         </details>
