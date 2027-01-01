@@ -204,7 +204,7 @@
           })}
       />
 
-      <div class={["flex items-center gap-1 p-2", !under && "ml-auto"]}>
+      <div class={["flex items-center gap-1 p-2", under ? "flex-wrap" : "ml-auto"]}>
         {#if under}<AddFiles {files} {agentId} />{/if}
         {@render under?.()}
 

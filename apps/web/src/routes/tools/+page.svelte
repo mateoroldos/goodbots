@@ -107,7 +107,7 @@
 <SettingsNav title="Tools" />
 
 <PageColumn>
-  <header class="flex items-center justify-between gap-4">
+  <header class="flex flex-wrap items-center justify-between gap-4">
     <!-- It says how your connections stand, so a change is read aloud. Empty, it takes the focus, which reads it too. -->
     <div aria-live={isEmpty ? undefined : "polite"} class="group-has-data-empty/page:mx-auto">
       <Headline bind:ref={headline}>
