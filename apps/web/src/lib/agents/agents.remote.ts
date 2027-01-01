@@ -7,9 +7,10 @@ import { Threads } from "@goodbots/core/threads";
 import { Versions } from "@goodbots/core/versions";
 import { Actor } from "@goodbots/domain/activity";
 import { AgentDraft, AgentId, visible } from "@goodbots/domain/agent";
+import type { Written as WrittenRule } from "@goodbots/domain/rule";
 import { Rule } from "@goodbots/domain/rule";
 import { CommitId } from "@goodbots/domain/thread";
-import { Array, DateTime, Effect, Match, Schema, SchemaGetter } from "effect";
+import { Array, DateTime, Effect, Match, Record, Schema, SchemaGetter } from "effect";
 import { settingsFaults } from "#lib/agents/tool-groups.ts";
 import { isFirstRun } from "#lib/first-run/is-first-run.ts";
 import { CoreRuntime } from "#lib/server/runtime.ts";
@@ -42,16 +43,25 @@ export const listAgents = query(() =>
 
 export type ListedAgent = Awaited<ReturnType<typeof listAgents>>["agents"][number];
 
+/** What goodbots.yaml has to do with a rule. */
+const installOf = (by: WrittenRule["by"]) =>
+  Match.valueTags(by, {
+    InstallFile: () => "sets" as const,
+    InstallUnreadable: () => "unreadable" as const,
+    Default: () => undefined,
+    AgentFile: () => undefined,
+  });
+
 /**
  * The tools a thread has for an agent, with what the install has set up: each with its rule, its own line in the
  * agent's file and the rule it has without it, the service that runs it, what a source outside goodbots says of it, and
- * what goodbots.yaml has to do with the rule. `faults` says what goodbots can't tell in goodbots.yaml. Nothing when no
- * agent has this id.
+ * what goodbots.yaml has to do with the rule. With the rule for all the tools of each connection. `faults` says what
+ * goodbots can't tell in goodbots.yaml. Nothing when no agent has this id.
  */
 export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
   CoreRuntime.run(
     Threads.Service.use((threads) => threads.tools(agentId)).pipe(
-      Effect.map(({ tools, warnings }) => ({
+      Effect.map(({ tools, connections, warnings }) => ({
         tools: Array.map(tools, ({ name, service, source, rule, own, inherited, by }) => ({
           name,
           service,
@@ -63,12 +73,15 @@ export const agentTools = query(Schema.toStandardSchemaV1(AgentId), (agentId) =>
           rule,
           own,
           inherited,
-          install: Match.valueTags(by, {
-            InstallFile: () => "sets" as const,
-            InstallUnreadable: () => "unreadable" as const,
-            Default: () => undefined,
-            AgentFile: () => undefined,
-          }),
+          install: installOf(by),
+        })),
+        connections: Record.map(connections, ({ key, rule, own, inherited, reading, by }) => ({
+          name: key,
+          rule,
+          reading,
+          own,
+          inherited,
+          install: installOf(by),
         })),
         faults: settingsFaults(warnings),
       })),

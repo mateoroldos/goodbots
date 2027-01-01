@@ -165,6 +165,28 @@ const worded = <T extends Tool>(tool: T, words: string) => ({
   isFixed: tool.install === "unreadable" || (tool.install === "sets" && tool.rule === "never"),
 });
 
+/** A connection's rule for all its tools, as you change it in one place. */
+export const connectionRule = (
+  connection: string,
+  {
+    reading,
+    ...rule
+  }: Pick<GroupedTool, "name" | "rule" | "own" | "inherited" | "install"> & {
+    /** The rule for its tools that only read. */
+    readonly reading: Rule;
+  },
+) => ({
+  ...worded({ ...rule, service: undefined, source: undefined }, `All of ${connection}`),
+  /** What its line doesn't cover, when it asks: a tool that only reads. */
+  asks:
+    (rule.rule === "ask" || rule.rule === "ask-after-outside") &&
+    (reading === "allow" || reading === "never")
+      ? `This is for the tools that change something. Those ${connection} says only read ${reading === "allow" ? "go on without asking" : "are not allowed"}, unless one has a rule of its own.`
+      : undefined,
+});
+
+export type ConnectionRule = ReturnType<typeof connectionRule>;
+
 /** The tools of each source outside goodbots, and what is wrong there, yours first. */
 export const toolSources = <T extends Tool, P extends Pick<ToolProblem, "source">>(
   tools: ReadonlyArray<T>,
