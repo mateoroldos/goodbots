@@ -48,6 +48,8 @@ const backgrounds: Readonly<Record<Face["background"], Rgb>> = {
   blue: [42, 111, 219],
   green: [31, 157, 85],
   purple: [124, 58, 237],
+  pink: [255, 79, 163],
+  yellow: [255, 201, 40],
   black: [28, 28, 28],
   cream: [244, 233, 216],
 };

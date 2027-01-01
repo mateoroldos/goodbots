@@ -20,7 +20,7 @@
   class="flex items-center gap-3 text-sm max-sm:grid max-sm:gap-0"
 >
   <span {id} class="w-20 shrink-0 text-muted-foreground">{title}</span>
-  <div class="flex gap-2 max-sm:-ml-2.5 max-sm:gap-0">
+  <div class="flex gap-2 max-sm:-ml-2.5 max-sm:flex-wrap max-sm:gap-0">
     {#each colors as color (color)}
       <label class="grid cursor-pointer place-items-center max-sm:size-11">
         <input

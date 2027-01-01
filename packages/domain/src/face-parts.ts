@@ -30,4 +30,13 @@ export const skins = {
 
 export const tees = ["grey", "white", "red", "blue", "yellow"] as const;
 
-export const backgrounds = ["orange", "blue", "green", "purple", "black", "cream"] as const;
+export const backgrounds = [
+  "orange",
+  "blue",
+  "green",
+  "purple",
+  "pink",
+  "yellow",
+  "black",
+  "cream",
+] as const;
