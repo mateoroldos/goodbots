@@ -1,4 +1,6 @@
 import type { Trouble } from "#lib/channels/bot-trouble.ts";
+import type { Theme } from "#lib/settings/theme.ts";
+import { themeWords } from "#lib/settings/theme-words.ts";
 import type { SettingsPage } from "#lib/settings/settings-pages.ts";
 
 interface Model {
@@ -27,6 +29,7 @@ interface Known {
   readonly unread?: { readonly length: number } | undefined;
   readonly telegram?: Telegram | undefined;
   readonly devices?: { readonly length: number } | undefined;
+  readonly theme?: Theme | undefined;
 }
 
 type Standing = Readonly<Record<SettingsPage, string | undefined>>;
@@ -83,9 +86,11 @@ export const settingsStanding = ({
   unread,
   telegram,
   devices,
+  theme,
 }: Known): Standing => ({
   Model: model && ofModel(model),
   Tools: sources && unread && ofTools(sources, unread),
   Channels: telegram && ofTelegram(telegram),
   Devices: devices && (devices.length === 1 ? "Only this one" : `${devices.length} signed in`),
+  Appearance: theme && themeWords[theme],
 });
