@@ -42,7 +42,7 @@ When Tomi writes "Juli booked, Sofi hasn't yet", the agent updates the flights s
 - Every action lands in the project's activity, with the rule that allowed it.
 - The core knows no provider. Gmail and GitHub are connections like any other.
 - Home starts with writing, and what needs you is always in sight. Clarity beats features.
-- Self-hosted first: your data, agents and keys stay with you. The source is public under the FSL; each release becomes Apache 2.0 after two years.
+- Self-hosted first: your data, agents and keys stay with you. It is open source, under the MIT license.
 
 ## Order
 
