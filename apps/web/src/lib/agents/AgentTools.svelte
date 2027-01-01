@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Failure from "#lib/page/Failure.svelte";
   import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
   import PencilSimpleIcon from "phosphor-svelte/lib/PencilSimpleIcon";
   import CalendarBlankIcon from "phosphor-svelte/lib/CalendarBlankIcon";
@@ -114,9 +115,7 @@
       {/if}
     </ul>
   {:else if hasFailed}
-    <p role="alert" class="py-2.5 text-sm text-destructive">
-      Couldn't read its tools. Load the page again.
-    </p>
+    <Failure why="Couldn't read its tools. Load the page again." class="py-2.5" />
   {:else}
     <div class="py-2.5"><Waiting isLate>Asking your connections what they give</Waiting></div>
   {/if}

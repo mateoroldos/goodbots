@@ -5,6 +5,7 @@
   import { attempt } from "#lib/attempt.ts";
   import { renameThread } from "#lib/threads/threads.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     threadId: string;
@@ -25,6 +26,7 @@
 
 <form
   {...form.enhance(async (sending) => {
+    failure = undefined;
     failure = await attempt(async () => {
       if (await sending.submit()) {
         onclose();
@@ -48,10 +50,5 @@
   />
   <WorkButton type="submit" size="sm" isWorking={form.pending > 0}>Save</WorkButton>
   <Button type="button" size="sm" variant="ghost" onclick={onclose}>Cancel</Button>
-  {#each form.fields.title.issues() ?? [] as issue (issue.message)}
-    <p class="text-destructive">{issue.message}</p>
-  {/each}
-  {#if failure !== undefined}
-    <p role="alert" class="text-sm text-destructive">{failure}</p>
-  {/if}
+  <Failure why={failure} issues={form.fields.title.issues()} class="w-full" />
 </form>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { versionDiff } from "#lib/agents/agents.remote.ts";
   import VersionDiff from "#lib/agents/VersionDiff.svelte";
+  import Failure from "#lib/page/Failure.svelte";
   import NotRead from "#lib/page/NotRead.svelte";
   import Waiting from "#lib/page/Waiting.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
@@ -73,13 +74,9 @@
               onclick={onrestore}>Restore this version</WorkButton
             >
           {/if}
-          {#if said}
-            <p
-              role={said.failed ? "alert" : "status"}
-              class={said.failed ? "text-destructive" : "text-muted-foreground"}
-            >
-              {said.text}
-            </p>
+          <Failure why={said?.failed ? said.text : undefined} />
+          {#if said && !said.failed}
+            <p role="status" class="text-muted-foreground">{said.text}</p>
           {/if}
         </div>
 

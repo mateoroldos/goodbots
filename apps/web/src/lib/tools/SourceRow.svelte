@@ -76,7 +76,7 @@
 
 <!-- What gives your agents tools, on one line. What is wrong is always in sight; the rest once you open it. -->
 <li class="py-1">
-  <div class="flex items-center gap-3">
+  <div class="flex flex-wrap items-center gap-x-3">
     <PlugIcon aria-hidden="true" class="size-4 shrink-0" />
     <h2 class="min-w-0 flex-1">
       <button

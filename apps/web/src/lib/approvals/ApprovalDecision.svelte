@@ -5,6 +5,7 @@
   import { failureOf } from "#lib/approvals/standing.ts";
   import { offline } from "#lib/page/offline.svelte.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     approval: WaitingApproval;
@@ -48,9 +49,7 @@
 <!-- Never pinned: it comes after all it decides on, so you pass that to reach it. -->
 <div class={["grid gap-2", !inThread && "max-md:pt-1 max-md:pb-6"]}>
   <!-- Offline, the words under it say the same. -->
-  {#if failure !== undefined && !offline.current}
-    <p role="alert" class="wrap-anywhere text-destructive">{failure}</p>
-  {/if}
+  <Failure why={!offline.current ? failure : undefined} />
 
   <p role="status" class="empty:hidden">
     {#if offline.current && standing.kind === "open"}Can’t reach goodbots. You can answer once it’s

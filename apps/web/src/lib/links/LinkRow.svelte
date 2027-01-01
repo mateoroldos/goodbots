@@ -6,6 +6,7 @@
   import OutsideBadge from "#lib/outside/OutsideBadge.svelte";
   import WorkButton from "#lib/page/WorkButton.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     link: LinkView;
@@ -46,7 +47,5 @@
     isWorking={changing.isWorking}
     onclick={changing.run}>{link.isRemoved ? "Undo" : "Remove"}</WorkButton
   >
-  {#if changing.failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive">{changing.failure}</p>
-  {/if}
+  <Failure why={changing.failure} class="w-full pb-1" />
 </li>

@@ -6,6 +6,7 @@
   import WorkButton from "#lib/page/WorkButton.svelte";
   import type { TaskView } from "#lib/tasks/tasks.remote.ts";
   import { renameTask } from "#lib/tasks/tasks.remote.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     task: TaskView;
@@ -28,6 +29,7 @@
 
 <form
   {...form.enhance(async (sending) => {
+    failure = undefined;
     failure = await attempt(async () => {
       // Saving it as it was changes nothing, and keeps the outside text behind it.
       if (form.fields.title.value() === title || (await sending.submit())) {
@@ -49,10 +51,7 @@
       }
     }}
   />
-  <div role="alert" class="text-sm text-destructive empty:hidden">
-    {#each form.fields.allIssues() ?? [] as issue (issue.message)}<p>{issue.message}</p>{/each}
-    {#if failure !== undefined}<p>{failure}</p>{/if}
-  </div>
+  <Failure why={failure} issues={form.fields.allIssues()} />
   <div class="flex flex-wrap gap-1">
     <WorkButton type="submit" size="sm" isWorking={form.pending > 0}>Save</WorkButton>
     <Button size="sm" variant="ghost" onclick={onclose}>Cancel</Button>

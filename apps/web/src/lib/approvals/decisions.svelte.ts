@@ -1,7 +1,8 @@
 import { decide } from "#lib/approvals/approvals.remote.ts";
 import type { Progress } from "#lib/approvals/standing.ts";
 import { standingOf } from "#lib/approvals/standing.ts";
-import { attempt } from "#lib/attempt.ts";
+import { attempt, isUnreached } from "#lib/attempt.ts";
+import { Record } from "effect";
 
 /** What you decided on one screen, and how far each decision is. */
 export class Decisions {
@@ -24,6 +25,14 @@ export class Decisions {
     );
 
     return failure === undefined;
+  }
+
+  /** Takes back that goodbots couldn't be reached, once it is. */
+  forgetUnreached() {
+    this.#progress = Record.filter(
+      this.#progress,
+      (progress) => progress.kind !== "failed" || !isUnreached(progress.message),
+    );
   }
 
   #set(approvalId: string, progress: Progress) {

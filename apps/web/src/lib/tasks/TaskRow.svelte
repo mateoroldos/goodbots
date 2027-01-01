@@ -5,6 +5,7 @@
   import StageSelect from "#lib/tasks/StageSelect.svelte";
   import type { TaskChange, TaskView } from "#lib/tasks/tasks.remote.ts";
   import AgentText from "#lib/text/AgentText.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     task: TaskView;
@@ -129,7 +130,5 @@
         : "text-muted-foreground [@media(hover:hover)]:not-focus-within:not-group-hover/row:opacity-0"}
     />
   {/if}
-  {#if failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive">{failure}</p>
-  {/if}
+  <Failure why={failure} class="w-full pb-1" />
 </li>

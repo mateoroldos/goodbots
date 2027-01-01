@@ -13,6 +13,7 @@
   import { isChanged } from "#lib/agents/is-changed.ts";
   import { attempt } from "#lib/attempt.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     /** The form that sends it. */
@@ -74,12 +75,6 @@
   });
 </script>
 
-{#snippet issues(of: string, found: ReadonlyArray<{ message: string }> | undefined)}
-  <div id="{id}-{of}-issues" role="alert" class="text-sm text-destructive empty:hidden">
-    {#each found ?? [] as { message } (message)}<p>{message}</p>{/each}
-  </div>
-{/snippet}
-
 <form
   {...form.enhance(async ({ element, submit }) => {
     failure = undefined;
@@ -117,7 +112,7 @@
         required
         aria-describedby="{id}-name-issues"
       />
-      {@render issues("name", fields.name.issues())}
+      <Failure id="{id}-name-issues" issues={fields.name.issues()} />
     </div>
 
     <div class="grid gap-1.5">
@@ -132,7 +127,7 @@
       <p id="{id}-instructions-help" class="text-xs text-muted-foreground">
         Say what it's for and how it should talk to you. Markdown works.
       </p>
-      {@render issues("instructions", fields.instructions.issues())}
+      <Failure id="{id}-instructions-issues" issues={fields.instructions.issues()} />
     </div>
   </div>
 
@@ -143,9 +138,6 @@
       >
       {@render beside()}
     </div>
-    {@render issues("form", fields.issues())}
-    {#if failure !== undefined}
-      <p role="alert" class="text-destructive">{failure}</p>
-    {/if}
+    <Failure why={failure} issues={fields.issues()} />
   </div>
 </form>

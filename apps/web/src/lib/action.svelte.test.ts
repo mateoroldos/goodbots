@@ -2,7 +2,7 @@
 import { assert, it } from "vitest";
 import { action } from "./action.svelte.ts";
 
-it("runs once at a time, and keeps why it failed until the next one ends", async () => {
+it("runs once at a time, and keeps why it failed until the next one starts", async () => {
   const runs: Array<PromiseWithResolvers<void>> = [];
 
   const saving = action(() => {
@@ -23,7 +23,7 @@ it("runs once at a time, and keeps why it failed until the next one ends", async
   assert.strictEqual(saving.failure, "Couldn't reach goodbots. Save again once it's back.");
 
   const second = saving.run();
-  assert.isDefined(saving.failure);
+  assert.isUndefined(saving.failure);
 
   runs[1]?.resolve();
   await second;

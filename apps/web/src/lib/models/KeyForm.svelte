@@ -10,6 +10,7 @@
   import NoAnswer from "#lib/models/NoAnswer.svelte";
   import { keyPages, providerName } from "#lib/models/provider-name.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     form: ReturnType<typeof connectKey.for>;
@@ -34,6 +35,7 @@
 
 <form
   {...form.enhance(async ({ element, submit }) => {
+    failure = undefined;
     failure = await attempt(async () => {
       await submit();
 
@@ -81,15 +83,15 @@
         >{/each}, and paste it here.
     {/if}
   </p>
-  <div id="{id}-problem" role="alert" class="empty:hidden">
-    {#if !isChecking}
-      {#if failure !== undefined}
-        <p class="text-destructive">{failure}</p>
-      {:else if issues.length > 0}
-        {#each issues as { message } (message)}<p class="text-destructive">{message}</p>{/each}
-      {:else if Predicate.isTagged(form.result, "Unanswered")}
-        <NoAnswer {...form.result} />
-      {/if}
+  {#if !isChecking}
+    {#if failure === undefined && issues.length === 0 && Predicate.isTagged(form.result, "Unanswered")}
+      <div id="{id}-problem" role="alert"><NoAnswer {...form.result} /></div>
+    {:else}
+      <Failure
+        id="{id}-problem"
+        why={failure}
+        issues={failure === undefined ? issues : undefined}
+      />
     {/if}
-  </div>
+  {/if}
 </form>

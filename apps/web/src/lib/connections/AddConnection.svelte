@@ -17,9 +17,9 @@
   import { attempt } from "#lib/attempt.ts";
   import { knownServices } from "#lib/connections/known-services.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
-  import ProblemText from "#lib/tools/ProblemText.svelte";
   import { returnAddress } from "#lib/connections/return-address.ts";
   import { addConnection } from "#lib/tools/tools.remote.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     open: boolean;
@@ -43,14 +43,6 @@
   const known = $derived(knownServices.find(({ id }) => id === chosen));
   const isAdding = $derived(addConnection.pending > 0);
 </script>
-
-{#snippet issues(of: string, found: ReadonlyArray<{ message: string }> | undefined)}
-  <div id="{id}-{of}-issues" role="alert" class="text-sm text-destructive empty:hidden">
-    {#each found ?? [] as { message } (message)}<p>
-        <ProblemText why={message} fix={undefined} />
-      </p>{/each}
-  </div>
-{/snippet}
 
 <!-- A dialog you dismiss forgets what you typed and the errors it showed. -->
 <Dialog
@@ -77,6 +69,8 @@
   >
     <form
       {...addConnection.enhance(async ({ element, submit }) => {
+        failure = undefined;
+
         failure = await attempt(async () => {
           if (await submit()) {
             added = addConnection.result?.connectionId;
@@ -125,7 +119,7 @@
             aria-describedby="{id}-url-issues"
             oninput={() => (asksName = false)}
           />
-          {@render issues("url", fields.url.issues())}
+          <Failure id="{id}-url-issues" issues={fields.url.issues()} />
         </div>
       {:else if known.signsIn.by === "token"}
         <p class="text-sm text-muted-foreground">
@@ -161,7 +155,7 @@
           <p id="{id}-client-help" class="text-xs text-muted-foreground">
             Not its secret. Once you add it, this page shows how to save that.
           </p>
-          {@render issues("client", fields.clientId.issues())}
+          <Failure id="{id}-client-issues" issues={fields.clientId.issues()} />
         </div>
       {/if}
 
@@ -182,17 +176,12 @@
             Its tools' names start with it, as in <code class="font-mono">linear__create_issue</code
             >.
           </p>
-          {@render issues("name", fields.name.issues())}
+          <Failure id="{id}-name-issues" issues={fields.name.issues()} />
         </div>
       {/if}
 
       <div class="grid gap-2">
-        {@render issues("form", fields.issues())}
-        {#if failure !== undefined}
-          <p role="alert" class="text-sm text-destructive">
-            <ProblemText why={failure} fix={undefined} />
-          </p>
-        {/if}
+        <Failure why={failure} issues={fields.issues()} />
       </div>
 
       <DialogFooter>

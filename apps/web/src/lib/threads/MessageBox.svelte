@@ -5,15 +5,15 @@
   import type { RemoteForm } from "$app/server";
   import { navigating, page } from "$app/state";
   import { Textarea } from "@goodbots/ui/ui/textarea";
-  import { attempt, unreached } from "#lib/attempt.ts";
+  import { attempt } from "#lib/attempt.ts";
   import { nextMessageId } from "#lib/threads/message-id.ts";
   import AddedFiles from "#lib/files/AddedFiles.svelte";
   import AddFiles from "#lib/files/AddFiles.svelte";
   import { pastedFiles } from "#lib/files/pasted-files.ts";
   import { sendOnEnter } from "#lib/threads/send-on-enter.ts";
   import type { Unsent } from "#lib/threads/unsent.svelte.ts";
-  import { onBack } from "#lib/page/offline.svelte.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     /** The form that sends it. */
@@ -70,16 +70,6 @@
     } else if (box && box.scrollHeight > 3 * Number.parseFloat(getComputedStyle(box).lineHeight)) {
       // One line and the space around it take two and a half.
       isLong = true;
-    }
-  });
-
-  /** What to do about a send that failed. */
-  const again = "Send again";
-
-  // The words are still here, to send now.
-  onBack(() => {
-    if (failure === unreached(again)) {
-      failure = undefined;
     }
   });
 
@@ -146,7 +136,7 @@
         sending.element.querySelector("textarea")?.focus();
         await onsent?.();
       }
-    }, again);
+    }, "Send again");
   })}
   class="grid grid-cols-1 gap-2"
 >
@@ -238,13 +228,8 @@
     </div>
   </div>
 
-  {#each files.refused as why, at (at)}
-    <p role="alert" class="text-sm wrap-anywhere text-destructive">{why}</p>
-  {/each}
-  {#each form.fields.allIssues() ?? [] as { message }, index (index)}
-    <p class="text-sm text-destructive">{message}</p>
-  {/each}
-  {#if failure !== undefined}
-    <p role="alert" class="text-sm text-destructive">{failure}</p>
-  {/if}
+  <Failure
+    why={failure}
+    issues={[...files.refused.map((message) => ({ message })), ...(form.fields.allIssues() ?? [])]}
+  />
 </form>

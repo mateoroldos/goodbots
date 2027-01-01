@@ -12,8 +12,8 @@
   } from "@goodbots/ui/ui/dialog";
   import { attempt } from "#lib/attempt.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
-  import ProblemText from "#lib/tools/ProblemText.svelte";
   import { changeConnection, signOut } from "#lib/tools/tools.remote.ts";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     /** The connection's name. */
@@ -42,6 +42,7 @@
     }
 
     doing = what;
+    failure = undefined;
     failure = await attempt(act, again);
     doing = undefined;
 
@@ -110,11 +111,7 @@
           saved secrets stay.
         </DialogDescription>
       </DialogHeader>
-      {#if failure !== undefined}
-        <p role="alert" class="text-sm text-destructive">
-          <ProblemText why={failure} fix={undefined} />
-        </p>
-      {/if}
+      <Failure why={failure} />
       <DialogFooter>
         <DialogClose>
           {#snippet child({ props })}
@@ -131,6 +128,4 @@
     </DialogContent>
   </Dialog>
 </div>
-{#if failure !== undefined && !isRemoving}
-  <p role="alert" class="pt-2 text-destructive"><ProblemText why={failure} fix={undefined} /></p>
-{/if}
+<Failure why={!isRemoving ? failure : undefined} class="pt-2" />

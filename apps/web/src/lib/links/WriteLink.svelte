@@ -5,6 +5,7 @@
   import { attempt } from "#lib/attempt.ts";
   import { addLink } from "#lib/links/links.remote.ts";
   import WorkButton from "#lib/page/WorkButton.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     projectId: string;
@@ -30,6 +31,7 @@
 
 <form
   {...form.enhance(async (sending) => {
+    failure = undefined;
     failure = await attempt(async () => {
       if (await sending.submit()) {
         onadd();
@@ -70,8 +72,5 @@
       <Button variant="ghost" onclick={onclose}>Cancel</Button>
     </div>
   </div>
-  <div role="alert" class="text-sm text-destructive empty:hidden">
-    {#each form.fields.allIssues() ?? [] as issue (issue.message)}<p>{issue.message}</p>{/each}
-    {#if failure !== undefined}<p>{failure}</p>{/if}
-  </div>
+  <Failure why={failure} issues={form.fields.allIssues()} />
 </form>

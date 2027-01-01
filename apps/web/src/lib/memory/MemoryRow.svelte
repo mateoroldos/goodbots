@@ -10,6 +10,7 @@
   import WorkButton from "#lib/page/WorkButton.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
   import Age from "#lib/time/Age.svelte";
+  import Failure from "#lib/page/Failure.svelte";
 
   interface Props {
     memory: MemoryView;
@@ -111,11 +112,7 @@
   {:else}
     {@render row()}
   {/if}
-  {#if changing.failure !== undefined}
-    <p role="alert" class="w-full pb-1 text-sm text-destructive in-data-marked:text-foreground">
-      {changing.failure}
-    </p>
-  {/if}
+  <Failure why={changing.failure} class="w-full pb-1" />
 </li>
 
 {#snippet row()}
