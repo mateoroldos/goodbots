@@ -23,7 +23,7 @@
 </script>
 
 <PageTitle title="New thread" />
-<PageBar title="New thread" {parents} />
+<PageBar title="New thread" {parents} up={resolve("/")} />
 
 <PageColumn>
   <hgroup class="grid gap-3">

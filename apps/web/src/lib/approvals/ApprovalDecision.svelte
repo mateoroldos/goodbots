@@ -47,7 +47,7 @@
 </script>
 
 <!-- Never pinned: it comes after all it decides on, so you pass that to reach it. -->
-<div class={["grid gap-2", !inThread && "max-md:pt-1 max-md:pb-6"]}>
+<div class={["grid gap-2", !inThread && "max-md:pt-1 max-md:pb-foot-6"]}>
   <!-- Offline, the words under it say the same. -->
   <Failure why={!offline.current ? failure : undefined} />
 

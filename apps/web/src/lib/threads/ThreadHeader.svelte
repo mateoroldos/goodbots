@@ -54,7 +54,6 @@
 
 <!-- On a phone this is the page's only header, so it holds the way back. -->
 <Bar
-  data-back
   class="flex min-h-13 items-center gap-2.5 px-6 text-sm max-md:min-h-15 max-md:gap-1 max-md:py-1.5 max-md:pr-4 max-md:pl-2"
 >
   <BackButton

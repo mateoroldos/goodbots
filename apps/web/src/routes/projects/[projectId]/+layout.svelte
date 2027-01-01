@@ -27,7 +27,7 @@
        the end of the page. -->
   <div
     data-foot
-    class="bottom-0 z-10 min-[17rem]:sticky mx-auto max-h-[calc(100dvh-3.5rem)] max-md:max-h-[calc(100dvh-7rem)] -mt-12 w-full max-w-272 overflow-y-auto bg-linear-to-b from-transparent to-background to-[2.75rem] pointer-events-none *:pointer-events-auto px-4 pt-12 pb-5 max-sm:px-3 max-sm:pb-3"
+    class="bottom-0 z-10 min-[17rem]:sticky mx-auto max-h-[calc(100dvh-3.5rem)] max-md:max-h-[calc(100dvh-7rem)] -mt-12 w-full max-w-272 overflow-y-auto bg-linear-to-b from-transparent to-background to-[2.75rem] pointer-events-none *:pointer-events-auto px-4 pt-12 pb-5 max-sm:px-3 max-sm:pb-foot-3"
   >
     <NewThreadBox projectId={project.id} isInProject />
   </div>

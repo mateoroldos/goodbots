@@ -1,11 +1,11 @@
 <!doctype html>
 <html
   lang="en"
-  class="scroll-pt-14 has-[[data-foot]:not(:focus-within)]:scroll-pb-36 max-sm:has-[[data-dock]:not(:focus-within)]:scroll-pb-48"
+  class="scroll-pt-14 sm:max-md:has-data-bar:not-has-data-foot:scroll-pb-24 max-sm:has-data-bar:not-has-[[data-foot],[data-dock]]:scroll-pb-24 has-[[data-foot]:not(:focus-within)]:scroll-pb-36 max-sm:has-[[data-dock]:not(:focus-within)]:scroll-pb-48"
 >
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <!-- Runs before first paint: the theme you chose in this browser, or else the system's; and whether you closed the agent beside a thread. -->
     <script>
       const system = matchMedia("(prefers-color-scheme: dark)");
@@ -50,7 +50,8 @@
     </script>
     %sveltekit.head%
   </head>
-  <body>
+  <!-- Clear of a phone's notch on its side. What stands at the foot of the screen keeps clear of its home bar itself. -->
+  <body class="pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
     <div style="display: contents">%sveltekit.body%</div>
   </body>
 </html>

@@ -4,6 +4,7 @@
   import { navigating, page } from "$app/state";
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import BackButton from "#lib/page/BackButton.svelte";
   import Bar from "#lib/page/Bar.svelte";
 
   let { project }: { project: { readonly id: ProjectId; readonly title: string } } = $props();
@@ -32,12 +33,12 @@
     },
   ]);
 
-  /** Keeps what has the focus from under this bar and the one above it, also where large text makes two rows of the tabs. */
+  /** Keeps what has the focus from under this bar, also where large text makes two rows of the tabs. */
   const keepClear = (bar: HTMLElement) => {
     const { style } = document.documentElement;
 
     const sized = new ResizeObserver(() => {
-      style.scrollPaddingTop = `${Number.parseFloat(getComputedStyle(bar).top) + bar.offsetHeight + 8}px`;
+      style.scrollPaddingTop = `${bar.offsetHeight + 8}px`;
     });
 
     sized.observe(bar);
@@ -55,13 +56,13 @@
 <!-- The tabs stand in the middle, apart from the name. Where both don't fit, they go to the right, and on a phone they
      have a row of their own. -->
 <Bar
-  data-tabs
   {@attach keepClear}
-  class="grid items-center gap-4 px-6 text-sm font-medium max-md:top-14 max-md:px-2 max-md:pb-1 md:h-13 md:max-lg:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+  class="grid items-center gap-4 px-6 text-sm font-medium max-md:gap-0 max-md:px-2 max-md:pb-1 md:h-13 md:max-lg:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
 >
-  <p class="flex min-w-0 items-center gap-2 max-md:hidden">
-    <FolderIcon aria-hidden="true" class="size-4 shrink-0" /><span
-      class="truncate"
+  <p class="flex min-w-0 items-center gap-2 max-md:h-14 max-md:gap-1 max-md:text-base">
+    <BackButton href={resolve("/projects")} />
+    <FolderIcon aria-hidden="true" class="size-4 shrink-0 max-md:hidden" /><span
+      class="max-md:line-clamp-2 max-md:leading-tight max-md:wrap-anywhere md:truncate"
       title={project.title}>{project.title}</span
     >
   </p>

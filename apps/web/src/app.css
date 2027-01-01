@@ -6,6 +6,11 @@
   --text-lg: 1.0625rem;
 }
 
+/* Space under what stands at the foot of a phone's screen: this much, and never less than its home bar takes. */
+@utility pb-foot-* {
+  padding-bottom: max(--spacing(--value(integer)), env(safe-area-inset-bottom));
+}
+
 /* On a phone, what you press or write in is as big as a thumb needs, 44px, whatever its size elsewhere. This is for the
    shared buttons and fields: a link that stands alone says it itself. A button inside a sentence says `min-h-0`. */
 @layer components {
