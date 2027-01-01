@@ -1,7 +1,6 @@
 import type { Trouble } from "#lib/channels/bot-trouble.ts";
-import type { Theme } from "#lib/settings/theme.ts";
-import { themeWords } from "#lib/settings/theme-words.ts";
 import type { SettingsPage } from "#lib/settings/settings-pages.ts";
+import { cityOf } from "#lib/time/zones.ts";
 
 interface Model {
   readonly isSetUp: boolean;
@@ -24,12 +23,13 @@ interface Telegram {
 
 /** What each page of Settings reads, once it is read. */
 interface Known {
+  /** Your time zone, if `goodbots.yaml` names one. */
+  readonly time?: { readonly zone: string | undefined } | undefined;
   readonly model?: Model | undefined;
   readonly sources?: ReadonlyArray<Source> | undefined;
   readonly unread?: { readonly length: number } | undefined;
   readonly telegram?: Telegram | undefined;
   readonly devices?: { readonly length: number } | undefined;
-  readonly theme?: Theme | undefined;
 }
 
 type Standing = Readonly<Record<SettingsPage, string | undefined>>;
@@ -81,16 +81,16 @@ const ofTelegram = ({ hasBot, bot, why, linkedTo }: Telegram) => {
 
 /** How each page of Settings stands, in a word or two that agree with its headline. Nothing for what isn't read yet. */
 export const settingsStanding = ({
+  time,
   model,
   sources,
   unread,
   telegram,
   devices,
-  theme,
 }: Known): Standing => ({
+  General: time && (time.zone === undefined ? "No time zone" : `${cityOf(time.zone)} time`),
   Model: model && ofModel(model),
   Tools: sources && unread && ofTools(sources, unread),
   Channels: telegram && ofTelegram(telegram),
   Devices: devices && (devices.length === 1 ? "Only this one" : `${devices.length} signed in`),
-  Appearance: theme && themeWords[theme],
 });

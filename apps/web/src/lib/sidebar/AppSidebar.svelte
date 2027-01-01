@@ -194,7 +194,7 @@
           <PulseIcon aria-hidden="true" />Activity
         </SidebarLink>
         <SidebarLink
-          href={hasRoomBeside.current ? resolve("/model") : resolve("/settings")}
+          href={hasRoomBeside.current ? resolve("/general") : resolve("/settings")}
           pages={inSettings}
           isActive={inSettings.includes(page.url.pathname)}
         >

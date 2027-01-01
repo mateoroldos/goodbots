@@ -10,22 +10,24 @@
   import PageTitle from "#lib/page/PageTitle.svelte";
   import { needsYou, settingsStanding } from "#lib/settings/settings-standing.ts";
   import { settingsPages } from "#lib/settings/settings-pages.ts";
-  import { theme } from "#lib/settings/theme.ts";
+  import { yourTimezone } from "#lib/time/timezone.remote.ts";
   import { listToolSources, listUnreadLines } from "#lib/tools/tools.remote.ts";
   import Rows from "#lib/page/Rows.svelte";
   import RowLink from "#lib/page/RowLink.svelte";
 
-  afterActivity(() => [installModel(), listDevices()]);
+  afterActivity(() => [installModel(), listDevices(), yourTimezone()]);
 
   afterTries(() => [listToolSources(), listUnreadLines()]);
 
   afterBot(() => [telegramChannel()]);
 
   const model = $derived(installModel().current);
+  const timezone = $derived(yourTimezone());
 
   // A read that is slow, or fails, holds back only its own words: on a phone this is the way to all of them.
   const standing = $derived(
     settingsStanding({
+      time: timezone.ready ? { zone: timezone.current } : undefined,
       model: model && {
         ...model,
         isUnanswered: Predicate.isTagged(model.check, "Unanswered"),
@@ -34,7 +36,6 @@
       unread: listUnreadLines().current,
       telegram: telegramChannel().current,
       devices: listDevices().current,
-      theme: theme.current,
     }),
   );
 </script>
