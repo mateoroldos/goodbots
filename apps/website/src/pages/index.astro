@@ -8,7 +8,6 @@ import GitBranchIcon from "phosphor-svelte/lib/GitBranchIcon";
 import HandPalmIcon from "phosphor-svelte/lib/HandPalmIcon";
 import HardDrivesIcon from "phosphor-svelte/lib/HardDrivesIcon";
 import PlayIcon from "phosphor-svelte/lib/PlayIcon";
-import SquaresFourIcon from "phosphor-svelte/lib/SquaresFourIcon";
 import { getImage } from "astro:assets";
 import { Button } from "@goodbots/ui/ui/button";
 import MakeAgent from "../agent/MakeAgent.svelte";
@@ -63,19 +62,14 @@ const facts = [
   { icon: CodeIcon, title: "Your code", text: "Read all of it. Change any of it." },
 ];
 
-// Nothing here is built. What is moves to the page above.
-const next = [
-  { icon: SquaresFourIcon, title: "More on a Board", text: "Tables and notes on a project’s Board." },
-];
-
 const products = ["goodbots", "OpenClaw", "Hermes Agent", "OpenAI Dots", "Claude Duet", "Grok Bot"];
 
 const comparison: Array<{ row: string; cells: Array<string | null> }> = [
-  { row: "Where work stands", cells: ["A sentence on every project", "Task boards, once you turn them on", "A task board", "A log of everything it does", "A brief each morning", null] },
+  { row: "Where work stands", cells: ["A Board for each project: a sentence, its tasks and who’s at work", "Task boards, once you turn them on", "A task board", "A log of everything it does", "A brief each morning", null] },
   { row: "Runs on", cells: ["Your machine or server", "Your machine or server", "Your machine, a server or a sandbox", "OpenAI’s cloud", "Anthropic’s cloud", "Grok’s cloud"] },
   { row: "Model", cells: ["Any provider", "Any, including local", "Any, including local", "OpenAI’s", "Claude", null] },
   { row: "Asks you first", cells: ["A page’s links to new sites, and any tool you choose", "Shell commands, once you turn it on", "Shell commands it isn’t sure are safe", "Per kind of action: auto, approve or block", "Emails and purchases, not scheduled tasks", "When something needs your approval"] },
-  { row: "Learns by", cells: ["Remembering each project", "Writing its own skills and memory", "Writing its own skills and memory", "Your feedback", "The memory and skills in your Claude account", "Saving routines you show it"] },
+  { row: "Learns by", cells: ["Remembering each project, and changing its instructions when you ask", "Writing its own skills and memory", "Writing its own skills and memory", "Your feedback", "The memory and skills in your Claude account", "Saving routines you show it"] },
   { row: "Undo", cells: ["Restore any version of an agent, or a memory", "Undo a skill it learned", "Skill backups. File checkpoints, once you turn them on", null, null, null] },
   { row: "Connected apps", cells: ["Over MCP, such as Linear and Notion", "Yes", "Yes", "Yes", "Yes", "Yes"] },
   { row: "Source", cells: ["MIT", "MIT", "MIT", "Closed", "Closed", "Closed"] },
@@ -186,7 +180,7 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
             <p class="text-lg text-muted-foreground">Decide what they do alone.</p>
           </div>
           <Rules />
-          <Facts facts={["Allow, ask or never, for each tool.", "A page’s link to a new site always asks.", "Every question says why it’s asking."]} />
+          <Facts facts={["Allow, ask or never, for each tool.", "A question waits until you answer.", "Every question says why it’s asking."]} />
         </div>
       </div>
     </section>
@@ -207,8 +201,8 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
       <div class:list={[wrap, split]}>
         <div class="flex flex-col gap-4">
           <Tag icon={GitBranchIcon} name="Versions" />
-          <h2 id="versions-title" class={h2}>Every change is a version.</h2>
-          <p class="max-w-[40ch] text-lg text-pretty text-muted-foreground">If one gets worse, go back to when it was good.</p>
+          <h2 id="versions-title" class={h2}>Every change to an agent is a git commit.</h2>
+          <p class="max-w-[40ch] text-lg text-pretty text-muted-foreground">Your agents change their instructions when you ask, and show you what changed. Not better? Undo.</p>
           <Facts class="mt-3 grid gap-2" facts={["See what changed, when and by whom.", "Restore any version."]} />
         </div>
         <Versions />
@@ -256,18 +250,6 @@ const h3 = "font-serif text-[1.75rem] leading-tight tracking-[-0.012em] text-bal
           </table>
         </div>
         <p class="text-[13px] leading-relaxed text-pretty text-muted-foreground">Checked 23 December 2026: {sources.map((source, index) => <>{index > 0 && ", "}<a href={source.href} class="text-link">{source.name}</a></>)}. A dash means our sources don’t say. Something out of date? <a href={`${links.github}issues`} class="text-link">Open an issue</a>.</p>
-      </div>
-    </section>
-
-    <section class={section} aria-labelledby="next-title">
-      <div class:list={[wrap, "grid gap-10 md:grid-cols-[1fr_1.75fr] lg:gap-18"]}>
-        <div class="flex flex-col gap-4">
-          <h2 id="next-title" class={h2}>Coming next.</h2>
-          <p class="text-pretty text-muted-foreground">Not built yet. <a href={`${links.github}issues`} class="text-link">Say what you miss most</a>.</p>
-        </div>
-        <dl class="grid gap-x-10 gap-y-8 sm:grid-cols-2">
-          {next.map(({ icon: Icon, title, text }) => <div class="grid grid-cols-[1.25rem_1fr] gap-x-3.5"><dt class="contents font-medium"><Icon class="mt-0.5 size-5 text-muted-foreground" /><span>{title}</span></dt><dd class="col-start-2 text-pretty text-muted-foreground">{text}</dd></div>)}
-        </dl>
       </div>
     </section>
 

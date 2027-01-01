@@ -8,7 +8,7 @@
 <h3 align="center">Agents you control. They work. You decide.</h3>
 
 <p align="center">
-  <a href="https://goodbots-website.mateoroldos19.workers.dev">Website</a> ·
+  <a href="https://goodbots.run">Website</a> ·
   <a href="docs/guide.md">Guide</a> ·
   <a href="VISION.md">Vision</a> ·
   <a href="https://github.com/mateoroldos/goodbots/issues">Issues</a>
@@ -67,7 +67,7 @@ The [guide](docs/guide.md) has the rest: your phone, other devices, models, sche
 
 **Pre-alpha.** Everything above works today. It is tested on Linux only, and an update can mean starting your database over. A tool file you write runs as you, with no sandbox.
 
-**Coming next:** tables and notes on a project's Board. [Say what you miss](https://github.com/mateoroldos/goodbots/issues).
+[Say what you miss](https://github.com/mateoroldos/goodbots/issues).
 
 ## Contribute
 
