@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+  import Fold from "#lib/page/Fold.svelte";
   import NotRead from "#lib/page/NotRead.svelte";
   import Waiting from "#lib/page/Waiting.svelte";
   import AgentText from "#lib/text/AgentText.svelte";
@@ -23,19 +23,19 @@
   let summary = $state<HTMLElement>();
 </script>
 
-<details class="group/call" ontoggle={(event) => event.currentTarget.open && (isOpened = true)}>
-  <summary
-    bind:this={summary}
-    class="w-fit cursor-pointer list-none rounded-sm wrap-anywhere outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:py-3 [&::-webkit-details-marker]:hidden"
-  >
-    {@render children()}&nbsp;<CaretDownIcon
-      aria-hidden="true"
-      class="inline size-3 group-open/call:rotate-180"
-    />
-    {#if tool.why !== undefined}
-      <span class="block text-muted-foreground"><AgentText text={tool.why} /></span>
-    {/if}
-  </summary>
+{#snippet under()}
+  {#if tool.why !== undefined}
+    <span class="block text-muted-foreground"><AgentText text={tool.why} /></span>
+  {/if}
+{/snippet}
+
+<Fold
+  bind:ref={summary}
+  class="text-inherit"
+  title={children}
+  {under}
+  onopen={() => (isOpened = true)}
+>
   {#if isOpened}
     <svelte:boundary>
       <CallPanel {threadId} {tool} />
@@ -57,4 +57,4 @@
       {/snippet}
     </svelte:boundary>
   {/if}
-</details>
+</Fold>

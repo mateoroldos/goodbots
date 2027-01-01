@@ -1,12 +1,12 @@
 <script lang="ts">
   import { Button } from "@goodbots/ui/ui/button";
   import type { TaskLayout } from "@goodbots/domain/project";
-  import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
   import { settled, tick } from "svelte";
   import { afterActivity } from "#lib/activity/after-activity.svelte.ts";
   import AddToBoard from "#lib/projects/AddToBoard.svelte";
   import BoardCard from "#lib/projects/BoardCard.svelte";
   import { attempt } from "#lib/attempt.ts";
+  import Fold from "#lib/page/Fold.svelte";
   import TaskColumns from "#lib/tasks/TaskColumns.svelte";
   import TaskLayoutSwitch from "#lib/tasks/TaskLayoutSwitch.svelte";
   import TaskRow from "#lib/tasks/TaskRow.svelte";
@@ -194,18 +194,10 @@
         {/if}
         {@render add()}
         {#if done.length > 0}
-          <details class="group/done">
-            <summary
-              class="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm py-1.5 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 [&::-webkit-details-marker]:hidden"
-              ><span class="tabular-nums"
-                >{done.filter(({ isRemoved }) => !isRemoved).length} done</span
-              ><CaretDownIcon
-                aria-hidden="true"
-                class="size-3 shrink-0 group-open/done:rotate-180"
-              /></summary
-            >
+          <Fold class="font-medium tabular-nums">
+            {#snippet title()}{done.filter(({ isRemoved }) => !isRemoved).length} done{/snippet}
             {@render rows(done)}
-          </details>
+          </Fold>
         {/if}
       {/if}
     </BoardCard>
