@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { agentName } from "#lib/agents/agent-name.ts";
+  import { agentShown } from "#lib/agents/agent-name.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
@@ -46,7 +46,7 @@
   {:else}
     <ul aria-label="Threads" class="divide-y text-sm">
       {#each threads as thread (thread.id)}
-        <ThreadRow {thread} agent={agentName(agents, thread.agentId)} />
+        <ThreadRow {thread} agent={agentShown(agents, thread.agentId)} />
       {/each}
     </ul>
   {/if}

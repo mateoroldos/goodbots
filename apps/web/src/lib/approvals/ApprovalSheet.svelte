@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { SheetTitle } from "@goodbots/ui/ui/sheet";
+  import AgentName from "#lib/agents/AgentName.svelte";
   import ApprovalCard from "#lib/approvals/ApprovalCard.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import type { Standing } from "#lib/approvals/standing.ts";
@@ -27,8 +28,9 @@
 <SideSheet {open} {title} {onclose} {onrefocus}>
   <!-- The close button sits at its right. -->
   <p class="pt-4 pr-14 pb-2 pl-5 text-muted-foreground wrap-anywhere md:pl-6">
-    <AgentText text={approval.who} />{#if approval.isOutside}, outside goodbots{/if}{#if approval.project},
-      in <a
+    {#if approval.isOutside}<AgentText text={approval.who} />, outside goodbots{:else}<AgentName
+        agent={{ name: approval.who, face: approval.face }}
+      />{/if}{#if approval.project}, in <a
         href={resolve("/projects/[projectId]", { projectId: approval.project.id })}
         class="underline-offset-4 hover:text-foreground hover:underline"
         ><AgentText text={approval.project.title} /></a

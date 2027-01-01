@@ -1,6 +1,6 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
-  import { agentName } from "#lib/agents/agent-name.ts";
+  import { agentShown } from "#lib/agents/agent-name.ts";
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import BoardCard from "#lib/projects/BoardCard.svelte";
   import ThreadRow from "#lib/threads/ThreadRow.svelte";
@@ -22,7 +22,7 @@
   <BoardCard title="Threads">
     <ul class="divide-y text-sm">
       {#each threads.slice(0, most) as thread (thread.id)}
-        <ThreadRow {thread} agent={agentName(agents, thread.agentId)} />
+        <ThreadRow {thread} agent={agentShown(agents, thread.agentId)} />
       {/each}
     </ul>
     {#if threads.length > most}

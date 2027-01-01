@@ -1,5 +1,6 @@
 <script lang="ts">
   import CheckIcon from "phosphor-svelte/lib/CheckIcon";
+  import AgentFace from "#lib/agents/AgentFace.svelte";
   import type { WaitingApproval } from "#lib/approvals/approvals.remote.ts";
   import CallTitle from "#lib/tools/CallTitle.svelte";
   import { ignoreHeldKey, pressGuard } from "#lib/approvals/press.svelte.ts";
@@ -76,10 +77,19 @@
       onclick={onopen}
       class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <span
-        aria-hidden="true"
-        class={["size-1.5 shrink-0 rounded-full bg-brand", !canDecide && "invisible"]}
-      ></span>
+      <span class="grid size-5 shrink-0 place-items-center self-start">
+        {#if approval.isOutside}
+          <span
+            aria-hidden="true"
+            class={["size-1.5 rounded-full bg-brand", !canDecide && "invisible"]}
+          ></span>
+        {:else}
+          <AgentFace
+            agent={{ name: approval.who, face: approval.face }}
+            class="size-5 rounded-md"
+          />
+        {/if}
+      </span>
       <!-- Never cut: it wraps, and large text sends what follows it to a line below. What a row to open leaves out, it opens on. -->
       <span id={descriptionId} class="min-w-24 flex-1 wrap-anywhere">
         <span class={canDecide ? "font-medium" : undefined}><CallTitle {call} /></span>
@@ -131,7 +141,7 @@
     {#if row.kind === "approve"}
       <!-- The button and its result share one cell, as wide and tall as the larger, so no row ever moves. -->
       <div
-        class="grid shrink-0 *:col-start-1 *:row-start-1 max-sm:justify-items-start max-sm:pb-3 max-sm:pl-7.5 sm:py-1.5 sm:pr-3 sm:pl-2"
+        class="grid shrink-0 *:col-start-1 *:row-start-1 max-sm:justify-items-start max-sm:pb-3 max-sm:pl-11 sm:py-1.5 sm:pr-3 sm:pl-2"
       >
         <WorkButton
           bind:ref={button}
@@ -167,7 +177,7 @@
       bind:this={note}
       tabindex="-1"
       role="alert"
-      class="px-3 pb-2.5 pl-7.5 text-destructive outline-none"
+      class="px-3 pb-2.5 pl-11 text-destructive outline-none"
     >
       {failure}
     </p>

@@ -1,8 +1,13 @@
 import type { Agent, AgentId } from "@goodbots/domain/agent";
 
-/** The name of the agent with this id, or its id once no file has it. */
-export const agentName = (agents: ReadonlyArray<Pick<Agent, "id" | "name">>, agentId: AgentId) =>
-  agents.find(({ id }) => id === agentId)?.name ?? `${agentId} (unavailable)`;
+type Shown = Pick<Agent, "id" | "name"> & { readonly face?: Agent["face"] | undefined };
+
+/** The name and face of the agent with this id, or its id once no file has it. */
+export const agentShown = (agents: ReadonlyArray<Shown>, agentId: string): Omit<Shown, "id"> =>
+  agents.find(({ id }) => id === agentId) ?? { name: `${agentId} (unavailable)` };
+
+export const agentName = (agents: ReadonlyArray<Shown>, agentId: AgentId) =>
+  agentShown(agents, agentId).name;
 
 const letters = new Intl.Segmenter();
 

@@ -7,6 +7,7 @@ import type { WaitingApproval } from "./approvals.remote.ts";
 const waitingFor = (n: number): WaitingApproval => ({
   id: `apr_${n}`,
   who: "Randal",
+  face: undefined,
   isOutside: false,
   callId: undefined,
   call: {
