@@ -18,7 +18,7 @@
 <PageBar title="Agents" />
 
 <PageColumn>
-  <header class="flex items-center justify-between gap-4">
+  <header class="flex flex-wrap items-center justify-between gap-4">
     <Headline>
       {#if agents.length === 0}
         No agent works for you{broken.length === 0 ? " yet" : ""}
