@@ -7,6 +7,8 @@
   import { editAgent, openAgent } from "#lib/agents/agents.remote.ts";
   import BrokenFiles from "#lib/agents/BrokenFiles.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
+  import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
 
   let { agentId }: { agentId: string } = $props();
@@ -30,26 +32,35 @@
 </script>
 
 <PageTitle title="Edit {opened?.name ?? agentId}" />
+<PageBar
+  title="Edit"
+  parents={[
+    { title: "Agents", href: resolve("/agents") },
+    { title: opened?.name ?? agentId, href: resolve("/agents/[agentId]", { agentId }) },
+  ]}
+/>
 
-<hgroup class="grid min-w-0 gap-1">
-  <Headline>Edit {opened?.name ?? agentId}</Headline>
-  <BrokenFiles {agentId}>
-    <p class="text-sm text-muted-foreground">
-      No file in the workspace has this name: renamed or removed.
-    </p>
-  </BrokenFiles>
-</hgroup>
+<PageColumn>
+  <hgroup class="grid min-w-0 gap-1">
+    <Headline>Edit {opened?.name ?? agentId}</Headline>
+    <BrokenFiles {agentId}>
+      <p class="text-sm text-muted-foreground">
+        No file in the workspace has this name: renamed or removed.
+      </p>
+    </BrokenFiles>
+  </hgroup>
 
-{#if opened}
-  <AgentForm {form} start={opened} submit={() => "Save"} again="Save it again">
-    <input {...form.fields.agentId.as("hidden", agentId)} />
-    <!-- As it was sent, so a refused edit stays refused until you open the file as it is now. -->
-    <input {...digest.as("hidden", digest.value() ?? opened.digest)} />
+  {#if opened}
+    <AgentForm {form} start={opened} submit={() => "Save"} again="Save it again">
+      <input {...form.fields.agentId.as("hidden", agentId)} />
+      <!-- As it was sent, so a refused edit stays refused until you open the file as it is now. -->
+      <input {...digest.as("hidden", digest.value() ?? opened.digest)} />
 
-    {#snippet beside()}
-      <Button href={resolve("/agents/[agentId]", { agentId })} variant="ghost" class="max-sm:h-12"
-        >Cancel</Button
-      >
-    {/snippet}
-  </AgentForm>
-{/if}
+      {#snippet beside()}
+        <Button href={resolve("/agents/[agentId]", { agentId })} variant="ghost" class="max-sm:h-12"
+          >Cancel</Button
+        >
+      {/snippet}
+    </AgentForm>
+  {/if}
+</PageColumn>

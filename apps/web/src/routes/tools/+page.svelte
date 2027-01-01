@@ -4,6 +4,7 @@
   import { afterTries } from "#lib/activity/after-activity.svelte.ts";
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import AddConnection from "#lib/connections/AddConnection.svelte";
@@ -102,6 +103,7 @@
 </script>
 
 <PageTitle title="Tools" />
+<PageBar title="Tools" />
 
 <PageColumn>
   <header class="flex items-center justify-between gap-4">

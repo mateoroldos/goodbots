@@ -7,6 +7,7 @@
   import { listAgents } from "#lib/agents/agents.remote.ts";
   import EmptyScreen from "#lib/page/EmptyScreen.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
 
@@ -14,6 +15,7 @@
 </script>
 
 <PageTitle title="Agents" />
+<PageBar title="Agents" />
 
 <PageColumn>
   <header class="flex items-center justify-between gap-4">

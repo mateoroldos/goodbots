@@ -11,6 +11,7 @@
   import FirstRun from "#lib/first-run/FirstRun.svelte";
   import Headline from "#lib/page/Headline.svelte";
   import Offline from "#lib/page/Offline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
   import RecentThreads from "#lib/threads/RecentThreads.svelte";
@@ -31,6 +32,8 @@
 </script>
 
 <svelte:head><title>goodbots</title></svelte:head>
+
+<PageBar title="Home" />
 
 <PageColumn>
   {#if isStarting}

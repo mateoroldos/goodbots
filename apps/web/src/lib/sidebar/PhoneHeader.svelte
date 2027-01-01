@@ -5,6 +5,7 @@
   import FolderIcon from "phosphor-svelte/lib/FolderIcon";
   import PlusIcon from "phosphor-svelte/lib/PlusIcon";
   import { waitingOnYou } from "#lib/approvals/approvals.remote.ts";
+  import Bar from "#lib/page/Bar.svelte";
   import { listProjects } from "#lib/projects/projects.remote.ts";
   import { newThreadHref } from "#lib/sidebar/new-thread.ts";
   import Wordmark from "#lib/sidebar/Wordmark.svelte";
@@ -22,10 +23,10 @@
   const project = $derived(projects.find(({ id }) => id === page.params.projectId));
 </script>
 
-<!-- Below a tablet's width the sidebar is a sheet; this bar opens it. `app.html` keeps what has the focus from under it. -->
-<header
+<!-- Below a tablet's width the sidebar is a sheet; this bar opens it. A page with a way back has its own. -->
+<Bar
   class={[
-    "sticky top-0 z-20 grid h-14 shrink-0 items-center gap-1 bg-background px-2 md:hidden",
+    "grid h-14 items-center gap-1 px-2 group-has-data-back/main:hidden md:hidden",
     project === undefined
       ? "grid-cols-[auto_1fr_auto]"
       : "grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]",
@@ -60,4 +61,4 @@
     class="size-11 justify-self-end"
     aria-label="New thread"><PlusIcon aria-hidden="true" class="size-5" /></Button
   >
-</header>
+</Bar>

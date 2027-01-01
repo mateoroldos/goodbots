@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { afterActivity, afterTries } from "#lib/activity/after-activity.svelte.ts";
   import AgentFace from "#lib/agents/AgentFace.svelte";
@@ -15,6 +16,7 @@
   } from "#lib/agents/agents.remote.ts";
   import Dock from "#lib/page/Dock.svelte";
   import Headline from "#lib/page/Headline.svelte";
+  import PageBar from "#lib/page/PageBar.svelte";
   import PageColumn from "#lib/page/PageColumn.svelte";
   import PageTitle from "#lib/page/PageTitle.svelte";
   import NewThreadBox from "#lib/threads/NewThreadBox.svelte";
@@ -31,6 +33,7 @@
 </script>
 
 <PageTitle title={agent?.name ?? agentId} />
+<PageBar title={agent?.name ?? agentId} parents={[{ title: "Agents", href: resolve("/agents") }]} />
 
 <!-- Another agent starts afresh: its box, and how much of its instructions you read. -->
 {#key agentId}
